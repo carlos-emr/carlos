@@ -3,13 +3,17 @@
 """Run the shipped postinst cutover against retained operator configuration."""
 
 import base64
+import errno
+import grp
 import os
+import pwd
 import re
 import resource
+import shlex
 import signal
 import stat
 import subprocess
-import shlex
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -395,6 +399,127 @@ class TestModernChartCutover(unittest.TestCase):
     def test_fresh_install_skeleton_explicitly_selects_modern_chart(self):
         settings = re.findall(r"^AbandonOldChart=(.*)$", SHIPPED.read_text(), re.M)
         self.assertEqual(settings, ["true"])
+
+    def test_postinst_document_skeleton_refuses_planted_symlink_and_preserves_modes(self):
+        postinst = POSTINST.read_text(encoding="utf-8")
+        # Non-systemd fallback must never run root `install -d` on CarlosDocument/carlos.
+        self.assertNotIn('"${STATE}/CarlosDocument" "${STATE}/CarlosDocument/carlos"', postinst)
+        marker = 'python3 - "${SHARE}/document-skeleton/carlos" "${STATE}/CarlosDocument" <<\'PY\'\n'
+        start = postinst.index(marker) + len(marker)
+        end = postinst.index("\nPY\n", start)
+        helper = postinst[start:end]
+
+        run_as = {}
+        target_uid = None
+        target_gid = None
+        if os.geteuid() == 0:
+            try:
+                pw = pwd.getpwnam("carlos")
+                gr = grp.getgrnam("carlos")
+                target_uid, target_gid = pw.pw_uid, gr.gr_gid
+            except KeyError:
+                pw = pwd.getpwnam("nobody")
+                run_as = {"user": pw.pw_uid, "group": pw.pw_gid, "extra_groups": []}
+                target_uid, target_gid = pw.pw_uid, pw.pw_gid
+            self.root.chmod(0o755)
+
+        def prepare_for_target(path, writable=False):
+            if target_uid is None:
+                return
+            for root_dir, dirnames, filenames in os.walk(path, followlinks=False):
+                os.chmod(root_dir, 0o755 if not writable else 0o2750)
+                if writable:
+                    os.chown(root_dir, target_uid, target_gid)
+                for filename in filenames:
+                    entry = os.path.join(root_dir, filename)
+                    if not os.path.islink(entry):
+                        os.chmod(entry, 0o644)
+                        if writable:
+                            os.chown(entry, target_uid, target_gid)
+
+        skeleton = self.root / "skeleton-src"
+        (skeleton / "billing" / "invoices").mkdir(parents=True)
+        (skeleton / "incomingdocs" / "1" / "Fax").mkdir(parents=True)
+        (skeleton / "billing" / "readme.txt").write_bytes(b"skeleton-file\n")
+        prepare_for_target(skeleton, writable=False)
+
+        def populate(document_store):
+            return subprocess.run([sys.executable, "-c", helper, str(skeleton), str(document_store)],
+                                  capture_output=True, text=True, check=False, **run_as)
+
+        normal_doc = self.root / "normal-doc"
+        normal_doc.mkdir()
+        prepare_for_target(normal_doc, writable=True)
+        ok = populate(normal_doc)
+        self.assertEqual(ok.returncode, 0, ok.stderr)
+        invoices = normal_doc / "carlos" / "billing" / "invoices"
+        self.assertTrue(invoices.is_dir())
+        self.assertEqual(invoices.stat().st_mode & 0o7777, 0o2750)
+        copied = normal_doc / "carlos" / "billing" / "readme.txt"
+        self.assertEqual(copied.read_bytes(), b"skeleton-file\n")
+        self.assertEqual(copied.stat().st_mode & 0o7777, 0o640)
+
+        # An upgrade must restore group traversal for carlos-backup without replacing documents.
+        store_root = normal_doc / "carlos"
+        copied.write_bytes(b"retained site content\n")
+        if target_gid is not None:
+            os.chown(store_root, -1, 0)
+        store_root.chmod(0o700)
+        upgrade = populate(normal_doc)
+        self.assertEqual(upgrade.returncode, 0, upgrade.stderr)
+        self.assertEqual(stat.S_IMODE(store_root.stat().st_mode), 0o2750)
+        self.assertEqual(store_root.stat().st_gid, target_gid if target_gid is not None else os.getegid())
+        self.assertEqual(copied.read_bytes(), b"retained site content\n")
+
+        # An administrator may own a complete store and allow the service to traverse it.
+        if target_gid is not None:
+            os.chown(store_root, 0, target_gid)
+            store_root.chmod(0o2750)
+            managed = populate(normal_doc)
+            self.assertEqual(managed.returncode, 0, managed.stderr)
+            self.assertEqual(store_root.stat().st_uid, 0)
+            self.assertEqual(stat.S_IMODE(store_root.stat().st_mode), 0o2750)
+
+        # A missing child under a read-only parent must be named for the administrator.
+        invoices.rmdir()
+        invoices.parent.chmod(0o550)
+        denied = populate(normal_doc)
+        self.assertNotEqual(denied.returncode, 0)
+        self.assertIn(str(invoices), denied.stderr)
+        self.assertIn("dpkg --configure carlos-emr", denied.stderr)
+        self.assertFalse(invoices.exists())
+        invoices.parent.chmod(0o2750)
+        self.assertEqual(populate(normal_doc).returncode, 0)
+        self.assertTrue(invoices.is_dir())
+
+        outside = self.root / "outside-root-target"
+        outside.mkdir()
+        prepare_for_target(outside, writable=True)
+        attack_doc = self.root / "attack-doc"
+        (attack_doc / "carlos").mkdir(parents=True)
+        (attack_doc / "carlos" / "billing").symlink_to(outside, target_is_directory=True)
+        prepare_for_target(attack_doc, writable=True)
+        blocked = populate(attack_doc)
+        self.assertNotEqual(blocked.returncode, 0)
+        self.assertIn("'billing'", blocked.stderr)
+        self.assertTrue(
+            os.strerror(errno.ENOTDIR) in blocked.stderr
+            or os.strerror(errno.ELOOP) in blocked.stderr,
+            blocked.stderr,
+        )
+        self.assertFalse((outside / "invoices").exists())
+        self.assertFalse((outside / "readme.txt").exists())
+
+        # A dangling file symlink must not be followed to create a file outside the store.
+        dangling_target = outside / "created-via-dangling-link.txt"
+        file_attack_doc = self.root / "file-attack-doc"
+        (file_attack_doc / "carlos" / "billing").mkdir(parents=True)
+        (file_attack_doc / "carlos" / "billing" / "readme.txt").symlink_to(dangling_target)
+        prepare_for_target(file_attack_doc, writable=True)
+        dangling_run = populate(file_attack_doc)
+        self.assertEqual(dangling_run.returncode, 0, dangling_run.stderr)
+        self.assertFalse(dangling_target.exists())
+        self.assertTrue((file_attack_doc / "carlos" / "billing" / "readme.txt").is_symlink())
 
 
 if __name__ == "__main__":

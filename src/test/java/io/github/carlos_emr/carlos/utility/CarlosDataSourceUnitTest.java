@@ -3481,6 +3481,196 @@ class CarlosDataSourceUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @Test
+    void shouldRejectOperationalCallsAndUnwrap_whenLeaseIsQuarantinedAfterEvictionFailure() throws Exception {
+        var evictionFailure = new IllegalStateException("eviction failed quarantine test");
+        try (var pool = new CarlosDataSource()) {
+            pool.setUrl("jdbc:h2:mem:quarantined_gate_" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
+            pool.setMaxTotal(1);
+            var lease = pool.getConnection();
+            var statement = lease.createStatement();
+
+            var ref = hikariReference(pool);
+            var realHikari = ref.get();
+            var failingHikari = spy(realHikari);
+            doThrow(evictionFailure).doCallRealMethod().when(failingHikari).evictConnection(any());
+            ref.set(failingHikari);
+            try {
+                assertThatThrownBy(() -> pool.invalidateConnection(lease)).isSameAs(evictionFailure);
+                // Quarantined lease must block all operational SQL, setters, and vendor unwrap.
+                assertThatThrownBy(lease::createStatement)
+                        .isInstanceOf(SQLException.class)
+                        .extracting(e -> ((SQLException) e).getSQLState())
+                        .isEqualTo("08003");
+                assertThatThrownBy(() -> lease.prepareStatement("SELECT 1"))
+                        .isInstanceOf(SQLException.class)
+                        .extracting(e -> ((SQLException) e).getSQLState())
+                        .isEqualTo("08003");
+                assertThatThrownBy(() -> lease.setAutoCommit(false))
+                        .isInstanceOf(SQLException.class)
+                        .extracting(e -> ((SQLException) e).getSQLState())
+                        .isEqualTo("08003");
+                assertThatThrownBy(() -> lease.unwrap(org.h2.jdbc.JdbcConnection.class))
+                        .isInstanceOf(SQLException.class)
+                        .extracting(e -> ((SQLException) e).getSQLState())
+                        .isEqualTo("08003");
+                assertThat(statement.isClosed()).isTrue();
+                assertThatThrownBy(() -> statement.executeQuery("SELECT 1"))
+                        .isInstanceOf(SQLException.class)
+                        .extracting(e -> ((SQLException) e).getSQLState())
+                        .isEqualTo("08003");
+                // Quarantine recovery via close() still evicts and releases the lease cleanly.
+                lease.close();
+                assertThat(lease.isClosed()).isTrue();
+            } finally {
+                ref.set(realHikari);
+            }
+        }
+    }
+
+    @Test
+    void shouldSynchronouslyAbortPhysicalSession_whenInvalidatingPoolConnection() throws Exception {
+        var latestAborted = new AtomicReference<AtomicBoolean>();
+        var latestCloseBlocked = new AtomicReference<CountDownLatch>();
+        var releaseClose = new CountDownLatch(1);
+        var latestPhysical = new AtomicReference<Connection>();
+
+        try (var pool = new CarlosDataSource() {
+            @Override
+            protected CarlosConnectionFactory createConnectionFactory() {
+                return () -> {
+                    var aborted = new AtomicBoolean();
+                    var closedByClose = new AtomicBoolean();
+                    var closeBlocked = new CountDownLatch(1);
+                    var physical = mock(Connection.class);
+                    // Model MariaDB Connector/J StandardClient.close(): sets closed=true before blocking on QuitPacket.
+                    // If abort() ran after HikariCP's async closeConnectionExecutor began close(), abort() would be skipped.
+                    when(physical.isClosed()).thenAnswer(call -> aborted.get() || closedByClose.get());
+                    when(physical.isValid(anyInt())).thenAnswer(call -> !aborted.get() && !closedByClose.get());
+                    when(physical.getAutoCommit()).thenReturn(true);
+                    doAnswer(call -> {
+                        if (!closedByClose.get()) {
+                            aborted.set(true);
+                        }
+                        return null;
+                    }).when(physical).abort(any());
+                    doAnswer(call -> {
+                        closedByClose.set(true);
+                        closeBlocked.countDown();
+                        releaseClose.await(5, TimeUnit.SECONDS);
+                        return null;
+                    }).when(physical).close();
+                    latestAborted.set(aborted);
+                    latestCloseBlocked.set(closeBlocked);
+                    latestPhysical.set(physical);
+                    return physical;
+                };
+            }
+        }) {
+            pool.setMaxTotal(1);
+            pool.setMinIdle(1);
+            var lease = pool.getConnection();
+            // Hikari may replenish minimumIdle as soon as this entry leaves the pool.
+            var aborted = latestAborted.get();
+            var physical = latestPhysical.get();
+            var closeBlocked = latestCloseBlocked.get();
+            // Even when HikariCP's async closeConnectionExecutor runs close() concurrently,
+            // invalidateConnection() must abort the physical connection synchronously BEFORE eviction.
+            pool.invalidateConnection(lease);
+            assertThat(aborted).isTrue();
+            verify(physical, org.mockito.Mockito.atLeastOnce()).abort(any());
+            assertThat(closeBlocked.await(5, TimeUnit.SECONDS)).isTrue();
+            releaseClose.countDown();
+        } finally {
+            releaseClose.countDown();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldFreePoolSlotAndPropagateDriverError_whenPhysicalAbortAlwaysFails(boolean abortLease) throws Exception {
+        var driver = new AtomicReference<Connection>();
+        try (var pool = singleSlotPool(driver)) {
+            var lease = pool.getConnection();
+            var original = driver.get();
+            var abortError = new AbstractMethodError("synthetic driver abort error");
+            doThrow(abortError).when(original).abort(any());
+
+            if (abortLease) {
+                assertThatThrownBy(() -> lease.abort(Runnable::run)).isSameAs(abortError);
+            } else {
+                assertThatThrownBy(() -> pool.invalidateConnection(lease)).isSameAs(abortError);
+            }
+            assertThat(lease.isClosed()).isTrue();
+            assertThat(CarlosDataSource.isConnectionTracked(lease)).isFalse();
+            assertThat(pool.getNumActive()).isZero();
+            try (var replacement = pool.getConnection()) {
+                assertThat(driver.get()).isNotSameAs(original);
+                assertThat(replacement.isValid(1)).isTrue();
+            }
+        }
+    }
+
+    @Test
+    void shouldRetryQuarantinedEviction_whenPhysicalAbortAndPoolEvictionBothFail() throws Exception {
+        var driver = new AtomicReference<Connection>();
+        try (var pool = singleSlotPool(driver)) {
+            var lease = pool.getConnection();
+            var abortError = new AssertionError("synthetic fatal abort error");
+            doThrow(abortError).when(driver.get()).abort(any());
+            var ref = hikariReference(pool);
+            var realHikari = ref.get();
+            var failingHikari = spy(realHikari);
+            var evictionFailure = new IllegalStateException("eviction failed");
+            doThrow(evictionFailure).when(failingHikari).evictConnection(any());
+            ref.set(failingHikari);
+            try {
+                assertThatThrownBy(() -> pool.invalidateConnection(lease))
+                        .isSameAs(evictionFailure).hasSuppressedException(abortError);
+                assertThat(CarlosDataSource.isConnectionQuarantined(lease)).isTrue();
+                assertThat(CarlosDataSource.isConnectionTracked(lease)).isTrue();
+            } finally {
+                ref.set(realHikari);
+            }
+            assertThatThrownBy(lease::close).isSameAs(abortError);
+            assertThat(CarlosDataSource.isConnectionTracked(lease)).isFalse();
+            assertThat(pool.getNumActive()).isZero();
+        }
+    }
+
+    @Test
+    void shouldRejectUnpooledCdsMaintenanceConnection_whenDataSourceIsClosed() throws Exception {
+        var pool = new CarlosDataSource();
+        pool.setUrl("jdbc:h2:mem:closed_unpooled_cds_" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
+        pool.close();
+
+        assertThatThrownBy(pool::openUnpooledCdsMaintenanceConnection)
+                .isInstanceOf(SQLException.class)
+                .extracting(e -> ((SQLException) e).getSQLState())
+                .isEqualTo("08003");
+        assertThatThrownBy(pool::enableCdsMetadataGuard)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("closed");
+    }
+
+    @Test
+    void shouldNotPersistCdsAdmissionState_whenPoolHasActiveConnections() throws Exception {
+        try (var pool = new CarlosDataSource()) {
+            pool.setUrl("jdbc:h2:mem:atomic_cds_state_" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
+            pool.setMaxTotal(1);
+            var state = new io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionState("FAKE-atomic");
+            try (var lease = pool.getConnection()) {
+                assertThat(lease).isNotNull();
+                assertThatThrownBy(() -> pool.installCdsAdmissionState(state))
+                        .isInstanceOf(IllegalStateException.class)
+                        .hasMessageContaining("drained connection pool");
+                assertThat(pool.getCdsAdmissionState()).isNull();
+            }
+            pool.installCdsAdmissionState(state);
+            assertThat(pool.getCdsAdmissionState()).isSameAs(state);
+        }
+    }
+
     private Connection track(Connection delegate) {
         return CarlosDataSource.trackConnection(delegate);
     }

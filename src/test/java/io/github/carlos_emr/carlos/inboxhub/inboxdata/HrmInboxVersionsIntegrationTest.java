@@ -20,6 +20,7 @@ import io.github.carlos_emr.carlos.commn.dao.InboxCategoryDao;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
+import io.github.carlos_emr.carlos.config.DaoCacheSupport;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
@@ -57,7 +58,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * The Inbox Hub's rows, pages and sidebar counts for hospital reports with several versions.
@@ -338,22 +341,31 @@ class HrmInboxVersionsIntegrationTest extends CarlosTestBase {
 
     @Test
     void shouldCountAndDateTheReportsItLists_whenAReportArrivesLongAfterItsDate() throws Exception {
-        int late = report("FAKE-1", "20261201080000", "S", 1);
-        int prompt = report("FAKE-2", "20261209080000", "S", 9);
-        dates(late, "2026-12-01 08:30:00", "2026-12-20 23:45:00");
-        dates(prompt, "2026-12-09 08:30:00", "2026-12-09 10:00:00");
-        route(late, PROVIDER, 0);
-        route(prompt, PROVIDER, 0);
+        try (var _ = DaoCacheSupport.openRequestScope()) {
+            // Warm the default in a committed transaction without affecting later tests.
+            var earlierLookup = new TransactionTemplate(transactions);
+            earlierLookup.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            earlierLookup.setReadOnly(true);
+            earlierLookup.executeWithoutResult(_ -> preferences.findPreferenceByName(
+                    SystemPreferences.LAB_DISPLAY_PREFERENCE_KEYS.inboxDateSearchType));
 
-        assertDatedRows("2026-12-01", "2026-12-01", late + " 2026-12-01 08:30:00");
-        assertDatedRows("2026-12-20", "2026-12-20");
-        assertDatedRows("", "", prompt + " 2026-12-09 08:30:00", late + " 2026-12-01 08:30:00");
+            int late = report("FAKE-1", "20261201080000", "S", 1);
+            int prompt = report("FAKE-2", "20261209080000", "S", 9);
+            dates(late, "2026-12-01 08:30:00", "2026-12-20 23:45:00");
+            dates(prompt, "2026-12-09 08:30:00", "2026-12-09 10:00:00");
+            route(late, PROVIDER, 0);
+            route(prompt, PROVIDER, 0);
 
-        searchByDateReceived();
+            assertDatedRows("2026-12-01", "2026-12-01", late + " 2026-12-01 08:30:00");
+            assertDatedRows("2026-12-20", "2026-12-20");
+            assertDatedRows("", "", prompt + " 2026-12-09 08:30:00", late + " 2026-12-01 08:30:00");
 
-        assertDatedRows("2026-12-01", "2026-12-01");
-        assertDatedRows("2026-12-20", "2026-12-20", late + " 2026-12-20 23:45:00");
-        assertDatedRows("", "", late + " 2026-12-20 23:45:00", prompt + " 2026-12-09 10:00:00");
+            searchByDateReceived();
+
+            assertDatedRows("2026-12-01", "2026-12-01");
+            assertDatedRows("2026-12-20", "2026-12-20", late + " 2026-12-20 23:45:00");
+            assertDatedRows("", "", late + " 2026-12-20 23:45:00", prompt + " 2026-12-09 10:00:00");
+        }
     }
 
     @Test
