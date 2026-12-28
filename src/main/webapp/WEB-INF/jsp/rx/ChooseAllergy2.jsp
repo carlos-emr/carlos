@@ -283,7 +283,7 @@
                                         <div class="LeftMargin">
                                             <c:choose>
                                                 <c:when test="${requestScope.allergySearchUnavailable}">
-                                                    <div role="alert"><fmt:message key="RxDrugInfo.unavailable"/></div>
+                                                    <div role="alert"><fmt:message key="rx.allergyDialog.msgSearchUnavailable"/></div>
                                                 </c:when>
                                                 <c:when test="${empty allergies}">
                                                     Search returned no results. Revise your search and try again.

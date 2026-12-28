@@ -291,7 +291,7 @@ class RxPageOutputEncodingJspIntegrationTest {
     void shouldDistinguishAnUnavailableAllergySearchFromNoMatches() throws Exception {
         Document unavailable = render("ChooseAllergy2.jsp",
                 request -> request.setAttribute("allergySearchUnavailable", Boolean.TRUE));
-        assertThat(unavailable.select("#searchResultsContainer [role=alert]").text()).contains("DrugRef is unavailable");
+        assertThat(unavailable.select("#searchResultsContainer [role=alert]").text()).contains("Try a more specific search term or try again later");
         assertThat(unavailable.text()).doesNotContain("Search returned no results");
 
         Document empty = render("ChooseAllergy2.jsp", request -> {});
