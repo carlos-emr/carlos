@@ -174,11 +174,12 @@ class CapturedRecordReaderUnitTest {
     void shouldIgnoreOnlyTheImportersNullableRecoveryId_whenResolvingCapturedColumns() throws Exception {
         var visit = new Visit(SampleRourke.plan(directory, "2017"));
         String table = visit.source.key();
-        var columns = new HashMap<>(visit.metadata.get(table).columns());
-        for (String name : List.of("import_archived_id", "import_archived_other")) {
+        var original = visit.metadata.get(table).columns();
+        for (String name : List.of("import_archived_id", "IMPORT_ARCHIVED_ID", "import_archived_\u0131d", "import_archived_other")) {
+            var columns = new HashMap<>(original);
             columns.put(name, new LiveTable.Column(name, "int", false, true, null, false, false, null, 0, 0, 0, 0));
             visit.metadata.put(table, new LiveTable(table, true, columns));
-            if (name.equals("import_archived_id")) assertThat(visit.read().ref().id()).isEqualTo(42);
+            if (name.equals("import_archived_id") || name.equals("IMPORT_ARCHIVED_ID")) assertThat(visit.read().ref().id()).isEqualTo(42);
             else assertThatThrownBy(visit::read).isInstanceOf(StorageMismatch.class);
         }
     }

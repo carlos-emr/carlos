@@ -19,6 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.store;
 
+import com.google.common.base.Ascii;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.Question;
 import io.github.carlos_emr.carlos.form.engine.plan.Storage;
@@ -212,7 +213,7 @@ record MappedLayout(HistorySource source, Storage storage, Scope record, Map<Str
      * so a package cannot interpret an absent recovery value as a captured SQL null. */
     private static LiveTable withoutImportedNumber(LiveTable table, String id) {
         String copy = IMPORTED_NUMBER + id;
-        var column = table.columns().values().stream().filter(c -> copy.equalsIgnoreCase(c.name())).findFirst();
+        var column = table.columns().values().stream().filter(c -> Ascii.equalsIgnoreCase(copy, c.name())).findFirst();
         if (column.isEmpty() || !column.get().nullable() || column.get().generated()) return table;
         var columns = new LinkedHashMap<>(table.columns());
         columns.remove(column.get().name());
