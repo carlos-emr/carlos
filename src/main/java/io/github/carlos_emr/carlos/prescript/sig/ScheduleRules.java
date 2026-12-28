@@ -185,7 +185,8 @@ final class ScheduleRules {
             return complaint;
         }
         int everyDay = scan.schedules.everyDay(i);
-        if (everyDay > 0 && scan.schedules.dayTimes.listsTimes(everyDay)) {
+        if (everyDay > 0 && (scan.schedules.dayTimes.listsTimes(everyDay)
+                || nextToEachMeal(scan, everyDay))) {
             scan.enter(Mode.DOSING);
             return everyDay;                                                       // "daily with breakfast and supper"
         }
@@ -262,6 +263,15 @@ final class ScheduleRules {
         boolean everyDay = tokens.is(i, "every") && tokens.is(i + 1, "the") && tokens.is(i + 2, "days");
         return (everyDay || tokens.is(current.next(), "maximum", "max")) && previous.isDailyRate()
                 && current.phrase().isDailyRate() && !previous.sameRate(current.phrase());
+    }
+
+    /** In {@code before each meal every day}, “every day” describes the days, not the number of doses. */
+    private static boolean nextToEachMeal(SigPhraseScan scan, int next) {
+        if (scan.last() instanceof SigPhrase.WithMeals meals && meals.each()) {
+            return true;
+        }
+        PhraseMatch<SigPhrase.WithMeals> meals = scan.timings.meals(next);
+        return meals != null && meals.phrase().each();
     }
 
     /** {@code BID with food every day}: the days of a schedule that says how often a day, with no other dose near. */

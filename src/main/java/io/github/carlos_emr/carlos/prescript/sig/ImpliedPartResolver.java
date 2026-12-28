@@ -134,8 +134,8 @@ final class ImpliedPartResolver {
             if (dose.schedule == null && dose.isOnce()) {
                 dose.schedule = ofSingleDose(dose, step.course);
             }
-            if (dose.schedule == null && dose.meals != null && dose.meals.each()) {
-                dose.schedule = Schedule.rate(3, 1);
+            if (dose.meals != null && dose.meals.each()) {
+                resolveMealSchedule(dose);
             }
             if (dose.schedule == null && step.course != null && step.course.nights()) {
                 dose.schedule = Schedule.at(Set.of(DayMoment.Part.BEDTIME));
@@ -154,6 +154,18 @@ final class ImpliedPartResolver {
                 doubts.accept(SigDoubt.NUMBER_UNCLEAR);                            // "1 tab BID x 10 days. 20 tabs/10 days"
             }
             only.schedule = before.schedule;
+        }
+    }
+
+    /** “Each meal” supplies the rate on treatment days. A stated rate already counts those meals. */
+    private void resolveMealSchedule(StepDraft.TimedDose dose) {
+        if (dose.schedule == null) {
+            dose.schedule = Schedule.rate(3, 1);
+        } else if (dose.schedule.often() == null) {
+            dose.schedule = ScheduleCombiner.with(dose.schedule, Schedule.rate(3, 1));
+            if (dose.schedule == null) {
+                doubts.accept(SigDoubt.SCHEDULES_DIFFER);
+            }
         }
     }
 

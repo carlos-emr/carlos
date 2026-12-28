@@ -51,6 +51,38 @@ class SigParserUnitTest {
     private static final int LONGER_THAN_READ = 9_000;
 
     @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "Take 1 tablet with each meal on weekdays for 2 weeks   | TID 5 days weekly | 30",
+            "Take 1 tablet on weekdays with each meal for 2 weeks   | TID 5 days weekly | 30",
+            "Take 1 tablet with each meal except Sunday for 2 weeks | TID 6 days weekly | 36",
+            "Take 1 tablet with each meal every other day x 14 days | TID every 2 days  | 21",
+            "Take 1 tablet before each meal every day for 7 days    | TID               | 21",
+            "Take 1 tablet every day with each meal for 7 days      | TID               | 21",
+            "Take 1 tablet with each meal daily for 7 days          | TID               | 21",
+            "Take 1 tablet with each meal TID on weekdays x 2 weeks | TID 5 days weekly | 30",
+            "Take 1 tablet with each meal and at bedtime x 7 days   | QID               | 28",
+            "Take 1 tablet with meals on weekdays x 2 weeks         | 5 days weekly     | 10",
+            "Take 1 tablet BID with meals x 7 days                  | BID               | 14"
+    })
+    void shouldCountMealsOncePerTreatmentDay(String directions, String frequency, String quantity) {
+        ParsedSig answer = SigParser.parse(directions, ProductContext.ofForm("TABLET"));
+
+        assertThat(answer.frequencyCode()).isEqualTo(frequency);
+        assertThat(answer.suggestedQuantityText()).isEqualTo(quantity);
+        assertThat(answer.noQuantityReason()).isNull();
+    }
+
+    @Test
+    void shouldWithholdMealCountWhenTheSchedulesCannotBeCombined() {
+        ParsedSig answer = SigParser.parse("1 tablet with each meal every 3 days for 2 weeks",
+                ProductContext.ofForm("TABLET"));
+
+        assertThat(answer.frequencyCode()).isEmpty();
+        assertThat(answer.suggestedQuantityText()).isEmpty();
+        assertThat(answer.noQuantityReason()).isEqualTo(NoQuantityReason.TWO_READINGS);
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {
             "Take 6 tablets once daily x 4 weeks. NOT DAILY.",
             "NOT DAILY. Take 1 tab daily x 7 days",
