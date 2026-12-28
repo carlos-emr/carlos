@@ -98,6 +98,13 @@ class ScheduleUnitTest {
         "1/2 tab on Mondays and Fridays for 11 days starting Monday                               | 2",
         "1 tab on Mon, Tue and Wed for 3 days starting Monday then 2 tabs on Thu and Fri for 2 days | 7",
         "1 tab Mon to Fri, 2 tabs Sat and Sun for 10 days starting Friday, max 2 tablets daily     | 14",
+        "1 tab daily except 2 tablets every Monday for 8 weeks                                      | 64",
+        "1 tab on Mondays and 2 tablets on all other days for 8 weeks                               | 104",
+        "1 tab every Monday and 2 tablets the rest of the week for 8 weeks                         | 104",
+        "1 tab once daily in the morning and once daily at night on Monday for 8 weeks             | 16",
+        "1 tab in the morning and 2 at bedtime, on Mondays for 8 weeks                             | 24",
+        "1 tab in the morning, at 2 pm and 8 pm on Mondays for 8 weeks                              | 24",
+        "1 tab twice fortnightly for 8 weeks                                                       | 8",
         "1 tab on Mondays and Tuesdays for 10 days starting Monday, max 1 tab every 2 days         | 0",
         "1 tab every 2 weeks on Monday for 15 days starting Monday                                  | 0",
         "1 tab on Mon and Tue for 10 days. Check blood pressure starting Monday.                     | 0"
@@ -105,6 +112,74 @@ class ScheduleUnitTest {
     void shouldCountActualDays_forEachDoseAndLimit(String words, int expected) {
         ParsedSig answer = SigParser.parse(words, ProductContext.ofForm("TABLET"));
         assertThat(answer.suggestedQuantity()).isEqualTo(expected);
+    }
+
+    @ParameterizedTest(name = "{0} -> {1} tablets")
+    @CsvSource(delimiter = '|', value = {
+        "every other Monday                                             | 4  | Q2Week",
+        "every other Monday and every other Wednesday                   | 8  | 2 days weekly alternate weeks",
+        "every second Tuesday and every 2nd Thursday                    | 8  | 2 days weekly alternate weeks",
+        "every other Mon, every other Wed and every other Fri           | 12 | 3 days weekly alternate weeks",
+        "every other Monday and 1 tablet every other Wednesday          | 8  | 2 days weekly alternate weeks",
+        "every other Monday and 1 tablet every Wednesday                | 12 | ''",
+        "every other Monday and 2 tablets every other Wednesday         | 12 | ''"
+    })
+    void shouldKeepDistinctWeekdays_whenCountingAlternateWeeks(String schedule, int count, String code) {
+        ParsedSig answer = SigParser.parse("Take 1 tablet " + schedule + " for 8 weeks",
+                ProductContext.ofForm("TABLET"));
+
+        assertThat(answer.suggestedQuantityText()).isEqualTo(Integer.toString(count));
+        assertThat(answer.frequencyCode()).isEqualTo(code);
+        assertThat(answer.calendarDependent()).isTrue();
+        assertThat(answer.saveBlocker()).isNull();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', value = {
+        "every other Monday and every other Wednesday for 7 weeks                   | DAYS_OFF",
+        "every other Monday and Wednesday for 8 weeks                               | TWO_READINGS",
+        "every other Monday every other Wednesday for 8 weeks                       | TWO_READINGS",
+        "every other Monday each week for 8 weeks                                   | TWO_READINGS",
+        "every other Monday or every other Wednesday for 8 weeks                    | TWO_READINGS",
+        "every other Monday and every other Monday for 8 weeks                      | TWO_READINGS",
+        "every other Monday and every other Wednesday weekly for 8 weeks            | TWO_READINGS",
+        "every other Monday and every other Wednesday for 8 weeks, max 1 tab weekly | OVER_MAXIMUM",
+        "every other Monday and every other Wednesday for 8 weeks. Dispense 4 tabs  | DISPENSED_DIFFERS",
+        "every other Monday for 8 weeks, hold the next dose                         | MAY_CHANGE",
+        "every other Monday for 8 weeks. Hold the next dose.                        | MAY_CHANGE",
+        "every other Monday and 2 tablets the rest of the week for 8 weeks          | TWO_READINGS",
+        "weekly and 2 tablets on all other days for 8 weeks                         | TWO_READINGS",
+        "daily for 8 weeks, skip every other Monday                                 | TWO_READINGS",
+        "daily except 2 tablets every other Monday for 8 weeks                      | TWO_READINGS",
+        "every other Monday and 2 tablets on all other days for 8 weeks             | TWO_READINGS"
+    })
+    void shouldWithholdTheCount_whenAlternateWeekPatternsCannotBeReconciled(String words, NoQuantityReason reason) {
+        ParsedSig answer = SigParser.parse("Take 1 tablet " + words, ProductContext.ofForm("TABLET"));
+
+        assertThat(answer.suggestedQuantityText()).isEmpty();
+        assertThat(answer.noQuantityReason()).isEqualTo(reason);
+    }
+
+    @Test
+    void shouldRejectUnsupportedUnions_whenAddingNamedWeekdays() {
+        Schedule monday = read("every other Monday");
+        Schedule wednesday = read("every other Wednesday");
+        assertThat(ScheduleCombiner.and(monday, monday)).isNull();
+        assertThat(ScheduleCombiner.and(monday, read("every Wednesday"))).isNull();
+        assertThat(ScheduleCombiner.and(ScheduleCombiner.with(monday, read("BID")), wednesday)).isNull();
+        assertThat(ScheduleCombiner.and(monday, ScheduleCombiner.with(wednesday, read("BID")))).isNull();
+        assertThat(ScheduleCombiner.and(read("every 3 weeks on Monday"), read("every 3 weeks on Wednesday"))).isNull();
+    }
+
+    @Test
+    void shouldWithholdRepeatedOrConflictingTimes_whenTheyCannotBeAdded() {
+        ProductContext tablet = ProductContext.ofForm("TABLET");
+        assertThat(SigParser.parse("Take 1 tablet now and stat", tablet).noQuantityReason())
+                .isEqualTo(NoQuantityReason.MAY_CHANGE);
+        assertThat(SigParser.parse("Take 1 tablet at 8 am and 1 at 8 pm, TID for 8 weeks", tablet)
+                .noQuantityReason()).isEqualTo(NoQuantityReason.TWO_READINGS);
+        assertThat(SigParser.parse("Take 1 tablet in the morning, at 9 am and 3 pm for 8 weeks", tablet)
+                .noQuantityReason()).isEqualTo(NoQuantityReason.TWO_READINGS);
     }
 
     @Test

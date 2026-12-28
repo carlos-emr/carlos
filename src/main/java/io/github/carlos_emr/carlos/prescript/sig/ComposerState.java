@@ -29,7 +29,9 @@ import io.github.carlos_emr.carlos.prescript.sig.SigPhrase.Maximum;
 import java.time.DayOfWeek;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Encapsulated step-draft timeline and whole-direction state coordinated across
@@ -44,6 +46,7 @@ final class ComposerState {
     private final List<Doubtful> doubts = new ArrayList<>();
     private final List<Maximum> maxima = new ArrayList<>();
     private final List<String> routes = new ArrayList<>();
+    private final Set<SigPhrase.ExcludedFrequency> excludedFrequencies = new HashSet<>();
     private final List<Site> excludedSites = new ArrayList<>();
 
     private StepDraft step = new StepDraft();
@@ -423,7 +426,36 @@ final class ComposerState {
         return cycle ? ScheduleCombiner.with(step.onlyDose().schedule, Schedule.cycle(on, on + daysOff)) : null;
     }
 
+    void excludeFrequency(SigPhrase.ExcludedFrequency excluded) {
+        excludedFrequencies.add(excluded);
+    }
+
+    /** Check the final schedule so that "daily on Mondays" is weekly, and NOT DAILY is consistent. */
+    private boolean contradictsWarning(Schedule schedule) {
+        return schedule != null && !schedule.isOnce()
+                && excludedFrequencies.stream().anyMatch(warning -> contradicts(warning, schedule));
+    }
+
+    private static boolean contradicts(SigPhrase.ExcludedFrequency warning, Schedule schedule) {
+        if (!warning.moments().isEmpty()) {
+            return !Collections.disjoint(warning.moments(), schedule.moments());
+        }
+        if (!warning.everyDay()) {
+            // “BID on Mondays” is still twice on each treatment day.
+            Schedule rate = warning.days() == 1 && warning.times() > 1 && schedule.parts() != null
+                    ? schedule.parts().often() : schedule;
+            return rate.times() == warning.times() && rate.days() == warning.days();
+        }
+        // Intervals of up to 24 hours cover every day. BID every other day does not.
+        return schedule.isHourly() ? schedule.times() >= schedule.days()
+                : schedule.days() == 1 || (long) schedule.days() * schedule.timesADay() == schedule.times();
+    }
+
     SigReading toReading(List<SigReading.Step> read) {
+        if (!excludedFrequencies.isEmpty() && read.stream().flatMap(each -> each.doses().stream())
+                .anyMatch(dose -> contradictsWarning(dose.schedule()))) {
+            doubt(SigDoubt.CONFLICTING_FREQUENCIES);
+        }
         return new SigReading(read, method, List.copyOf(routes), onBody, asNeeded,
                 onOccasion, cycles, daysOff, again, againAfter,
                 List.copyOf(maxima), dispensed, List.copyOf(doubts));

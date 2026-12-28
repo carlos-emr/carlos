@@ -83,6 +83,7 @@ final class SigPhraseText {
             case SigPhrase.DayHeader header -> "for " + of(header.course());
             case SigPhrase.Again _ -> "once more";
             case SigPhrase.StepDown down -> "less " + down.by() + " " + name(down.unit()) + " every " + down.everyDays() + " days";
+            case SigPhrase.ExcludedFrequency rate -> "not " + rate.times() + "/" + rate.days() + rate.moments();
             case SigPhrase.ExcludedSite excluded -> "not " + of(excluded.site());
             case SigPhrase.WholeDose whole -> whole.ofNext() ? "in total:" : "in total";
             case SigPhrase.WakingHours _ -> "while awake";

@@ -421,10 +421,32 @@ final class NoteRules {
         }
         int rest = tokens.skip(i, "do", "don't", "dont", "never", "no", "not", "take", "give", "use", "apply", "it",
                 "this", "dose", "doses");
+        int at = tokens.skip(rest, "avoid", "taking", "to", "be", "taken", "administer");
+        PhraseMatch<Schedule> denied = excludedRate(scan, i, at);
+        if (denied != null) {
+            Schedule rate = denied.phrase();
+            boolean everyDay = rate.days() == 1 && rate.times() == 1
+                    && tokens.is(at, "daily", "everyday", "every", "each");
+            scan.add(new SigPhrase.ExcludedFrequency(rate.times(), rate.days(), everyDay, rate.moments()));
+            scan.openNegatedNote();
+            return denied.next();
+        }
         if (scan.hasStarted() && scan.cycles.isRest(rest)) {
             scan.doubt(SigDoubt.DAYS_OFF, i);
         }
         return scan.note(i);
+    }
+
+    /** A warning about monitoring, such as “no daily BP checks”, does not change dosing. */
+    private static PhraseMatch<Schedule> excludedRate(SigPhraseScan scan, int i, int at) {
+        SigTokens tokens = scan.tokens;
+        if (!tokens.is(i, "not", "never", "don't", "dont", "avoid", "no")
+                && !(tokens.is(i, "do") && tokens.is(i + 1, "not"))) {
+            return null;
+        }
+        PhraseMatch<Schedule> denied = scan.schedules.schedule(at);
+        return denied != null && (denied.phrase().isRate() || denied.phrase().isMoments())
+                && !scan.notes.isMeasured(at) ? denied : null;
     }
 
     /** {@code in pain}, {@code you have pain}, and {@code pain} alone, but not {@code pain persists}. */
@@ -543,6 +565,9 @@ final class NoteRules {
         }
         boolean stop = tokens.is(i, "stop", "discontinue");
         if (stop) {
+            if (conflictingStop(scan, i)) {
+                scan.doubt(SigDoubt.LENGTHS_DIFFER, i);
+            }
             scan.add(new SigPhrase.Stop());
         }
         int cycleRepeat = tokens.is(again, "repeat")
@@ -564,6 +589,60 @@ final class NoteRules {
             scan.openAdvisoryNote();
         }
         return i + 1;
+    }
+
+    /**
+     * An unconditional “stop after 1 dose” or “discontinue in 3 days” can contradict a written course.
+     * A stop alone never supplies a missing length. Only accept matching endpoints for a single course.
+     */
+    private static boolean conflictingStop(SigPhraseScan scan, int i) {
+        SigTokens tokens = scan.tokens;
+        int at = tokens.skip(i + 1, "taking", "it", "this", "medication");
+        if (!tokens.is(at, "after", "in") || scan.conditions.isConditionalClause(i)) {
+            return false;
+        }
+        if (!scan.has(Course.class) && !scan.has(SigPhrase.DoseCount.class)) {
+            return false;
+        }
+        int number = tokens.skip(at + 1, "the");
+        PhraseMatch<Course> length = scan.courses.plainLength(number);
+        if (length != null) {
+            return !matchesCourseDays(scan, length.phrase().days());
+        }
+        if (tokens.isNumber(number) && tokens.in(number + 1, SigVocabulary.HOUR_WORDS)) {
+            ExactAmount hours = tokens.at(number).value();
+            return !matchesCourseDays(scan, hours.dividedBy(ExactAmount.of(ScheduleCodes.HOURS_A_DAY)));
+        }
+        SigToken token = tokens.at(number);
+        int ordinal = token.isWord() && token.wholeValue() > 0
+                ? token.wholeValue() : SigVocabulary.ORDINALS.getOrDefault(token.word(), 0);
+        if (tokens.is(number + 1, "dose")) {
+            if (tokens.is(number, "a", "next")) {
+                return !matchesDoseCount(scan, 1);
+            }
+            if (ordinal > 0) {
+                return !matchesDoseCount(scan, ordinal);
+            }
+        }
+        AmountParser.Range count = scan.amounts.range(ordinal == 1 ? number + 1 : number);
+        return count != null && tokens.is(count.next(), "dose", "doses")
+                && (!count.min().sameValue(count.max()) || count.whole() <= 0 || !matchesDoseCount(scan, count.whole()));
+    }
+
+    private static boolean matchesCourseDays(SigPhraseScan scan, ExactAmount days) {
+        return scan.countOf(Course.class) == 1 && scan.last(Course.class).days().sameValue(days);
+    }
+
+    private static boolean matchesDoseCount(SigPhraseScan scan, int count) {
+        SigPhrase.DoseCount doses = scan.last(SigPhrase.DoseCount.class);
+        if (doses != null) {
+            return scan.countOf(SigPhrase.DoseCount.class) == 1 && doses.count() == count;
+        }
+        if (scan.countOf(Course.class) != 1 || scan.countOf(Schedule.class) != 1) {
+            return false;
+        }
+        ExactAmount times = scan.last(Course.class).administrations(scan.last(Schedule.class));
+        return times != null && times.wholeValue() == count;
     }
 
     private static boolean hasRegularSchedule(SigPhraseScan scan) {

@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.prescript.sig;
 
 import java.time.DayOfWeek;
+import java.util.Set;
 
 /**
  * One part of a direction that has one meaning.
@@ -39,8 +40,15 @@ sealed interface SigPhrase permits Dose, Schedule, Site, Course, SigPhrase.Metho
         SigPhrase.Doubtful, SigPhrase.Stop,
         SigPhrase.WithMeals, SigPhrase.DaysOff, SigPhrase.RepeatedCourse, SigPhrase.Cycles, SigPhrase.DayHeader,
         SigPhrase.Again, SigPhrase.StepDown, SigPhrase.StartDay,
-        SigPhrase.ExcludedSite, SigPhrase.WholeDose, SigPhrase.WakingHours, SigPhrase.Divided, SigPhrase.SingleDose,
-        SigPhrase.OnBody, SigPhrase.ForSleep, SigPhrase.Supply {
+        SigPhrase.ExcludedFrequency, SigPhrase.ExcludedSite, SigPhrase.WholeDose, SigPhrase.WakingHours,
+        SigPhrase.Divided, SigPhrase.SingleDose, SigPhrase.OnBody, SigPhrase.ForSleep, SigPhrase.Supply {
+
+    /** A rate ruled out by the writer. "Not daily" excludes every day, "not once daily" a specific rate. */
+    record ExcludedFrequency(int times, int days, boolean everyDay, Set<DayMoment> moments) implements SigPhrase {
+        public ExcludedFrequency {
+            moments = Set.copyOf(moments);
+        }
+    }
 
     /**
      * The first day of a course, independent of the weekdays on which a dose is given.

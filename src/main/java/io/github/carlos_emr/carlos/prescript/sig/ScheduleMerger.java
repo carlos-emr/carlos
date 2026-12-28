@@ -279,6 +279,10 @@ final class ScheduleMerger {
         if (link == Link.AND && known.isOnce()) {
             state.doubt(SigDoubt.MAY_REPEAT);                                      // "now and stat"
         }
+        if (link == Link.AND && !known.weekdays().isEmpty() && known.weekdays().equals(stated.weekdays())
+                && known.days() == 2 * ScheduleCodes.WEEK) {
+            state.doubt(SigDoubt.SAME_DAY_TWICE);
+        }
         if (both.doubt() != null && known.doubt() == null && stated.doubt() == null) {
             state.doubt(both.doubt());
         }
@@ -293,8 +297,11 @@ final class ScheduleMerger {
             state.current().schedule = stated;
             return;
         }
-        Schedule sum = !ended && (link == Link.AND || link == Link.COMMA && stated.times() > 1)
-                && known.isMoments() && stated.isMoments() ? ScheduleCombiner.and(known, stated) : null;
+        boolean times = known.isMoments() && stated.isMoments() && (link == Link.AND
+                || link == Link.COMMA && stated.times() > 1);
+        boolean alternateDays = known.days() == 2 * ScheduleCodes.WEEK && stated.days() == known.days()
+                && (link == Link.AND || link == Link.COMMA);
+        Schedule sum = !ended && (times || alternateDays) ? ScheduleCombiner.and(known, stated) : null;
         if (sum != null) {
             state.current().schedule = sum;                                        // "in the morning and 2 pm"
             return;
@@ -416,6 +423,9 @@ final class ScheduleMerger {
         Set<DayOfWeek> taken = EnumSet.noneOf(DayOfWeek.class);
         for (StepDraft.TimedDose other : state.step().doses) {
             if (other != state.current() && other.schedule != null) {
+                if (!other.schedule.weekdays().isEmpty() && other.schedule.days() != ScheduleCodes.WEEK) {
+                    state.doubt(SigDoubt.OTHER_DAYS);
+                }
                 taken.addAll(other.schedule.weekdays());
             }
         }

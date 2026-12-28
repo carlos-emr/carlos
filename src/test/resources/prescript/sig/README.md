@@ -5,10 +5,14 @@ a licence that lets us pass them on. Nobody may add text from the records of a c
 
 | Folder or file | What it holds | What a difference means |
 | --- | --- | --- |
-| `answer-key/` | Directions with the answer they should get. The column `reader` holds a second, independent reading; it is empty in 403 of 8,657 rows. Rows where the parser conservatively withholds a known quantity (`UNREAD_TEXT`) keep the true quantity and arithmetic in `quantity`/`working` and record `gap=none`. **No clinician has checked these answers yet** | The build fails. Nobody edits an answer to make a test pass |
+| `answer-key/` | Directions with the answer they should get. The column `reader` holds a second, independent reading; it is empty in 408 of 8,662 rows. Rows where the parser conservatively withholds a known quantity (`UNREAD_TEXT`) keep the true quantity and arithmetic in `quantity`/`working` and record `gap=none`. **No clinician has checked these answers yet** | The build fails. Nobody edits an answer to make a test pass |
 | `gate-directions.tsv` | Regression gate sets (known errors, dropped release tests, day-by-day schedules, everyday and fresh directions, count-changing sentences, and harmless remarks). **No clinician has checked these answers yet** | Any wrong quantity fails the build |
 | `recorded/` | Directions from other people, marked `recorded, not checked`: they show changes and never count as right | Look at every changed number before the file is written again |
 | `decisions.tsv` | The reading rules and their reasons. The column `change` in the key names the rule that a row follows. **No clinician has approved them yet** | A new rule needs the approval of a clinician |
+
+The five [PR #7602 regression cases](answer-key/review-7602.tsv) are synthetic CARLOS examples under AGPL-3.0-or-later.
+They cover a warning that agrees or conflicts with the schedule, distinct weekdays in a fortnight and a conflicting stop.
+The [language design notes](../../../../../docs/rx/sig-language-coverage.md) describe the limits of the published samples.
 
 ## Text from other people
 

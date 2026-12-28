@@ -97,6 +97,10 @@ final class SigStepComposer {
                 state.markSingleDose(single.loading());
                 return;
             }
+            case SigPhrase.ExcludedFrequency excluded -> {
+                state.excludeFrequency(excluded);
+                return;
+            }
             case SigPhrase.ExcludedSite excluded -> {
                 state.addExcludedSite(excluded.site());
                 return;

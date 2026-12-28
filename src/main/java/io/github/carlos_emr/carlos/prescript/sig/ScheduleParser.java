@@ -547,9 +547,9 @@ final class ScheduleParser {
         if (SigVocabulary.DAY_PARTS.containsKey(tokens.at(at).word())) {
             return new PhraseMatch<>(Schedule.everyDays(2), at + 1);
         }
-        DayOfWeek weekday = SigVocabulary.WEEKDAYS.get(tokens.at(at).word());
+        DayOfWeek weekday = weekday(at);
         if (weekday != null) {
-            return new PhraseMatch<>(Schedule.rate(1, 14), at + 1);
+            return new PhraseMatch<>(Schedule.onAlternateWeeks(EnumSet.of(weekday)), at + 1);
         }
         Integer days = SigVocabulary.DAYS_IN.get(tokens.at(at).word());
         int week = afterOfTheWeek(at + 1);

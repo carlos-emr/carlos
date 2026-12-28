@@ -72,6 +72,21 @@ class StagedSigCalculatorNoticeUnitTest {
     }
 
     @Test
+    void shouldWithdrawThePreviousCountAndBlockSave_whenDirectionsContradictAWarning() {
+        card.setDrugForm("TABLET");
+        read("Take 6 tablets once weekly x 4 weeks. NOT DAILY.");
+        assertThat(card.getDispenseQuantityText()).isEqualTo("24");
+        String conflict = "Take 6 tablets once daily x 4 weeks. NOT DAILY.";
+        read(conflict);
+        assertThat(card.getDispenseQuantityText()).isEmpty();
+        assertThat(StagedSigNoticeFormatter.saveBlockerMessage(conflict, card, request)).isNotBlank();
+
+        RxUtil.applyQuantityText(card, "24");
+        card.claimQuantity();
+        assertThat(StagedSigNoticeFormatter.saveBlockerMessage(conflict, card, request)).isNotBlank();
+    }
+
+    @Test
     void shouldLeaveQuantityBlank_whenDirectionsAreDeletedOnACalculatedCard() {
         read(COUNTED);
         assertThat(card.getDispenseQuantityText()).isEqualTo("14");

@@ -548,8 +548,7 @@ final class ConditionParser {
         if (days == null || days.phrase().weekdays().isEmpty() || days.phrase().weekdays().size() == 7) {
             return null;
         }
-        return new PhraseMatch<>(Schedule.on(EnumSet.complementOf(EnumSet.copyOf(days.phrase().weekdays()))),
-                days.next());
+        return new PhraseMatch<>(otherWeekdays(days.phrase()), days.next());
     }
 
     /**
@@ -585,6 +584,13 @@ final class ConditionParser {
         if (days == null || days.phrase().weekdays().isEmpty() || days.phrase().weekdays().size() == 7) {
             return null;
         }
-        return new PhraseMatch<>(Schedule.on(EnumSet.complementOf(EnumSet.copyOf(days.phrase().weekdays()))), i + 1);
+        return new PhraseMatch<>(otherWeekdays(days.phrase()), i + 1);
+    }
+
+    /** Skipping every other Monday still leaves some Mondays. A weekly complement cannot express that. */
+    private static Schedule otherWeekdays(Schedule excluded) {
+        return excluded.days() == ScheduleCodes.WEEK
+                ? Schedule.on(EnumSet.complementOf(EnumSet.copyOf(excluded.weekdays())))
+                : Schedule.otherDays(0).doubted(SigDoubt.OTHER_DAYS);
     }
 }

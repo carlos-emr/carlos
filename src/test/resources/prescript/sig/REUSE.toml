@@ -21,6 +21,7 @@ path = [
   "answer-key/round-2.tsv",
   "answer-key/round-3.tsv",
   "answer-key/tests-7327.tsv",
+  "answer-key/review-7602.tsv",
   "decisions.tsv",
 ]
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"

@@ -1,0 +1,90 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GNU Affero General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.prescript.sig;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** Checks that a stop instruction cannot silently contradict the prescribed duration. */
+@Tag("unit")
+@Tag("prescription")
+@DisplayName("Stopping a course of treatment")
+class SigStopInstructionUnitTest {
+
+    private static final ProductContext TABLET = ProductContext.ofForm("TABLET");
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "Take 1 tab daily x 7 days. Stop after 1 dose",
+            "Take 1 tab daily x 7 days. Discontinue after 1 day",
+            "Take 1 tab daily x 7 days. Stop after the first dose",
+            "Take 1 tab daily x 7 days. Stop after the first 2 doses",
+            "Take 1 tab daily x 7 days. Stop after the 3rd dose",
+            "Take 1 tab daily x 7 days. Stop after the next dose",
+            "Take 1 tab daily x 7 days. Stop after 1-2 doses",
+            "Take 1 tab daily x 7 days. Stop after 24 hours",
+            "Take 1 tab BID for a week then stop after 7 doses",
+            "Take 1 tab BID x 7 days. Stop taking it in 3 days",
+            "Take 1 tab daily x 7 doses. Stop after 3 doses",
+            "Take 1 tab daily x 7 doses. Stop after 3 days",
+            "Take 1 tab daily x 7 days. Stop after 3 days. Dispense 7 tablets"
+    })
+    void shouldWithholdQuantityAndDuration_whenStopContradictsCourse(String directions) {
+        ParsedSig answer = SigParser.parse(directions, TABLET);
+
+        assertThat(answer.suggestedQuantityText()).isEmpty();
+        assertThat(answer.noQuantityReason()).isEqualTo(NoQuantityReason.LENGTH_UNCLEAR);
+        assertThat(answer.durationSpecifiedByUser()).isFalse();
+        assertThat(answer.suggestionSites()).isZero();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "Take 1 tab BID x 7 days. Stop after 14 doses, 14",
+            "Take 1 tab daily x 7 doses. Stop after 7 doses, 7",
+            "Take 1 tab daily x 7 days. Stop after the seventh dose, 7",
+            "Take 1 tab daily x 7 days. Stop after 1 week, 7",
+            "Take 1 tab BID x 2 days. Stop after 48 hours, 4",
+            "Take 1 tab daily x 7 days. Stop after 3 days if dizzy, 7",
+            "Take 1 tab daily x 7 days. May stop after 3 days, 7",
+            "Take 1 tab daily x 7 days. Do not stop after 3 days, 7",
+            "Take 1 tab daily x 7 days then stop, 7"
+    })
+    void shouldKeepQuantity_whenStopMatchesOrIsConditional(String directions, int expected) {
+        assertThat(SigParser.parse(directions, TABLET).suggestedQuantity()).isEqualTo(expected);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Take 1 tab BID. Stop after 7 days", "Take 1 tab BID. Stop after 1 dose"})
+    void shouldNotInferLength_whenOnlyTheStopIsTimed(String directions) {
+        ParsedSig answer = SigParser.parse(directions, TABLET);
+
+        assertThat(answer.suggestedQuantityText()).isEmpty();
+        assertThat(answer.noQuantityReason()).isEqualTo(NoQuantityReason.NO_LENGTH);
+    }
+}

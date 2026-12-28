@@ -1,0 +1,6 @@
+directions	form	strength	name	quantity	reason	dose	frequency	length	question	working	reader	note
+Take 6 tablets once daily x 4 weeks. NOT DAILY.	TABLET	2.5 mg	METHOTREXATE	none	TWO_READINGS	6		4 W	FREQUENCY			The daily schedule contradicts the warning.
+Take 6 tablets once weekly x 4 weeks. NOT DAILY.	TABLET	2.5 mg	METHOTREXATE	24		6	Q1Week	4 W		6*4		The warning agrees with weekly dosing.
+Prendre un comprimé par jour pendant 7 jours. Pas tous les jours.	TABLET			none	TWO_READINGS	1		7 D	FREQUENCY			The two daily instructions contradict each other.
+Take 1 tablet every other Monday and every other Wednesday for 8 weeks	TABLET			8		1	2 days weekly alternate weeks	8 W		2*4		Four Mondays and four Wednesdays.
+Take 1 tab daily x 7 days. Stop after 1 dose	TABLET			none	LENGTH_UNCLEAR	1	OD					The stop instruction contradicts the duration.

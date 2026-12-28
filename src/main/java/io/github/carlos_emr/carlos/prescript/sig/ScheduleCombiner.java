@@ -63,6 +63,7 @@ final class ScheduleCombiner {
         }
         boolean times = first.isMoments() && second.isMoments();
         boolean days = !first.weekdays().isEmpty() && !second.weekdays().isEmpty()
+                && first.days() == second.days()
                 && first.timesADay() == 1 && second.timesADay() == 1
                 && first.times() == first.weekdays().size() && second.times() == second.weekdays().size();
         if (times) {
@@ -70,10 +71,19 @@ final class ScheduleCombiner {
             return all.addAll(second.moments()) && all.size() == first.moments().size() + second.moments().size()
                     ? Schedule.at(all) : null;
         }
-        Set<DayOfWeek> all = days ? EnumSet.copyOf(first.weekdays()) : Set.of();
-        return days && all.addAll(second.weekdays())
-                && all.size() == first.weekdays().size() + second.weekdays().size()
-                ? Schedule.on(all) : null;
+        if (!days) {
+            return null;
+        }
+        Set<DayOfWeek> all = EnumSet.copyOf(first.weekdays());
+        all.addAll(second.weekdays());
+        if (all.size() != first.weekdays().size() + second.weekdays().size()) {
+            return null;
+        }
+        return switch (first.days()) {
+            case ScheduleCodes.WEEK -> Schedule.on(all);
+            case 2 * ScheduleCodes.WEEK -> Schedule.onAlternateWeeks(all);
+            default -> null;
+        };
     }
 
     /**
@@ -275,7 +285,8 @@ final class ScheduleCombiner {
         }
         if (days.sameRate(rate)) {
             // "3 times weekly on Mon, Wed, Fri", "every other day (every 48 hours)"
-            return days;
+            // Two named days per fortnight do not amount to a dose every week.
+            return days.weekdays().isEmpty() || days.days() == rate.days() ? days : null;
         }
         if (holds(days, rate)) {
             return outside(days, rate);                                            // "weekly for 3 weeks, 1 week off"

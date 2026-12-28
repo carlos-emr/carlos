@@ -50,6 +50,59 @@ class SigParserUnitTest {
     private static final String EYE_DROPS = "OPHTHALMIC SOLUTION";
     private static final int LONGER_THAN_READ = 9_000;
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "Take 6 tablets once daily x 4 weeks. NOT DAILY.",
+            "NOT DAILY. Take 1 tab daily x 7 days",
+            "Take 1 tablet twice daily x 7 days. Not BID.",
+            "Take 1 tablet weekly x 4 weeks. NOT WEEKLY",
+            "Take 1 tab once daily (not daily) x 7 days",
+            "Take 1 tab daily x 7 days. Do not take every day",
+            "Take 1 tab daily x 7 days. Avoid taking daily",
+            "Take 1 tab daily x 7 days. Not to be taken daily",
+            "Take 1 tab every 5 hours x 10 days. NOT DAILY",
+            "Take 1 tab 7 days per week for 7 days. NOT DAILY",
+            "Take 1 tab BID x 1 week. NOT DAILY",
+            "Take 1 tab twice daily on Mondays x 4 weeks. Not BID",
+            "Take 1 tablet daily x 7 days. Do not administer daily",
+            "Take 1 tab at bedtime x 7 days. Not at bedtime",
+            "Take 1 tablet daily x 7 days. Not every 24 hours",
+            "Prendre un comprimé par jour pendant 7 jours. Pas chaque jour.",
+            "Take 1 tablet daily x 7 days. Pas tous les jours."
+    })
+    void shouldBlockSaveAndClearFrequency_whenAWarningDeniesTheSchedule(String written) {
+        ParsedSig answer = tablets(written);
+        assertThat(answer.saveBlocker()).isEqualTo(SigClarification.FREQUENCY);
+        assertThat(answer.frequencyCode()).isEmpty();
+        assertThat(answer.suggestedQuantityText()).isEmpty();
+        assertThat(answer.suggestionSites()).isZero();
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "Take 1 tab BID every other day x 14 days. NOT DAILY | 14",
+            "Take 1 tablet daily on Mondays for 4 weeks. NOT DAILY | 4",
+            "Take 1 tablet twice daily x 7 days. Not once daily | 14",
+            "Take 1 tab every 36 hours x 7 days. NOT DAILY | 5",
+            "Take 1 tab daily x 7 days. Check BP weekly, not daily | 7",
+            "Take 1 tab daily x 7 days. No daily BP checks | 7",
+            "Take 1 tab in the morning x 7 days. Not at bedtime | 7",
+            "Take 1 tablet once. NOT DAILY | 1",
+            "Prendre un comprimé par semaine pendant 4 semaines. Pas tous les jours. | 4"
+    })
+    void shouldRetainTheCourse_whenTheWarningIsConsistent(String written, int expected) {
+        ParsedSig answer = tablets(written);
+        assertThat(answer.suggestedQuantity()).isEqualTo(expected);
+        assertThat(answer.saveBlocker()).isNull();
+    }
+
+    @Test
+    void shouldLeaveFrequencyMissing_whenThereIsOnlyAWarning() {
+        ParsedSig answer = tablets("Take 1 tablet. NOT DAILY.");
+        assertThat(answer.noQuantityReason()).isEqualTo(NoQuantityReason.NO_FREQUENCY);
+        assertThat(answer.saveBlocker()).isNull();
+    }
+
     @Test
     void shouldRetainLaterDoses_whenComparingWrittenCourses() {
         assertThat(SigParser.hasMultipleDosingSteps(null)).isFalse();

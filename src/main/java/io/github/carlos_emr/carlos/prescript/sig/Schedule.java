@@ -247,6 +247,13 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
                 ScheduleCodes.ordered(weekdays), null);
     }
 
+    /** Named weekdays in a fortnight. Retain the calendar even when the saved code is simply Q2Week. */
+    static Schedule onAlternateWeeks(Set<DayOfWeek> weekdays) {
+        String code = weekdays.size() == 1 ? "Q2Week" : ScheduleCodes.daysWeekly(weekdays.size()) + " alternate weeks";
+        return new Schedule(code, Basis.DAYS, weekdays.size(), 2 * WEEK, 1, Set.of(),
+                ScheduleCodes.ordered(weekdays), null);
+    }
+
     /**
      * A number of days in each week, without saying which.
      *
