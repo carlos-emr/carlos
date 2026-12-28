@@ -106,6 +106,19 @@ class CompatibilityJaxbProviderUnitTest {
     }
 
     @Test
+    void shouldReturnSafe400Json_whenSpringSkipsConversionForAnEmptyXmlBody() {
+        var empty = new MockHttpInputMessage(new byte[0]);
+        empty.getHeaders().setContentType(MediaType.APPLICATION_XML);
+        assertThatThrownBy(() -> provider.handleEmptyBody(null, empty, null, Item.class, CompatibilityJaxbProvider.class))
+                .isInstanceOfSatisfying(RestBadRequestException.class, failure -> {
+                    assertThat(failure.getStatus()).isEqualTo(400);
+                    var response = failure.getResponse();
+                    assertThat(response.getHeaders().getContentType()).isEqualTo(MediaType.APPLICATION_JSON);
+                    assertThat((String) response.getBody()).contains("VALIDATION_ERROR", "Malformed XML request payload.");
+                });
+    }
+
+    @Test
     void shouldDeclineUnboundListElementsButAcceptDeclaredXmlElements() {
         var parameter = List.class.getTypeParameters()[0];
         assertThat(provider.canRead(parameter, List.class, MediaType.APPLICATION_XML)).isFalse();
@@ -126,6 +139,9 @@ class CompatibilityJaxbProviderUnitTest {
 
     @Test
     void shouldLimitApplicationWildcardToXmlReadersAndWriters() {
+        assertThat(provider.getSupportedMediaTypes()).containsExactly(
+                MediaType.APPLICATION_XML, MediaType.TEXT_XML, MediaType.parseMediaType("application/*+xml"));
+        assertThat(provider.canRead(Item.class, null)).isTrue();
         assertThat(provider.canRead(Item.class, Item.class, MediaType.TEXT_XML)).isTrue();
         var vendorXml = MediaType.parseMediaType("application/vnd.carlos.rx+XML;charset=UTF-8");
         assertThat(provider.canRead(Item.class, Item.class, vendorXml)).isTrue();
@@ -172,6 +188,15 @@ class CompatibilityJaxbProviderUnitTest {
                     .isInstanceOf(RestBadRequestException.class);
             org.mockito.Mockito.verify(xml).close();
         }
+    }
+
+    @Test
+    void shouldKeepListItemsInOrder_whenSeparatedByXmlWhitespace() {
+        var items = new ParameterizedTypeReference<List<Item>>() { };
+        String xml = "<items><item><value>first</value></item>\n  <item><value>second</value></item></items>";
+        var result = (List<?>) readList(items, MediaType.APPLICATION_XML, xml.getBytes(StandardCharsets.UTF_8));
+        assertThat(result).extracting(Item.class::cast).extracting(item -> item.value)
+                .containsExactly("first", "second");
     }
 
     @Test
