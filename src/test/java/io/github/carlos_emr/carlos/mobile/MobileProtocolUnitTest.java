@@ -358,6 +358,9 @@ class MobileProtocolUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @CsvSource({
+            "client_id, other-client, invalid_request",
+            "redirect_uri, https://app.example/other, invalid_request",
+            "response_type, unsupported, unsupported_response_type",
             "response_mode, fragment, invalid_request",
             "code_challenge_method, plain, invalid_request",
             "code_challenge, short, invalid_request",

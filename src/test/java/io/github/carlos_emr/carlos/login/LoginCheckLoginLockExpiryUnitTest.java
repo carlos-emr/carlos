@@ -536,6 +536,28 @@ class LoginCheckLoginLockExpiryUnitTest {
         assertThat(LoginCheckLogin.ipFound(WAN_IP)).isFalse();
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldReportTheCommittedLockToOneId_whenAnIpv6ReservationReachesTheLimit(boolean perAccount) {
+        CarlosProperties.getInstance().setProperty("login_lock", Boolean.toString(perAccount));
+        String address = "2001:db8:123:4::11";
+        var check = new LoginCheckLogin();
+        try {
+            for (int i = 0; i < MAX_FAILED_TIMES; i++) {
+                assertThat(check.isBlockAndReserve(address, USER_NAME)).isFalse();
+                assertThat(check.isLockedOut(address, USER_NAME)).isFalse();
+                check.updateLoginList(address, USER_NAME);
+            }
+            assertThat(check.isLockedOut(address, USER_NAME)).isTrue();
+            assertThat(check.isLockedOut("2001:db8:123:4::22", USER_NAME)).isTrue();
+            assertThat(check.isLockedOut("2001:db8:123:5::11", USER_NAME)).isFalse();
+            assertThat(check.isLockedOut(address, "other-user")).isEqualTo(!perAccount);
+        } finally {
+            check.releaseReservedAttempt();
+            check.unlock(perAccount ? USER_NAME : address);
+        }
+    }
+
     @Test
     @DisplayName("should normalize IPv6 addresses to /64 across lockout tracking and unlock")
     void shouldCollapseIpv6AddressesToSlash64_acrossLockoutAndUnlock() {

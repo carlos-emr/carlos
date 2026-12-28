@@ -427,6 +427,11 @@ public final class LoginCheckLogin {
         return bBlock;
     }
 
+    private static Object lockoutKey(String ip, String userName, boolean useUsernameLock) {
+        String address = normalizeLockoutIp(ip);
+        return useUsernameLock ? new AccountAddressKey(userName, address) : address;
+    }
+
     /**
      * Whether counted failures have locked this address, or this user name at it. Unlike
      * {@link #isBlock(String, String)} it leaves out attempts that are still being checked, so the
@@ -442,11 +447,11 @@ public final class LoginCheckLogin {
         }
         boolean useUsernameLock = CarlosProperties.getInstance()
                 .getProperty(PROP_LOGIN_LOCK, "").trim().equals("true");
+        Object key = lockoutKey(ip, userName, useUsernameLock);
         LoginList lockList = lockList();
         synchronized (LOCK_LIST_MONITOR) {
             removeExpired(lockList, new GregorianCalendar());
-            LoginInfoBean entry = (LoginInfoBean) lockList.get(
-                    useUsernameLock ? new AccountAddressKey(userName, ip) : ip);
+            LoginInfoBean entry = (LoginInfoBean) lockList.get(key);
             return entry != null && entry.getStatus() == 0;
         }
     }
@@ -497,8 +502,7 @@ public final class LoginCheckLogin {
             maxFailedTimes = 1;
         }
 
-        String normalizedIp = normalizeLockoutIp(ip);
-        Object key = useUsernameLock ? new AccountAddressKey(userName, normalizedIp) : normalizedIp;
+        Object key = lockoutKey(ip, userName, useUsernameLock);
         LoginList lockList = lockList();
         long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(reservationWaitMillis);
         AttemptReservation reservation = null;
