@@ -176,9 +176,13 @@ class RxAllergyCsrfJspRegressionTest {
     void shouldReportFailedDialogueRequests_whenAllergyPageAjaxFails() throws IOException {
         String jsp = normalizeWhitespace(Files.readString(SHOW_ALLERGIES_JSP, StandardCharsets.UTF_8));
         int ajax = indexOfRequired(jsp, "$.ajax({ url: path,");
-        int errorHandler = indexOfRequired(jsp, "error: function (xhr) { reportAllergyRequestFailure(path,");
-
-        assertThat(errorHandler).as("the dialogue request needs an error handler").isGreaterThan(ajax);
+        String request = jsp.substring(ajax, indexOfRequired(jsp, "function reportAllergyRequestFailure("));
+        int errorHandler = indexOfRequired(request, "error: function (xhr) {");
+        String onError = request.substring(errorHandler);
+        assertThat(onError).as("only the current search should clear results and report its failure").containsSubsequence(
+                "if (isSearch && searchId !== latestAllergySearch) return;",
+                "if (isSearch) { $(target).empty(); }",
+                "reportAllergyRequestFailure(path, xhr ? xhr.status : 0);");
         assertThat(jsp).contains("if (found.length === 0) { reportAllergyRequestFailure(path, 200); return false; }");
     }
 
