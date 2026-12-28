@@ -37,7 +37,7 @@
     Edits the prescribing session provider's favorite medication templates.
     The parameter-free GET renders this page. Saving posts favoriteId and the edited
     dose, duration/unit, quantity, repeat and instruction fields to updateFavorite2.
-    Duration options retain the saved unit independently from its numeric duration.
+    Duration options retain the saved unit independently from its duration text.
     All free-text medication fields are encoded for their HTML output context.
     Each editable control has a row-specific id and an associated accessible label.
 
@@ -151,10 +151,6 @@
                 }
                 if (!validDose(takeMaxField)) {
                     alert('Incorrect entry in field Take Max.');
-                    err = true;
-                }
-                if (duration.trim() && isNaN(duration)) {
-                    alert('Incorrect entry in field Duration.');
                     err = true;
                 }
                 if (quantity.length < 1) {
@@ -350,7 +346,11 @@
                                                         String savedFrequency = f.getFrequencyCode();
                                                         boolean catalogued = java.util.Arrays.stream(freq)
                                                                 .anyMatch(code -> code.getFreqCode().equals(savedFrequency));
-                                                        if (savedFrequency != null && !savedFrequency.isBlank() && !catalogued) {
+                                                        if (savedFrequency == null || savedFrequency.isBlank()) {
+                                                    %>
+                                                    <option value="" selected="selected"></option>
+                                                    <%
+                                                        } else if (!catalogued) {
                                                     %>
                                                     <option value="<%= SafeEncode.forHtmlAttribute(savedFrequency) %>" selected="selected"><%= SafeEncode.forHtmlContent(savedFrequency) %></option>
                                                     <%
@@ -360,7 +360,7 @@
                                                     <option
                                                             value="<%= SafeEncode.forHtmlAttribute(freq[j].getFreqCode()) %>"
                                                             <%
-                                                                if (freq[j].getFreqCode().equals(savedFrequency)) {
+                                                                if (!freq[j].getFreqCode().isBlank() && freq[j].getFreqCode().equals(savedFrequency)) {
                                                             %>
                                                             selected="selected"
                                                             <%

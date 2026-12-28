@@ -170,3 +170,52 @@ test('an allergy save freezes edits and dialog changes until a failure restores 
     assert.equal(document.body.inert, false);
     assert.equal(button.disabled, false);
 });
+
+test('the calendar accepts partial allergy dates and draft cards restore the entered date precision', () => {
+    assert.match(reaction, /Calendar\.setup\(\{\s*inputField: "startDate",\s*partialDates: true/);
+    const card = read('jsp/carlosrx/prescribe.jsp');
+    for (const field of ['RxDate', 'WrittenDate']) {
+        assert.ok(card.includes('partialDates.getDatePartial(rx.get' + field + '(), rx.get' + field + 'Format())'));
+    }
+});
+
+test('a timeout before headers or while reading a save releases the allergy form and CPP row', async t => {
+    const dialog = require('../src/main/webapp/carlosrx/js/rx-allergy-dialog.js');
+    const cpp = require('../src/main/webapp/carlosrx/js/rx-hide-cpp.js');
+    let controller;
+    t.mock.method(AbortSignal, 'timeout', ms => {
+        assert.ok(ms > 0 && ms <= 60000);
+        controller = new AbortController();
+        return controller.signal;
+    });
+    for (const body of [false, true]) {
+        function fetch(url, {signal}) {
+            const stall = () => new Promise((resolve, reject) => {
+                signal.addEventListener('abort', () => reject(signal.reason));
+                controller.abort();
+            });
+            return body ? Promise.resolve({ok: true, text: stall, redirected: false}) : stall();
+        }
+        const document = {body: {}, dispatchEvent() {}};
+        const button = {};
+        const status = {};
+        const attributes = new Map();
+        const form = {action: '/carlosrx/addAllergy2', setAttribute: attributes.set.bind(attributes),
+            getAttribute: attributes.get.bind(attributes), removeAttribute: attributes.delete.bind(attributes),
+            querySelector: () => status, querySelectorAll: () => [button]};
+        const page = dialog.create({document, Event, URLSearchParams, FormData: class {}, fetch});
+        assert.equal(await page.save(form), 'failed');
+        assert.equal(controller.signal.aborted, true);
+        assert.equal(document.body.inert, false);
+        assert.equal(button.disabled, false);
+        assert.ok(status.textContent);
+        const checkbox = {checked: true};
+        let reloads = 0;
+        assert.equal(await cpp.save({checkbox, fetch, alert() {}, prescriptId: '42', reload() { reloads++; }}), false);
+        assert.equal(controller.signal.aborted, true);
+        assert.equal(cpp.isPending('42'), false);
+        assert.equal(checkbox.disabled, false);
+        assert.equal(checkbox.checked, false);
+        assert.equal(reloads, 1);
+    }
+});

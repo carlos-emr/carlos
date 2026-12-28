@@ -867,11 +867,64 @@ test('pharmacy editor waits for the requested record and serializes submissions 
         state.savePharmacy();
         assert.equal(requests.length, 1);
         assert.ok(requests[0].url.endsWith(editingPharmacy ? 'method=save' : 'method=add'));
-        requests[0].fail();
+        requests[0].fail({status: 400, responseJSON: {errors: {pharmacyFax: 'invalid'}}});
         state.savePharmacy();
-        assert.equal(requests.length, 2);
-        requests[1].done({id: '7', success: true});
+        assert.equal(requests.length, 2, 'validation failed before the write');
+        requests[1].fail({status: 0});
         state.savePharmacy();
-        assert.equal(requests.length, 2);
+        if (editingPharmacy) {
+            assert.equal(requests.length, 3);
+            requests[2].done({id: '7'});
+            state.savePharmacy();
+            assert.equal(requests.length, 3);
+        } else {
+            assert.equal(requests.length, 2, 'a lost response may follow a committed addition');
+            assert.equal(submit.disabled, true);
+        }
+    }
+});
+
+test('a malformed pharmacy addition response leaves the form locked for reconciliation', () => {
+    const page = read('WEB-INF/jsp/carlosrx/ManagePharmacy2.jsp');
+    const begin = page.indexOf('let pharmacySaving');
+    const requests = [];
+    const submit = {disabled: false};
+    const form = {elements: {pharmacyFax: {value: '5551234'}}};
+    const $ = () => ({val: () => 'Example', serialize: () => 'form'});
+    $.post = (url, data, done) => ({fail() { requests.push(done); }});
+    const alerts = [];
+    const state = {editingPharmacy: false, $, alert: msg => alerts.push(msg), window: {}, sanitizeAllElements() {},
+        document: {getElementById: id => id === 'pharmacyForm' ? form : submit}};
+    vm.runInNewContext(page.slice(begin, page.indexOf('</script>', begin)), state);
+    state.savePharmacy();
+    requests[0]({success: 'true'});
+    state.savePharmacy();
+    assert.equal(requests.length, 1);
+    assert.match(alerts[0], /msg_pharmacyIncomplete/);
+});
+
+test('the printed profile labels historical medications and each Info link stays in its drug cell', () => {
+    const profile = read('WEB-INF/jsp/carlosrx/PrintDrugProfile2.jsp');
+    assert.match(profile, /"HISTORICAL"\.equals\(importedStatus\).*SearchDrug\.msgInactive/);
+    const script = read('WEB-INF/jsp/carlosrx/StaticScript2.jsp');
+    const link = script.indexOf('/carlosrx/drugInfo?GN=', script.indexOf('if (drug.customName == null)'));
+    assert.ok(link > 0);
+    assert.ok(script.lastIndexOf('<td', link) > script.lastIndexOf('</td>', link));
+});
+
+test('both fax previews tell clinicians to save after insertion into the live encounter draft', () => {
+    for (const source of [view, read('WEB-INF/jsp/rx/ViewScript2.jsp')]) {
+        const start = source.indexOf('var inserted = chartSpace');
+        const end = source.indexOf('} else if (matchesRxChart', start);
+        assert.ok(start >= 0 && end > start);
+        for (const accepted of [true, false]) {
+            const alerts = [];
+            const state = {chartSpace: {pasteRxToEncounter: () => accepted}, matchesRxChart() {},
+                text: 'example', print: false, fax: true, pasteRx: true, alert: msg => alerts.push(msg)};
+            vm.runInNewContext('(function () {' + source.slice(start, end) + '})()', state);
+            assert.equal(alerts.length, accepted ? 1 : 0);
+            if (accepted) assert.match(alerts[0], /msg_noteDraft/);
+            else assert.equal(state.faxPasteCanRetry, true);
+        }
     }
 });

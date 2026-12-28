@@ -250,3 +250,26 @@ test('a redirect or truncated profile section cannot run scripts or reveal an in
         assert.equal(requests.length, 2);
     }
 });
+
+test('editing a favorite retains a text duration and a blank frequency', async () => {
+    const source = read('WEB-INF/jsp/carlosrx/EditFavorites2.jsp');
+    assert.match(source, /savedFrequency == null \|\| savedFrequency\.isBlank\(\)[^<]*<option value="" selected="selected">/);
+    const form = {};
+    const values = {FavoriteId: '13', FavoriteName: 'Renamed', CustomName: 'Drug', TakeMin: '1', TakeMax: '2',
+        FrequencyCode: '', Duration: '7-10', DurationUnit: 'D', Quantity: '20', Repeat: '0', Special: ''};
+    for (const [key, value] of Object.entries(values)) form['fld' + key + '1'] = {value, defaultValue: value};
+    form.fldNosubs1 = form.fldPrn1 = form.customInstr1 = {checked: false};
+    const success = {style: {}};
+    let data;
+    const state = {URLSearchParams, alert: assert.fail,
+        document: {forms: {DispForm: form}, getElementById: id => form[id] || success, querySelector: () => null},
+        fetch: async (url, options) => {
+            data = new URLSearchParams(options.body);
+            return {status: 204, text: async () => ''};
+        }};
+    vm.runInNewContext(source.slice(source.indexOf('function ajaxUpdateRow('), source.indexOf('function deleteRow(')), state);
+    await state.ajaxUpdateRow(1);
+    assert.equal(data.get('duration'), '7-10');
+    assert.equal(data.get('frequencyCode'), '');
+    assert.equal(success.style.display, 'block');
+});

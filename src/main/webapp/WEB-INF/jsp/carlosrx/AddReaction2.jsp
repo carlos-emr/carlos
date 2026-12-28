@@ -264,6 +264,7 @@
                                         <script type="text/javascript">
                                             Calendar.setup({
                                                 inputField: "startDate",
+                                                partialDates: true,
                                                 ifFormat: "%Y-%m-%d",
                                                 showsTime: false,
                                                 button: "startDateCal",

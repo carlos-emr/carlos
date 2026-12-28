@@ -353,6 +353,7 @@
                 <fmt:message key="ViewScript.js.msieNotPermitted"  var="msg_msieNotPermitted"/>
         <fmt:message key="ViewScript.js.signatureSent"     var="msg_signatureSent"/>
         <fmt:message key="carlosrx.print.noteRefused" var="msg_noteRefused"/>
+        <fmt:message key="carlosrx.print.noteDraft" var="msg_noteDraft"/>
         <fmt:message key="ViewScript.js.signatureDirty"    var="msg_signatureDirty"/>
         <fmt:message key="admin.configureFax.unsavedChangesPrompt" var="msg_leaveUnsaved"/>
         <fmt:message key="tickler.ticklerMain.errorNoteSaveFailed" var="msg_noteSaveFailed"/>
@@ -884,6 +885,10 @@
                                 faxPasteCanRetry = true; // editor explicitly reported no insertion
                                 if (print) alert('${carlos:forJavaScript(msg_noteRefused)}');
                                 return Promise.resolve(false);
+                            }
+                            // A live editor has the text in its draft. Only the clinician can save that note.
+                            if (fax && pasteRx && inserted === true) {
+                                alert('${carlos:forJavaScript(msg_noteDraft)}');
                             }
                             if (print) {
                                 printIframe();

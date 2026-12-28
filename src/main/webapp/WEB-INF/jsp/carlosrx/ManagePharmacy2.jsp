@@ -82,8 +82,8 @@
                 if (typeof HideSpin === 'function') HideSpin(true);
                 if (transport?.status === 400 && transport.responseJSON?.errors
                         && showPharmacyPhoneErrors(transport.responseJSON.errors)) return;
-                if (transport && transport.responseJSON
-                        && transport.responseJSON.error === 'INCOMPLETE_PHARMACY_UPDATE') {
+                if (/[?&]method=add(?:&|$)/.test(settings.url)
+                        || transport?.responseJSON?.error === 'INCOMPLETE_PHARMACY_UPDATE') {
                     alert('${carlos:forJavaScript(msg_pharmacyIncomplete)}');
                 } else {
                     alert('${carlos:forJavaScript(msg_pharmacyRefused)}');
@@ -185,13 +185,21 @@
                 }
                 $.post("<%= request.getContextPath() %>/carlosrx/managePharmacy?method=" + method,
                     data, function (result) {
-                        if (editingPharmacy ? result?.id : result?.success) {
+                        if (editingPharmacy ? result?.id : result?.success === true) {
                             window.top.location.reload();
-                        } else {
+                        } else if (editingPharmacy || (result?.success === false && result.errors)) {
                             allowRetry();
                             alert('${carlos:forJavaScript(msg_pharmacyRefused)}');
+                        } else {
+                            alert('${carlos:forJavaScript(msg_pharmacyIncomplete)}');
                         }
-                    }, "json").fail(allowRetry);
+                    }, "json").fail(function (transport) {
+                        // An add may already have committed. Only a validation refusal is safe
+                        // to resubmit without closing the form and checking the pharmacy list.
+                        if (editingPharmacy || (transport?.status === 400 && transport.responseJSON?.errors)) {
+                            allowRetry();
+                        }
+                    });
                 return false;
             }
         </script>

@@ -379,21 +379,20 @@
             var body = new win.URLSearchParams(formData(form, submitter));
             setBusy(form, true);
             showMessage(saveStatusRegion(form), '');
-            return win.fetch(form.action, {
-                method: 'POST',
-                body: body,
-                credentials: 'same-origin',
-                redirect: 'follow',
-                headers: {'Accept': 'text/html'}
-            }).then(function (response) {
-                // Drain the body before acting on the answer: a body left unread is cancelled
-                // (ERR_ABORTED) when the page navigates away, which reads as a failed request.
-                return response.text().then(function () {
-                    return response;
-                }, function () {
-                    return response;
+            async function postAllergy() {
+                const response = await win.fetch(form.action, {
+                    signal: AbortSignal.timeout(30000),
+                    method: 'POST',
+                    body: body,
+                    credentials: 'same-origin',
+                    redirect: 'follow',
+                    headers: {'Accept': 'text/html'}
                 });
-            }).then(function (response) {
+                // The same deadline covers the body. A stalled read cannot confirm this save.
+                await response.text();
+                return response;
+            }
+            return postAllergy().then(function (response) {
                 if (landedOnAllergyList(response)) {
                     // Leave the button disabled: the page is about to be replaced.
                     win.location.assign(response.url);

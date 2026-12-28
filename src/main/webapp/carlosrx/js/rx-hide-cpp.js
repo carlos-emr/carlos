@@ -38,6 +38,7 @@ var RxHideCpp = (function () {
         return Promise.resolve().then(function () {
             return options.fetch(options.url, {
                 method: 'POST',
+                signal: AbortSignal.timeout(30000),
                 headers: {
                     'Content-Type': 'application/x-www-form-urlencoded',
                     'X-Requested-With': 'XMLHttpRequest',

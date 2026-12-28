@@ -191,6 +191,7 @@
                                     <% } else if ("SUSPENDED".equals(importedStatus)) { %><fmt:message key="WriteScript.msgRxStatus.Suspended"/>
                                     <% } else if ("NEW".equals(importedStatus)) { %><fmt:message key="WriteScript.msgRxStatus.New"/>
                                     <% } else if ("CURRENT".equals(importedStatus)) { %><fmt:message key="SearchDrug.msgShowCurrent"/>
+                                    <% } else if ("HISTORICAL".equals(importedStatus)) { %><fmt:message key="SearchDrug.msgInactive"/>
                                     <% } else if (importedStatus != null) { %><fmt:message key="WriteScript.msgUnknown"/>
                                     <% } else if (drug.isCustomNote()) { %>&mdash;
                                     <% } else if (UniqueMedicationList.uncertainStatus(drug, partial)) { %><fmt:message key="WriteScript.msgUnknown"/>

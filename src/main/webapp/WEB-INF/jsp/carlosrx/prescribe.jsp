@@ -68,6 +68,8 @@
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.util.DrugPriceEstimate" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.util.RxUtil" %>
+<%@ page import="io.github.carlos_emr.carlos.commn.dao.PartialDateDao" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData" %>
 <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
@@ -96,6 +98,7 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
 
         if(listRxDrugs!=null){
 
+    PartialDateDao partialDates = SpringUtils.getBean(PartialDateDao.class);
     for(RxPrescriptionData.Prescription rx : listRxDrugs ){
          boolean carriedDirections = rx.hasCarriedDirections();
          // Only the numeric row key is interpolated into element IDs and event arguments.
@@ -104,8 +107,8 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
          int instructionRows    = instructions == null ? 1
                  : Math.max(1, Math.min(4, instructions.trim().split("\\r\\n|\\r|\\n", -1).length));
          String specialInstruction=rx.getSpecialInstruction();
-         String startDate       = RxUtil.DateToString(rx.getRxDate(), "yyyy-MM-dd");
-         String writtenDate     = RxUtil.DateToString(rx.getWrittenDate(), "yyyy-MM-dd");
+         String startDate       = partialDates.getDatePartial(rx.getRxDate(), rx.getRxDateFormat());
+         String writtenDate     = partialDates.getDatePartial(rx.getWrittenDate(), rx.getWrittenDateFormat());
          String lastRefillDate  = RxUtil.DateToString(rx.getLastRefillDate(), "yyyy-MM-dd");
          boolean customDrug = rx.usesCustomNameEditor();
          String customName      = rx.getCustomName();

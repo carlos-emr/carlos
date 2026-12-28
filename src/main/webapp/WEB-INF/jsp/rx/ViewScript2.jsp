@@ -356,6 +356,7 @@
         <fmt:message key="ViewScript.js.signatureDirty"    var="msg_signatureDirty"/>
         <fmt:message key="ViewScript.msgRemovePharmacyInfo" var="msg_removePharmacyInfo"/>
         <fmt:message key="carlosrx.print.noteRefused" var="msg_noteRefused"/>
+        <fmt:message key="carlosrx.print.noteDraft" var="msg_noteDraft"/>
         <fmt:message key="tickler.ticklerMain.errorNoteSaveFailed" var="msg_noteSaveFailed"/>
         <fmt:message key="SearchDrug.js.removeRefused" var="msg_removeRefused"/>
 
@@ -848,6 +849,10 @@
                                 faxPasteCanRetry = true; // editor explicitly reported no insertion
                                 if (print) alert('${carlos:forJavaScript(msg_noteRefused)}');
                                 return Promise.resolve(false);
+                            }
+                            // A live editor has the text in its draft. Only the clinician can save that note.
+                            if (fax && pasteRx && inserted === true) {
+                                alert('${carlos:forJavaScript(msg_noteDraft)}');
                             }
                             if (print) {
                                 printIframe();
