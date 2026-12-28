@@ -90,7 +90,6 @@ Standard CDC/WHO growth charts:
 - `EPDS_TWEAK.pdf` - Edinburgh Postnatal Depression Scale/TWEAK screening
 
 #### Utility Files
-- `a6blank.pdf` - Blank A6 paper template
 - `fundal_graph.png` - Fundal height graph image
 
 ### Continuation sheets
