@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Vector;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -65,12 +66,17 @@ class RxSearchAllergy2ActionUnitTest extends CarlosWebTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"missingName", "badCategory", "badEnvelope", "mixedPlaceholder"})
+    @ValueSource(strings = {"missingName", "badCategory", "badEnvelope", "mixedPlaceholder",
+            "badRow", "blankName", "missingId", "zeroId"})
     void shouldReportUnavailableForMalformedCatalogueResults(String kind) throws Exception {
         var placeholder = new Hashtable<>(Map.of("id", "0", "name", "None found"));
         try (var clients = mockConstruction(SimpleXmlRpcClient.class, (client, context) ->
                 when(client.execute(anyString(), any())).thenAnswer(call -> switch (kind) {
                     case "missingName" -> new Vector<>(List.of(new Hashtable<>(Map.of("id", 3))));
+                    case "badRow" -> new Vector<>(List.of("unexpected"));
+                    case "blankName" -> new Vector<>(List.of(Map.of("name", " ")));
+                    case "missingId" -> new Vector<>(List.of(Map.of("category", "13", "name", "Synthetic")));
+                    case "zeroId" -> new Vector<>(List.of(Map.of("category", "13", "name", "Synthetic", "id", 0)));
                     case "badCategory" -> new Vector<>(List.of(Map.of("id", 3, "name", "Synthetic", "category", "invalid")));
                     case "mixedPlaceholder" -> new Vector<>(List.of(placeholder, placeholder));
                     default -> new Hashtable<>();
@@ -100,6 +106,23 @@ class RxSearchAllergy2ActionUnitTest extends CarlosWebTestBase {
         }
     }
 
+    @Test
+    void shouldKeepGenericMatchesWithoutRequestingBrandClasses() throws Exception {
+        action.setType1(false);
+        action.setType2(true);
+        var generic = new Hashtable<>(Map.of("id", 8, "category", 11, "name", "Synthetic generic"));
+        try (var clients = mockConstruction(SimpleXmlRpcClient.class, (client, context) ->
+                when(client.execute(anyString(), any())).thenReturn(new Vector<>(List.of(generic))))) {
+            assertThat(action.execute()).isEqualTo("success");
+            assertThat(clients.constructed()).hasSize(1);
+            assertThat(mockResponse.getStatus()).isEqualTo(200);
+            assertThat((Allergy[]) mockRequest.getAttribute("allergies"))
+                    .extracting(Allergy::getDrugrefId).containsExactly("8");
+            assertThat((Map<?, ?>) mockRequest.getAttribute("drugClasses")).isEmpty();
+            assertThat(mockRequest.getAttribute("allergyClassesUnavailable")).isNull();
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"unavailable", "serverError", "placeholder", "mixed", "empty", "zeroFault", "found"})
     void shouldKeepBrandMatchesAndWarnOnlyWhenClassLookupFails(String answer) throws Exception {
@@ -114,7 +137,9 @@ class RxSearchAllergy2ActionUnitTest extends CarlosWebTestBase {
                         case "unavailable" -> throw new XmlRpcFaultException(42, "Unavailable");
                         case "placeholder" -> new Vector<>(List.of(new Hashtable<>(
                                 Map.of("pharm_cd_form_code", "", "pharmaceutical_cd_form", "None found"))));
-                        case "mixed" -> new Vector<>(List.of(drugClass, new Hashtable<>()));
+                        case "mixed" -> new Vector<>(List.of(drugClass, "unexpected", Map.of("name", " "),
+                                Map.of("name", "Missing brand", "id_class", 55),
+                                Map.of("name", "Missing class", "id_drug", 9)));
                         case "empty" -> new Vector<>();
                         case "serverError" -> throw new XmlRpcFaultException(0, "Database unavailable");
                         case "zeroFault" -> throw new XmlRpcFaultException(0, "No result");
@@ -131,8 +156,14 @@ class RxSearchAllergy2ActionUnitTest extends CarlosWebTestBase {
                     .isEqualTo(List.of("unavailable", "serverError", "placeholder", "mixed").contains(answer)
                             ? Boolean.TRUE : null);
             Map<?, ?> classes = (Map<?, ?>) mockRequest.getAttribute("drugClasses");
-            assertThat(classes.containsKey("9")).isEqualTo("found".equals(answer) || "mixed".equals(answer));
-            assertThat(classes.containsKey("null")).isFalse();
+            if ("found".equals(answer) || "mixed".equals(answer)) {
+                assertThat(classes).hasSize(1);
+                List<?> rows = (List<?>) classes.get("9");
+                assertThat(rows).hasSize(1);
+                assertThat((String[]) rows.getFirst()).containsExactly("55", "Synthetic class");
+            } else {
+                assertThat(classes).isEmpty();
+            }
         }
     }
 }
