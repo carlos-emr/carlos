@@ -5,6 +5,7 @@
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import java.util.Date;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
@@ -29,7 +30,7 @@ public class LabServiceDateCache {
     private static final int MAX_ENTRIES = 5_000;
     private static final long TTL_MINUTES = 10L;
 
-    private final Cache<String, Long> cache = Caffeine.newBuilder()
+    private final Cache<String, Optional<Long>> cache = Caffeine.newBuilder()
             .maximumSize(MAX_ENTRIES)
             .expireAfterWrite(TTL_MINUTES, TimeUnit.MINUTES)
             .build();
@@ -46,13 +47,14 @@ public class LabServiceDateCache {
         if (segmentId == null || segmentId.isBlank()) {
             return loader.get();
         }
-        // Both a missing date and a transient handler failure return null. Caffeine
-        // leaves null results uncached so the next chart load can retry.
-        Long epochMillis = cache.get(segmentId, ignored -> {
-            Date loaded = loader.get();
-            return loaded == null ? null : loaded.getTime();
-        });
-        return epochMillis == null ? null : new Date(epochMillis);
+        Optional<Long> epochMillis = cache.get(segmentId,
+                ignored -> Optional.ofNullable(loader.get()).map(Date::getTime));
+        if (epochMillis.isEmpty()) {
+            // A missing date can be a transient handler failure. Retry on the next
+            // render, without evicting a concurrent successful load for this ID.
+            cache.asMap().remove(segmentId, epochMillis);
+        }
+        return epochMillis.map(Date::new).orElse(null);
     }
 
     /**
