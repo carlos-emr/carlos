@@ -276,7 +276,7 @@ class RestTransferObjectDateShapeContractUnitTest {
         return node != null && node.isIntegralNumber() && node.longValue() == expected.getTime();
     }
 
-    /** The service classes the OAuth {@code restServices} Jersey application publishes, read from its XML. */
+    /** The service classes the OAuth {@code restServices} application publishes, read from its XML. */
     private static List<Class<?>> restServiceClasses() throws Exception {
         List<Class<?>> services = new ArrayList<>();
         for (var name : RestConfiguration.classes(OAUTH_SERVER_ID, "resources")) {

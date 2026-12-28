@@ -192,7 +192,7 @@ class AuthorizeResourceUnitTest {
     }
 
     @Test
-    @DisplayName("should tell Jersey the forwarded consent page is already the response")
+    @DisplayName("should mark the response as written after forwarding the consent page")
     void shouldMarkResponseWritten_whenConsentPageForwarded() throws Exception {
         // The outer servlet filters may still be buffering the forwarded page.
         OscarOAuthDataProvider provider = mock(OscarOAuthDataProvider.class);
@@ -268,7 +268,7 @@ class AuthorizeResourceUnitTest {
     @Test
     @DisplayName("should leave the servlet response alone when the request token is unknown")
     void shouldNotMarkResponseWritten_whenRequestTokenUnknown() throws Exception {
-        // The 400 is an ordinary error response, which Jersey must finish as usual.
+        // The 400 is an ordinary error response, which the REST servlet must finish as usual.
         OscarOAuthDataProvider provider = mock(OscarOAuthDataProvider.class);
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/ws/oauth/authorize");
         MockHttpServletResponse response = new MockHttpServletResponse();

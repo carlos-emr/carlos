@@ -75,7 +75,7 @@ import io.github.carlos_emr.carlos.webserv.rest.to.model.ConsultationRequestSear
 import io.github.carlos_emr.carlos.webserv.rest.util.WebServiceLoggingAdvice;
 
 /**
- * Jersey servlet endpoint tests for {@link ConsultationWebService}.
+ * Spring MVC servlet endpoint tests for {@link ConsultationWebService}.
  *
  * <p>These tests verify path routing, JSON serialization, and HTTP status codes
  * for the consultation (referral) REST API. All dependencies are mocked.</p>

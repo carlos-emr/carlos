@@ -36,7 +36,7 @@ import io.github.carlos_emr.carlos.PMmodule.service.ProviderManager;
 import io.github.carlos_emr.carlos.test.base.CarlosRestTestBase;
 
 /**
- * Jersey servlet endpoint tests for {@link StatusService}.
+ * Spring MVC servlet endpoint tests for {@link StatusService}.
  *
  * @since 2026-03-31
  * @see CarlosRestTestBase

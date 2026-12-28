@@ -69,7 +69,7 @@ import io.github.carlos_emr.carlos.webserv.rest.util.WebServiceLoggingAdvice;
  * proxy Spring builds for {@link WebServiceLoggingAdvice}.
  *
  * <p>{@link ScheduleServiceEndpointTest} publishes a plain {@code new ScheduleService()}.
- * This suite verifies that the target sees the same request headers when Jersey dispatches
+ * This suite verifies that the target sees the same request headers when Spring MVC dispatches
  * through the Spring proxy. Earlier field injection left the headers on the proxy alone.</p>
  */
 @Tag("unit")

@@ -69,7 +69,7 @@ import io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.AccessDeniedExc
 import io.github.carlos_emr.carlos.webserv.rest.util.DrugXmlContextResolver;
 
 /**
- * Jersey servlet endpoint tests for {@link RxWebService}.
+ * Spring MVC servlet endpoint tests for {@link RxWebService}.
  *
  * <p>These tests verify path routing, JSON and XML serialization, and HTTP status codes
  * for the prescription REST endpoints. All dependencies are mocked.</p>

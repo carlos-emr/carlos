@@ -85,7 +85,7 @@ import io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.GeneralExceptio
 /**
  * The REST access audit row must be committed independently of the resource's own transaction.
  *
- * <p>Drives {@link TicklerWebService} through Jersey and the proxy Spring builds for it in
+ * <p>Drives {@link TicklerWebService} through Spring MVC and the service proxy in
  * production: the real auto-proxy creator, the real annotation-driven transaction advisor and the
  * real {@link WebServiceLoggingAdvice}, with the transaction advisor ordered as
  * {@code applicationContext.xml} declares it. Only the managers behind the resource are mocked; the
