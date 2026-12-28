@@ -152,6 +152,33 @@ class StagedSigStateMachineUnitTest {
         assertThat(card.getDispenseQuantityText()).isEqualTo("20");
     }
 
+    @ParameterizedTest
+    @CsvSource({
+            "Inhale 2 puffs TID",
+            "Inhale 1 puff daily x 1 day",
+            "Inhale 2 puffs BID x 7 days"
+    })
+    void shouldKeepCarriedInhalerCount_whenEditingDirectionsInStages(String interim) {
+        Prescription renewal = new Prescription(0, "999998", 1001);
+        renewal.setBrandName("SALBUTAMOL");
+        renewal.setDrugForm("METERED DOSE AEROSOL");
+        renewal.setSpecial("SALBUTAMOL\nInhale 2 puffs BID x 30 days\nQty:1 Repeats:2");
+        renewal.setQuantity("1");
+        renewal.setRepeat(2);
+        renewal.markIssuedRenewal();
+
+        editDirections(renewal, interim);
+        editDirections(renewal, "Inhale 2 puffs TID x 14 days");
+
+        assertThat(renewal.getDispenseQuantityText()).isEqualTo("1");
+        assertThat(renewal.getDirectionsCountedQuantity()).isEqualTo("84");
+        assertThat(renewal.isQuantityTyped()).isFalse();
+        editQuantity(renewal, "2");
+        editDirections(renewal, "Inhale 2 puffs TID x 7 days");
+        assertThat(renewal.getDispenseQuantityText()).isEqualTo("2");
+        assertThat(renewal.isQuantityTyped()).isTrue();
+    }
+
     @Test
     void shouldDistinguishMatchingAndContradictingRenewals_andLeaveCustomNotesUntouched() {
         // Matching renewal: carried 14 matches BID x 7d -> recalculates on edit, empties on uncountable.

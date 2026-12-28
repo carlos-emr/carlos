@@ -97,7 +97,9 @@ public record StagedSig(
         /** Intentionally left blank by CARLOS when directions could not be counted. */
         CLEARED,
         /** Typed or explicitly cleared by the prescriber on this card. */
-        TYPED;
+        TYPED,
+        /** Carried dispense amount that differed from the original course count, e.g. one inhaler. */
+        CARRIED_OVERRIDE;
 
         /**
          * Returns {@code true} when CARLOS (rather than the prescriber or a carried record) owns

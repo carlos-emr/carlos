@@ -396,6 +396,20 @@ public final class StagedSigCalculator {
         String carriedCount = carriedCalculatedQuantity(before);
         boolean carriedHasValue = !before.isQuantitySuggested() && !"0".equals(before.getQuantity())
                 && !before.getDispenseQuantityText().isEmpty();
+        // An intervening edit can remove the length or temporarily match a pack count. Neither
+        // turns the original dispense amount (e.g. one inhaler) into a replaceable dose count.
+        if (carriedHasValue && !before.isQuantityTyped()
+                && (before.getStagedSig().quantityOrigin() == StagedSig.QuantityOrigin.CARRIED_OVERRIDE
+                || carriedCount != null && !carriedCount.equals(before.getQuantity()))) {
+            if (calculated.isQuantitySuggested() && !Objects.equals(before.getQuantity(), calculated.getQuantity())) {
+                keepPriorQuantityWithNotice(before, calculated);
+            } else {
+                calculated.copyDispenseFieldsFrom(before);
+            }
+            calculated.restoreQuantityOriginAndDefault(StagedSig.QuantityOrigin.CARRIED_OVERRIDE,
+                    before.getDefaultQuantity());
+            return;
+        }
         if (calculated.isQuantitySuggested()) {
             settleSuggestedQuantity(before, calculated, carriedCount, carriedHasValue);
         } else {
@@ -419,8 +433,7 @@ public final class StagedSigCalculator {
             calculated.setNoQuantityReason(null, "");
             return;
         }
-        boolean contradictsPrior = carriedCount != null && !carriedCount.equals(before.getQuantity());
-        if (before.isQuantityTyped() || contradictsPrior) {
+        if (before.isQuantityTyped()) {
             keepPriorQuantityWithNotice(before, calculated);
             return;
         }
