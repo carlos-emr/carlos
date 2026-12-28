@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInval
 import io.github.carlos_emr.carlos.integration.smart.service.SmartDirectOneIdVerifier;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.utility.EncryptionUtils;
+import jakarta.persistence.EntityManagerFactory;
 import org.apache.logging.log4j.Level;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -41,6 +42,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.PropertyValue;
 import org.springframework.beans.factory.BeanCreationException;
+import org.springframework.beans.factory.annotation.AutowiredAnnotationBeanPostProcessor;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.beans.factory.config.BeanDefinitionHolder;
 import org.springframework.beans.factory.config.ConstructorArgumentValues.ValueHolder;
@@ -193,15 +195,25 @@ class OneIdWrongServerSettingUnitTest {
 
     private static GenericWebApplicationContext shipped() {
         GenericWebApplicationContext carlos = new GenericWebApplicationContext(new MockServletContext());
+        // The shipped context wires the verifier's lazy enforcement provider through @Autowired.
+        carlos.registerBean(AutowiredAnnotationBeanPostProcessor.class);
+        registerMock(carlos, "entityManagerFactory", EntityManagerFactory.class);
         XmlBeanDefinitionReader reader = new XmlBeanDefinitionReader(carlos);
-        reader.loadBeanDefinitions("classpath:applicationContextOneId.xml", "classpath:applicationContextEReferral.xml");
+        reader.loadBeanDefinitions("classpath:applicationContextOneId.xml", "classpath:applicationContextEReferral.xml",
+                "classpath:applicationContextSmart.xml");
         for (String name : carlos.getBeanDefinitionNames()) {
-            mockReferencesToOtherFiles(carlos, carlos.getBeanDefinition(name));
+            BeanDefinition bean = carlos.getBeanDefinition(name);
+            // SMART declares its DAOs alongside the filters. Keep persistence outside this startup test.
+            if (bean.getBeanClassName() != null && bean.getBeanClassName().startsWith(INTEGRATION + ".smart.dao.")) {
+                carlos.getBeanFactory().registerSingleton(name, mock(typeOf(bean)));
+            } else {
+                mockReferencesToOtherFiles(carlos, bean);
+            }
         }
         return carlos;
     }
 
-    /** A bean that neither file defines becomes a mock of the type its place asks for. */
+    /** A bean that none of the three files defines becomes a mock of the type its place asks for. */
     private static void mockReferencesToOtherFiles(GenericWebApplicationContext carlos, BeanDefinition bean) {
         if (bean.getBeanClassName() == null || bean.getFactoryMethodName() != null) {
             return;
