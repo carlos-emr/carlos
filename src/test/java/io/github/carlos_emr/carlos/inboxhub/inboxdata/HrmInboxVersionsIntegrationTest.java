@@ -17,6 +17,7 @@ import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.InboxCategoryDao;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil;
@@ -56,7 +57,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * The Inbox Hub's rows, pages and sidebar counts for hospital reports with several versions.
@@ -85,6 +88,7 @@ class HrmInboxVersionsIntegrationTest extends CarlosTestBase {
     @Autowired private HRMDocumentToProviderDao routes;
     @Autowired private HRMDocumentToDemographicDao patientLinks;
     @Autowired private InboxCategoryDao categoryDao;
+    @Autowired private SystemPreferencesDao preferences;
     @Autowired private PlatformTransactionManager transactions;
     @PersistenceContext(unitName = "entityManagerFactory") private EntityManager em;
     @TempDir private Path documentDirectory;
@@ -336,6 +340,13 @@ class HrmInboxVersionsIntegrationTest extends CarlosTestBase {
 
     @Test
     void shouldCountAndDateTheReportsItLists_whenAReportArrivesLongAfterItsDate() throws Exception {
+        // An earlier committed lookup can leave the default date mode in the shared cache.
+        var earlierLookup = new TransactionTemplate(transactions);
+        earlierLookup.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        earlierLookup.setReadOnly(true);
+        earlierLookup.executeWithoutResult(_ -> preferences.findPreferenceByName(
+                SystemPreferences.LAB_DISPLAY_PREFERENCE_KEYS.inboxDateSearchType));
+
         int late = report("FAKE-1", "20261201080000", "S", 1);
         int prompt = report("FAKE-2", "20261209080000", "S", 9);
         dates(late, "2026-12-01 08:30:00", "2026-12-20 23:45:00");
@@ -390,10 +401,10 @@ class HrmInboxVersionsIntegrationTest extends CarlosTestBase {
     }
 
     private void searchByDateReceived() {
-        em.createQuery("DELETE FROM SystemPreferences p WHERE p.name = :name")
-                .setParameter("name", "inboxDateSearchType").executeUpdate();
-        em.persist(new SystemPreferences("inboxDateSearchType", "receivedCreated"));
+        preferences.upsertPreference(
+                SystemPreferences.LAB_DISPLAY_PREFERENCE_KEYS.inboxDateSearchType, "receivedCreated");
         em.flush();
+        em.clear();
     }
 
     private List<String> chartList() {
