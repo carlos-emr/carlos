@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "421c2759dcf8126a9fbc55801111db6a0d8c0446",
+  "comparisonSha256": "539af0736aafe932af1d1c847a984f235f846500874e6a1e3887bb421974d7ad",
+  "baselineCommit": "bf3559ec8f410590858d3a80da6db788c4d710f9",
+  "baselineSourceTree": "421c2759dcf8126a9fbc55801111db6a0d8c0446",
+  "baselineReportSha256": "9cdd27a09792f38dec916465c61aadb3782283ab233302e03c4ea1fda957361f",
+  "baselineLane": "PR #7646 release/2026.08 merged note, chart timeline and report suites on JDK 25, H2 and MariaDB",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementNoteDAOImpl.java": {
+      "executableLines": 401,
+      "lines": 69.57605985037407,
+      "instructions": 66.71442215854823,
+      "branches": 62.64367816091954,
+      "sourceBlob": "88069bfb3051d07999553f0736390aa927c8841c"
+    }
+  }
+}
