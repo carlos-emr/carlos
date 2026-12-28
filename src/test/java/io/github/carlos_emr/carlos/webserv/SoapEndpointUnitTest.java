@@ -34,6 +34,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -44,6 +45,18 @@ import static org.mockito.Mockito.when;
 @Tag("unit")
 class SoapEndpointUnitTest {
     private final LoggedInInfo caller = new LoggedInInfo();
+
+    @Test
+    void shouldFailStartup_whenAPublishedOperationIsMissingOrAmbiguous() {
+        class Overloaded {
+            public String isAlive() { return "alive"; }
+            public String isAlive(String value) { return value; }
+        }
+        assertThatThrownBy(() -> new SoapEndpoint("SystemInfoService", LoginWs.class, mock(LoginWs.class), null))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Missing SOAP implementation");
+        assertThatThrownBy(() -> new SoapEndpoint("SystemInfoService", Overloaded.class, new Overloaded(), null))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Ambiguous SOAP operation");
+    }
 
     @ParameterizedTest
     @NullSource
