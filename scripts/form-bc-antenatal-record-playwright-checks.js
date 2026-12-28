@@ -138,7 +138,7 @@ async function workflow(s) {
   const value2020 = (formId, pageNo, field) => s.sql.value(`SELECT val FROM formBCAR2020Data
     WHERE form_id=${formId} AND page_no=${pageNo} AND field=${h.sqlString(field)}`);
   const pageOne = `${s.marker} page one`;
-  // One short word: the printout's planned-birth box is 59pt wide and cuts a longer value at its first word (#4907).
+  // One short word: the printout's planned-birth box is 59pt wide, so a longer value is wrapped and shrunk there.
   const pageTwo = `H${s.marker.slice(-7)}`;
   let chart;
   let form;

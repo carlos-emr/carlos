@@ -16,6 +16,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.support.IntegrationTestSeedService;
+import io.github.carlos_emr.carlos.util.JDBCUtil;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 import jakarta.persistence.EntityManager;
@@ -382,14 +383,15 @@ class Growth0To36FormPersistenceIntegrationTest extends CarlosTestBase {
             try (var files = Files.list(archive)) { assertThat(files).isEmpty(); }
             int id = service.saveVersion(actor, patient, 0, values);
             try (var files = Files.list(archive)) {
-                assertThat(files.toList()).singleElement().satisfies(file -> {
-                    try {
-                        String xml = Files.readString(file);
-                        String idColumn = isH2() ? "id" : "ID";
-                        assertThat(xml).contains("<Results>", "<Row>", "<" + idColumn + ">" + id + "</" + idColumn + ">",
-                                "<date_20>2024-02-29</date_20>");
-                    } catch (Exception e) { throw new AssertionError(e); }
-                });
+                var saved = files.toList();
+                assertThat(saved).hasSize(1);
+                var document = XmlUtils.createSecureDocumentBuilderFactory().newDocumentBuilder()
+                        .parse(saved.getFirst().toFile());
+                assertThat(document.getDocumentElement().getTagName()).isEqualTo("Results");
+                assertThat(document.getElementsByTagName("Row").getLength()).isOne();
+                assertThat(xmlColumns(document))
+                        .containsEntry(isH2() ? "id" : "ID", Integer.toString(id))
+                        .containsEntry("date_20", "2024-02-29");
             }
 
             // Two more versions committed together keep a copy each, named for their own edit
@@ -434,7 +436,13 @@ class Growth0To36FormPersistenceIntegrationTest extends CarlosTestBase {
                 var saved = files.toList();
                 assertThat(saved).hasSize(1);
                 Path file = saved.getFirst();
-                var target = io.github.carlos_emr.carlos.util.JDBCUtil.parseImportFileName(file.getFileName().toString());
+                JDBCUtil.FormImportRequest request;
+                try (var input = Files.newInputStream(file)) {
+                    request = JDBCUtil.readImportRequest(input, file.getFileName().toString());
+                }
+                assertThat(request.explicitNulls()).isTrue();
+                assertThat(request.values()).containsEntry("comment_20", "  Écho ' <&>  ");
+                var target = request.target();
                 assertThat(target.formName()).isEqualTo("formGrowth0_36");
                 assertThat(target.demographicNo()).isEqualTo(Integer.toString(patient));
                 // Named for the version's stored edit time, the restored row's identity, not the commit clock.
@@ -500,25 +508,20 @@ class Growth0To36FormPersistenceIntegrationTest extends CarlosTestBase {
         Properties configuration = CarlosProperties.getInstance();
         String previousEnabled = configuration.getProperty("save_as_xml");
         String previousPath = configuration.getProperty("form_record_path");
-        org.apache.commons.dbcp2.BasicDataSource pool = (org.apache.commons.dbcp2.BasicDataSource) source;
-        int previousMax = pool.getMaxTotal();
-        java.time.Duration previousWait = pool.getMaxWaitDuration();
+        io.github.carlos_emr.carlos.utility.CarlosDataSource pool = (io.github.carlos_emr.carlos.utility.CarlosDataSource) source;
         java.util.List<java.sql.Connection> held = new java.util.ArrayList<>();
         int id;
         try (LogCapture logs = LogCapture.forLogger(Growth0To36FormService.class.getName() + "$1")) {
             configuration.setProperty("save_as_xml", "true");
             configuration.setProperty("form_record_path", archive.toString());
-            pool.setMaxWait(java.time.Duration.ofSeconds(2));
-            // Hold every idle connection, then allow the pool exactly one more.
-            int idle = pool.getNumIdle();
-            pool.setMaxTotal(pool.getNumActive() + idle + 1);
-            for (int i = 0; i < idle; i++) held.add(pool.getConnection());
+            // Reserve all but one slot without changing the running Spring datasource.
+            int reserve = pool.getMaxTotal() - pool.getNumActive() - 1;
+            for (int i = 0; i < reserve; i++) held.add(pool.getConnection());
+            assertThat(pool.getNumActive()).isEqualTo(pool.getMaxTotal() - 1);
             id = service.saveVersion(actor, patient, 0, values);
             assertThat(logs.events()).as("archive failures").isEmpty();
         } finally {
             for (java.sql.Connection connection : held) connection.close();
-            pool.setMaxTotal(previousMax);
-            pool.setMaxWait(previousWait);
             restore(configuration, "save_as_xml", previousEnabled);
             restore(configuration, "form_record_path", previousPath);
         }
@@ -534,8 +537,8 @@ class Growth0To36FormPersistenceIntegrationTest extends CarlosTestBase {
         var columns = document.getElementsByTagName("Row").item(0).getChildNodes();
         for (int index = 0; index < columns.getLength(); index++) {
             var column = columns.item(index);
-            if (column.getNodeType() == org.w3c.dom.Node.ELEMENT_NODE) {
-                result.put(column.getNodeName(), column.getTextContent());
+            if (column instanceof org.w3c.dom.Element field) {
+                result.put(field.getTagName(), "true".equals(field.getAttribute("sqlNull")) ? null : field.getTextContent());
             }
         }
         return result;

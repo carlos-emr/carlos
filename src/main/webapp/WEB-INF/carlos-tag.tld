@@ -25,6 +25,19 @@
     <uri>carlos</uri>
 
     <tag>
+        <description>Includes the viewer of one inbox item. An item that is refused, missing or broken throws and leaves
+            the rest of the page alone. Every attribute except page is sent to the viewer as a request parameter.</description>
+        <name>inboxItem</name>
+        <tag-class>io.github.carlos_emr.carlos.documentManager.inbox.InboxItemIncludeTag</tag-class>
+        <body-content>empty</body-content>
+        <attribute>
+            <name>page</name>
+            <required>true</required>
+            <rtexprvalue>false</rtexprvalue>
+        </attribute>
+        <dynamic-attributes>true</dynamic-attributes>
+    </tag>
+    <tag>
         <description>Redisplay the authorized patient editor after a refused phone change.</description>
         <name>patientPhonePostback</name>
         <tag-class>io.github.carlos_emr.carlos.demographic.pageUtil.DemographicPhonePostback</tag-class>

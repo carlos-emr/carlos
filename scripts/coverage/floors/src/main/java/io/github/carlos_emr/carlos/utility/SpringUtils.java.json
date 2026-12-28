@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/utility/SpringUtils.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 15,
-    "lines": 73.33,
-    "instructions": 84.62,
-    "branches": 62.5,
-    "sourceBlob": "4ec6c5d09d638041a9ab6d8be84683c3aa412392"
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "executableLines": 8,
+    "sourceBlob": "c53cdcd66b67b1721b2387813b69e62524af4ba1"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "a2eb4e2caac63bf3fdb7065f79951febcb43ae14468aa1740131a597f0b93364"
 }

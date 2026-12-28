@@ -73,17 +73,8 @@
         <security:oscarSec roleName="<%=roleName$%>" objectName="_allergy" rights="r" reverse="<%=false%>">
 
             <p class="PropSheetLevel1CurrentItem<%=alle%>"><fmt:message key="oscarRx.sideLinks.msgAllergies"/></p>
-            <p class="PropSheetMenuItemLevel1">
-                        <%for (int j=0; j<allergies.length; j++){%>
-
-            <p class="PropSheetMenuItemLevel1"><a
-                    title="<carlos:encode value='<%= allergies[j].getDescription() %>' context="htmlAttribute"/> - <carlos:encode value='<%= allergies[j].getReaction() %>' context="htmlAttribute"/>">
-                <carlos:encode value='<%= allergies[j].getShortDesc(13, 8, "...") %>' context="html"/>
-            </a></p>
-            <%}%>
-            </p>
-
-        </security:oscarSec>
+            <%@ include file="activeAllergies.jspf" %>
+    </security:oscarSec>
         <% } %>
 
         <p class="PropSheetLevel1CurrentItem"><fmt:message key="oscarRx.sideLinks.msgFavorites"/></p>

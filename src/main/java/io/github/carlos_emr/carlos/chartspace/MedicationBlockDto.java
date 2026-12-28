@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
+ * modify it under the terms of the GNU Affero General Public License
  * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -52,13 +53,23 @@ public record MedicationBlockDto(BlockStatus status, List<Item> items) implement
      * @param expiringSoon  a current, non-long-term medication ending within 30 days
      * @param external      prescribed by an outside provider
      * @param discontinued  discontinued
+     * @param dates         the start and end dates the provider's CPP preferences add after the name,
+     *                      as the legacy box writes them ("Start Date:... End Date:..."); empty when
+     *                      the preferences add none
      */
     public record Item(String name, String instructions, boolean longTerm, boolean current,
-                       boolean expiringSoon, boolean external, boolean discontinued) {
+                       boolean expiringSoon, boolean external, boolean discontinued, String dates) {
 
         public Item {
             name = name == null ? "" : name;
             instructions = instructions == null ? "" : instructions;
+            dates = dates == null ? "" : dates;
+        }
+
+        /** An item with no preference dates. */
+        public Item(String name, String instructions, boolean longTerm, boolean current,
+                    boolean expiringSoon, boolean external, boolean discontinued) {
+            this(name, instructions, longTerm, current, expiringSoon, external, discontinued, "");
         }
     }
 }

@@ -1,0 +1,32 @@
+<%-- Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later --%>
+<%--
+    Text this provider typed for a version of a note that has been replaced since
+    (CaseManagementEntry2Action.edit). It cannot be saved there any more, so it is shown for copying.
+
+    Request attributes: outdatedDraftText, outdatedDraftId. A page that loads chartNotes.js sets the
+    page attribute outdatedDraftDiscard to offer the Discard button. The text area has no name and
+    stays outside the note form, so it is never posted.
+
+    @since 2026-12-24
+--%>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<fmt:setBundle basename="oscarResources"/>
+<c:if test="${not empty outdatedDraftId and not empty outdatedDraftText}">
+    <fmt:message key="encounter.outdatedDraft.confirmDiscard" var="outdatedDraftConfirm"/>
+    <fmt:message key="encounter.outdatedDraft.discardFailed" var="outdatedDraftFailed"/>
+    <div data-outdated-draft role="region" aria-labelledby="outdatedDraftTitle"
+         style="flex:0 0 auto; border:1px solid #b36b00; background-color:#fff3cd; color:#000000; padding:5px;">
+        <strong id="outdatedDraftTitle"><fmt:message key="encounter.outdatedDraft.title"/></strong>
+        <div id="outdatedDraftHelp"><fmt:message key="encounter.outdatedDraft.msg"/></div>
+        <textarea readonly rows="4" aria-labelledby="outdatedDraftTitle" aria-describedby="outdatedDraftHelp"
+                  style="width:100%; box-sizing:border-box; resize:vertical;"><carlos:encode value="${outdatedDraftText}"/></textarea>
+        <c:if test="${outdatedDraftDiscard}">
+            <button type="button" data-note-action="discardDraft"
+                    data-draft-id="${carlos:forHtmlAttribute(outdatedDraftId)}"
+                    data-confirm="${carlos:forHtmlAttribute(outdatedDraftConfirm)}"
+                    data-failed="${carlos:forHtmlAttribute(outdatedDraftFailed)}"><fmt:message key="encounter.outdatedDraft.btnDiscard"/></button>
+        </c:if>
+    </div>
+</c:if>

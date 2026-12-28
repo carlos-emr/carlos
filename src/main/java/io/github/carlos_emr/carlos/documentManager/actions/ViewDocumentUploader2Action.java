@@ -28,6 +28,7 @@ import io.github.carlos_emr.carlos.commn.dao.QueueDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
+import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
 import io.github.carlos_emr.carlos.documentManager.upload.DocumentUploadService;
 import io.github.carlos_emr.carlos.documentManager.upload.DocumentUploaderViewModel;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
@@ -102,8 +103,10 @@ public class ViewDocumentUploader2Action extends ActionSupport {
         }
 
         List<DocumentUploaderViewModel.ProviderOption> providers = loadActiveProviders();
-        List<DocumentUploaderViewModel.QueueOption> queues = loadQueues();
-        int selectedQueueId = resolvePreferredQueueId(request.getSession(false));
+        List<DocumentUploaderViewModel.QueueOption> queues = loadQueues(security, loggedInInfo);
+        int preferredQueueId = resolvePreferredQueueId(request.getSession(false));
+        int selectedQueueId = queues.stream().anyMatch(queue -> queue.queueId() == preferredQueueId)
+                ? preferredQueueId : DEFAULT_QUEUE_ID;
 
         String providerNo = loggedInInfo.getLoggedInProviderNo();
         String uploadDestination = resolveSavedDestination(providerNo);
@@ -153,7 +156,8 @@ public class ViewDocumentUploader2Action extends ActionSupport {
         return !last.isEmpty() ? last : first;
     }
 
-    private List<DocumentUploaderViewModel.QueueOption> loadQueues() {
+    /** The queues whose uploads the upload service accepts from this user; it refuses all others. */
+    private List<DocumentUploaderViewModel.QueueOption> loadQueues(SecurityInfoManager security, LoggedInInfo info) {
         QueueDao dao = resolveQueueDao();
         if (dao == null) {
             return List.of();
@@ -165,7 +169,8 @@ public class ViewDocumentUploader2Action extends ActionSupport {
         List<DocumentUploaderViewModel.QueueOption> options = new ArrayList<>(rawQueues.size());
         for (Map.Entry<?, ?> entry : rawQueues.entrySet()) {
             Integer parsedId = parseQueueId(entry.getKey());
-            if (parsedId == null) {
+            if (parsedId == null
+                    || !IncomingDocumentCapacityResponse.mayUseQueue(security, info, String.valueOf(parsedId))) {
                 continue;
             }
             String queueName = entry.getValue() == null ? "" : String.valueOf(entry.getValue());

@@ -31,17 +31,45 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import io.github.carlos_emr.carlos.commn.model.AbstractModel;
 import io.github.carlos_emr.carlos.commn.model.MyGroup;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.config.CacheConfig;
+import io.github.carlos_emr.carlos.config.DaoCacheSupport;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Repository;
 import io.github.carlos_emr.carlos.commn.model.MyGroupPrimaryKey;
 
 import jakarta.persistence.Query;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 @Repository
 public class MyGroupDaoImpl extends AbstractDaoImpl<MyGroup> implements MyGroupDao {
+
+    private static final String ALL_KEY = "mg:all";
+    private static final String GROUPS_KEY = "mg:groups";
+    private static final String GROUP_NO_LIST_KEY = "mg:groupNoList";
+    private static final String GROUP_DOCS_PREFIX = "mg:docs:";
+    private static final String GROUP_BY_NO_PREFIX = "mg:byNo:";
+    private static final String PROV_GROUPS_PREFIX = "mg:prov:";
+    private static final String DEF_BILL_FORM_PREFIX = "mg:billForm:";
+
+    private CacheManager cacheManager;
+
+    @Autowired(required = false)
+    public void setCacheManager(CacheManager cacheManager) {
+        this.cacheManager = cacheManager;
+    }
+
+    private Cache groupCache() {
+        return DaoCacheSupport.resolveCache(cacheManager, CacheConfig.MY_GROUPS);
+    }
 
     @Override
     // S2077: the optional site predicate is a fixed literal; the provider identifier is bound.
@@ -62,48 +90,93 @@ public class MyGroupDaoImpl extends AbstractDaoImpl<MyGroup> implements MyGroupD
     }
 
     @Override
+    @SuppressWarnings("unchecked")
     public List<MyGroup> findAll() {
+        Cache cache = groupCache();
+        if (cache != null) {
+            Cache.ValueWrapper wrapper = cache.get(ALL_KEY);
+            if (wrapper != null) {
+                return copyList((List<MyGroup>) wrapper.get());
+            }
+        }
         Query query = createQuery("x", null);
-        return query.getResultList();
+        List<MyGroup> results = query.getResultList();
+        if (cache != null) {
+            cache.put(ALL_KEY, Collections.unmodifiableList(copyList(results)));
+            return copyList(results);
+        }
+        return results;
     }
 
     @Override
+    @SuppressWarnings("unchecked")
     public List<String> getGroupDoctors(String groupNo) {
+        Cache cache = groupCache();
+        String cacheKey = null;
+        if (cache != null && groupNo != null) {
+            cacheKey = GROUP_DOCS_PREFIX + groupNo;
+            Cache.ValueWrapper wrapper = cache.get(cacheKey);
+            if (wrapper != null) {
+                List<String> cached = DaoCacheSupport.unwrapNullable(wrapper);
+                return cached == null ? null : new ArrayList<>(cached);
+            }
+        }
 
         Query query = entityManager.createQuery("SELECT g.id.providerNo FROM MyGroup g WHERE g.id.myGroupNo=?1");
         query.setParameter(1, groupNo);
 
-        @SuppressWarnings("unchecked")
         List<String> dList = query.getResultList();
-
-        if (dList != null && dList.size() > 0) {
-            return dList;
-        } else {
-            return null;
+        List<String> result = (dList != null && !dList.isEmpty()) ? dList : null;
+        if (cache != null && cacheKey != null) {
+            DaoCacheSupport.putNullable(cache, cacheKey, result == null ? null : List.copyOf(result));
+            return result == null ? null : new ArrayList<>(result);
         }
+        return result;
     }
 
     @Override
+    @SuppressWarnings("unchecked")
     public List<String> getGroups() {
+        Cache cache = groupCache();
+        if (cache != null) {
+            Cache.ValueWrapper wrapper = cache.get(GROUPS_KEY);
+            if (wrapper != null) {
+                return new ArrayList<>((List<String>) wrapper.get());
+            }
+        }
         Query query = entityManager.createQuery("SELECT distinct g.id.myGroupNo FROM MyGroup g");
-
-        @SuppressWarnings("unchecked")
         List<String> dList = query.getResultList();
-
+        if (cache != null) {
+            cache.put(GROUPS_KEY, List.copyOf(dList));
+            return new ArrayList<>(dList);
+        }
         return dList;
     }
 
     @Override
+    @SuppressWarnings("unchecked")
     public List<MyGroup> getGroupByGroupNo(String groupNo) {
+        Cache cache = groupCache();
+        String cacheKey = null;
+        if (cache != null && groupNo != null) {
+            cacheKey = GROUP_BY_NO_PREFIX + groupNo;
+            Cache.ValueWrapper wrapper = cache.get(cacheKey);
+            if (wrapper != null) {
+                return copyList((List<MyGroup>) wrapper.get());
+            }
+        }
         Query query = entityManager.createQuery("SELECT g FROM MyGroup g where g.id.myGroupNo = ?1");
         query.setParameter(1, groupNo);
 
-        @SuppressWarnings("unchecked")
         List<MyGroup> dList = query.getResultList();
-
+        if (cache != null && cacheKey != null) {
+            cache.put(cacheKey, Collections.unmodifiableList(copyList(dList)));
+            return copyList(dList);
+        }
         return dList;
     }
 
+    @CacheEvict(value = CacheConfig.MY_GROUPS, allEntries = true)
     @Override
     public void deleteGroupMember(String myGroupNo, String providerNo) {
         MyGroupPrimaryKey key = new MyGroupPrimaryKey();
@@ -113,22 +186,43 @@ public class MyGroupDaoImpl extends AbstractDaoImpl<MyGroup> implements MyGroupD
     }
 
     @Override
+    @SuppressWarnings("unchecked")
     public List<MyGroup> getProviderGroups(String providerNo) {
+        Cache cache = groupCache();
+        String cacheKey = null;
+        if (cache != null && providerNo != null) {
+            cacheKey = PROV_GROUPS_PREFIX + providerNo;
+            Cache.ValueWrapper wrapper = cache.get(cacheKey);
+            if (wrapper != null) {
+                return copyList((List<MyGroup>) wrapper.get());
+            }
+        }
         Query query = entityManager.createQuery("SELECT g FROM MyGroup g WHERE g.id.providerNo = ?1");
         query.setParameter(1, providerNo);
 
-        @SuppressWarnings("unchecked")
         List<MyGroup> dList = query.getResultList();
-
+        if (cache != null && cacheKey != null) {
+            cache.put(cacheKey, Collections.unmodifiableList(copyList(dList)));
+            return copyList(dList);
+        }
         return dList;
     }
 
     @Override
+    @SuppressWarnings("unchecked")
     public String getDefaultBillingForm(String myGroupNo) {
+        Cache cache = groupCache();
+        String cacheKey = null;
+        if (cache != null && myGroupNo != null) {
+            cacheKey = DEF_BILL_FORM_PREFIX + myGroupNo;
+            Cache.ValueWrapper wrapper = cache.get(cacheKey);
+            if (wrapper != null) {
+                return DaoCacheSupport.unwrapNullable(wrapper);
+            }
+        }
         Query query = entityManager.createQuery("SELECT distinct g.defaultBillingForm FROM MyGroup g WHERE g.id.myGroupNo = ?1");
         query.setParameter(1, myGroupNo);
 
-        @SuppressWarnings("unchecked")
         List<String> dList = query.getResultList();
 
         if (dList.size() > 1)
@@ -136,6 +230,9 @@ public class MyGroupDaoImpl extends AbstractDaoImpl<MyGroup> implements MyGroupD
         String billingForm = "";
         if (dList != null && !dList.isEmpty())
             billingForm = dList.get(0);
+        if (cache != null && cacheKey != null) {
+            DaoCacheSupport.putNullable(cache, cacheKey, billingForm);
+        }
         return billingForm;
     }
 
@@ -163,12 +260,21 @@ public class MyGroupDaoImpl extends AbstractDaoImpl<MyGroup> implements MyGroupD
     }
 
     @Override
+    @SuppressWarnings("unchecked")
     public List<MyGroup> searchmygroupno() {
+        Cache cache = groupCache();
+        if (cache != null) {
+            Cache.ValueWrapper wrapper = cache.get(GROUP_NO_LIST_KEY);
+            if (wrapper != null) {
+                return copyList((List<MyGroup>) wrapper.get());
+            }
+        }
         Query query = entityManager.createQuery("SELECT g FROM MyGroup g group by g.id.myGroupNo order by g.id.myGroupNo");
-
-        @SuppressWarnings("unchecked")
         List<MyGroup> dList = query.getResultList();
-
+        if (cache != null) {
+            cache.put(GROUP_NO_LIST_KEY, Collections.unmodifiableList(copyList(dList)));
+            return copyList(dList);
+        }
         return dList;
     }
 
@@ -183,5 +289,69 @@ public class MyGroupDaoImpl extends AbstractDaoImpl<MyGroup> implements MyGroupD
 
         return dList;
     }
+
+    private static List<MyGroup> copyList(List<MyGroup> source) {
+        if (source == null || source.isEmpty()) {
+            return new ArrayList<>(0);
+        }
+        List<MyGroup> copies = new ArrayList<>(source.size());
+        for (MyGroup item : source) {
+            copies.add(MyGroup.copyOf(item));
+        }
+        return copies;
+    }
+
+    @CacheEvict(value = CacheConfig.MY_GROUPS, allEntries = true)
+    @Override
+    public void persist(AbstractModel<?> o) { super.persist(o); }
+
+    @CacheEvict(value = CacheConfig.MY_GROUPS, allEntries = true)
+    @Override
+    public void merge(AbstractModel<?> o) { super.merge(o); }
+
+    @CacheEvict(value = CacheConfig.MY_GROUPS, allEntries = true)
+    @Override
+    public void remove(AbstractModel<?> o) { super.remove(o); }
+
+    @CacheEvict(value = CacheConfig.MY_GROUPS, allEntries = true)
+    @Override
+    public boolean remove(Object id) { return super.remove(id); }
+
+    @CacheEvict(value = CacheConfig.MY_GROUPS, allEntries = true)
+    @Override
+    public MyGroup saveEntity(MyGroup entity) { return super.saveEntity(entity); }
+
+    @CacheEvict(value = CacheConfig.MY_GROUPS, allEntries = true, beforeInvocation = true)
+    @Override
+    public void batchPersist(List<MyGroup> oList) { try { super.batchPersist(oList); } finally { io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAll(cacheManager, CacheConfig.MY_GROUPS); } }
+
+    @CacheEvict(value = CacheConfig.MY_GROUPS, allEntries = true, beforeInvocation = true)
+    @Override
+    public void batchPersist(List<MyGroup> oList, int batchSize) { try { super.batchPersist(oList, batchSize); } finally { io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAll(cacheManager, CacheConfig.MY_GROUPS); } }
+
+    @CacheEvict(value = CacheConfig.MY_GROUPS, allEntries = true, beforeInvocation = true)
+    @Override
+    public void batchRemove(List<MyGroup> oList) { try { super.batchRemove(oList); } finally { io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAll(cacheManager, CacheConfig.MY_GROUPS); } }
+
+    @CacheEvict(value = CacheConfig.MY_GROUPS, allEntries = true, beforeInvocation = true)
+    @Override
+    public void batchRemove(List<MyGroup> oList, int batchSize) { try { super.batchRemove(oList, batchSize); } finally { io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAll(cacheManager, CacheConfig.MY_GROUPS); } }
+
+    @CacheEvict(value = CacheConfig.MY_GROUPS, allEntries = true)
+    @Override public void batchPersistAtomically(List<MyGroup> list) { super.batchPersistAtomically(list); }
+    @CacheEvict(value = CacheConfig.MY_GROUPS, allEntries = true)
+    @Override public void batchPersistAtomically(List<MyGroup> list, int size) { super.batchPersistAtomically(list, size); }
+    @CacheEvict(value = CacheConfig.MY_GROUPS, allEntries = true)
+    @Override public void batchRemoveAtomically(List<MyGroup> list) { super.batchRemoveAtomically(list); }
+    @CacheEvict(value = CacheConfig.MY_GROUPS, allEntries = true)
+    @Override public void batchRemoveAtomically(List<MyGroup> list, int size) { super.batchRemoveAtomically(list, size); }
+    @CacheEvict(value = CacheConfig.MY_GROUPS, allEntries = true, beforeInvocation = true)
+    @Override public void batchPersistWithIndependentCommits(List<MyGroup> list) { try { super.batchPersistWithIndependentCommits(list); } finally { io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAll(cacheManager, CacheConfig.MY_GROUPS); } }
+    @CacheEvict(value = CacheConfig.MY_GROUPS, allEntries = true, beforeInvocation = true)
+    @Override public void batchPersistWithIndependentCommits(List<MyGroup> list, int size) { try { super.batchPersistWithIndependentCommits(list, size); } finally { io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAll(cacheManager, CacheConfig.MY_GROUPS); } }
+    @CacheEvict(value = CacheConfig.MY_GROUPS, allEntries = true, beforeInvocation = true)
+    @Override public void batchRemoveWithIndependentCommits(List<MyGroup> list) { try { super.batchRemoveWithIndependentCommits(list); } finally { io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAll(cacheManager, CacheConfig.MY_GROUPS); } }
+    @CacheEvict(value = CacheConfig.MY_GROUPS, allEntries = true, beforeInvocation = true)
+    @Override public void batchRemoveWithIndependentCommits(List<MyGroup> list, int size) { try { super.batchRemoveWithIndependentCommits(list, size); } finally { io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAll(cacheManager, CacheConfig.MY_GROUPS); } }
 
 }

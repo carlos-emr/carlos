@@ -67,6 +67,14 @@
       "expression": null
     },
     {
+      "name": "independent",
+      "type": "tinyint(1)",
+      "nullable": "NO",
+      "charset": null,
+      "collation": null,
+      "expression": null
+    },
+    {
       "name": "numDuplicatesReceived",
       "type": "int(11)",
       "nullable": "YES",

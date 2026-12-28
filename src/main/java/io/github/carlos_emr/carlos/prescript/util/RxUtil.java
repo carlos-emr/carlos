@@ -39,8 +39,6 @@ import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.base.Ascii;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
@@ -58,10 +56,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 public class RxUtil {
 
-    private static final ObjectMapper SHARED_OBJECT_MAPPER = new ObjectMapper();
     private static String defaultPattern = "yyyy/MM/dd";
     private static Locale locale = Locale.CANADA;
-    private static String defaultQuantity = "30";
     private static final Logger logger = MiscUtils.getLogger();
     private static final String METHOD_APPLY = "Apply";
     /** The lower-case form of {@link #METHOD_APPLY}, as the topical-word set and the legacy text scan compare it. */
@@ -486,14 +482,6 @@ public class RxUtil {
     /** The largest denominator of a fraction read as a dose on its own: halves to eighths, including sixths. */
     private static final BigDecimal LARGEST_DOSE_FRACTION_DENOMINATOR = BigDecimal.valueOf(8);
     private static String[] zeroToTen = {"(?i)zero", "(?i)one", "(?i)two", "(?i)three", "(?i)four", "(?i)five", "(?i)six", "(?i)seven", "(?i)eight", "(?i)nine", "(?i)ten"};
-
-    public static void setDefaultQuantity(String quantity) {
-        defaultQuantity = quantity;
-    }
-
-    public static String getDefaultQuantity() {
-        return defaultQuantity;
-    }
 
     public static Date StringToDate(String Expression) {
         return StringToDate(Expression, defaultPattern);
@@ -2027,7 +2015,8 @@ public class RxUtil {
         return null;
     }
 
-    private static boolean hasMultipleDosingSteps(String instructions) {
+    /** Whether a single parsed dose and frequency omit later steps in the written course. */
+    public static boolean hasMultipleDosingSteps(String instructions) {
         String[] steps = TAPER_SEPARATOR.split(instructions, -1);
         return steps.length > 2 || (steps.length == 2 && !isTaperEndMarker(steps[1]));
     }
@@ -3368,7 +3357,7 @@ public class RxUtil {
     }
 
     /** True for a dosage-form word that is counted out one by one ("tabs", "capsule", "puffs"). */
-    static boolean isCountedForm(String word) {
+    public static boolean isCountedForm(String word) {
         return COUNTED_FORMS.contains(lowerCase(word));
     }
 
@@ -4496,7 +4485,13 @@ public class RxUtil {
         // Deliberate compatibility no-op: staged prescriptions contain clinical information.
     }
 
-    public static void setDefaultSpecialQuantityRepeat(RxPrescriptionData.Prescription rx) {
+    /**
+     * Fills a new card that has no earlier prescription to copy from.
+     *
+     * @param defaultQuantity the prescriber's own default quantity; passed in because a value kept
+     *                        here would be shared by every prescriber on the server
+     */
+    public static void setDefaultSpecialQuantityRepeat(RxPrescriptionData.Prescription rx, String defaultQuantity) {
 
         String defaultRx = RxSettings.get("default_instruction");
         if (defaultRx != null) {
@@ -4505,7 +4500,7 @@ public class RxUtil {
             rx.setSpecial("");
         }
         // A free-text note has no dispensable quantity, regardless of the drug default (#5353).
-        rx.setQuantity(rx.isCustomNote() ? "0" : getDefaultQuantity());
+        rx.setQuantity(rx.isCustomNote() ? "0" : defaultQuantity);
         rx.setRepeat(0);
 
     }
@@ -4632,7 +4627,13 @@ public class RxUtil {
         return s;
     }
 
-    public static void setSpecialQuantityRepeat(RxPrescriptionData.Prescription rx) {
+    /**
+     * Fills a new card from the prescriber's latest prescription of the same drug for this patient, or
+     * from the defaults when there is none.
+     *
+     * @param defaultQuantity the prescriber's own default quantity
+     */
+    public static void setSpecialQuantityRepeat(RxPrescriptionData.Prescription rx, String defaultQuantity) {
         DrugDao dao = (DrugDao) SpringUtils.getBean(DrugDao.class);
 
         if (rx.getRegionalIdentifier() != null && rx.getRegionalIdentifier().length() > 1) {
@@ -4643,7 +4644,7 @@ public class RxUtil {
 
             List<Drug> drugs = dao.findByRegionBrandDemographicAndProvider(rx.getRegionalIdentifier(), rx.getBrandName(), rx.getDemographicNo(), rx.getProviderNo());
             if (drugs.isEmpty()) {
-                setDefaultSpecialQuantityRepeat(rx);
+                setDefaultSpecialQuantityRepeat(rx, defaultQuantity);
             } else {
                 setResultSpecialQuantityRepeat(rx, drugs.get(0));
             }
@@ -4657,8 +4658,8 @@ public class RxUtil {
                 //if none, query database to see if there is prescript with same brandname.
                 //if there are multiple, use latest.
                 if (drug == null)
-                    //else, set to special to "", quantity to "30", repeat to "0".
-                    setDefaultSpecialQuantityRepeat(rx);
+                    //else, set to special to "", quantity to the default, repeat to "0".
+                    setDefaultSpecialQuantityRepeat(rx, defaultQuantity);
                 else setResultSpecialQuantityRepeat(rx, drug);
             } else {
                 p("if3");
@@ -4671,11 +4672,11 @@ public class RxUtil {
                     if (drug != null) {
                         setResultSpecialQuantityRepeat(rx, drug);
                     } else {
-                        setDefaultSpecialQuantityRepeat(rx);
+                        setDefaultSpecialQuantityRepeat(rx, defaultQuantity);
                     }
                 } else {
-                    //else, set to special to "", quantity to "30", repeat to "0".
-                    setDefaultSpecialQuantityRepeat(rx);
+                    //else, set to special to "", quantity to the default, repeat to "0".
+                    setDefaultSpecialQuantityRepeat(rx, defaultQuantity);
                 }
             }
         }
@@ -4795,54 +4796,6 @@ public class RxUtil {
         return trimmed.isEmpty() || org.apache.commons.lang3.Strings.CI.equals("null", trimmed) ? null : trimmed;
     }
 
-    //check to see if a represcription of a med is clicked twice.
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public static boolean isRxUniqueInStash(final RxSessionBean beanRx, final RxPrescriptionData.Prescription rx) {
-        boolean unique = true;
-        if (rx.isCustom()) {
-            for (int j = 0; j < beanRx.getStashSize(); j++) {
-                try {
-                    RxPrescriptionData.Prescription rxTemp = beanRx.getStashItem(j);
-                    //p(""+rxTemp.isCustom());
-                    //p(rxTemp.getCustomName());
-                    //p(prescript.getCustomName());
-                    //p(""+rxTemp.isCustomNote());
-                    //p(""+prescript.isCustomNote());
-                    //p(""+rxTemp.getRandomId());
-                    //p(""+prescript.getRandomId());
-                    if (rxTemp.isCustom() && rxTemp.getCustomName().equals(rx.getCustomName()) && rxTemp.isCustomNote() == rx.isCustomNote() && rxTemp.getRandomId() != rx.getRandomId()) {
-                        p("1unique turning false");
-                        unique = false;
-                    }
-                } catch (Exception e) {
-                    logger.error("Prescription utility operation failed ({})", e.getClass().getSimpleName());
-                }
-            }
-        } else {
-            for (int j = 0; j < beanRx.getStashSize(); j++) {
-                try {
-                    RxPrescriptionData.Prescription rxTemp = beanRx.getStashItem(j);
-                    //p(prescript.getBrandName());
-                    //p(rxTemp.getBrandName());
-
-                    //p(""+rxTemp.getRandomId());
-                    //p(""+prescript.getRandomId());
-                    if (rx.getBrandName() != null && !rx.getBrandName().equalsIgnoreCase("null") && rx.getBrandName().equals(rxTemp.getBrandName()) && rxTemp.getRandomId() != rx.getRandomId()) { //GCN_SWQNO changes when drugref database is updated
-                        p("2unique turning false");
-                        unique = false;
-                    }
-                } catch (Exception e) {
-                    logger.error("Prescription utility operation failed ({})", e.getClass().getSimpleName());
-                }
-            }
-        }
-        if (unique) {
-            p("unique is true");
-        }
-        return unique;
-    }
-
     public static String getSpecialInstructions() {
         return Arrays.stream(new RxCodesData().getSpecialInstructions())
                 .filter(Objects::nonNull).filter(text -> !text.isBlank()).distinct().limit(50)
@@ -4900,17 +4853,5 @@ public class RxUtil {
         cdate.set(Calendar.SECOND, 00);
 
         return cdate.getTime();
-    }
-
-    /**
-     * Serializes an object to JSON using a shared thread-safe {@link ObjectMapper}.
-     *
-     * @param value Object the object to serialize
-     * @return String the serialized JSON text
-     * @throws JsonProcessingException if serialization fails
-     * @since 2026-12-25
-     */
-    public static String toJson(Object value) throws JsonProcessingException {
-        return SHARED_OBJECT_MAPPER.writeValueAsString(value);
     }
 }

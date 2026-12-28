@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "46f8069f51a33bc67d1c80b1ae006a6fbd4d6370",
+  "comparisonSha256": "db16f4825353462afd682d41cb62f5b003886c687b0394774b948a3670037034",
+  "baselineCommit": "596ad86871da1d1de924496e6b029816a8cc6ae8",
+  "baselineSourceTree": "46f8069f51a33bc67d1c80b1ae006a6fbd4d6370",
+  "baselineReportSha256": "3261e21b74d8c1feac14e91c6ce042f5d2bf807cc6da0dce727e84d7e39c0be8",
+  "baselineLane": "Provider identity, preferences, user properties, scheduling, phone review on MariaDB, cache and service advisor regression tests after the release merge. Focused JDK 25.0.3, JaCoCo 0.8.16 run, 34 Surefire reports, 592 tests in XML, 0 skipped, no failures or errors. Higher prior floors retained.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/dao/ProviderDaoImpl.java": {
+      "executableLines": 350,
+      "lines": 78.28571428571429,
+      "instructions": 74.56037514654162,
+      "branches": 61.61616161616162,
+      "sourceBlob": "09814f50f4ec25da8858e946f6ce383e22507de3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/ProviderPreference.java": {
+      "executableLines": 138,
+      "lines": 44.20289855072464,
+      "instructions": 49.671772428884026,
+      "branches": 23.333333333333332,
+      "sourceBlob": "53b5b9f0e2d51f4db34555f456eb1cb2867fcdb3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/UserProperty.java": {
+      "executableLines": 58,
+      "lines": 81.03448275862068,
+      "instructions": 82.71028037383178,
+      "branches": 84.61538461538461,
+      "sourceBlob": "4ea5d88591a207a44f236f6ba007c5a9879adaa0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewDao.java": {
+      "executableLines": 178,
+      "lines": 89.88764044943821,
+      "instructions": 84.04966571155683,
+      "branches": 66.66666666666667,
+      "sourceBlob": "7fa75799390ca4fe6712feecea41c74b4ce576f4"
+    }
+  }
+}

@@ -199,6 +199,7 @@ class MutatorActionGetRejectionContractUnitTest {
                 Arguments.of("io.github.carlos_emr.carlos.integration.olis.web.RecordOlisViewletOutcome2Action", "_lab", "r"),
                 Arguments.of("io.github.carlos_emr.carlos.integration.olis.web.SaveOlisSettings2Action", "_admin.olis", "w"),
                 Arguments.of("io.github.carlos_emr.carlos.integration.olis.web.TriggerOlisPoll2Action", "_admin.olis", "w"),
+                Arguments.of("io.github.carlos_emr.carlos.integration.olis.web.AcknowledgeOlisAlert2Action", "_admin.olis", "w"),
                 Arguments.of("io.github.carlos_emr.carlos.integration.olis.web.UploadOlisNomenclature2Action", "_admin.olis", "w"),
                 // Ontario eReferral-eConsult & SMART-on-FHIR v2.0 clinician & admin POST-only mutators (Track 2 Batch 11c).
                 Arguments.of("io.github.carlos_emr.carlos.integration.ereferral.web.SendEReferralMessage2Action", "_con", "w"),
@@ -207,15 +208,28 @@ class MutatorActionGetRejectionContractUnitTest {
                 Arguments.of("io.github.carlos_emr.carlos.integration.ereferral.web.ConvertEConsultToReferral2Action", "_con", "w"),
                 Arguments.of("io.github.carlos_emr.carlos.integration.ereferral.web.SaveEReferralSettings2Action", "_admin.ereferral", "w"),
                 Arguments.of("io.github.carlos_emr.carlos.integration.ereferral.web.RequeueEReferralMessage2Action", "_admin.ereferral", "w"),
+                Arguments.of("io.github.carlos_emr.carlos.integration.smart.web.CreateSmartLaunch2Action", "_demographic", "r"),
+                Arguments.of("io.github.carlos_emr.carlos.integration.smart.web.SaveSmartConfig2Action", "_admin.smart", "w"),
                 Arguments.of("io.github.carlos_emr.carlos.integration.smart.web.SaveSmartClient2Action", "_admin.smart", "w"),
                 Arguments.of("io.github.carlos_emr.carlos.integration.smart.web.RotateSmartSigningKey2Action", "_admin.smart", "w"),
                 Arguments.of("io.github.carlos_emr.carlos.integration.smart.web.RevokeSmartGrants2Action", "_admin.smart", "w"),
+                Arguments.of("io.github.carlos_emr.carlos.integration.smart.web.WithdrawSmartSigningKey2Action", "_admin.smart", "w"),
+                Arguments.of("io.github.carlos_emr.carlos.integration.smart.web.SetSmartClientEnabled2Action", "_admin.smart", "w"),
                 Arguments.of("io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationHrmDetach2Action", "_con", "w"),
+                // Fetching hospital reports asks the HRM server and stores what is new. The hrm package
+                // is not in IN_SCOPE_PACKAGE_PREFIXES, so it registers explicitly.
+                Arguments.of("io.github.carlos_emr.carlos.integration.hrm.web.FetchHrmReports2Action", "_hrm", "r"),
                 // Invoice prints stamp a "Printed" comment on each bill, so all three routes are
                 // POST-only (#7154 F8); the two dedicated routes inherit BillingInvoice2Action's gate.
                 Arguments.of("io.github.carlos_emr.carlos.commn.web.BillingInvoice2Action", "_billing", "r"),
                 Arguments.of("io.github.carlos_emr.carlos.commn.web.BillingInvoicePrint2Action", "_billing", "r"),
                 Arguments.of("io.github.carlos_emr.carlos.commn.web.BillingInvoiceListPrint2Action", "_billing", "r"),
+                // Native form engine: JSON routes of an open form. FormRouteAction refuses the method.
+                Arguments.of("io.github.carlos_emr.carlos.form.engine.web.NativeFormSave2Action", "_form", "w"),
+                Arguments.of("io.github.carlos_emr.carlos.form.engine.web.NativeFormDraft2Action", "_form", "w"),
+                Arguments.of("io.github.carlos_emr.carlos.form.engine.web.NativeFormInvoke2Action", "_form", "r"),
+                Arguments.of("io.github.carlos_emr.carlos.form.engine.web.NativeFormWindow2Action", "_form", "r"),
+                Arguments.of("io.github.carlos_emr.carlos.form.engine.web.NativeFormReport2Action", "_form", "r"),
                 Arguments.of(
                         "io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsUpload2Action",
                         "_demographic",
@@ -990,7 +1004,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // and ProEditColour2ActionUnitTest.
                     "io.github.carlos_emr.carlos.providers.pageUtil.ProEditFaxNum2Action",
                     "io.github.carlos_emr.carlos.providers.pageUtil.ProEditColour2Action",
-                    "io.github.carlos_emr.carlos.admin.web.AuditLogPurge2Action",
                     "io.github.carlos_emr.carlos.phone.review.PhoneReview2Action",
                     // DashboardManager2ActionUnitTest covers its read-only route and guarded writes.
                     "io.github.carlos_emr.carlos.dashboard.admin.DashboardManager2Action",
@@ -1384,14 +1397,17 @@ class MutatorActionGetRejectionContractUnitTest {
                     // gate, and its GET pages (history, resume, settings, transaction log, Rx links)
                     // change nothing.
                     "io.github.carlos_emr.carlos.integration.dhdr.web.",
-                    // OntarioMD OLIS v4.4: 9 POST-only mutators registered above, 2 GET/POST read
-                    // gates in NON_MUTATOR_GATES, and 4 GET-only views.
+                    // OntarioMD OLIS v4.4: 10 POST-only mutators registered above, 2 GET/POST read
+                    // gates in NON_MUTATOR_GATES, 4 GET-only views and the GET-only code lookup.
                     "io.github.carlos_emr.carlos.integration.olis.web.",
                     // Ontario eReferral-eConsult & SMART-on-FHIR v2.0 (Track 2 Batch 11c): 9 POST-only
                     // mutators registered above, 2 read-only PDF downloads, and GET View*/Resume* pages.
                     "io.github.carlos_emr.carlos.integration.ereferral.web.",
                     "io.github.carlos_emr.carlos.integration.smart.web.",
                     "io.github.carlos_emr.carlos.demographic.cdsimport.web.",
+                    // Native form engine: four POST-only routes registered above; the page, asset and
+                    // export are GET/HEAD reads.
+                    "io.github.carlos_emr.carlos.form.engine.web.",
                     "io.github.carlos_emr.carlos.demographic.cdsexport.web.",
                     "io.github.carlos_emr.carlos.appointment.",
                     "io.github.carlos_emr.carlos.decision.",
@@ -1419,6 +1435,7 @@ class MutatorActionGetRejectionContractUnitTest {
      */
     private static final Set<String> IN_SCOPE_EXPLICIT_CLASSES =
             Set.of(
+                    "io.github.carlos_emr.carlos.integration.hrm.web.FetchHrmReports2Action",
                     // Ontario invoice print routes (#7154 F8), registered in unconditionalMutators().
                     "io.github.carlos_emr.carlos.commn.web.BillingInvoice2Action",
                     "io.github.carlos_emr.carlos.commn.web.BillingInvoicePrint2Action",
@@ -1431,7 +1448,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.providers.pageUtil.ProEditColour2Action",
                     "io.github.carlos_emr.carlos.provider.web.ProviderRxInteractionWarningLevel2Action",
                     "io.github.carlos_emr.carlos.commn.web.DemographicExtService2Action",
-                    "io.github.carlos_emr.carlos.admin.web.AuditLogPurge2Action",
                     "io.github.carlos_emr.carlos.phone.review.PhoneReview2Action",
                     "io.github.carlos_emr.carlos.dashboard.admin.DashboardManager2Action",
                     "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationHrmDetach2Action",
@@ -1842,8 +1858,6 @@ class MutatorActionGetRejectionContractUnitTest {
                             new String[] {"", ""}),
                     Map.entry("io.github.carlos_emr.carlos.integration.oneid.web.OneIdUaoSelect2Action",
                             new String[] {"", ""}),
-                    Map.entry("io.github.carlos_emr.carlos.admin.web.AuditLogPurge2Action",
-                            new String[] {"_admin.auditLogPurge", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.dashboard.admin.DashboardManager2Action",
                             new String[] {"_dashboardManager", "r"}),
                     Map.entry("io.github.carlos_emr.carlos.prescript.pageUtil.RxFavoriteGroups2Action",
@@ -2227,9 +2241,10 @@ class MutatorActionGetRejectionContractUnitTest {
             throws Exception {
         if (Set.of(
                         "io.github.carlos_emr.carlos.demographic.cdsimport.web",
-                        "io.github.carlos_emr.carlos.demographic.cdsexport.web")
+                        "io.github.carlos_emr.carlos.demographic.cdsexport.web",
+                        "io.github.carlos_emr.carlos.form.engine.web")
                 .contains(actionClass.getPackageName())) {
-            // New CDS actions use one explicit constructor; method rejection must run before any
+            // CDS and native form actions use one explicit constructor; method rejection must run before any
             // injected service.
             var constructors = actionClass.getConstructors();
             assertThat(constructors).as("one constructor for the CDS action boundary").hasSize(1);
@@ -2292,7 +2307,10 @@ class MutatorActionGetRejectionContractUnitTest {
                             autoMocks.computeIfAbsent(EReferAttachmentDao.class, Mockito::mock),
                     (AttachmentOwnershipService)
                             autoMocks.computeIfAbsent(
-                                    AttachmentOwnershipService.class, Mockito::mock));
+                                    AttachmentOwnershipService.class, Mockito::mock),
+                    (PlatformTransactionManager)
+                            autoMocks.computeIfAbsent(
+                                    PlatformTransactionManager.class, Mockito::mock));
         }
         if (actionClass.equals(SecurityDelete2Action.class)) {
             CarlosMethodSecurity methodSecurity = mock(CarlosMethodSecurity.class);
@@ -2353,9 +2371,13 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.integration.ereferral.web.ConvertEConsultToReferral2Action",
                         "io.github.carlos_emr.carlos.integration.ereferral.web.SaveEReferralSettings2Action",
                         "io.github.carlos_emr.carlos.integration.ereferral.web.RequeueEReferralMessage2Action",
+                        "io.github.carlos_emr.carlos.integration.smart.web.CreateSmartLaunch2Action",
+                        "io.github.carlos_emr.carlos.integration.smart.web.SaveSmartConfig2Action",
                         "io.github.carlos_emr.carlos.integration.smart.web.SaveSmartClient2Action",
                         "io.github.carlos_emr.carlos.integration.smart.web.RotateSmartSigningKey2Action",
                         "io.github.carlos_emr.carlos.integration.smart.web.RevokeSmartGrants2Action",
+                        "io.github.carlos_emr.carlos.integration.smart.web.WithdrawSmartSigningKey2Action",
+                        "io.github.carlos_emr.carlos.integration.smart.web.SetSmartClientEnabled2Action",
                         "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingDeleteNoAppt2Action",
                         "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingDeleteWithoutNo2Action")
                 .contains(actionClass.getName())) {

@@ -515,8 +515,22 @@ class FaxStatusUpdaterTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should memoize FaxConfig and blockedLines lookups within a single sweep")
-    void shouldMemoizeFaxConfigAndBlockedLines_withinSingleSweep() throws FaxProviderException {
+    void shouldRecheckBlockedLines_whenAnotherLineBecomesAmbiguousDuringSweep() {
+        FaxJob orphan = createFaxJob(43, FAX_LINE_A, FaxJob.STATUS.SENT, 64L);
+        FaxJob ambiguous = createFaxJob(44, FAX_LINE_B, FaxJob.STATUS.SENT, 65L);
+        when(faxJobDao.getInprogressFaxesByJobId()).thenReturn(Arrays.asList(orphan, ambiguous));
+        when(faxConfigDao.findAll(null, null)).thenReturn(Collections.emptyList())
+                .thenReturn(Arrays.asList(createActiveFaxConfig(1, FAX_LINE_B), createActiveFaxConfig(2, FAX_LINE_B)));
+
+        faxStatusUpdater.updateStatus();
+
+        verify(faxJobDao).merge(orphan);
+        verify(faxJobDao, never()).merge(ambiguous);
+        assertThat(ambiguous.getStatus()).isEqualTo(FaxJob.STATUS.SENT);
+    }
+
+    @Test
+    void shouldMemoizeOnlySuccessfulConfigLookups_withinSingleSweep() throws FaxProviderException {
         FaxJob active1 = createFaxJob(70, FAX_LINE_A, FaxJob.STATUS.SENT, 7001L);
         FaxJob active2 = createFaxJob(71, FAX_LINE_A, FaxJob.STATUS.SENT, 7002L);
         FaxJob orphan1 = createFaxJob(72, FAX_LINE_B, FaxJob.STATUS.SENT, 7003L);
@@ -538,8 +552,8 @@ class FaxStatusUpdaterTest extends CarlosUnitTestBase {
         faxStatusUpdater.updateStatus();
 
         verify(faxConfigDao, times(1)).getConfigByNumber(FAX_LINE_A);
-        verify(faxConfigDao, times(1)).getConfigByNumber(FAX_LINE_B);
-        verify(faxConfigDao, times(1)).findAll(null, null);
+        verify(faxConfigDao, times(2)).getConfigByNumber(FAX_LINE_B);
+        verify(faxConfigDao, times(2)).findAll(null, null);
     }
 
     @Test

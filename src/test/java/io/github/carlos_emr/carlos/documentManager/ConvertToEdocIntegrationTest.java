@@ -29,12 +29,14 @@ import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.managers.NioFileManager;
 import io.github.carlos_emr.carlos.documentManager.htmlpdf.service.HtmlPdfRenderService;
 import io.github.carlos_emr.carlos.documentManager.htmlpdf.service.HtmlPdfTestServices;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
@@ -58,6 +60,7 @@ import static org.mockito.Mockito.*;
 @Tag("integration")
 @Tag("document")
 @DisplayName("ConvertToEdoc Integration Tests")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class ConvertToEdocIntegrationTest {
 
     @TempDir

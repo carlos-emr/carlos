@@ -31,14 +31,27 @@ function valid() {
     logCursorBeforeFault:'s=0123456789abcdef;i=1;b=abcdef;m=123;t=456;x=789',logSource:'journal unit carlos-emr.service',
     rollbackRows:0,archivedCopiesAfterFailure:0,triggerDropAcknowledged:true,triggerAbsentAfterDrop:true,cleanupAcknowledged:true};
 }
-function audit() {return [96,97].map(line=>`UNKNOWN     1  ERROR handlers.CMLHandler (CMLHandler.java:${line}) @AbstractDaoImpl.persist :: org.hibernate.exception.GenericJDBCException java.sql.SQLException`).join('\n')
-  +'\nFAIL server log audit: 2 unexplained signature(s), 0 known, 2 event(s) since 2026-10-19 18:55:06 UTC\n';}
-function errors() {return [96,97].map((line,index)=>`2026-10-19 18:55:32,${index}00 ERROR handlers.CMLHandler (CMLHandler.java:${line}) - Error\norg.hibernate.exception.GenericJDBCException: could not execute statement [Synthetic upload rollback probe]\nCaused by: java.sql.SQLException: Synthetic upload rollback probe\n`).join('');}
+const upload='[lab-upload 00000000-0000-4000-8000-000000000001] ';
+function audit() {return 'UNKNOWN     1  ERROR handlers.CMLHandler (CMLHandler.java:97) @MariaDbCompatibilityDriver$JdbcHandler.invokeNative :: org.hibernate.exception.JDBCConnectionException java.sql.SQLTransientConnectionException\n'
+  +'FAIL server log audit: 1 unexplained signature(s), 0 known, 1 event(s) since 2026-10-19 18:55:06 UTC\n';}
+// One refusal as the application logs it: the database's own message in Hibernate's warning, then the types and frames.
+function errors() {
+  return `2026-10-19 18:55:32,000 WARN  spi.SqlExceptionHelper (SqlExceptionHelper.java:143) - ${upload}HHH000247: ErrorCode: 1644, SQLState: 45000
+2026-10-19 18:55:32,001 WARN  spi.SqlExceptionHelper (SqlExceptionHelper.java:144) - ${upload}(conn=44) Synthetic upload rollback probe
+2026-10-19 18:55:32,100 ERROR handlers.CMLHandler (CMLHandler.java:97) - ${upload}Could not upload message:${' '}
+org.hibernate.exception.JDBCConnectionException
+  at org.hibernate.exception.internal.StandardSQLExceptionConverter.convert:34
+  at jdk.proxy3.$Proxy179.persist:-1
+  [remaining frames omitted]
+Caused by: java.sql.SQLTransientConnectionException
+  at org.mariadb.jdbc.export.ExceptionFactory.createException:333
+`;
+}
 function directory(t) {const d=fs.mkdtempSync(path.join(os.tmpdir(),'lab-rollback-proof-'));t.after(()=>fs.rmSync(d,{recursive:true,force:true}));return d;}
 
 
-test('source-bound exact owned fault pair is recognized without deriving strict PASS',()=>{
-  assert.deepEqual(verifyOwnedFaultWindow(errors(),valid(),sources,audit()),{intentionalFaultEvents:2,allOtherErrorsRefused:true,rawStrictAuditUnmodified:true});
+test('source-bound exact owned fault is recognized without deriving strict PASS',()=>{
+  assert.deepEqual(verifyOwnedFaultWindow(errors(),valid(),sources,audit()),{intentionalFaultEvents:1,allOtherErrorsRefused:true,rawStrictAuditUnmodified:true});
 });
 test('private fsynced intent exists before trigger operations, rejects secret fields and collisions',t=>{
   const d=directory(t);const r=valid();const proof=createFaultReceipt(d,{triggerName:r.triggerName,accession:r.accession,...sources,payloadSha256:r.payloadSha256,logTimeZone:'UTC'});
@@ -62,12 +75,17 @@ for(const [label,mutation] of Object.entries({
 for(const [label,change] of Object.entries({
   'unrelated ERROR':s=>s+'2026-10-19 18:55:32,900 ERROR Other.Action (Action.java:1) - failure\n',
   'another SQL message':s=>s.replace('Synthetic upload rollback probe','other error'),
-  'wrong logger':s=>s.replace('handlers.CMLHandler','Other.Action'),'duplicate source line':s=>s.replace('CMLHandler.java:97','CMLHandler.java:96'),
+  'wrong logger':s=>s.replace('handlers.CMLHandler','Other.Action'),'other source line':s=>s.replace('CMLHandler.java:97','CMLHandler.java:96'),
   'outside request window':s=>s.replaceAll('18:55:32','18:55:34'),'HHH000099':s=>s+'HHH000099\n',
-  'missing second event':s=>s.slice(0,s.indexOf('2026-10-19 18:55:32,100')),
+  'missing error event':s=>s.slice(0,s.indexOf('2026-10-19 18:55:32,100')),'missing database warning':s=>s.slice(s.indexOf('2026-10-19 18:55:32,100')),
+  'repeated error event':s=>s+s.slice(s.indexOf('2026-10-19 18:55:32,100')).replace('32,100','32,200'),
+  'database warning of another upload':s=>s.replace(upload+'(conn=44)',upload.replace('000001','000002')+'(conn=44)'),
+  'no upload reference':s=>s.replaceAll(upload,''),'database message in the error event':s=>s+'Synthetic upload rollback probe\n',
+  'exception with its text':s=>s.replace('JDBCConnectionException','JDBCConnectionException: could not execute statement'),
+  'text after the handler message':s=>s.replace('Could not upload message: ','Could not upload message: Synthetic upload rollback probe'),
 })) test('refuses raw log '+label,()=>assert.throws(()=>verifyOwnedFaultWindow(change(errors()),valid(),sources,audit())));
 test('any extra or unreadable strict audit evidence remains unaccounted',()=>{
-  for(const a of ['',audit()+'UNKNOWN 1 ERROR Other.Action\n',audit().replace('2 event(s)','3 event(s)'),audit().replace('UNKNOWN','KNOWN')])
+  for(const a of ['',audit()+'UNKNOWN 1 ERROR Other.Action\n',audit().replace('1 event(s)','2 event(s)'),audit().replace('UNKNOWN','KNOWN')])
     assert.throws(()=>verifyOwnedFaultWindow(errors(),valid(),sources,a));
 });
 test('observed exact trigger body can be dropped; foreign/replaced trigger cannot be dropped',()=>{
@@ -104,16 +122,16 @@ test('actual fault step refuses a preexisting collision without CREATE or DROP',
 const severeJul = '19-Oct-2026 18:55:32.900 SEVERE [main] org.apache.catalina.core.ApplicationContext log Unexpected independent server failure\n';
 const warningJul = '19-Oct-2026 18:55:32.900 WARNING [main] org.apache.catalina.core.ApplicationContext log Independent warning\n';
 for (const position of ['before', 'between', 'after']) {
-  test(`unrelated JUL SEVERE ${position} the measured pair remains a failure`, () => {
+  test(`unrelated JUL SEVERE ${position} the measured events remains a failure`, () => {
     const original = errors();
     const text = position === 'before' ? severeJul + original : position === 'after' ? original + severeJul
       : original.replace('2026-10-19 18:55:32,100', severeJul + '2026-10-19 18:55:32,100');
     assert.throws(() => verifyOwnedFaultWindow(text, valid(), sources, audit()), /severe JUL/);
   });
 }
-test('recognized JUL warnings are separate records and do not alter the owned pair', () => {
+test('recognized JUL warnings are separate records and do not alter the owned fault', () => {
   const text = warningJul + errors().replace('2026-10-19 18:55:32,100', warningJul + '2026-10-19 18:55:32,100') + warningJul;
-  assert.equal(verifyOwnedFaultWindow(text, valid(), sources, audit()).intentionalFaultEvents, 2);
+  assert.equal(verifyOwnedFaultWindow(text, valid(), sources, audit()).intentionalFaultEvents, 1);
 });
 for (const [label, extra] of Object.entries({
   'unknown JUL level': severeJul.replace('SEVERE', 'UNKNOWN'),
@@ -129,8 +147,8 @@ for (const [label, extra] of Object.entries({
   });
 }
 test('normal Java frames and omitted-frame markers remain valid measured stack lines', () => {
-  const text = errors().replaceAll('Caused by:', '\tat io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl.persist(AbstractDaoImpl.java:170)\n\t... 3 more\nCaused by:');
-  assert.equal(verifyOwnedFaultWindow(text, valid(), sources, audit()).intentionalFaultEvents, 2);
+  const text = errors().replaceAll('Caused by:', '  at io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl.persist:170\n  [remaining frames omitted]\nCaused by:');
+  assert.equal(verifyOwnedFaultWindow(text, valid(), sources, audit()).intentionalFaultEvents, 1);
 });
 test('a JUL warning cannot shelter a following independent exception trace', () => {
   assert.throws(() => verifyOwnedFaultWindow(errors() + warningJul + 'java.lang.IllegalStateException: independent failure\n', valid(), sources, audit()));
@@ -144,7 +162,8 @@ test('an additional duplicate SQL cause cannot be hidden in the final measured t
 
 test('rejected private SQL cause is absent from the public failure diagnostic', () => {
   const privateMarker = 'SYNTHETIC_PRIVATE_CLINICAL_MARKER_9F32';
-  const text = errors().replace('Caused by: java.sql.SQLException: Synthetic upload rollback probe', 'Caused by: java.sql.SQLException: ' + privateMarker);
+  const text = errors().replace('Caused by: java.sql.SQLTransientConnectionException', '$&: ' + privateMarker);
+  assert(text.includes(privateMarker));
   assert.throws(() => verifyOwnedFaultWindow(text, valid(), sources, audit()), error => {
     assert(error instanceof Error);
     assert(!error.message.includes(privateMarker), 'Rejected SQL cause must remain private');

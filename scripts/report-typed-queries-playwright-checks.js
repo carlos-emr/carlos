@@ -71,11 +71,11 @@ async function workflow(s) {
     h.assert(field, 'Allowed empty-table metadata did not expose a configurable field');
     const fieldName=field.split('|')[1].trim();
     await page.locator('select[name="selField"]').selectOption(field);
-    await Promise.all([page.waitForEvent('framenavigated', {predicate:f=>f===page.mainFrame()}), page.locator('input[type="submit"][value="Add"]').click()]);
+    await Promise.all([page.waitForEvent('framenavigated', {predicate:f=>f===page.mainFrame()}), page.locator('button[name="submit"][value="Add"]').click()]);
     h.assert(sql.value(`SELECT COUNT(*) FROM reportConfig WHERE report_id=${reportId} AND name=${q(fieldName)} AND order_no=1`) === '1', 'Configuration write/order did not commit');
     const chosen = await page.locator('select[name="selConfig"] option').first().getAttribute('value');
     await page.locator('select[name="selConfig"]').selectOption(chosen);
-    await Promise.all([page.waitForEvent('framenavigated', {predicate:f=>f===page.mainFrame()}), page.locator('input[type="submit"][value="Delete"]').click()]);
+    await Promise.all([page.waitForEvent('framenavigated', {predicate:f=>f===page.mainFrame()}), page.locator('button[name="submit"][value="Delete"]').click()]);
     h.assert(sql.value(`SELECT COUNT(*) FROM reportConfig WHERE report_id=${reportId}`) === '0', 'Configuration delete did not commit');
     await page.goto(`${base}/report/ViewReportFilter?id=${reportId}`);
     await h.assertNotErrorPage(page, 'typed report filter list');
@@ -88,7 +88,7 @@ async function workflow(s) {
     for (const field of fields) {
       await page.locator('select[name="selField"]').selectOption(field);
       await Promise.all([page.waitForEvent('framenavigated', {predicate: frame => frame === page.mainFrame()}),
-        page.locator('input[type="submit"][value="Add"]').click()]);
+        page.locator('button[name="submit"][value="Add"]').click()]);
     }
     const rows = () => sql.rows(`SELECT id,name,caption,order_no,table_name,save FROM reportConfig
       WHERE report_id=? ORDER BY order_no,id`, [reportId]);

@@ -30,7 +30,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 
 import org.apache.logging.log4j.Logger;
@@ -198,27 +197,16 @@ public class FaxStatusUpdater {
 
         log.info("CHECKING STATUS OF {} FAXES", faxJobList.size());
 
-        Map<String, Optional<FaxConfig>> configCache = new HashMap<>();
-        Set<String> blockedLines = null;
+        Map<String, FaxConfig> configCache = new HashMap<>();
 
         for (FaxJob faxJob : faxJobList) {
             try {
                 String faxLine = faxJob.getFax_line();
-                Optional<FaxConfig> cachedConfig = configCache.get(faxLine);
-                FaxConfig faxConfig;
-                if (cachedConfig != null) {
-                    faxConfig = cachedConfig.orElse(null);
-                } else {
-                    // Only memoize after DAO succeeds so transient DB failures are not cached for the sweep.
-                    faxConfig = faxConfigDao.getConfigByNumber(faxLine);
-                    configCache.put(faxLine, Optional.ofNullable(faxConfig));
-                }
-
+                // A failed or missing lookup must be retried. A line can become ambiguous
+                // between the initial job query and this lookup, even within one sweep.
+                FaxConfig faxConfig = configCache.computeIfAbsent(faxLine, faxConfigDao::getConfigByNumber);
                 if (faxConfig == null) {
-                    // Ownership can become ambiguous between the sweep and this lookup.
-                    if (blockedLines == null) {
-                        blockedLines = FaxRouting.blockedLines(faxConfigDao.findAll(null, null));
-                    }
+                    Set<String> blockedLines = FaxRouting.blockedLines(faxConfigDao.findAll(null, null));
                     if (FaxRouting.isBlocked(blockedLines, faxLine)) {
                         continue;
                     }

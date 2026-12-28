@@ -29,6 +29,7 @@
 
 package io.github.carlos_emr.carlos.billings.ca.bc.data;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
@@ -57,6 +58,9 @@ import io.github.carlos_emr.carlos.util.ConversionUtils;
  * @version 1.0
  */
 public class BillingHistoryDAO {
+
+    /** Width of {@code billing_history.amount_received}: a nine-character claim amount and a minus sign. */
+    private static final int AMOUNT_RECEIVED_WIDTH = 10;
 
     private BillingHistoryDao dao = SpringUtils.getBean(BillingHistoryDao.class);
 
@@ -124,10 +128,33 @@ public class BillingHistoryDAO {
         b.setBillingType(history.getBillingtype());
         b.setSeqNum(history.getSeqNum());
         b.setAmount(history.getAmountText());
-        b.setAmountReceived(String.valueOf(history.getAmountReceived()));
+        b.setAmountReceived(amountReceivedText(history.getAmountReceived()));
         b.setPaymentTypeId(Integer.parseInt(history.getPaymentTypeId()));
 
         dao.persist(b);
+    }
+
+    /**
+     * Formats a payment or adjustment amount for {@code billing_history.amount_received} without scientific notation.
+     * The packaged server cuts text that is too long for its column without an error, and the balance is then wrong.
+     *
+     * @param amount double the payment or adjustment amount
+     * @return String plain decimal representation fitting {@code billing_history.amount_received}
+     * @throws IllegalArgumentException if {@code amount} is non-finite or its decimal text exceeds column width
+     */
+    public static String amountReceivedText(double amount) {
+        if (!Double.isFinite(amount)) {
+            throw new IllegalArgumentException("Invalid BC billing adjustment");
+        }
+        BigDecimal normalized = BigDecimal.valueOf(amount == 0.0 ? 0.0 : amount);
+        if (normalized.scale() < 1) {
+            normalized = normalized.setScale(1);
+        }
+        String text = normalized.toPlainString();
+        if (text.length() > AMOUNT_RECEIVED_WIDTH) {
+            throw new IllegalArgumentException("Invalid BC billing adjustment");
+        }
+        return text;
     }
 
     /**
@@ -232,6 +259,7 @@ public class BillingHistoryDAO {
      * Archives a payment or adjustment against the current billing line.
      *
      * @throws IllegalStateException if the line disappeared before the archive write
+     * @throws IllegalArgumentException if the amount is too long for the history
      */
     public void createBillingHistoryArchive(String billingMasterNo, double amount, String paymentType) {
         withCurrentBillState(billingMasterNo, null, item -> {

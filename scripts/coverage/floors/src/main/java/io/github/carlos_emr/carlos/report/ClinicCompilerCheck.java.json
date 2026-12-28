@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/ClinicCompilerCheck.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 26,
+    "lines": 88.46153846153847,
+    "instructions": 86.60714285714286,
+    "branches": 92.85714285714286,
+    "sourceBlob": "2b2009a1384be6cfbe4334300c38349d630d72e4"
+  },
+  "evidenceSha256": "ea9e12405ab9d12af97ae54db7654257e55aadca182adc3f12cc4e418623cf3e"
+}

@@ -57,8 +57,6 @@ import org.springframework.stereotype.Component;
 
 @WebService(targetNamespace = "http://ws.oscarehr.org/")
 @Component
-@org.apache.cxf.interceptor.OutInterceptors(interceptors = {"io.github.carlos_emr.carlos.webserv.ScheduleSyncOutInterceptor"})
-@org.apache.cxf.interceptor.OutFaultInterceptors(interceptors = {"io.github.carlos_emr.carlos.webserv.ScheduleSyncOutInterceptor"})
 public class ScheduleWs extends AbstractWs {
     private static final Logger logger = MiscUtils.getLogger();
     private static final String APPOINTMENT_OBJECT = "_appointment";
@@ -155,7 +153,7 @@ public class ScheduleWs extends AbstractWs {
             requirePatientAccess(APPOINTMENT_OBJECT, "w", appointmentTransfer.getDemographicNo());
         }
         Appointment appointment = new Appointment();
-        appointmentTransfer.copyTo(appointment);
+        copyTo(appointmentTransfer, appointment);
         scheduleManager.addAppointment(getLoggedInInfo(), getLoggedInSecurity(), appointment);
         return (appointment.getId());
     }
@@ -169,9 +167,20 @@ public class ScheduleWs extends AbstractWs {
         String expectedVersion = updateDateTime == null ? null : Long.toString(updateDateTime.getTimeInMillis());
         try {
             scheduleManager.updateAppointment(getLoggedInInfo(), appointmentTransfer.getId(), expectedVersion,
-                    ScheduleManager.AppointmentUpdateAction.UPDATE, appointmentTransfer::copyTo);
+                    ScheduleManager.AppointmentUpdateAction.UPDATE, appointment -> copyTo(appointmentTransfer, appointment));
         } catch (jakarta.ws.rs.ForbiddenException denied) {
             throw new SecurityException("missing required sec object (_appointment)");
+        }
+    }
+
+    /**
+     * The name is optional in a request, for a program may only block time. It is stored empty then, as the
+     * booking form stores it: readers of the schedule expect a name that is there.
+     */
+    private static void copyTo(AppointmentTransfer appointmentTransfer, Appointment appointment) {
+        appointmentTransfer.copyTo(appointment);
+        if (appointment.getName() == null) {
+            appointment.setName("");
         }
     }
 
@@ -251,7 +260,7 @@ public class ScheduleWs extends AbstractWs {
         try { return read.get(); }
         catch (RuntimeException failure) {
             logger.error("Schedule synchronization failed: {}", io.github.carlos_emr.carlos.utility.LogSafe.exceptionTrace(failure));
-            throw new org.apache.cxf.binding.soap.SoapFault("Schedule synchronization failed", org.apache.cxf.binding.soap.SoapFault.FAULT_CODE_SERVER);
+            throw SoapServiceFaults.server("Schedule synchronization failed");
         }
     }
 

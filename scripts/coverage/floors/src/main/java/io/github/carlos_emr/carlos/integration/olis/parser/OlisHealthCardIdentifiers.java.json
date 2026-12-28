@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/parser/OlisHealthCardIdentifiers.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "6143bd30771b72820781ab05ce92c5387f7b4e45"
+  },
+  "evidenceSha256": "2469dd24046c36952ef2e14d419b9513638b0b54812b7da9ba7de7c5459ec8f5"
+}

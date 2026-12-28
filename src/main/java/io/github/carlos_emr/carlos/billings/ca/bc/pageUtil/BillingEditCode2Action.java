@@ -52,6 +52,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingCodeData;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 
+import org.apache.commons.lang3.StringUtils;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
@@ -67,10 +68,13 @@ public final class BillingEditCode2Action extends ActionSupport {
 
     public String ajaxCodeUpdate() throws IOException {
         String id = request.getParameter("id");
-        String val = request.getParameter("val");
+        String val = StringUtils.trimToEmpty(request.getParameter("val"));
         String billingServiceDate = request.getParameter("billService");
         String termDate = request.getParameter("termDate");
         String codeId = request.getParameter("codeId");
+        if (!BillingCodeData.isPrice(val)) {
+            return refusePrice();
+        }
 
         BillingService itemCode = billingServiceDao.find(Integer.parseInt(codeId));
 
@@ -89,6 +93,15 @@ public final class BillingEditCode2Action extends ActionSupport {
         MiscUtils.getLogger().debug(jsonObject.toString());
         response.setContentType("application/json;charset=UTF-8");
         response.getOutputStream().write(jsonObject.toString().getBytes(StandardCharsets.UTF_8)); // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- JSON API response with application/json content-type
+        return NONE;
+    }
+
+    /** Answers that nothing was saved, with the reason for the page to show. */
+    private String refusePrice() throws IOException {
+        response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+        response.setContentType("application/json;charset=UTF-8");
+        ObjectNode refusal = objectMapper.createObjectNode().put("error", getText("billing.bc.fee.invalidPrice"));
+        response.getOutputStream().write(refusal.toString().getBytes(StandardCharsets.UTF_8)); // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- JSON API response with application/json content-type
         return NONE;
     }
 
@@ -132,6 +145,10 @@ public final class BillingEditCode2Action extends ActionSupport {
         MiscUtils.getLogger().debug(submitButton);
         if ("Edit".equals(submitButton)) {
             MiscUtils.getLogger().debug("here with codeid " + codeId);
+            value = StringUtils.trimToEmpty(value);
+            if (!BillingCodeData.isPrice(value)) {
+                return refusePrice();
+            }
             BillingCodeData bcd = new BillingCodeData();
             bcd.editBillingCode(code, desc, value, codeId);
         }

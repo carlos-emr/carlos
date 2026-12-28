@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "6303fa68deb88be2046b30e9a26d78d516b801d6",
+  "comparisonSha256": "c0174c875608ab97848f6bb5a7618fd0c4aefcfa5de3e57bc69a8277dbb086c9",
+  "baselineCommit": "6afcea731151ce5b8d14009648e800dfc789b1e2",
+  "baselineSourceTree": "6303fa68deb88be2046b30e9a26d78d516b801d6",
+  "baselineReportSha256": "e12cac08a8958bb9d7ed62093ca44d6fe17a9dda835036eb584d07eb7040cbb8",
+  "baselineLane": "Focused login, maintenance and client image tests (311 JUnit cases)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/ClientImage.java": {
+      "executableLines": 57,
+      "lines": 77.19298245614036,
+      "instructions": 80.58823529411765,
+      "branches": 77.27272727272727,
+      "sourceBlob": "33a6fb1855816073e6de72844c1184dfcc1827d0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/CdsImportMaintenanceFilter.java": {
+      "executableLines": 69,
+      "lines": 88.40579710144928,
+      "instructions": 93.0648769574944,
+      "branches": 82.08955223880596,
+      "sourceBlob": "5bb734df3e833353c0c1ba02a2c9a9e58e61bc07"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/sec/LoginFilter.java": {
+      "executableLines": 215,
+      "lines": 90.23255813953489,
+      "instructions": 94.70899470899471,
+      "branches": 86.144578313253,
+      "sourceBlob": "f1be629f50d11b06b734a419ec9870d9a367349d"
+    }
+  }
+}

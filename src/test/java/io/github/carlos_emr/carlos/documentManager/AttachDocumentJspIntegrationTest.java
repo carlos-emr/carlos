@@ -6,6 +6,7 @@ package io.github.carlos_emr.carlos.documentManager;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.carlos_emr.carlos.hospitalReportManager.HRMReport;
 import io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
@@ -15,8 +16,10 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.ResourceBundle;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
@@ -166,10 +169,10 @@ class AttachDocumentJspIntegrationTest {
 
     /** The earlier versions as HRMUtil formats them: one dated in January, one in February, one undated. */
     private static List<HrmVersionService.Version> versions(Locale locale) {
-        List<HRMDocument> documents = List.of(
-                hrmDocument(21, new Date(1767268800000L), new Date(1767355200000L)),
-                hrmDocument(22, new Date(1769947200000L), new Date(1770033600000L)),
-                hrmDocument(23, null, null));
+        Map<HRMDocument, HRMReport> documents = new LinkedHashMap<>();
+        documents.put(hrmDocument(21, new Date(1767268800000L), new Date(1767355200000L)), null);
+        documents.put(hrmDocument(22, new Date(1769947200000L), new Date(1770033600000L)), null);
+        documents.put(hrmDocument(23, null, null), null);
         return ReflectionTestUtils.invokeMethod(HrmVersionService.class, "format", documents, locale);
     }
 

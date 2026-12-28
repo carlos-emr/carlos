@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/MetroEndpoints.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 105,
+    "lines": 96.19047619047619,
+    "instructions": 95.64459930313589,
+    "branches": 87.5,
+    "sourceBlob": "958074a161a4ffa09265f6c31a58aea1b3ac298d"
+  },
+  "evidenceSha256": "cce1bd55a6218873f2308d55d83bedb6b34353ac6c65a5da380ce455be83c3ac"
+}

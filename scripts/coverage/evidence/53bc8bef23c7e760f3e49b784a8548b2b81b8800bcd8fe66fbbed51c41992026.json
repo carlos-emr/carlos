@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "4f842f55fd9c60b7c3567dec5e312a8cb4f4a283",
+  "comparisonSha256": "e2e20511d4a5da01ddd537ddc275f9aad807d0f889fb72f73416d5e1db95ec45",
+  "baselineCommit": "620a1706f2e02b821fa726e7cf98880a4e4bb3c9",
+  "baselineSourceTree": "4f842f55fd9c60b7c3567dec5e312a8cb4f4a283",
+  "baselineReportSha256": "ac093410488c473dc0e429debf96a579e8a1703da865b7f723e96f04aa035efe",
+  "baselineLane": "Local JaCoCo run at 620a1706f2 (OpenJDK 25.0.3): Focused mvn -o -Dtest=<selected classes> jacoco:prepare-agent surefire:test runs for OLIS FHIR, HL7, canonical patient identifiers, version chains, lab comparisons, direct uploads, polling, patient resolution and per-report import checks. JaCoCo ExecFileLoader merged the passing sessions before mvn jacoco:report. Focused run for #7555 across 16 test classes. No zero-floor waiver is added.",
+  "baselineTestCounts": {
+    "tests": 717,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Surefire testcase elements across the hashed XML reports.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.integration.olis.OlisConformanceHarnessUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.OlisOscar19HistoricalCompatibilityUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.OlisPostMergeReviewFixesUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.ingest.OlisInboxIngestionServiceUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.ingest.OlisLaboratoryCopyUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.ingest.OlisMeasurementFilingIntegrationTest",
+    "io.github.carlos_emr.carlos.integration.olis.ingest.OlisPatientResolverIntegrationTest",
+    "io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirAndHl7ParserUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirToHl7ConverterUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.parser.OlisPolledPageParserUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.parser.OlisPublishedHl7ReplyUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.service.OlisPollingIntegrationTest",
+    "io.github.carlos_emr.carlos.integration.olis.web.OlisHl7SearchUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.web.OlisWebActionsUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.pageUtil.OlisLaboratoryCopyUploadIntegrationTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.parsers.OlisHl7DisplayHandlerUnitTest"
+  ],
+  "baselineTestReportsSha256": "15cc450c964f2d19d275d44c9e944e59f8bc4f6612e89beef1488614e25e7e22",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/ingest/OlisInboxIngestionService.java": {
+      "lines": 93.62101313320825,
+      "instructions": 95.9375,
+      "branches": 81.03448275862068,
+      "sourceBlob": "fa2510f880f128db7f3b1803c3501073e85f7d4c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/parser/OlisFhirBundleParser.java": {
+      "lines": 89.87068965517241,
+      "instructions": 90.01471515661132,
+      "branches": 72.81449893390192,
+      "sourceBlob": "18b1944b6f22b5df9a71dd9361a81f82737cd00e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/parser/OlisHealthCardIdentifiers.java": {
+      "lines": 100.0,
+      "instructions": 99.18032786885246,
+      "branches": 78.57142857142857,
+      "sourceBlob": "2ed62b7a400844724bf58fafac994a9572a75004"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/parser/OlisHl7v251ResponseParser.java": {
+      "lines": 95.77777777777777,
+      "instructions": 95.80494037478705,
+      "branches": 79.16137229987294,
+      "sourceBlob": "542850a027e882f692fdee258517524c49d37175"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/web/ImportOlisResult2Action.java": {
+      "lines": 90.625,
+      "instructions": 94.26356589147287,
+      "branches": 90.0,
+      "sourceBlob": "7fdb51ab1bd6a90e3341a08d6f4446fb5c584bd5"
+    }
+  }
+}

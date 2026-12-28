@@ -96,6 +96,16 @@ public interface TicklerDocsDao extends AbstractDao<TicklerDocs> {
     List<TicklerDocs> findByDocument(Integer documentNo, String docType);
 
     /**
+     * Checks under lock whether the saved eForm still has its automatic follow-up on this tickler.
+     * Call after locking the parent tickler, in the same transaction as the attachment change.
+     *
+     * @param ticklerId the locked tickler
+     * @param fdid the saved eForm that was opened
+     * @return true if the automatic link is still live
+     */
+    boolean hasAutomaticFollowUpForUpdate(int ticklerId, int fdid);
+
+    /**
      * Reverse finder for labs. Lab numbers are only unique within a lab source, so the
      * lab type is part of the key.
      *

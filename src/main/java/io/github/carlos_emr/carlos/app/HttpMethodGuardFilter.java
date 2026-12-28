@@ -1,5 +1,6 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
@@ -154,7 +155,8 @@ public class HttpMethodGuardFilter implements Filter {
             "billinginvoiceprint",
             "billinginvoicelistprint",
             "billinginvoice",
-            // OntarioMD HRM v4.3 POST-only admin mutators whose names do not start with a generic verb prefix.
+            // OntarioMD HRM v4.3 POST-only mutators whose names do not start with a generic verb prefix.
+            "fetchreports",
             "triggerhrmpoll",
             "acknowledgehrmalert"
     );
@@ -204,7 +206,6 @@ public class HttpMethodGuardFilter implements Filter {
      * bare GET (opening the page, filtering a list) still passes.</p>
      */
     public static final Map<String, Set<String>> MUTATION_INTENT_PARAMS_BY_ROUTE = Map.ofEntries(
-            Map.entry("/admin/AuditLogPurge", Set.of("dateBegin")),
             Map.entry("/rx/favoriteGroups", Set.of("command")),
             // providerPrivilege.jsp: submit=Add|Delete writes a privilege row, buttonUpdate merges one.
             Map.entry("/admin/ProviderPrivilege", Set.of("submit", "buttonUpdate")),
@@ -506,6 +507,11 @@ public class HttpMethodGuardFilter implements Filter {
             "/admin/ereferral/requeuemessage",
             "/admin/smart/saveclient",
             "/admin/smart/rotatekey",
+            "/admin/olis/alert/acknowledge",
+            "/smart/launch",
+            "/admin/smart/saveconfig",
+            "/admin/smart/withdrawkey",
+            "/admin/smart/setclientenabled",
             "/admin/smart/revokegrants"
     );
 
@@ -908,15 +914,7 @@ public class HttpMethodGuardFilter implements Filter {
             }
         }
 
-        StringBuilder normalized = new StringBuilder("/");
-        java.util.Iterator<String> it = stack.iterator();
-        while (it.hasNext()) {
-            normalized.append(it.next());
-            if (it.hasNext()) {
-                normalized.append('/');
-            }
-        }
-        return normalized.toString();
+        return "/" + String.join("/", stack);
     }
 
     @Override

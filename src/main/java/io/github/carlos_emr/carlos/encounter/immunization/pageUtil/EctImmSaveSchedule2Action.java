@@ -1,5 +1,6 @@
 /**
  * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+ * SPDX-License-Identifier: GPL-3.0-or-later
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
@@ -42,6 +43,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
+import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 
 import io.github.carlos_emr.carlos.commn.model.Immunizations;
@@ -166,19 +168,16 @@ public final class EctImmSaveSchedule2Action extends ActionSupport {
                         }
                     }
 
-                    String comments = request.getParameter(sRow + "_comments_text");
-                    if (comments != null) {
-                        NodeList cmnts = row.getElementsByTagName("comments");
-                        if (cmnts.getLength() > 0)
-                            cmnts.item(0).setTextContent(comments);
-                        else
-                            UtilXML.addNode(row, "comments", comments);
-                    }
+                    updateRowComment(row, request.getParameter(sRow + "_comments_text"));
                 }
 
             }
 
             String sXML = UtilXML.toXML(doc);
+            if (sXML.isEmpty()) {
+                response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to serialize immunization schedule.");
+                return NONE;
+            }
             if (!imm.saveImmunizations(demographicNo, loggedInInfo.getLoggedInProviderNo(), sXML, expectedVersion)) {
                 response.sendError(HttpServletResponse.SC_CONFLICT, "The immunization schedule changed. Reload it before saving, deleting, or restoring.");
                 return NONE;
@@ -189,5 +188,23 @@ public final class EctImmSaveSchedule2Action extends ActionSupport {
         }
 
         return "reload";
+    }
+
+    private static void updateRowComment(Element row, String submitted) {
+        if (submitted == null) {
+            return;
+        }
+        Node comment = row.getElementsByTagName("comments").item(0);
+        if (comment == null) {
+            UtilXML.addNode(row, "comments", submitted);
+            return;
+        }
+        // Recheck the stored DOM even for an old form that posted an empty input.
+        var current = UtilXML.getEditableText(comment);
+        // A single-line HTML input strips CR and LF, even when the user never edits it.
+        // Compare the value the browser displays, retaining the original DOM on a match.
+        if (current.isPresent() && !current.get().replace("\r", "").replace("\n", "").equals(submitted)) {
+            comment.setTextContent(submitted);
+        }
     }
 }

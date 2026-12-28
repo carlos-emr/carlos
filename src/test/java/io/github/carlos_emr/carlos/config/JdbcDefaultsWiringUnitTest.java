@@ -1,15 +1,18 @@
 /*
  * Copyright (C) 2026 CARLOS Contributors.
- * SPDX-License-Identifier: GPL-3.0-or-later
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 package io.github.carlos_emr.carlos.config;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.utility.OscarTrackingBasicDataSource;
+import io.github.carlos_emr.carlos.demographic.cds.cli.CdsProcessPersistence;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.MockedStatic;
 import org.springframework.beans.factory.xml.XmlBeanDefinitionReader;
 import org.springframework.context.support.GenericApplicationContext;
@@ -97,11 +100,64 @@ class JdbcDefaultsWiringUnitTest {
                 .isInstanceOf(org.springframework.beans.BeansException.class);
     }
 
+    @Test
+    void shouldUseDedicatedPoolAndStrictSessionSettings_whenBuildingTheCdsCli() throws Exception {
+        var properties = new java.util.Properties();
+        properties.setProperty("db_driver", "org.mariadb.jdbc.Driver");
+        properties.setProperty("db_uri", "jdbc:mariadb://localhost/");
+        properties.setProperty("db_name", "fixture");
+        properties.setProperty("db_username", "fixture");
+        properties.setProperty("db_password", "fixture");
+        properties.setProperty("db_max_active", "32");
+        properties.setProperty("db_max_wait", "20000");
+        try (var cli = CdsProcessPersistence.dataSource(properties)) {
+            assertThat(cli.isPoolInitialized()).isFalse();
+            assertThat(cli.getMaxTotal()).isEqualTo(4);
+            assertThat(cli.getMinIdle()).isZero();
+            assertThat(cli.getMaxWaitDuration()).isEqualTo(java.time.Duration.ofSeconds(30));
+            assertThat(cli.getValidationQueryTimeoutDuration()).isEqualTo(java.time.Duration.ofSeconds(10));
+            assertThat(cli.isTestOnBorrow()).isTrue();
+            assertThat(cli.isBoundedCdsConnections()).isTrue();
+            assertThat(cli.getConnectionInitSqls()).singleElement().asString().contains("STRICT_ALL_TABLES");
+        }
+    }
+
+    @Test
+    void shouldUseFiniteLimits_whenPoolSettingsAreAbsent() throws Exception {
+        var defaults = resolveConfig(null, null, Map.of());
+        assertThat(defaults.maxTotal()).isEqualTo(32);
+        assertThat(defaults.waitMillis()).isEqualTo(20_000L);
+        assertThat(defaults.validate()).isFalse();
+        assertThat(defaults.trace()).isFalse();
+        var optedIn = resolveConfig(null, null, Map.of(
+                "db_test_on_borrow", "true", "db_capture_acquisition_traces", "true"));
+        assertThat(optedIn.validate()).isTrue();
+        assertThat(optedIn.trace()).isTrue();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"-1,0,32,20000", "0,-1,32,20000", "1,1,1,250", "12,249,12,250",
+            "3,250,3,250", "45,90000,45,90000"})
+    void shouldNormalizeOnlyUnsupportedOperatorLimits(int active, long wait, int maximum, long millis)
+            throws Exception {
+        var config = resolveConfig(debianDefaults(), null,
+                Map.of("db_max_active", Integer.toString(active), "db_max_wait", Long.toString(wait)));
+        assertThat(config.maxTotal()).isEqualTo(maximum);
+        assertThat(config.waitMillis()).isEqualTo(millis);
+    }
+
     private byte[] debianDefaults() throws Exception {
         return Files.readAllBytes(Path.of("debian/assets/jdbc-defaults.properties"));
     }
 
     private String resolve(byte[] defaults, String classpathOverride, Map<String, String> operator) throws Exception {
+        return resolveConfig(defaults, classpathOverride, operator).url();
+    }
+
+    private record PoolConfig(String url, int maxTotal, long waitMillis, boolean validate, boolean trace) {}
+
+    private PoolConfig resolveConfig(byte[] defaults, String classpathOverride, Map<String, String> operator)
+            throws Exception {
         ClassLoader parent = getClass().getClassLoader();
         Path defaultsPath = temporary.resolve("jdbc-defaults.properties");
         if (defaults != null) Files.write(defaultsPath, defaults);
@@ -131,9 +187,10 @@ class JdbcDefaultsWiringUnitTest {
             reader.registerBeanDefinitions(onlyBean("/applicationContext.xml", "propertyConfigurer"), null);
             reader.registerBeanDefinitions(onlyBean("/spring_jpa.xml", "dataSource"), null);
             context.refresh();
-            OscarTrackingBasicDataSource source = context.getBean("dataSource", OscarTrackingBasicDataSource.class);
+            CarlosDataSource source = context.getBean("dataSource", CarlosDataSource.class);
             assertThat(source.getNumActive()).isZero();
-            return source.getUrl();
+            return new PoolConfig(source.getUrl(), source.getMaxTotal(), source.getMaxWaitMillis(),
+                    source.isTestOnBorrow(), source.isCaptureAcquisitionTraces());
         }
     }
 

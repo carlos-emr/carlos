@@ -7,6 +7,7 @@
 package io.github.carlos_emr.carlos.web;
 
 import io.github.carlos_emr.carlos.commn.dao.CasemgmtNoteLockDao;
+import io.github.carlos_emr.carlos.commn.exception.UserSessionNotFoundException;
 import io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderApprovalService;
 import io.github.carlos_emr.carlos.managers.UserSessionManager;
@@ -20,6 +21,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.List;
 
@@ -227,5 +230,35 @@ class OscarSessionListenerLoggingUnitTest extends CarlosUnitTestBase {
 
         verify(casemgmtNoteLockDao).removeAllForSession(RAW_SESSION_ID);
         verify(casemgmtNoteLockDao, org.mockito.Mockito.times(1)).removeAllForSession(org.mockito.ArgumentMatchers.anyString());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @DisplayName("should preserve SMART grants when another session for the same clinician remains active")
+    void shouldSkipSmartSessionRevocation_whenAnotherClinicianSessionRemainsRegistered(
+            boolean alreadyUnregistered) {
+        HttpSession expiringSession = mock(HttpSession.class);
+        when(expiringSession.getId()).thenReturn(RAW_SESSION_ID);
+        when(expiringSession.getAttribute(io.github.carlos_emr.carlos.managers.UserSessionManagerImpl.KEY_USER_SECURITY_CODE))
+                .thenReturn(42);
+        if (alreadyUnregistered) {
+            doThrow(new UserSessionNotFoundException("already removed"))
+                    .when(userSessionManager).unregisterUserSession(42, expiringSession);
+        }
+        new OscarSessionListener().sessionDestroyed(new HttpSessionEvent(expiringSession));
+
+        verify(userSessionManager, never()).getRegisteredSession(42);
+    }
+
+    @Test
+    @DisplayName("should still release locks when the security code lookup fails")
+    void shouldHandleUnreadableSecurityCode_whenSessionIsDestroyed() {
+        HttpSession failingSession = mock(HttpSession.class);
+        when(failingSession.getId()).thenReturn(RAW_SESSION_ID);
+        when(failingSession.getAttribute("user")).thenReturn(Integer.valueOf(1001));
+        when(failingSession.getAttribute(io.github.carlos_emr.carlos.managers.UserSessionManagerImpl.KEY_USER_SECURITY_CODE))
+                .thenThrow(new IllegalStateException("invalidated"));
+        new OscarSessionListener().sessionDestroyed(new HttpSessionEvent(failingSession));
+        verify(casemgmtNoteLockDao).removeAllForSession(RAW_SESSION_ID);
     }
 }

@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "24321d427de08d6f571e44777911c56b8472a812",
+  "comparisonSha256": "f09af8c534b1aa1a0329eac335be173865f7ebc1f383545a1ba5c6ff2be3c94c",
+  "baselineCommit": "9a2b5f3889fa7ce660f1700e0dd5fbb651521ff3",
+  "baselineSourceTree": "24321d427de08d6f571e44777911c56b8472a812",
+  "baselineReportSha256": "d8a1586e85815b7c6d23f4859b5db645ebd33cb7fbf5b96ead8bea22e91c72b0",
+  "baselineLane": "PR #7562. OpenJDK 25 and JaCoCo 0.8.16, 1318 passing tests covering SMART, FHIR R4, eReferral, session lifecycle and H2 DAO regressions.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicDao.java": {
+      "executableLines": 5,
+      "lines": 20.0,
+      "instructions": 60.0,
+      "branches": 0.0,
+      "sourceBlob": "2ac9dea06a2c8f3c783df3a29734669fa26ccd55"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicDaoImpl.java": {
+      "executableLines": 1364,
+      "lines": 54.76539589442815,
+      "instructions": 52.74299344066786,
+      "branches": 50.34722222222222,
+      "sourceBlob": "7e0792f1aa5bc87a9789ae7d1627ba50e7446166"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DocumentDao.java": {
+      "executableLines": 6,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "fc4fcf3114b070ff64168e90ce9e68d914ce698c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DocumentDaoImpl.java": {
+      "executableLines": 269,
+      "lines": 74.34944237918215,
+      "instructions": 69.72076788830715,
+      "branches": 51.06382978723404,
+      "sourceBlob": "c32286ce4f68e2b6841997e64d22dd6603417900"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/service/EReferralDirectMessagingService.java": {
+      "executableLines": 819,
+      "lines": 83.27228327228327,
+      "instructions": 81.84615384615384,
+      "branches": 67.49226006191951,
+      "sourceBlob": "a6eea818c091b59f4015fcffc25851a085662c83"
+    }
+  }
+}

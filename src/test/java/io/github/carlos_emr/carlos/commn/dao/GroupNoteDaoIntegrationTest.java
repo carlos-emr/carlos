@@ -21,23 +21,30 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.commn.dao.utils.EntityDataGenerator;
 import io.github.carlos_emr.carlos.commn.model.GroupNoteLink;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Date;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Integration tests for {@link GroupNoteDao} covering findLinksByDemographic,
- * findLinksByNoteId, and getNumberOfLinksByNoteId.
+ * findLinksByNoteId, findLinksOfEveryRevision, and getNumberOfLinksByNoteId.
  *
  * <p>Migrated from legacy {@code GroupNoteDaoTest} (JUnit 4 / DaoTestFixtures).</p>
  *
@@ -52,6 +59,9 @@ public class GroupNoteDaoIntegrationTest extends CarlosTestBase {
 
     @Autowired
     private GroupNoteDao dao;
+
+    @PersistenceContext(unitName = "entityManagerFactory")
+    private EntityManager entityManager;
 
     @Nested
     @DisplayName("findLinksByDemographic")
@@ -134,6 +144,65 @@ public class GroupNoteDaoIntegrationTest extends CarlosTestBase {
 
             assertThat(result).hasSize(2);
             assertThat(result).containsExactly(gnl1, gnl3);
+        }
+    }
+
+    @Nested
+    @DisplayName("findLinksOfEveryRevision")
+    class FindLinksOfEveryRevision {
+
+        @Test
+        @Tag("read")
+        @DisplayName("should return the active links of every revision, asked for by any of them")
+        void shouldReturnActiveLinksOfTheWholeNote_whenItWasSavedAgain() {
+            int first = note("fake-group-note-uuid", "101");
+            int second = note("fake-group-note-uuid", "101");
+            int otherNote = note("fake-other-note-uuid", "101");
+            int otherPatient = note("fake-group-note-uuid", "303");
+            GroupNoteLink onFirst = link(first, 201, true);
+            link(first, 202, false);
+            GroupNoteLink onSecond = link(second, 203, true);
+            link(otherNote, 204, true);
+            link(otherPatient, 205, true);
+
+            assertThat(dao.findLinksOfEveryRevision(first)).containsExactly(onFirst, onSecond);
+            assertThat(dao.findLinksOfEveryRevision(second)).containsExactly(onFirst, onSecond);
+        }
+
+        @ParameterizedTest
+        @NullSource
+        @ValueSource(strings = "")
+        @Tag("read")
+        @DisplayName("should keep to the one revision when an old note carries no UUID")
+        void shouldReturnOnlyItsOwnLinks_whenTheNoteHasNoUuid(String uuid) {
+            int note = note(uuid, "101");
+            int stranger = note(uuid, "101");
+            GroupNoteLink own = link(note, 201, true);
+            link(stranger, 202, true);
+
+            assertThat(dao.findLinksOfEveryRevision(note)).containsExactly(own);
+        }
+
+        private int note(String uuid, String patient) {
+            CaseManagementNote note = new CaseManagementNote();
+            note.setDemographic_no(patient);
+            note.setNote("FAKE group visit");
+            note.setProviderNo("999998");
+            note.setUuid(uuid);
+            note.setUpdate_date(new Date());
+            note.setObservation_date(new Date());
+            entityManager.persist(note);
+            entityManager.flush();
+            return note.getId().intValue();
+        }
+
+        private GroupNoteLink link(int noteId, int patient, boolean active) {
+            GroupNoteLink link = new GroupNoteLink();
+            link.setNoteId(noteId);
+            link.setDemographicNo(patient);
+            link.setActive(active);
+            dao.persist(link);
+            return link;
         }
     }
 

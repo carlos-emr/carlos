@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/store/package-info.java",
+  "kind": "exclusion",
+  "exclusion": {
+    "reason": "Package-level documentation file (package-info.java) has no executable Java bytecode; package behavior is exercised by the form engine test suite.",
+    "tests": [
+      "src/test/java/io/github/carlos_emr/carlos/form/engine/store/AnswerColumnUnitTest.java",
+      "src/test/java/io/github/carlos_emr/carlos/form/engine/store/AutosaveDefaultUnitTest.java",
+      "src/test/java/io/github/carlos_emr/carlos/form/engine/store/BirthTypeColumnsIntegrationTest.java"
+    ]
+  },
+  "sourceBlob": "89b9df84a0e705a7ba53bb3ba1dd053ccd81235a",
+  "evidenceSha256": "49a207c67316c1168c70cc9e3f9c57b18bd48993c31c82d1de687a051bea67b4"
+}

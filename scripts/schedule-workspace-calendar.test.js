@@ -1088,6 +1088,22 @@ test('a partly loaded schedule names what is missing and offers to read it again
   assert.deepEqual(noticesShown(page), []);
 });
 
+test('prevention warnings hidden for lack of the right say so until closed, with nothing to try again', async () => {
+  const page = startCalendar({config: {labels: {'warning.preventionsHidden': 'FAKE not shown to you'}}});
+  const hidden = () => rangeAnswer({warnings: ['preventionsHidden', 'ticklers']});
+  const close = () => all(page.byId('sw-notices'), (node) => node.className === 'sw-notice-close')
+    .forEach((button) => button.fire('click'));
+  await page.answer(hidden());
+  assert.deepEqual(noticesShown(page), ['warning.preventionsHidden', 'warning.ticklers']);
+  assert.match(page.byId('sw-notices').textContent, /FAKE not shown to you/);
+  assert.equal(all(page.byId('sw-notices'), (node) => node.className === 'sw-notice-action').length, 1,
+    'reading again brings back the ticklers, and no right');
+  close();
+  page.controller.refresh();
+  await page.answer(hidden());
+  assert.deepEqual(noticesShown(page), ['warning.ticklers'], 'the right is not news again with every read');
+});
+
 test('each read brings the clinic messages', async () => {
   const messages = {messages: [{dismissKey: 'FAKE-key', text: 'FAKE message'}], failed: false};
   const page = startCalendar();
@@ -1597,7 +1613,7 @@ test('the way on is on each refusal once, and never opens the page a session has
   ended.posts[0].reject({kind: 'session', status: 401});
   await ended.settle();
   assert.deepEqual(noticesShown(ended), ['sessionExpired']);
-  assert.equal(ended.sandbox.location.href, address, 'the page says the move was not saved');
+  assert.equal(ended.sandbox.location.href, '/carlos/logoutPage', 'to the sign-out page, not to the one that was to be opened');
 });
 
 test('a status change not answered yet holds the page open as a move does', async () => {
@@ -2101,20 +2117,69 @@ test('a move\'s question names the visit and its new time, and waits for the dra
   page.calendar.options.eventDragStart();
   page.letGo();
   assert.deepEqual(page.questions, [], 'nor before FullCalendar has ended the drag');
-  page.calendar.options.eventDragStop();
+  page.calendar.options.eventDragStop(letGoAt(page, 0, 5));
   assert.deepEqual(page.questions, [], 'nor while it is ending it');
   page.soon();
   assert.equal(page.questions.length, 1);
-  assert.match(page.questions[0], /^FAKE-PATIENT, Whole Name - 40 years \u2014 2026-12-21 10:15\n\n/);
+  assert.match(page.questions[0], /^FAKE-PATIENT, Whole Name - 40 years \u2014 FAKE-DOCTOR, 2026-12-21 10:15\u201310:30\n\n/);
   assert.equal(page.posts.length, 2);
   assert.equal(page.posts[1].fields.acknowledged, 'overlap');
+});
+
+test('a move to a day at another site is asked about in words, and sent again once confirmed', async () => {
+  const page = await shown({config: {labels: {otherSite: 'FAKE other site?'}}, confirm: [true]});
+  drop(page, appointment(), '2026-12-21T10:15:00');
+  page.posts[0].reject({kind: 'confirm', status: 428, confirm: ['otherSite']});
+  await page.settle();
+  page.soon();
+  assert.match(page.questions[0], /\n\nFAKE other site\?$/);
+  assert.equal(page.posts[1].fields.acknowledged, 'otherSite');
 });
 
 test('a move is asked about by name before it is sent, too', async () => {
   const page = await shown({config: {confirmRiskyDrag: true, labels: {confirmMoveBilled: 'FAKE billed?'}}, confirm: [false]});
   assert.deepEqual(drop(page, appointment({billed: true}), '2026-12-21T10:15:00'), ['a-1']);
-  assert.deepEqual(page.questions, ['FAKE-PATIENT \u2014 2026-12-21 10:15\n\nFAKE billed?']);
+  assert.deepEqual(page.questions, ['FAKE-PATIENT \u2014 FAKE-DOCTOR, 2026-12-21 10:15\u201310:30\n\nFAKE billed?']);
   assert.equal(page.posts.length, 0);
+});
+
+/** What FullCalendar tells of the end of a drag: the visit, and where the pointer let it go. */
+function letGoAt(page, clientX, clientY, touch = false) {
+  const point = {clientX, clientY};
+  return {event: page.calendar.drawn[0].event, jsEvent: touch ? {changedTouches: [point]} : point};
+}
+
+test('a drag that ends in no move says so, unless the visit was let go where it is', async () => {
+  for (const touch of [false, true]) {
+    const page = await shown();
+    const {options} = page.calendar;
+    options.eventDragStart();
+    options.eventDragStop(letGoAt(page, 0, 5, touch));
+    page.soon();
+    assert.deepEqual(noticesShown(page), [], 'held, or put back');
+
+    options.eventDragStart();
+    options.eventDragStop(letGoAt(page, 300, 5, touch));
+    page.soon();
+    assert.deepEqual(noticesShown(page), ['notMoved']);
+    options.eventDragStart();
+    assert.deepEqual(noticesShown(page), [], 'the next drag starts afresh');
+    options.eventDragStop(letGoAt(page, 300, 50, touch));
+    drop(page, appointment());
+    page.soon();
+    assert.deepEqual(noticesShown(page), [], 'a move has a message of its own');
+  }
+});
+
+test('a visit that takes no change yet says why it was put back', async () => {
+  const page = await shown();
+  const dto = page.calendar.drawn[0].event.extendedProps.sw;
+  statusButton(page, dto).fire('click');
+  page.calendar.options.eventDragStart();
+  assert.equal(page.calendar.options.eventAllow({}, page.calendar.drawn[0].event), false);
+  page.calendar.options.eventDragStop(letGoAt(page, 300, 50));
+  page.soon();
+  assert.deepEqual(noticesShown(page), ['rangeLoading']);
 });
 
 test('a late answer changes neither the date nor the view, and says nothing, under a drag', async () => {
@@ -2229,17 +2294,36 @@ test('a status click waits for the move of the same visit, as the move does for 
   assert.equal(page.posts.length, 2);
 });
 
-test('a session that has ended is said again whenever the page is asked to read', async () => {
-  const page = await shown();
-  page.controller.refresh();
-  await page.refuse({kind: 'session', status: 401});
-  assert.deepEqual(noticesShown(page), ['sessionExpired']);
-  const notice = page.byId('sw-notices').childNodes[0];
-  all(notice, (node) => node.className === 'sw-notice-close')[0].fire('click');
-  assert.deepEqual(noticesShown(page), []);
-  page.controller.step(1);
-  assert.deepEqual(noticesShown(page), ['sessionExpired'], 'an unread day must not pass for a free one');
-  assert.equal(page.unanswered().length, 0);
+test('a session that has ended takes the patients off the screen, whoever finds out: the timer, a click or a change', async () => {
+  const finds = {
+    'the refresh timer': async (page) => {
+      page.poll();
+      await page.refuse({kind: 'session', status: 200});
+    },
+    'the Refresh button': async (page) => {
+      page.controller.refresh();
+      await page.refuse({kind: 'session', status: 401});
+    },
+    'a status click': async (page) => {
+      statusButton(page, appointment()).fire('click');
+      page.posts[0].reject({kind: 'session', status: 401});
+      await page.settle();
+    },
+    'the quick search': async (page) => { page.quickSearch.sessionEnded(); }
+  };
+  for (const [who, find] of Object.entries(finds)) {
+    const quickSearch = {install(options) { quickSearch.options = options; }, openPending() {}};
+    const page = await shown({config: {refreshSeconds: 180}, quickSearch});
+    page.quickSearch = quickSearch.options;
+    await find(page);
+    // That page signs out the chart windows too, as the legacy schedule's refresh does.
+    assert.equal(page.sandbox.location.href, '/carlos/logoutPage', who);
+    assert.deepEqual(noticesShown(page), ['sessionExpired'], 'said until the sign-out page is there');
+    page.sandbox.location.href = 'about:blank';
+    page.controller.step(1);
+    assert.equal(page.sandbox.location.href, '/carlos/logoutPage', 'an unread day must not pass for a free one');
+    assert.equal(page.unanswered().length, 0);
+  }
 });
 
 test('a refused day takes its patients off the screen and still says why', async () => {
@@ -2885,6 +2969,118 @@ test('a chart whose visit could not be stored does not open, says why, and opens
   }
 });
 
+/** Two visits whose charts open in the same windows, the server's answer to each click, and the kinds that say they are opening. */
+async function twoCharts(extra, samePatient = false) {
+  const answers = [];
+  const page = startCalendar({visitStore: (no, fields) => new Promise((resolve, reject) => answers.push({fields, resolve, reject})), ...extra});
+  await page.answer(rangeAnswer({appointments: [1, 2].map((no) => appointment({id: 'a-' + no, appointmentNo: 40 + no,
+    demographicNo: samePatient ? 101 : 100 + no, name: 'FAKE-Patient-' + (samePatient ? 1 : no),
+    links: chartLinks().map((link) => ({...link, url: link.url + '/' + no}))}))}));
+  const answer = async (index, failure) => {
+    if (failure) answers[index].reject(failure);
+    else answers[index].resolve(null);
+    await page.settle();
+  };
+  const opening = (id) => all(page.visit(id), (node) => node.getAttribute('aria-label') === 'Opening')
+    .map((node) => node.parentNode.getAttribute('data-sw-control').split(' ')[0]);
+  return {page, answer, opening, requests: () => answers.map((entry) => entry.fields)};
+}
+
+test('clicking back to a pending visit issues a fresh store for the same patient', async () => {
+  const {page, answer, opening, requests} = await twoCharts({}, true);
+  clickLink(page, 'rx', 'aa-1');
+  clickLink(page, 'rx', 'aa-2');
+  clickLink(page, 'rx', 'aa-1');
+  assert.deepEqual(page.visitsStored, [41, 42, 41]);
+  assert.deepEqual(requests().map((fields) => fields.visitSequence), [1, 2, 3]);
+  assert.match(requests()[0].visitPage, /^[0-9a-f]{32}$/);
+  assert.equal(new Set(requests().map((fields) => fields.visitPage)).size, 1);
+  await answer(0);
+  assert.deepEqual(page.popups, []);
+  assert.deepEqual(opening('aa-1'), ['rx'], 'the first answer cannot clear the third click');
+  await answer(2);
+  assert.deepEqual(page.popups.map((popup) => popup.url), ['/carlos/rx/1'], 'a stalled request does not hold up the last click');
+  await answer(1, {kind: 'stale', status: 409});
+  assert.deepEqual(noticesShown(page), []);
+  assert.deepEqual(opening('aa-1'), []);
+});
+
+test('a failed newer store never reopens the superseded visit and can be retried', async () => {
+  const {page, answer} = await twoCharts({}, true);
+  clickLink(page, 'encounter', 'aa-1');
+  clickLink(page, 'rx', 'aa-2');
+  await answer(1, {kind: 'network', status: 0});
+  await answer(0);
+  assert.deepEqual(page.popups, []);
+  assert.deepEqual(noticesShown(page), ['networkError']);
+  clickLink(page, 'rx', 'aa-2');
+  await answer(2);
+  assert.deepEqual(page.popups.map((popup) => popup.url), ['/carlos/rx/2']);
+});
+
+test('of two charts clicked for one window the later one is shown, whichever answer comes last', async () => {
+  for (const order of [[0, 1], [1, 0]]) {
+    const {page, answer} = await twoCharts();
+    clickLink(page, 'rx', 'aa-1');
+    clickLink(page, 'rx', 'aa-2');
+    for (const index of order) await answer(index);
+    assert.deepEqual(page.popups, [{kind: 'FAKE-rx', url: '/carlos/rx/2'}], 'the first patient\'s would lie over the second\'s');
+    assert.deepEqual(noticesShown(page), []);
+  }
+
+  const {page, answer} = await twoCharts();
+  clickLink(page, 'rx', 'aa-1');
+  clickLink(page, 'rx', 'aa-2');
+  clickLink(page, 'rx', 'aa-1');
+  assert.deepEqual(page.visitsStored, [41, 42], 'the first is still on its way');
+  await answer(0);
+  await answer(1);
+  assert.deepEqual(page.popups.map((popup) => popup.url), ['/carlos/rx/1'], 'back to the first patient');
+  clickLink(page, 'rx', 'aa-2');
+  await answer(2);
+  assert.deepEqual(page.popups.map((popup) => popup.url), ['/carlos/rx/1', '/carlos/rx/2']);
+});
+
+test('charts that open in windows or tabs of their own do not wait for each other', async () => {
+  const windows = await twoCharts();
+  clickLink(windows.page, 'rx', 'aa-1');
+  clickLink(windows.page, 'master', 'aa-2');
+  await windows.answer(1);
+  await windows.answer(0);
+  assert.deepEqual(windows.page.popups.map((popup) => popup.url), ['/carlos/master/2', '/carlos/rx/1']);
+
+  const tabs = await twoCharts({navigationMode: 'tab'});
+  clickLink(tabs.page, 'rx', 'aa-1');
+  clickLink(tabs.page, 'rx', 'aa-2');
+  await tabs.answer(1);
+  await tabs.answer(0);
+  assert.deepEqual(tabs.page.popups.map((popup) => popup.url), ['/carlos/rx/2', '/carlos/rx/1']);
+});
+
+test('a chart that gave way says nothing of its failure, but a session that has ended is always said', async () => {
+  for (const [failure, said] of [[{kind: 'network', status: 0}, []], [{kind: 'session', status: 401}, ['sessionExpired']]]) {
+    const {page, answer} = await twoCharts();
+    clickLink(page, 'encounter', 'aa-1');
+    clickLink(page, 'encounter', 'aa-2');
+    await answer(0, failure);
+    assert.deepEqual(noticesShown(page), said);
+  }
+});
+
+test('the link of a chart on its way says that it is opening, also when the visit is drawn again', async () => {
+  const {page, answer, opening} = await twoCharts();
+  clickLink(page, 'rx', 'aa-1');
+  assert.deepEqual([opening('aa-1'), opening('aa-2')], [['rx'], []]);
+  page.calendar.redrawContent('aa-1');
+  assert.deepEqual(opening('aa-1'), ['rx']);
+  clickLink(page, 'encounter', 'aa-1');
+  clickLink(page, 'rx', 'aa-2');
+  assert.deepEqual([opening('aa-1'), opening('aa-2')], [['encounter'], ['rx']], 'the first Rx gave way');
+  await answer(1);
+  await answer(2, {kind: 'network', status: 0});
+  assert.deepEqual([opening('aa-1'), opening('aa-2')], [[], []]);
+});
+
 test('a chart opened by hand gets its visit too: a middle click waits, the browser\'s menu stores it first', async () => {
   const page = startCalendar();
   await page.answer(rangeAnswer({appointments: [appointment({appointmentNo: 41, links: chartLinks()})]}));
@@ -2934,6 +3130,159 @@ test('a chart the browser blocks after the wait is offered under a button', asyn
     assert.deepEqual(noticesShown(page), []);
     assert.equal(page.visitsStored.length, 1);
   }
+});
+
+test('a blocked chart offered under a button is stored again when another chart was opened meanwhile', async () => {
+  // The other chart's visit is stored after this one's answer, or before it.
+  for (const answerFirst of [true, false]) {
+    const answers = [];
+    const page = startCalendar({visitStore: () => new Promise((resolve) => answers.push(resolve))});
+    await page.answer(rangeAnswer({appointments: [appointment({id: 'a-1', appointmentNo: 41, links: chartLinks()}),
+      appointment({id: 'a-2', appointmentNo: 42, links: chartLinks()})]}));
+    const answer = async (index) => { answers[index](null); await page.settle(); };
+    page.blockPopups(true);
+    clickLink(page, 'encounter', 'aa-1');
+    if (answerFirst) await answer(0);
+    all(page.visit('aa-2'), (node) => node.classList.contains('sw-link-rx'))[0].fire('contextmenu', {type: 'contextmenu', button: 2});
+    await answer(1);
+    if (!answerFirst) await answer(0);
+    page.blockPopups(false);
+    all(page.byId('sw-notices'), (node) => node.tagName === 'BUTTON' && node.className !== 'sw-notice-close')[0].fire('click');
+    assert.deepEqual(page.popups, [], 'the server has the other visit now');
+    await answer(2);
+    assert.deepEqual(page.visitsStored, [41, 42, 41]);
+    assert.deepEqual(page.popups, [{kind: 'FAKE-encounter', url: '/carlos/encounter'}]);
+    assert.deepEqual(noticesShown(page), []);
+  }
+});
+
+test('a chart that waited while its visit was moved, read again or lost its link opens for the visit as it is now', async () => {
+  const waiting = async () => {
+    let answer;
+    const page = startCalendar({visitStore: () => new Promise((resolve) => { answer = resolve; })});
+    await page.answer(rangeAnswer({appointments: [appointment({links: chartLinks()})]}));
+    clickLink(page, 'encounter');
+    return {page, stored: async () => { answer(null); await page.settle(); }};
+  };
+  const again = (page, links) => {
+    page.controller.refresh();
+    return page.answer(rangeAnswer({appointments: [appointment({editVersion: 'FAKE-9', links})]}));
+  };
+
+  const moved = await waiting();
+  drop(moved.page, moved.page.calendar.drawn[0].event.extendedProps.sw);
+  await moved.stored();
+  assert.deepEqual(moved.page.popups, [], 'its address has the time before the move');
+  assert.deepEqual(noticesShown(moved.page), ['rangeLoading']);
+
+  const read = await waiting();
+  await again(read.page, [{kind: 'encounter', label: 'E', url: '/carlos/encounter?startTime=10:00', window: 'FAKE-encounter'}]);
+  await read.stored();
+  assert.deepEqual(read.page.popups, [{kind: 'FAKE-encounter', url: '/carlos/encounter?startTime=10:00'}]);
+
+  const gone = await waiting();
+  await again(gone.page, []);
+  await gone.stored();
+  assert.deepEqual(gone.page.popups, []);
+  assert.deepEqual(noticesShown(gone.page), ['stale']);
+
+  const elsewhere = await waiting();
+  elsewhere.page.controller.refresh();
+  await elsewhere.page.answer(rangeAnswer({appointments: []}));
+  await elsewhere.stored();
+  assert.equal(elsewhere.page.popups.length, 1, 'another day is on the screen; the visit is what it was');
+});
+
+/** A visit in its column on the calendar, and the touches a finger makes on it or on what lies under it. */
+function touchable(page) {
+  const host = page.byId('sw-calendar');
+  const column = host.appendChild(element('div'));
+  const lane = column.appendChild(element('div'));
+  const visit = lane.appendChild(element('div'));
+  visit.classList.add('sw-event-appointment');
+  const name = visit.appendChild(element('span'));
+  const pathOf = (node) => (node ? [node, ...pathOf(node.parentNode)] : []);
+  const touch = (type, fingers, target = name, extra = {}) => {
+    const event = {target, touches: Array(fingers).fill({pageX: 30, pageY: 40}), composedPath: () => pathOf(target), ...extra};
+    if (type === 'touchstart') page.windowEvent(type, event);
+    else target.fire(type, event);
+  };
+  return {host, column, lane, visit, name, touch};
+}
+
+test('a touch that ends on a visit is followed by one that scrolls, which stays in the calendar', async () => {
+  const {host, column, lane, touch} = touchable(startCalendar());
+  const heard = [];
+  for (const [name, node] of Object.entries({column, lane})) {
+    node.dispatchEvent = (event) => {
+      heard.push([name, event.type, event.pageX, event.pageY]);
+      if (!event.bubbles) return;
+      let left = true;
+      host.fire(event.type, {target: node, stopPropagation: () => { left = false; }});
+      assert.equal(left, false, 'the page around the calendar does not hear of it');
+    };
+  }
+  const second = (name) => [[name, 'touchstart', 30, 40], [name, 'scroll', 30, 40], [name, 'touchend', 30, 40]];
+
+  touch('touchstart', 1);
+  touch('touchend', 0);
+  assert.deepEqual(heard.splice(0), second('lane'), 'where the finger was, under the visit');
+  touch('touchend', 0);
+  assert.deepEqual(heard, [], 'once for each touch');
+
+  touch('touchstart', 1);
+  touch('touchstart', 2, lane);
+  touch('touchend', 1);
+  assert.deepEqual(heard, [], 'not while a finger is left');
+  touch('touchcancel', 0, lane);
+  assert.deepEqual(heard.splice(0), second('lane'));
+
+  touch('touchstart', 1, lane);
+  touch('touchend', 0, lane);
+  assert.deepEqual(heard, [], 'a touch on a free time books as before');
+
+  touch('touchstart', 1);
+  column.removeChild(lane);
+  touch('touchend', 0);
+  assert.deepEqual(heard.splice(0), second('column'), 'a drag has drawn the visit and its lane again');
+
+  column.appendChild(lane);
+  touch('touchstart', 1);
+  host.removeChild(column);
+  touch('touchend', 0);
+  assert.deepEqual(heard, [], 'another view is shown');
+});
+
+test('the calendar does not scroll under a visit a finger drags, and does under one it has not lifted', async () => {
+  const page = await shown();
+  const {lane, visit, name, touch} = touchable(page);
+  lane.dispatchEvent = () => {};
+  const scrolls = (cancelable = true) => {
+    let scrolled = true;
+    touch('touchmove', 1, name, {cancelable, preventDefault: () => { scrolled = false; }});
+    return scrolled;
+  };
+  const {eventDragStart, eventDragStop, eventResizeStart, eventResizeStop} = page.calendar.options;
+  touch('touchstart', 1);
+  page.press();
+  assert.equal(scrolls(), true, 'a finger that is not held long enough scrolls');
+  for (const [start, stop] of [[eventDragStart, eventDragStop], [eventResizeStart, eventResizeStop]]) {
+    start();
+    assert.equal(scrolls(), false);
+    assert.equal(scrolls(false), true, 'a scroll already under way cannot be stopped');
+    stop();
+    assert.equal(scrolls(), true);
+  }
+
+  // Selected by an earlier touch, a visit is lifted at once: it is drawn again before the window hears.
+  const path = [name, visit, lane, lane.parentNode, page.byId('sw-calendar')];
+  const other = element('span');
+  eventDragStart();
+  lane.removeChild(visit);
+  let scrolled = true;
+  touch('touchstart', 1, other, {composedPath: () => [other, ...path.slice(1)]});
+  touch('touchmove', 1, other, {cancelable: true, preventDefault: () => { scrolled = false; }});
+  assert.equal(scrolled, false);
 });
 
 test('the weeks and days below the month are announced with their month and what they open', async () => {
@@ -2993,6 +3342,31 @@ test('a heading takes the focus back only while its provider is shown', async ()
   }));
   assert.equal(page.doc.activeElement, page.doc.body, 'a provider no longer shown does not');
 });
+
+// Which site a provider is at that day, in each kind of heading.
+for (const [mode, content] of [['day', 'resourceDayHeaderContent'], ['timeline', 'resourceCellContent'],
+  ['week', 'dayHeaderContent']]) {
+  test(`a ${mode} heading names the site of the provider's day`, async () => {
+    const page = startCalendar({config: {mode, date: '2026-12-21', weekProvider: '999998'}});
+    const doctor = rangeAnswer().resources[0];
+    const heading = async (day) => {
+      const resource = Object.assign({}, doctor, {days: [Object.assign({}, doctor.days[0], day)]});
+      page.controller.refresh();
+      await page.answer(rangeAnswer({mode, start: '2026-12-21', end: mode === 'week' ? '2026-12-28' : '2026-12-22',
+        resources: [resource]}));
+      const drawn = page.calendar.options[content]({resource: {id: resource.id, extendedProps: {sw: resource}},
+        date: headingDay(), text: 'Mon 21'});
+      return all({childNodes: drawn.domNodes}, (node) => node.className === 'sw-day-site')
+        .map((node) => [node.textContent, node.title, node.style.backgroundColor]);
+    };
+    await page.answer(rangeAnswer({mode}));
+    assert.deepEqual(await heading({site: 'FAKE North', siteShort: 'N', siteColour: '#ffcccc'}),
+      [['N', 'FAKE North', '#ffcccc']]);
+    assert.deepEqual(await heading({site: 'FAKE South', siteShort: '', siteColour: 'url(x)'}),
+      [['FAKE South', 'FAKE South', undefined]], 'a site without a short name has its whole one, and no unsafe colour');
+    assert.deepEqual(await heading({}), [], 'a clinic with one site has none');
+  });
+}
 
 // The day sheet's headings, the timeline's and those of the week's days: each kind tells its own unmounting.
 for (const [kind, mode, content, unmount, buttonClass] of [

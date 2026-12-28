@@ -123,8 +123,13 @@ public record ScheduleRangeDto(String mode, String start, String end, String tod
      * @param slotMinutes the column's own slot length; beside a provider with shorter slots it is
      *                  longer than the range's {@code slotMinutes}, and not always a multiple of it
      *                  (15 beside 10)
+     * @param site      the site the provider works at that day, in a multisite clinic and when the caller is
+     *                  offered it
+     * @param siteShort its short name, empty when it has none
+     * @param siteColour its colour, when it has one a page can use
      */
-    public record ColumnDayDto(String date, boolean scheduled, int count, int slotMinutes) {
+    public record ColumnDayDto(String date, boolean scheduled, int count, int slotMinutes, String site,
+                               String siteShort, String siteColour) {
     }
 
     /**

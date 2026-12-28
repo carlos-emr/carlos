@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "2484ab1e71ae10332b2fb2b5ac66ffda8ce2e14e",
+  "comparisonSha256": "1c2beab5bf543ed13c5625e3be25207a21f7cba326c610791cdbd1860e6aa90d",
+  "baselineCommit": "9d2b49deec365df9365e927c732d8a4967d2a073",
+  "baselineSourceTree": "2484ab1e71ae10332b2fb2b5ac66ffda8ce2e14e",
+  "baselineReportSha256": "d2a26c2fb4bdaee73ae67f8ad6903c609fc9efd2b32eaa7d34782b331768139c",
+  "baselineLane": "Focused OpenJDK 25 SMART, FHIR and eReferral tests for #7562",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/fhir/FhirR4RestResourceMapper.java": {
+      "executableLines": 113,
+      "lines": 79.64601769911505,
+      "instructions": 86.19469026548673,
+      "branches": 48.484848484848484,
+      "sourceBlob": "3579f8fa87e964c7dc5c64c576e713e3c074c288"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/sdc/SdcQuestionnaireService.java": {
+      "executableLines": 233,
+      "lines": 77.6824034334764,
+      "instructions": 76.4063811922754,
+      "branches": 58.62068965517241,
+      "sourceBlob": "9f555fefbef422fdb84d0d46b9b0b5f9ad12713e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/service/EReferralDirectMessagingService.java": {
+      "executableLines": 739,
+      "lines": 76.99594046008119,
+      "instructions": 75.80602184918732,
+      "branches": 55.57553956834533,
+      "sourceBlob": "4084efeed36ec84c291b46142434c6e30a0b32cc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/service/SmartAuthorizationService.java": {
+      "executableLines": 643,
+      "lines": 79.1601866251944,
+      "instructions": 72.83776144714528,
+      "branches": 60.273972602739725,
+      "sourceBlob": "1b5254c20548f5533672f6da815536668e638a71"
+    }
+  }
+}

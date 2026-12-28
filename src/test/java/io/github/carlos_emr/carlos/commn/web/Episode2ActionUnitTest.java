@@ -25,6 +25,8 @@ class Episode2ActionUnitTest extends CarlosWebTestBase {
         replaceSpringUtilsBean(EpisodeDao.class, dao);
         replaceSpringUtilsBean(SecurityInfoManager.class, mockSecurityInfoManager);
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_demographic"), anyString(), anyInt())).thenReturn(true);
+        when(mockSecurityInfoManager.hasPrivilege(any(), eq("_eChart"), anyString(), anyString())).thenReturn(true);
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
         mockRequest.setMethod("POST");
         submitted = new Episode();
         submitted.setDemographicNo(10);
@@ -51,6 +53,38 @@ class Episode2ActionUnitTest extends CarlosWebTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_demographic"), eq("r"), eq(10))).thenReturn(false);
         assertThatThrownBy(action::edit).isInstanceOf(SecurityException.class);
         verifyNoInteractions(dao);
+        assertThat(mockRequest.getAttribute("episode")).isNull();
+    }
+
+    @Test void shouldDenyEveryOperation_whenChartAccessMissing() {
+        addRequestParameter("demographicNo", "10");
+        when(mockSecurityInfoManager.hasPrivilege(any(), eq("_eChart"), anyString(), eq("10"))).thenReturn(false);
+        assertThatThrownBy(action::list).isInstanceOf(SecurityException.class).hasMessageContaining("_eChart");
+        assertThatThrownBy(action::edit).isInstanceOf(SecurityException.class).hasMessageContaining("_eChart");
+        assertThatThrownBy(action::save).isInstanceOf(SecurityException.class).hasMessageContaining("_eChart");
+        verifyNoInteractions(dao);
+    }
+
+    @Test void shouldDenyEveryOperation_whenPatientRecordIsRestricted() {
+        addRequestParameter("demographicNo", "10");
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), eq(10))).thenReturn(false);
+        assertThatThrownBy(action::list).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(action::edit).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(action::save).isInstanceOf(SecurityException.class);
+        verifyNoInteractions(dao);
+    }
+
+    @Test void shouldDenySave_whenChartIsReadOnly() {
+        when(mockSecurityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("w"), eq("10"))).thenReturn(false);
+        assertThatThrownBy(action::save).isInstanceOf(SecurityException.class).hasMessageContaining("_eChart");
+        verifyNoInteractions(dao);
+    }
+
+    @Test void shouldHideStoredPatient_whenIdOnlyLinkLacksChartAccess() throws Exception {
+        stored(20);
+        when(mockSecurityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("20"))).thenReturn(false);
+        assertThat(action.edit()).isEqualTo("none");
+        assertThat(mockResponse.getStatus()).isEqualTo(404);
         assertThat(mockRequest.getAttribute("episode")).isNull();
     }
 

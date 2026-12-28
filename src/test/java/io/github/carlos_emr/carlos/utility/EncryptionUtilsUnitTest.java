@@ -252,6 +252,24 @@ class EncryptionUtilsUnitTest {
             String encrypted2 = EncryptionUtils.encrypt("same text");
             assertThat(encrypted1).isNotEqualTo(encrypted2);
         }
+
+        @Test
+        @DisplayName("should enforce optional AES-GCM AAD domain separation on byte overloads")
+        void shouldEnforceAadDomainSeparation_onByteOverloads() throws Exception {
+            byte[] plain = "FAKE-aad-payload".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            byte[] aad = "FAKE-domain:1".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            byte[] wrongAad = "FAKE-domain:2".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+
+            // Empty AAD behaves identically to null AAD (covers aad != null && aad.length == 0 branches).
+            byte[] emptyAadCipher = EncryptionUtils.encrypt(plain, new byte[0]);
+            assertThat(EncryptionUtils.decrypt(emptyAadCipher, new byte[0])).isEqualTo(plain);
+
+            // Non-empty AAD round-trips with matching AAD and fails authentication with mismatched AAD.
+            byte[] boundCipher = EncryptionUtils.encrypt(plain, aad);
+            assertThat(EncryptionUtils.decrypt(boundCipher, aad)).isEqualTo(plain);
+            assertThatThrownBy(() -> EncryptionUtils.decrypt(boundCipher, wrongAad))
+                    .isInstanceOf(javax.crypto.AEADBadTagException.class);
+        }
     }
 
     // -----------------------------------------------------------------------

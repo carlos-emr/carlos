@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/model/clinical/FormMentalHealthForm42.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 58,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "aac9794d190cf0fa51026dac04f3723513cd3861"
+  },
+  "evidenceSha256": "fc90a17503c50cfc95996769383799d447d1c0a639c84567966432a2ae43b0be"
+}

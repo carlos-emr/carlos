@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/JpaEReferAttachmentDao.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 41,
-    "lines": 87.8,
-    "instructions": 84.76,
-    "branches": 58.82,
-    "sourceBlob": "50c623f157b8285e6a433bd66b2f950e29d97419"
+    "executableLines": 46,
+    "lines": 91.30434782608695,
+    "instructions": 93.51351351351352,
+    "branches": 67.6470588235294,
+    "sourceBlob": "60f622564611a32e74fc136980f884a580fe8e07"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

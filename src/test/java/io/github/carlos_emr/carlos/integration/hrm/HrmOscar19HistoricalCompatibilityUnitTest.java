@@ -290,7 +290,7 @@ class HrmOscar19HistoricalCompatibilityUnitTest extends CarlosUnitTestBase {
 
         HrmReportMutationService mutationService = new HrmReportMutationService(
                 sec, docDao, toDemoDao, toProvDao, mock(HRMDocumentCommentDao.class), catDao,
-                mock(HrmReportSubClassAssignmentRepository.class), demoDao, mock(ProviderDao.class),
+                mock(HrmReportSubClassAssignmentRepository.class), null, demoDao, mock(ProviderDao.class),
                 mock(HrmProviderRoutingService.class), mock(MrpRoutingService.class), txMgr);
         HrmReportMutationOutcome relinkOutcome = mutationService.assignDemographic(loggedInInfo, "10", "1002");
         assertThat(relinkOutcome.success()).isTrue();

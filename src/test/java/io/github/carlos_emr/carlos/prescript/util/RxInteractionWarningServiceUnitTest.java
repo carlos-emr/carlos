@@ -18,6 +18,7 @@ import static org.assertj.core.api.Assertions.tuple;
 
 import java.net.ConnectException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Hashtable;
 import java.util.List;
 import java.util.Map;
@@ -26,6 +27,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
+import io.github.carlos_emr.carlos.prescript.util.RxInteractionWarningService.CurrentDrug;
 import io.github.carlos_emr.carlos.prescript.util.RxInteractionWarningService.Result;
 import io.github.carlos_emr.carlos.prescript.util.RxInteractionWarningService.Severity;
 import io.github.carlos_emr.carlos.prescript.util.RxInteractionWarningService.StagedDrug;
@@ -48,6 +50,10 @@ class RxInteractionWarningServiceUnitTest {
     private static final String CIPRO = "J01MA02";
     private static final String THEOPHYLLINE = "R03DA04";
     private static final String WARFARIN = "B01AA03";
+
+    private static List<CurrentDrug> current(String... codes) {
+        return Arrays.stream(codes).map(code -> new CurrentDrug(code, "")).toList();
+    }
 
     /** Records every lookup and answers with fixed records. */
     private static final class FixedLookup implements RxInteractionWarningService.InteractionLookup {
@@ -109,11 +115,36 @@ class RxInteractionWarningServiceUnitTest {
         FixedLookup lookup = new FixedLookup(List.of(ciproTheophylline("2")));
 
         Result result = new RxInteractionWarningService(lookup).check(0,
-                List.of(new StagedDrug(11L, CIPRO)), List.of(THEOPHYLLINE));
+                List.of(new StagedDrug(11L, CIPRO)), current(THEOPHYLLINE));
 
         assertThat(result.warnings()).extracting(Warning::randomId, Warning::severity, Warning::partner)
                 .containsExactly(tuple(11L, Severity.MODERATE, "THEOPHYLLINE"));
         assertThat(lookup.calls).containsExactly(List.of(CIPRO, THEOPHYLLINE));
+    }
+
+    @Test
+    void shouldNameUncodedCurrentDrugsOnce_withoutSendingNamesOrSuppressingWarnings() {
+        FixedLookup lookup = new FixedLookup(List.of(ciproTheophylline("2")));
+        RxInteractionWarningService service = new RxInteractionWarningService(lookup);
+        var cards = List.of(new StagedDrug(11L, CIPRO));
+        var custom = new CurrentDrug(null, "Synthetic cream");
+        var current = List.of(custom, new CurrentDrug(" ", " Synthetic cream "),
+                new CurrentDrug(null, ""), new CurrentDrug(THEOPHYLLINE, "Theophylline"));
+
+        Result alone = service.check(0, cards, List.of(custom));
+        assertThat(alone.uncheckedCurrent()).containsExactly("Synthetic cream");
+        assertThat(lookup.calls).isEmpty();
+
+        Result result = service.check(0, cards, current);
+        assertThat(result.uncheckedCurrent()).containsExactly("Synthetic cream", "");
+        assertThat(result.unchecked()).isEmpty();
+        assertThat(result.warnings()).extracting(Warning::randomId).containsExactly(11L);
+        assertThat(lookup.calls).containsExactly(List.of(CIPRO, THEOPHYLLINE));
+
+        assertThat(service.check(RxInteractionWarningLevelResolver.NONE, cards, current).uncheckedCurrent()).isEmpty();
+        Result unavailable = new RxInteractionWarningService(codes -> null).check(0, cards, current);
+        assertThat(unavailable.status()).isEqualTo(Status.UNAVAILABLE);
+        assertThat(unavailable.uncheckedCurrent()).containsExactly("Synthetic cream", "");
     }
 
     @Test
@@ -123,7 +154,7 @@ class RxInteractionWarningServiceUnitTest {
                 interaction(WARFARIN, "WARFARIN", "A", THEOPHYLLINE, "THEOPHYLLINE", "3")));
 
         Result result = new RxInteractionWarningService(lookup).check(0,
-                List.of(new StagedDrug(11L, CIPRO)), List.of(WARFARIN, THEOPHYLLINE));
+                List.of(new StagedDrug(11L, CIPRO)), current(WARFARIN, THEOPHYLLINE));
 
         assertThat(result.status()).isEqualTo(Status.CHECKED);
         assertThat(result.warnings()).isEmpty();
@@ -138,7 +169,7 @@ class RxInteractionWarningServiceUnitTest {
                 interaction(WARFARIN, "WARFARIN", " ", CIPRO, "CIPROFLOXACIN", " ")));
 
         Result result = new RxInteractionWarningService(lookup).check(RxInteractionWarningLevelResolver.HIGH,
-                List.of(new StagedDrug(11L, CIPRO)), List.of(THEOPHYLLINE, WARFARIN));
+                List.of(new StagedDrug(11L, CIPRO)), current(THEOPHYLLINE, WARFARIN));
 
         assertThat(result.level()).isEqualTo(RxInteractionWarningLevelResolver.HIGH);
         assertThat(result.warnings()).extracting(Warning::severity, Warning::partner, Warning::summary)
@@ -156,7 +187,7 @@ class RxInteractionWarningServiceUnitTest {
                 interaction("A12AA", "CALCIUM", "n", CIPRO, "CIPROFLOXACIN", "")));
 
         Result result = new RxInteractionWarningService(lookup).check(0,
-                List.of(new StagedDrug(11L, CIPRO)), List.of("A12AA"));
+                List.of(new StagedDrug(11L, CIPRO)), current("A12AA"));
 
         assertThat(result.status()).isEqualTo(Status.CHECKED);
         assertThat(result.warnings()).isEmpty();
@@ -168,7 +199,7 @@ class RxInteractionWarningServiceUnitTest {
         FixedLookup lookup = new FixedLookup(List.of(ciproTheophylline("3")));
 
         Result result = new RxInteractionWarningService(lookup).check(RxInteractionWarningLevelResolver.NONE,
-                List.of(new StagedDrug(11L, CIPRO)), List.of(THEOPHYLLINE));
+                List.of(new StagedDrug(11L, CIPRO)), current(THEOPHYLLINE));
 
         assertThat(result.status()).isEqualTo(Status.OFF);
         assertThat(result.warnings()).isEmpty();
@@ -182,7 +213,7 @@ class RxInteractionWarningServiceUnitTest {
             throw new ConnectException("Connection refused");
         });
 
-        Result result = service.check(0, List.of(new StagedDrug(11L, CIPRO)), List.of(THEOPHYLLINE));
+        Result result = service.check(0, List.of(new StagedDrug(11L, CIPRO)), current(THEOPHYLLINE));
 
         assertThat(result.status()).isEqualTo(Status.UNAVAILABLE);
         assertThat(result.warnings()).isEmpty();
@@ -192,7 +223,7 @@ class RxInteractionWarningServiceUnitTest {
     @DisplayName("should report the check unavailable when DrugRef gives no answer at all")
     void shouldReportUnavailable_whenLookupAnswersNull() {
         Result result = new RxInteractionWarningService(codes -> null)
-                .check(0, List.of(new StagedDrug(11L, CIPRO)), List.of(THEOPHYLLINE));
+                .check(0, List.of(new StagedDrug(11L, CIPRO)), current(THEOPHYLLINE));
 
         assertThat(result.status()).isEqualTo(Status.UNAVAILABLE);
     }
@@ -204,11 +235,11 @@ class RxInteractionWarningServiceUnitTest {
         RxInteractionWarningService service = new RxInteractionWarningService(lookup);
 
         Result checked = service.check(0,
-                List.of(new StagedDrug(11L, CIPRO), new StagedDrug(33L, null), new StagedDrug(44L, " ")), List.of(THEOPHYLLINE));
-        Result alone = service.check(0, List.of(new StagedDrug(33L, "")), List.of(THEOPHYLLINE));
+                List.of(new StagedDrug(11L, CIPRO), new StagedDrug(33L, null), new StagedDrug(44L, " ")), current(THEOPHYLLINE));
+        Result alone = service.check(0, List.of(new StagedDrug(33L, "")), current(THEOPHYLLINE));
         Result off = service.check(RxInteractionWarningLevelResolver.NONE, List.of(new StagedDrug(33L, null)), List.of());
         Result failed = new RxInteractionWarningService(codes -> null)
-                .check(0, List.of(new StagedDrug(11L, CIPRO), new StagedDrug(33L, null)), List.of(THEOPHYLLINE));
+                .check(0, List.of(new StagedDrug(11L, CIPRO), new StagedDrug(33L, null)), current(THEOPHYLLINE));
 
         assertThat(checked.status()).isEqualTo(Status.CHECKED);
         assertThat(checked.unchecked()).containsExactly(33L, 44L);
@@ -227,9 +258,9 @@ class RxInteractionWarningServiceUnitTest {
         FixedLookup lookup = new FixedLookup(List.of(ciproTheophylline("3")));
         RxInteractionWarningService service = new RxInteractionWarningService(lookup);
 
-        Result single = service.check(0, List.of(new StagedDrug(11L, CIPRO)), List.of(CIPRO, " "));
-        Result noCodes = service.check(0, List.of(new StagedDrug(11L, null), new StagedDrug(22L, "")), List.of(THEOPHYLLINE));
-        Result noCards = service.check(0, List.of(), List.of(CIPRO, THEOPHYLLINE));
+        Result single = service.check(0, List.of(new StagedDrug(11L, CIPRO)), current(CIPRO, " "));
+        Result noCodes = service.check(0, List.of(new StagedDrug(11L, null), new StagedDrug(22L, "")), current(THEOPHYLLINE));
+        Result noCards = service.check(0, List.of(), current(CIPRO, THEOPHYLLINE));
 
         assertThat(List.of(single, noCodes, noCards)).allSatisfy(result -> {
             assertThat(result.status()).isEqualTo(Status.CHECKED);
@@ -244,7 +275,7 @@ class RxInteractionWarningServiceUnitTest {
         FixedLookup lookup = new FixedLookup(List.of(ciproTheophylline("3"), ciproTheophylline("3")));
 
         Result result = new RxInteractionWarningService(lookup).check(0,
-                List.of(new StagedDrug(11L, " " + CIPRO + " "), new StagedDrug(12L, CIPRO)), List.of(THEOPHYLLINE, CIPRO));
+                List.of(new StagedDrug(11L, " " + CIPRO + " "), new StagedDrug(12L, CIPRO)), current(THEOPHYLLINE, CIPRO));
 
         assertThat(lookup.calls).containsExactly(List.of(CIPRO, THEOPHYLLINE));
         assertThat(result.warnings()).extracting(Warning::randomId).containsExactlyInAnyOrder(11L, 12L);
@@ -256,7 +287,7 @@ class RxInteractionWarningServiceUnitTest {
         FixedLookup lookup = new FixedLookup(List.of(interaction(CIPRO, "CIPROFLOXACIN", "A", CIPRO, "CIPROFLOXACIN", "3")));
 
         Result result = new RxInteractionWarningService(lookup).check(0,
-                List.of(new StagedDrug(11L, CIPRO)), List.of(THEOPHYLLINE));
+                List.of(new StagedDrug(11L, CIPRO)), current(THEOPHYLLINE));
 
         assertThat(result.warnings()).isEmpty();
     }
@@ -267,7 +298,7 @@ class RxInteractionWarningServiceUnitTest {
         FixedLookup lookup = new FixedLookup(List.of(interaction(CIPRO, "CIPROFLOXACIN", "I", THEOPHYLLINE, null, "1")));
 
         Result result = new RxInteractionWarningService(lookup).check(0,
-                List.of(new StagedDrug(11L, CIPRO)), List.of(THEOPHYLLINE));
+                List.of(new StagedDrug(11L, CIPRO)), current(THEOPHYLLINE));
 
         assertThat(result.warnings()).extracting(Warning::severity, Warning::partner, Warning::summary)
                 .containsExactly(tuple(Severity.MINOR, THEOPHYLLINE, "CIPROFLOXACIN inhibits " + THEOPHYLLINE));
@@ -281,7 +312,7 @@ class RxInteractionWarningServiceUnitTest {
                 ciproTheophylline("3")));
 
         Result result = new RxInteractionWarningService(lookup).check(0,
-                List.of(new StagedDrug(11L, CIPRO)), List.of(WARFARIN, THEOPHYLLINE));
+                List.of(new StagedDrug(11L, CIPRO)), current(WARFARIN, THEOPHYLLINE));
 
         assertThat(result.warnings()).extracting(Warning::severity)
                 .containsExactly(Severity.MAJOR, Severity.MINOR);

@@ -66,13 +66,30 @@ TOKEN_RE = re.compile(
     r"|===|!==|==|!=|<=|>=|&&|\|\||->|=>|\+\+|--|[+\-*/%&|^]=|[{}()\[\];,.:?+\-*/%&|^!~<>=]"
 )
 
-HTML_TOKEN_RE = re.compile(
-    r"<!--[\s\S]*?--!?>|<%--[\s\S]*?--%>"
-    r"|</?[A-Za-z][A-Za-z0-9_:-]*|/?>"
+SQL_TOKEN_RE = re.compile(
+    r"--[^\n]*|/\*[\s\S]*?\*/"
+    r"|\"(?:\\.|[^\"\\])*\"|'(?:''|\\.|[^'\\])*'"
+    r"|\b\d+(?:\.\d+)?[lLfFdD]?\b"
+    r"|[A-Za-z_$][A-Za-z0-9_$]*"
+    r"|<>|!=|<=|>=|\|\||[{}()\[\];,.:?+\-*/%&|^!~<>=]"
+)
+
+HTML_SEGMENT_RE = re.compile(
+    r"(?P<comment><!--[\s\S]*?--!?>|<%--[\s\S]*?--%>)"
+    r"|(?P<tag></?[A-Za-z][A-Za-z0-9_:-]*(?:[^<>\"']|\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*')*/?>)"
+)
+
+HTML_TAG_TOKEN_RE = re.compile(
+    r"</?[A-Za-z][A-Za-z0-9_:-]*|/?>"
     r"|\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'"
     r"|\$\{[^}]*\}"
     r"|[A-Za-z_][A-Za-z0-9_:-]*"
     r"|="
+)
+
+HTML_TEXT_TOKEN_RE = re.compile(
+    r"\$\{[^}]*\}"
+    r"|[A-Za-z_][A-Za-z0-9_:-]*"
 )
 
 JSP_COMMENT_RE = re.compile(r"<%--[\s\S]*?--%>")
@@ -172,40 +189,60 @@ def strip_java_boilerplate(text: str) -> str:
     return "".join(out)
 
 
+def _lex_html_tokens(text: str) -> tuple[list[str], list[str]]:
+    """Lex HTML structurally so quoted strings are recognized ONLY inside tag attributes."""
+    raw_h: list[str] = []
+    norm_h: list[str] = []
+
+    def _emit_text(chunk: str) -> None:
+        for tm in HTML_TEXT_TOKEN_RE.finditer(chunk):
+            tok = tm.group(0)
+            raw_h.append(tok)
+            norm_h.append("$EL" if tok.startswith("${") else tok.lower())
+
+    last_end = 0
+    for seg in HTML_SEGMENT_RE.finditer(text):
+        if seg.start() > last_end:
+            _emit_text(text[last_end:seg.start()])
+        if seg.group("tag") is not None:
+            for tm in HTML_TAG_TOKEN_RE.finditer(seg.group("tag")):
+                tok = tm.group(0)
+                raw_h.append(tok)
+                if tok[0] in ('"', "'"):
+                    norm_h.append("$STR")
+                elif tok.startswith("${"):
+                    norm_h.append("$EL")
+                else:
+                    norm_h.append(tok.lower())
+        last_end = seg.end()
+
+    if last_end < len(text):
+        _emit_text(text[last_end:])
+    return raw_h, norm_h
+
+
 def lex_tokens(text: str, lang: str) -> tuple[list[str], list[str]]:
     """Return (raw_tokens, normalized_tokens) excluding comments and whitespace."""
     if lang == "html":
-        raw_h: list[str] = []
-        norm_h: list[str] = []
-        for m in HTML_TOKEN_RE.finditer(text):
-            tok = m.group(0)
-            if tok.startswith(("<!--", "<%--")):
-                continue
-            raw_h.append(tok)
-            if tok[0] in ('"', "'"):
-                norm_h.append("$STR")
-            elif tok.startswith("${"):
-                norm_h.append("$EL")
-            elif tok.startswith("<") or tok in (">", "/>", "="):
-                norm_h.append(tok.lower())
-            else:
-                norm_h.append(tok.lower())
-        return raw_h, norm_h
+        return _lex_html_tokens(text)
 
     if lang == "java":
         text = strip_java_boilerplate(text)
     if lang == "java":
         keywords = JAVA_KEYWORDS
+        token_re = TOKEN_RE
     elif lang == "sql":
         keywords = SQL_KEYWORDS
+        token_re = SQL_TOKEN_RE
     else:
         keywords = JS_KEYWORDS
+        token_re = TOKEN_RE
 
     raw: list[str] = []
     norm: list[str] = []
-    for m in TOKEN_RE.finditer(text):
+    for m in token_re.finditer(text):
         tok = m.group(0)
-        if tok.startswith(("//", "/*", "<%--", "<!--")):
+        if tok.startswith(("//", "/*", "<%--", "<!--")) or (lang == "sql" and tok.startswith("--")):
             continue
         raw.append(tok)
         if tok[0] in ('"', "'", "`"):
@@ -221,7 +258,7 @@ def lex_tokens(text: str, lang: str) -> tuple[list[str], list[str]]:
 
 
 def _scan_jsp_blocks(text: str) -> tuple[list[str], str]:
-    """Extract <% ... %> scriptlets and <%= ... %> expressions without breaking on '%>' in strings."""
+    """Extract <% ... %>, <%= ... %>, and <%! ... %> blocks per JSP delimiter rules (first unescaped %>)."""
     java_chunks: list[str] = []
     html_parts: list[str] = []
     i = 0
@@ -243,24 +280,26 @@ def _scan_jsp_blocks(text: str) -> tuple[list[str], str]:
             continue
         start = pos + 3 if text.startswith("<%=", pos) or text.startswith("<%!", pos) else pos + 2
         j = start
+        chunk_parts: list[str] = []
+        seg_start = start
+        closed = False
         while j < n:
-            if text[j:j + 2] == "%>":
-                java_chunks.append(text[start:j])
-                j += 2
-                break
-            if text[j] in ('"', "'"):
-                q = text[j]
-                j += 1
-                while j < n:
-                    if text[j] == "\\":
-                        j += 2
-                        continue
-                    if text[j] == q:
-                        j += 1
-                        break
-                    j += 1
+            if text[j:j + 3] == "%\\>":
+                chunk_parts.append(text[seg_start:j])
+                chunk_parts.append("%>")
+                j += 3
+                seg_start = j
                 continue
+            if text[j:j + 2] == "%>":
+                chunk_parts.append(text[seg_start:j])
+                java_chunks.append("".join(chunk_parts))
+                j += 2
+                closed = True
+                break
             j += 1
+        if not closed:
+            chunk_parts.append(text[seg_start:n])
+            java_chunks.append("".join(chunk_parts))
         i = j
     return java_chunks, "".join(html_parts)
 
@@ -351,6 +390,8 @@ def audit_originality(
     k_norm: int = 15,
     w: int = 4,
 ) -> dict:
+    skipped_new = sorted(str(p) for p in new_files if p.suffix.lower() not in SUPPORTED_EXTENSIONS)
+    skipped_ref = sorted(str(p) for p in reference_files if p.suffix.lower() not in SUPPORTED_EXTENSIONS)
     new_streams = collect_corpus_streams(new_files)
     ref_streams = collect_corpus_streams(reference_files)
 
@@ -370,6 +411,7 @@ def audit_originality(
     results: list[dict] = []
     rejected = 0
     review = 0
+    not_compared = 0
 
     for ns in new_streams:
         ch = ns["channel"]
@@ -386,7 +428,8 @@ def audit_originality(
         best_norm_contig = 0
         best_norm_contig_ref: str | None = None
 
-        for rs in ref_by_channel.get(ch, ()):
+        channel_refs = ref_by_channel.get(ch, ())
+        for rs in channel_refs:
             raw_pct = (100.0 * len(n_raw_fp & rs["raw_fp"]) / len(n_raw_fp)) if n_raw_fp else 0.0
             norm_pct = (100.0 * len(n_norm_fp & rs["norm_fp"]) / len(n_norm_fp)) if n_norm_fp else 0.0
             raw_contig = longest_common_contiguous(ns["raw"], rs["raw"], seed=5)
@@ -415,7 +458,10 @@ def audit_originality(
         if closest_ref is None:
             closest_ref = best_raw_contig_ref or best_norm_contig_ref
 
-        if n_tokens < 40:
+        if not channel_refs:
+            verdict = "NOT_COMPARED"
+            not_compared += 1
+        elif n_tokens < 40:
             verdict = "HUMAN_REVIEW"
             review += 1
         elif peak >= 30.0:
@@ -451,7 +497,10 @@ def audit_originality(
         "referenceStreams": len(ref_streams),
         "rejected": rejected,
         "humanReview": review,
-        "ok": len(results) > 0 and len(ref_streams) > 0 and rejected == 0,
+        "notCompared": not_compared,
+        "skippedNewFiles": skipped_new,
+        "skippedReferenceFiles": skipped_ref,
+        "ok": len(results) > 0 and len(ref_streams) > 0 and rejected == 0 and not_compared == 0,
         "results": results,
     }
 
@@ -480,8 +529,13 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print(
             f"audit_originality: streams={report['checkedStreams']}, "
-            f"rejected={report['rejected']}, humanReview={report['humanReview']}"
+            f"rejected={report['rejected']}, humanReview={report['humanReview']}, "
+            f"notCompared={report['notCompared']}"
         )
+        if report["skippedNewFiles"]:
+            print(f"  SKIPPED_NEW: {len(report['skippedNewFiles'])} unsupported file(s): {report['skippedNewFiles'][:5]}")
+        if report["skippedReferenceFiles"]:
+            print(f"  SKIPPED_REF: {len(report['skippedReferenceFiles'])} unsupported file(s): {report['skippedReferenceFiles'][:5]}")
         for r in report["results"]:
             if r["verdict"] != "PASS":
                 print(

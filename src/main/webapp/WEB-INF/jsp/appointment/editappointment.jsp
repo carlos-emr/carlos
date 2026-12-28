@@ -99,6 +99,7 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.model.*" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.IsPropertiesOn" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.SiteChoice" %>
+<%@ page import="io.github.carlos_emr.carlos.providers.ProviderNameResolver" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 
 
@@ -123,7 +124,6 @@
 
 
 <%@ taglib uri="carlos" prefix="carlos" %>
-<jsp:useBean id="providerBean" class="java.util.Properties" scope="session"/>
 <%
 
     String curProvider_no = request.getParameter("provider_no") != null ? request.getParameter("provider_no") : "";
@@ -140,6 +140,7 @@
     if (appointmentTextRetry) bFirstDisp = false;
 
     String mrpName = "";
+    ProviderNameResolver recordedNames = ProviderNameResolver.forPage(request);
     DemographicCustDao demographicCustDao = (DemographicCustDao) SpringUtils.getBean(DemographicCustDao.class);
     EncounterFormDao encounterFormDao = SpringUtils.getBean(EncounterFormDao.class);
     ProviderPreference providerPreference = (ProviderPreference) session.getAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE);
@@ -1083,7 +1084,7 @@
                                             .append(",")
                                             .append(demo.getFirstName());
                                 } else {
-                                    nameSb.append(appt.getName());
+                                    nameSb.append(StringUtils.defaultString(appt.getName()));
                                 }
                             }
                         %> <input type="hidden" name="end_time"
@@ -1347,7 +1348,7 @@
                     </td>
                     <td>
                 <input type="text" readonly name="doctorNo" id="mrp" class="form-control"
-                               value="<carlos:encode value='<%= providerBean.getProperty(doctorNo,"") %>' context="htmlAttribute"/>">
+                               value="<carlos:encode value='<%= recordedNames.label(doctorNo) %>' context="htmlAttribute"/>">
                     </td>
                 </tr>
                 <tr>
@@ -1608,12 +1609,7 @@
                 for (EncounterForm ef : encounterFormDao.findByFormTable(formTblName)) {
                     String formName = ef.getFormName();
                     pageContext.setAttribute("formName", formName);
-                    boolean formComplete = false;
-                    EctFormData.PatientForm[] ptForms = EctFormData.getPatientFormsFromLocalAndRemote(loggedInInfo, demono, formTblName);
-
-                    if (ptForms.length > 0) {
-                        formComplete = true;
-                    }
+                    pageContext.setAttribute("formCompletion", EctFormData.completion(loggedInInfo, demono, formTblName).messageKey());
                     numForms++;
                     if (numForms == 1) {
 
@@ -1628,11 +1624,7 @@
 
         <tr style="background-color:#c0c0c0; text-align:left">
             <th style="padding-right: 20px">${carlos:forHtml(formName)}:</th>
-            <% if (formComplete) { %>
-            <td><fmt:message key="appointment.addappointment.msgFormCompleted"/></td>
-            <% } else { %>
-            <td><fmt:message key="appointment.addappointment.msgFormNotCompleted"/></td>
-            <% } %>
+            <td><fmt:message key="${formCompletion}"/></td>
         </tr>
         <%
                     }

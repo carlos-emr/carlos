@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "f6f33940081700a86796b846d771a51812ff64c3",
+  "comparisonSha256": "81e882beb522de1081fdbb474dad9e739c65c0de0a7a46e00289af85291262d6",
+  "baselineCommit": "4495aaa2ff4ab91875d019ce6d32c427d211bb8b",
+  "baselineSourceTree": "f6f33940081700a86796b846d771a51812ff64c3",
+  "baselineReportSha256": "7e4e59a2aec4822cce420498a170910204c693544f969cbf0fa8a303636045b1",
+  "baselineLane": "JDK 25 focused suite, 242 H2/unit, 142 generated MariaDB and 58 BC Flyway MariaDB 11.8.10 tests passed (442 executions, 0 failures/errors/skips)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BcBillingDates.java": {
+      "executableLines": 13,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "0e3928e30f211ed868c43eb641c4e310d8ca6338"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BillingmasterDAO.java": {
+      "executableLines": 273,
+      "lines": 95.97069597069597,
+      "instructions": 95.47141796585004,
+      "branches": 85.71428571428571,
+      "sourceBlob": "4932f0bc2404e44c5d044fb95269c193be6f2201"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/BillingDaoImpl.java": {
+      "executableLines": 29,
+      "lines": 79.3103448275862,
+      "instructions": 85.23489932885906,
+      "branches": 95.45454545454545,
+      "sourceBlob": "9edfc6333fb418fb837944c6b3f2fa31cde257a8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicDaoImpl.java": {
+      "executableLines": 329,
+      "lines": 64.74164133738601,
+      "instructions": 64.1025641025641,
+      "branches": 55.24475524475525,
+      "sourceBlob": "cb49c5db7ea199e0e9866abed2624b3860e95bd8"
+    }
+  },
+  "baselineTestCounts": {
+    "tests": 442,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Surefire testcase elements across the hashed XML reports.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingmasterDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillingDaoTransactionIntegrationTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillingNativeMariaDbIntegrationTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDaoSargableDateUnitTest",
+    "io.github.carlos_emr.carlos.commn.dao.BillingDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.BillingDaoSargableDateUnitTest",
+    "io.github.carlos_emr.carlos.commn.dao.DemographicDaoImplAfterCommitUnitTest",
+    "io.github.carlos_emr.carlos.commn.dao.DemographicDaoImplFluReportUnitTest",
+    "io.github.carlos_emr.carlos.commn.dao.DemographicDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.DemographicDaoSargableSearchUnitTest",
+    "io.github.carlos_emr.carlos.commn.dao.DocumentResultsDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.OscarLogDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.ticklers.service.TicklersDaoIntegrationTest"
+  ],
+  "baselineTestReportsSha256": "9553fc52b10d7047ea30ef08c08ae2e875a291fc62bbe2ba75fdca556bd2f7ca",
+  "baselineTestReportsHashFormat": "SHA-256 of a {lane/report file name: SHA-256} JSON object with sorted keys, compact separators and a final LF."
+}

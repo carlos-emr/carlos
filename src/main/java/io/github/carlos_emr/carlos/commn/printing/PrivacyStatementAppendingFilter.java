@@ -106,7 +106,7 @@ public class PrivacyStatementAppendingFilter implements Filter {
     public static final String HTTP_HEADER_NAME_AJAX_REQUESTED_WITH = "X-Requested-With";
     public static final String ATTRIBUTE_NAME_CONFIDENTIALITY_NOTE_PRINTED = "CONFIDENTIALITY_NOTE_PRINTED";
 
-    private volatile Set<String> exclusions = Set.of();
+    private Set<String> exclusions = Set.of();
 
     private String getPrivacyStatement() {
         String statement = CarlosProperties.getConfidentialityStatement();
@@ -174,10 +174,7 @@ public class PrivacyStatementAppendingFilter implements Filter {
             boolean staticHtmlVariant = !isConfidentialityNotePrinted
                     && ("GET".equals(httpRequest.getMethod()) || "HEAD".equals(httpRequest.getMethod()))
                     && hasHtmlResourceType(httpRequest);
-            if (statement.isEmpty() && !staticHtmlVariant) {
-                chain.doFilter(httpRequest, httpResponse);
-                return;
-            }
+            // Even an undecorated response needs deferred Content-Length handling on resetBuffer().
             boolean ordinaryStaticHtml = staticHtmlVariant && !RequestNegotiation.isAjax(httpRequest);
             boolean decoratedStaticHtml = ordinaryStaticHtml && !statement.isEmpty();
             if (decoratedStaticHtml) {

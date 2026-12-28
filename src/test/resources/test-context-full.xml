@@ -1,17 +1,39 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!--
+  SPDX-License-Identifier: GPL-3.0-or-later
+  Copyright (c) 2025. Magenta Health. All Rights Reserved.
+
+  This software is published under the GPL GNU General Public License.
+  This program is free software; you can redistribute it and/or
+  modify it under the terms of the GNU General Public License
+  as published by the Free Software Foundation; either version 3
+  of the License, or (at your option) any later version.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+  GNU General Public License for more details.
+
+  You should have received a copy of the GNU General Public License
+  along with this program; if not, write to the Free Software
+  Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+
+  This software was written for
+  Magenta Health
+  Toronto, Ontario, Canada
+
+  Modifications by CARLOS Contributors, 2026.
+-->
 <beans xmlns="http://www.springframework.org/schema/beans"
        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
        xmlns:tx="http://www.springframework.org/schema/tx"
        xmlns:context="http://www.springframework.org/schema/context"
-       xmlns:aop="http://www.springframework.org/schema/aop"
        xsi:schemaLocation="http://www.springframework.org/schema/beans
                            http://www.springframework.org/schema/beans/spring-beans.xsd
                            http://www.springframework.org/schema/tx
                            http://www.springframework.org/schema/tx/spring-tx.xsd
                            http://www.springframework.org/schema/context
-                           http://www.springframework.org/schema/context/spring-context.xsd
-                           http://www.springframework.org/schema/aop
-                           http://www.springframework.org/schema/aop/spring-aop.xsd">
+                           http://www.springframework.org/schema/context/spring-context.xsd">
 
     <!--
         Full Spring Test Context Configuration
@@ -29,7 +51,7 @@
         Database Configuration:
         - Uses H2 with MODE=MySQL for MySQL compatibility
         - DATABASE_TO_LOWER=TRUE to handle case-insensitive table/column names
-        - Connection pooling via Apache DBCP
+        - Connection pooling via HikariCP
 
         Entity Management:
         - Uses JPA annotations for entity mappings
@@ -42,7 +64,6 @@
         - EntityManager flush/clear support for testing detached entities
     -->
 
-    <aop:aspectj-autoproxy proxy-target-class="true"/>
     <context:annotation-config/>
     <tx:annotation-driven proxy-target-class="true"/>
 
@@ -62,13 +83,8 @@
                 <prop key="db_name">;MODE=MySQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE;IGNORECASE=TRUE;NON_KEYWORDS=VALUE,VIEW,HOUR,KEY,TYPE,FILE,USER,YEAR,MONTH,DAY,COMMENT,ORDER</prop>
                 <prop key="db_username">sa</prop>
                 <prop key="db_password"></prop>
-                <prop key="db_max_active">10</prop>
-                <prop key="db_max_idle">5</prop>
-                <prop key="db_max_wait">10000</prop>
-                <prop key="db_validationQuery">SELECT 1</prop>
-                <prop key="db_remove_abandoned">false</prop>
-                <prop key="db_remove_abandoned_timeout">300</prop>
-                <prop key="db_log_abandoned">false</prop>
+                <prop key="db_max_active">32</prop>
+                <prop key="db_max_wait">20000</prop>
                 <prop key="hibernate.dialect">org.hibernate.dialect.H2Dialect</prop>
                 <prop key="hibernate.show_sql">false</prop>
                 <prop key="hibernate.generate_statistics">false</prop>
@@ -79,18 +95,22 @@
     </bean>
 
     <!-- DataSource -->
-    <bean id="dataSource" class="org.apache.commons.dbcp2.BasicDataSource" destroy-method="close">
+    <bean id="dataSource" class="io.github.carlos_emr.carlos.utility.CarlosDataSource" destroy-method="close">
         <property name="driverClassName" value="${db_driver}" />
         <property name="url" value="${db_uri}${db_name}" />
+        <property name="defaultUseInformationSchema" value="${db_default_use_information_schema:}" />
+        <property name="boundedCdsConnections" value="${cds.import.maintenanceGuardEnabled:false}" />
         <property name="username" value="${db_username}" />
         <property name="password" value="${db_password}" />
         <property name="defaultAutoCommit" value="true" />
         <property name="maxTotal" value="${db_max_active}" />
-        <property name="maxIdle" value="${db_max_idle}" />
+        <property name="minIdle" value="${db_min_idle:0}" />
         <property name="maxWaitMillis" value="${db_max_wait}" />
-        <property name="testOnBorrow" value="true" />
-        <property name="validationQuery" value="${db_validationQuery}" />
-        <property name="poolPreparedStatements" value="false" />
+        <property name="maxLifetimeMillis" value="${db_max_lifetime_ms:540000}" />
+        <property name="keepaliveTimeMillis" value="${db_keepalive_time_ms:120000}" />
+        <property name="leakDetectionThresholdMillis" value="${db_leak_detection_threshold_ms:60000}" />
+        <property name="captureAcquisitionTraces" value="${db_capture_acquisition_traces:false}" />
+        <property name="testOnBorrow" value="${db_test_on_borrow:false}" />
     </bean>
 
     <!-- Transaction-aware DataSource proxy for Hibernate/JPA mixed-mode support.
@@ -528,6 +548,10 @@
         <context:include-filter type="annotation" expression="org.springframework.stereotype.Repository"/>
         <!-- Physical advisory-lock coordination requires the production data source and MariaDB native tier. -->
         <context:exclude-filter type="assignable" expression="io.github.carlos_emr.carlos.commn.dao.CdsImportCoordinatorDao"/>
+        <!-- The storage of the native forms engine needs MariaDB and the rest of the engine; its own integration tests build it there. -->
+        <context:exclude-filter type="regex" expression="io\.github\.carlos_emr\.carlos\.form\.engine\..*"/>
+        <!-- ClinicalFormDao needs the engine's table ownership check. test-context-clinical-forms.xml wires both. -->
+        <context:exclude-filter type="assignable" expression="io.github.carlos_emr.carlos.commn.dao.forms.ClinicalFormDao"/>
     </context:component-scan>
 
     <!--
@@ -608,6 +632,8 @@
     <bean id="inboxDateSearchTypeResolver" class="io.github.carlos_emr.carlos.commn.service.InboxDateSearchTypeResolver" autowire="constructor" />
 
     <bean id="hrmProviderRoutingService" class="io.github.carlos_emr.carlos.hospitalReportManager.service.HrmProviderRoutingService" autowire="constructor" />
+    <!-- HRMResultsData and the Inbox counts resolve the report version choice from SpringUtils. -->
+    <bean id="hrmVersionService" class="io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService" autowire="constructor" />
     <bean id="mrpRoutingService" class="io.github.carlos_emr.carlos.lab.service.MrpRoutingService" autowire="constructor" />
     <!-- Lab unlink (issue #6214): a real tx proxy so LabPatientUnlinkServiceIntegrationTest proves the
          routing change, the archive of the report's readings and their audit rows commit together. -->

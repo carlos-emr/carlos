@@ -36,7 +36,6 @@ import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.prescript.data.RxPatientData;
 import io.github.carlos_emr.carlos.prescript.data.RxInteractionData;
-import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
@@ -1062,7 +1061,7 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
         return ajax ? use.useFav2() : use.execute();
     }
 
-    /** Places another window's identical staging between the uniqueness check and insertion. */
+    /** Places another window's identical staging just before insertion. */
     private static final class ConcurrentFavoriteStaging extends RxSessionBean implements AutoCloseable {
         private Thread competing;
         private Thread.State competingStateDuringInsert;
@@ -1075,7 +1074,7 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
             other.setGCN_SEQNO(item.getGCN_SEQNO());
             competing = new Thread(() -> {
                 synchronized (this) {
-                    if (RxUtil.isRxUniqueInStash(this, other)) getStashList().add(other);
+                    if (getStashSize() == 0) getStashList().add(other);
                 }
             }, "concurrent-favorite-stage");
             competing.start();
@@ -1153,6 +1152,44 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
         List<?> renderedCards = (List<?>) request.getAttribute("listRxDrugs");
         assertThat(renderedCards).hasSize(1);
         assertThat(renderedCards.getFirst()).isSameAs(bean.getStashItem(0));
+    }
+
+    @Test
+    @DisplayName("should say that the prescription is already staged when a favourite names a staged product")
+    void shouldLeaveAlreadyStagedNotice_whenFavoriteNamesStagedProduct() throws Exception {
+        RxSessionBean bean = openRxForWrite(1001);
+        stored.setBn("AMOXICILLIN");
+        stored.setGcnSeqno("12345");
+        useFav2(String.valueOf(FAVORITE_ID));
+        assertThat(request.getAttribute("rxStageErrorKey")).isNull();
+
+        assertThat(useFav2(String.valueOf(FAVORITE_ID))).isEqualTo("useFav2");
+
+        assertThat(bean.getStashSize()).isEqualTo(1);
+        assertThat((List<?>) request.getAttribute("listRxDrugs")).isEmpty();
+        assertThat(request.getAttribute("rxStageErrorKey")).isEqualTo("SearchDrug.msgStageAlreadyStaged");
+    }
+
+    @Test
+    @DisplayName("should stage a favourite when only a renewal of the same product is staged")
+    void shouldStageFavorite_whenOnlyARenewalOfSameProductIsStaged() throws Exception {
+        RxSessionBean bean = openRxForWrite(1001);
+        stored.setBn("AMOXICILLIN");
+        stored.setGcnSeqno("12345");
+        RxPrescriptionData.Prescription renewal = new RxPrescriptionData.Prescription(0, PROVIDER_NO, 1001);
+        renewal.setRandomId(11);
+        renewal.setDrugReferenceId(77);
+        renewal.setBrandName("AMOXICILLIN");
+        renewal.setGCN_SEQNO("12345");
+        bean.getStashList().add(renewal);
+
+        assertThat(useFav2(String.valueOf(FAVORITE_ID))).isEqualTo("useFav2");
+
+        assertThat(bean.getStashSize()).isEqualTo(2);
+        List<?> renderedCards = (List<?>) request.getAttribute("listRxDrugs");
+        assertThat(renderedCards).hasSize(1);
+        assertThat(renderedCards.getFirst()).isSameAs(bean.getStashItem(1));
+        assertThat(request.getAttribute("rxStageErrorKey")).isNull();
     }
 
     @Test

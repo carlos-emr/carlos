@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/SoapRequestContext.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 29,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 90.0,
+    "sourceBlob": "33891fa38a6534101e16b1dc47c9658e6d8388b9"
+  },
+  "evidenceSha256": "38573dbda16bcc59ad913c9146350ce805fa6c63e27fdb70fb6472e17c4fb50e"
+}

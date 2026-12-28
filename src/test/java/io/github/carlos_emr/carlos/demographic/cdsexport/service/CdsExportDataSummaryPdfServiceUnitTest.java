@@ -24,6 +24,7 @@ import io.github.carlos_emr.carlos.documentManager.htmlpdf.dto.HtmlPdfRenderResu
 import io.github.carlos_emr.carlos.documentManager.htmlpdf.dto.HtmlPdfRenderSource;
 import io.github.carlos_emr.carlos.documentManager.htmlpdf.service.HtmlPdfRenderService;
 import io.github.carlos_emr.carlos.documentManager.htmlpdf.service.HtmlPdfTestServices;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import io.github.carlos_emr.carlos.utility.PDFGenerationException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -38,6 +39,7 @@ import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 /**
  * A record the PDF cannot show completely is exported, never held: the exact record travels
@@ -45,6 +47,7 @@ import org.junit.jupiter.api.Test;
  */
 @Tag("unit")
 @Tag("cds-export")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class CdsExportDataSummaryPdfServiceUnitTest {
     private static final byte[] PNG =
             Base64.getDecoder()

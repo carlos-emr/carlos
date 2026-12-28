@@ -105,9 +105,27 @@ public class EctDisplayEForm2Action extends EctDisplayAction {
                 //Collections.sort(eFormDatas, EFormData.FORM_DATE_COMPARATOR);
                 //Collections.reverse(eFormDatas);
 
+                java.util.Set<Integer> latestShowLatestOnlyIds = null;
+                boolean hasShowLatestOnly = false;
                 for (EFormData eFormData : eFormDatas) {
-                    if (eFormData.isShowLatestFormOnly() && !EFormUtil.isLatestShowLatestFormOnlyPatientForm(eFormData.getId()))
-                        continue;
+                    if (eFormData.isShowLatestFormOnly()) {
+                        hasShowLatestOnly = true;
+                        break;
+                    }
+                }
+                if (hasShowLatestOnly) {
+                    latestShowLatestOnlyIds = EFormUtil.findLatestShowLatestFormOnlyIds(Integer.valueOf(bean.demographicNo));
+                }
+
+                for (EFormData eFormData : eFormDatas) {
+                    if (eFormData.isShowLatestFormOnly()) {
+                        boolean isLatest = latestShowLatestOnlyIds != null
+                                ? latestShowLatestOnlyIds.contains(eFormData.getId())
+                                : EFormUtil.isLatestShowLatestFormOnlyPatientForm(eFormData.getId());
+                        if (!isLatest) {
+                            continue;
+                        }
+                    }
 
                     boolean skip = false;
                     for (int x = 0; x < omitTypes.length; x++) {
@@ -159,13 +177,18 @@ public class EctDisplayEForm2Action extends EctDisplayAction {
      */
     public static List<EFormData> filterRoles(List<EFormData> eFormDatas, String providerNo, Collection<String> activeRoles) {
         ArrayList<EFormData> filteredResults = new ArrayList<EFormData>();
+        java.util.Map<String, Boolean> allowedByRoleType = new java.util.HashMap<>();
 
         for (EFormData eFormData : eFormDatas) {
-            if (org.apache.commons.lang3.StringUtils.isNotEmpty(eFormData.getRoleType())) {
-                String objectName = "_eform." + eFormData.getRoleType();
-                Vector<Object> v = OscarRoleObjectPrivilege.getPrivilegeProp(objectName);
-                if (!OscarRoleObjectPrivilege.checkPrivilege(providerNo, activeRoles, v,
-                        io.github.carlos_emr.carlos.managers.SecurityInfoManager.READ)) {
+            String roleType = eFormData.getRoleType();
+            if (org.apache.commons.lang3.StringUtils.isNotEmpty(roleType)) {
+                boolean allowed = allowedByRoleType.computeIfAbsent(roleType, rt -> {
+                    String objectName = "_eform." + rt;
+                    Vector<Object> v = OscarRoleObjectPrivilege.getPrivilegeProp(objectName);
+                    return OscarRoleObjectPrivilege.checkPrivilege(providerNo, activeRoles, v,
+                            io.github.carlos_emr.carlos.managers.SecurityInfoManager.READ);
+                });
+                if (!allowed) {
                     continue;
                 }
             }
@@ -212,15 +235,20 @@ public class EctDisplayEForm2Action extends EctDisplayAction {
 
     public static List<EFormData> filterRoles(List<EFormData> eFormDatas, String roleName) {
         ArrayList<EFormData> filteredResults = new ArrayList<EFormData>();
+        java.util.Map<String, Boolean> allowedByRoleType = new java.util.HashMap<>();
 
         for (EFormData eFormData : eFormDatas) {
-            if (eFormData.getRoleType() != null && !eFormData.getRoleType().equals("")) {
+            String roleType = eFormData.getRoleType();
+            if (roleType != null && !roleType.equals("")) {
                 // ojectName: "_admin, _admin.eform"
                 // roleName: "doctor, admin"
-                String objectName = "_eform." + eFormData.getRoleType();
-                Vector<Object> v = OscarRoleObjectPrivilege.getPrivilegeProp(objectName);
-                if (!OscarRoleObjectPrivilege.checkPrivilege(roleName, v,
-                        io.github.carlos_emr.carlos.managers.SecurityInfoManager.READ)) {
+                boolean allowed = allowedByRoleType.computeIfAbsent(roleType, rt -> {
+                    String objectName = "_eform." + rt;
+                    Vector<Object> v = OscarRoleObjectPrivilege.getPrivilegeProp(objectName);
+                    return OscarRoleObjectPrivilege.checkPrivilege(roleName, v,
+                            io.github.carlos_emr.carlos.managers.SecurityInfoManager.READ);
+                });
+                if (!allowed) {
                     continue;
                 }
             }

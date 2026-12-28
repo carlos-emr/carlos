@@ -84,8 +84,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *       than none at all</li>
  * </ol>
  *
- * <p>Thread safety: conversion, document parsing and tidying entry points are synchronized
- * to prevent concurrent modification of the shared {@link #realPath} field.
+ * <p>Each render or parse with an explicit root scopes it to the calling thread. Only
+ * lazy initialization of the servlet-context default requires a lock.</p>
  *
  * @see EDoc
  * @see EDocFactory
@@ -122,7 +122,8 @@ public final class ConvertToEdoc {
     private static final String STYLE_ATTRIBUTE = "style";
     private static final Object REAL_PATH_LOCK = new Object();
     private static volatile String realPath;
-    private static final ThreadLocal<String> ACTIVE_WEBAPP_ROOT = new ThreadLocal<>();
+    private record WebappRoot(String path) { }
+    private static final ThreadLocal<WebappRoot> ACTIVE_WEBAPP_ROOT = new ThreadLocal<>();
 
     /**
      * Creates an EDoc from an EForm whose PDF has already been generated at the specified path.
@@ -219,8 +220,8 @@ public final class ConvertToEdoc {
         Path path = null;
         // Settle the webapp root first, so translating the paths and rendering use the same one.
         String resolvedRoot = resolveCallWebappRoot(explicitWebappRoot);
-        String previousRoot = ACTIVE_WEBAPP_ROOT.get();
-        ACTIVE_WEBAPP_ROOT.set(resolvedRoot);
+        WebappRoot previousRoot = ACTIVE_WEBAPP_ROOT.get();
+        ACTIVE_WEBAPP_ROOT.set(new WebappRoot(resolvedRoot));
         try (ByteArrayOutputStream os = new ByteArrayOutputStream()) {
             String document = tidyDocumentWithActiveRoot(eformString);
             renderPDF(document, os, source, resolvedRoot);
@@ -387,14 +388,14 @@ public final class ConvertToEdoc {
     }
 
     private static String activeWebappRoot() {
-        String scoped = ACTIVE_WEBAPP_ROOT.get();
+        WebappRoot scoped = ACTIVE_WEBAPP_ROOT.get();
         if (scoped != null) {
-            return scoped;
+            return scoped.path();
         }
         return realPath;
     }
 
-    private static void restoreActiveWebappRoot(String previousRoot) {
+    private static void restoreActiveWebappRoot(WebappRoot previousRoot) {
         if (previousRoot == null) {
             ACTIVE_WEBAPP_ROOT.remove();
         } else {
@@ -439,9 +440,8 @@ public final class ConvertToEdoc {
      * @return Document the parsed and cleaned Jsoup DOM
      */
     public static Document getDocument(final String documentString, String realPath) {
-        setWebappRoot(realPath);
-        String previousRoot = ACTIVE_WEBAPP_ROOT.get();
-        ACTIVE_WEBAPP_ROOT.set(realPath);
+        WebappRoot previousRoot = ACTIVE_WEBAPP_ROOT.get();
+        ACTIVE_WEBAPP_ROOT.set(new WebappRoot(realPath));
         try {
             return getDocument(documentString);
         } finally {
@@ -1127,9 +1127,8 @@ public final class ConvertToEdoc {
     }
 
     static String tidyDocument(final String documentString, String realPath) {
-        setWebappRoot(realPath);
-        String previousRoot = ACTIVE_WEBAPP_ROOT.get();
-        ACTIVE_WEBAPP_ROOT.set(realPath);
+        WebappRoot previousRoot = ACTIVE_WEBAPP_ROOT.get();
+        ACTIVE_WEBAPP_ROOT.set(new WebappRoot(realPath));
         try {
             return tidyDocumentWithActiveRoot(documentString);
         } finally {

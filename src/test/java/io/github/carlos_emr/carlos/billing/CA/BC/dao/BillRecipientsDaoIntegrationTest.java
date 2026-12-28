@@ -128,6 +128,22 @@ public class BillRecipientsDaoIntegrationTest extends CarlosTestBase {
 
         @Test
         @Tag("read")
+        @DisplayName("should return the newest recipient first, the one the private statement prints")
+        void shouldReturnNewestRecipientFirst_whenBillHasSeveral() throws Exception {
+            for (String name : List.of("FAKE Older Insurer", "FAKE Newer Insurer")) {
+                BillRecipients recipient = new BillRecipients();
+                EntityDataGenerator.generateTestDataForModelClass(recipient);
+                recipient.setBillingNo(400);
+                recipient.setName(name);
+                billRecipientsDao.persist(recipient);
+            }
+
+            assertThat(billRecipientsDao.findByBillingNo(400)).extracting(BillRecipients::getName)
+                    .containsExactly("FAKE Newer Insurer", "FAKE Older Insurer");
+        }
+
+        @Test
+        @Tag("read")
         @DisplayName("should return empty list when no recipients match billing number")
         void shouldReturnEmptyList_whenNoBillingNoMatches() throws Exception {
             List<BillRecipients> results = billRecipientsDao.findByBillingNo(-1);

@@ -121,8 +121,10 @@ public class PatientDetailStatusService extends AbstractServiceImpl {
             }
         }
 
-        if (result != null && result.getResponseDescription() == null) {
-            if (result.isValid()) result.setResponseDescription("Valid Health Card Number");
+        if (result == null) result = new HCValidationResult();
+        if (result.getResponseDescription() == null) {
+            if (!result.isChecked()) result.setResponseDescription("Health card could not be checked");
+            else if (result.isValid()) result.setResponseDescription("Valid Health Card Number");
             else result.setResponseDescription("Invalid Health Card Number");
         }
         return result;

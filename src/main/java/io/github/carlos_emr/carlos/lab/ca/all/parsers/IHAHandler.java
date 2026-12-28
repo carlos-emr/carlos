@@ -36,9 +36,11 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
 
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
 
+import io.github.carlos_emr.carlos.lab.ca.all.util.ObservationTime;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import ca.uhn.hl7v2.HL7Exception;
 import ca.uhn.hl7v2.model.Message;
@@ -203,7 +205,7 @@ public class IHAHandler implements MessageHandler {
 
     public String getDOB() {
         try {
-            return (formatDateTime(getString(terser.get("/.PID-7-1"))).substring(0, 10));
+            return DefaultGenericHandler.birthDateAsSent(terser.get("/.PID-7-1"));
         } catch (Exception e) {
             return ("");
         }
@@ -213,13 +215,17 @@ public class IHAHandler implements MessageHandler {
     public String getAge() {
         String age = "N/A";
         String dob = getDOB();
+        // The parser of dates would read "10-05-1980" as a day in the year 10.
+        if (!dob.matches("\\d{4}-\\d{2}-\\d{2}")) {
+            return age;
+        }
         try {
             // Some examples
             DateFormat formatter = new SimpleDateFormat("yyyy-MM-dd");
             java.util.Date date = formatter.parse(dob);
             age = UtilDateUtilities.calcAge(date);
         } catch (ParseException e) {
-            logger.error("Could not get age", e);
+            logger.error("Could not get age: {}", LogSafe.exceptionTrace(e));
 
         }
         return age;
@@ -881,7 +887,11 @@ public class IHAHandler implements MessageHandler {
 
     @Override
     public String getOBXResult(int i, int j) {
-        return (getOBXField(i, j, 5, 0, 1));
+        try {
+            return TextObservationValue.read(obrGroups.get(i).get(j), this::getString);
+        } catch (Exception e) {
+            return ("");
+        }
     }
     
     /*@Override
@@ -985,7 +995,7 @@ public class IHAHandler implements MessageHandler {
     @Override
     public boolean isOBXAbnormal(int i, int j) {
         try {
-            String abnormalFlag = getOBXAbnormalFlag(i, j);
+            String abnormalFlag = MessageHandler.effectiveFlag(getOBXAbnormalFlag(i, j));
             if (!abnormalFlag.equals("") && !abnormalFlag.equalsIgnoreCase("N")) {
                 return (true);
             } else {
@@ -1008,7 +1018,11 @@ public class IHAHandler implements MessageHandler {
     }*/
 
     public String getOBXAbnormalFlag(int i, int j) {
-        return (getOBXField(i, j, 8, 0, 1));
+        try {
+            return MessageHandler.abnormalFlags(obrGroups.get(i).get(j));
+        } catch (Exception e) {
+            return ("");
+        }
     }
     
     /*@Override
@@ -1085,7 +1099,6 @@ public class IHAHandler implements MessageHandler {
     @Override
     public ArrayList<String> getHeaders() {
         int i;
-        int arraySize;
 
         ArrayList<String> headers = new ArrayList<String>();
         String currentHeader;
@@ -1094,9 +1107,7 @@ public class IHAHandler implements MessageHandler {
             for (i = 0; i < getOBRCount(); i++) {
 
                 currentHeader = getObservationHeader(i, 0);
-                arraySize = headers.size();
-                if (arraySize == 0 || !currentHeader.equals(headers.get(arraySize - 1))) {
-                    logger.info("Adding header: '" + currentHeader + "' to list");
+                if (!headers.contains(currentHeader)) {
                     headers.add(currentHeader);
                 }
 
@@ -1214,7 +1225,14 @@ public class IHAHandler implements MessageHandler {
 
 
     private String formatDateTime(String plain) {
+        if (plain == null || plain.trim().isEmpty()) {
+            return "";
+        }
+        plain = ObservationTime.serverDigits(plain.trim());
         String dateFormat = "yyyyMMddHHmmss";
+        if (plain.isEmpty() || plain.length() > dateFormat.length() || !plain.matches("\\d{4,14}")) {
+            return "";
+        }
         dateFormat = dateFormat.substring(0, plain.length());
         String stringFormat = "yyyy-MM-dd HH:mm:ss";
         stringFormat = stringFormat.substring(0, stringFormat.lastIndexOf(dateFormat.charAt(dateFormat.length() - 1)) + 1);

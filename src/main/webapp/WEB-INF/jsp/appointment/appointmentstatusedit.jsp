@@ -1,4 +1,5 @@
 <%--
+    SPDX-License-Identifier: GPL-3.0-or-later
 
     Copyright (c) 2006-. OSCARservice, OpenSoft System. All Rights Reserved.
     This software is published under the GPL GNU General Public License.
@@ -59,52 +60,8 @@
     <script type="text/javascript" src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/global.js"></script>
     <title><fmt:message key="admin.appt.status.mgr.title"/></title>
     <link rel="stylesheet" type="text/css" media="all" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/css/extractedFromPages.css"/>
-    <link href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/css/jquery.ui.colorPicker.css" rel="stylesheet" type="text/css"/>
-    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/jquery/jquery-3.7.1.min.js" type="text/javascript"></script>
-    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/jquery/jquery-ui-1.14.2.min.js" type="text/javascript"></script>
-    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/jquery.ui.colorPicker.min.js" type="text/javascript"></script>
 </head>
 <body>
-<script type="text/javascript">
-    $(document).ready(function () {
-        var colorInput = $('#apptColor');
-        var replaceLegacyColorInput = $('#replaceLegacyColor');
-        var exactTypedColor = colorInput.val();
-        var typedSincePickerUse = false;
-
-        colorInput.on('input', function () {
-            exactTypedColor = this.value;
-            typedSincePickerUse = true;
-            replaceLegacyColorInput.prop('checked', true);
-        });
-
-        var initialColor = colorInput.val();
-        colorInput.colorPicker({format: 'hex'});
-        if (/^#[0-9A-Fa-f]{6}$/.test(initialColor)) {
-            colorInput.colorPicker('setColor', initialColor);
-        }
-
-        // The legacy picker converts typed hex through rounded HSL values, which can
-        // change valid input (for example #123456 to #113456) on blur. Preserve an
-        // exact typed value while still allowing picker gestures to supply a colour.
-        exactTypedColor = initialColor;
-        colorInput.val(exactTypedColor);
-        typedSincePickerUse = false;
-        colorInput.closest('.colorpicker').on('mousedown touchstart', function (event) {
-            if (event.target !== colorInput[0]) {
-                typedSincePickerUse = false;
-                replaceLegacyColorInput.prop('checked', true);
-            }
-        });
-        colorInput.closest('form').on('submit', function () {
-            if (typedSincePickerUse) {
-                colorInput.val(exactTypedColor);
-            }
-        });
-
-    });
-</script>
-
 <table border=0 cellspacing=0 cellpadding=0 width="100%">
     <tr bgcolor="#486ebd">
         <th align="CENTER" NOWRAP><span style="font-family: Helvetica, sans-serif; color: #FFFFFF;"><fmt:message key="admin.appt.status.mgr.title"/></span></th>
@@ -134,9 +91,10 @@
             </td>
         </tr>
         <tr>
-            <td class="tdLabel"><label for="apptColor"><fmt:message key="admin.appt.status.mgr.label.newcolor"/>:</label>
+            <td class="tdLabel"><label id="apptColorLabel" for="apptColor"><fmt:message key="admin.appt.status.mgr.label.newcolor"/>:</label>
             </td>
             <td>
+                <input type="color" id="apptColorSwatch" aria-labelledby="apptColorLabel"/>
                 <input id="apptColor" name="apptColor" value="${carlos:forHtmlAttribute(apptColor)}" size="20"
                        maxlength="7" pattern="#[0-9A-Fa-f]{6}" required/>
             </td>
@@ -159,5 +117,23 @@
         </tr>
     </table>
 </form>
+<script>
+    {
+        const color = document.getElementById('apptColor');
+        const swatch = document.getElementById('apptColorSwatch');
+        const replaceLegacy = document.getElementById('replaceLegacyColor');
+
+        // Only the text field is submitted. Opening the editor must preserve a legacy colour.
+        swatch.value = color.validity.valid ? color.value : '#ffffff';
+        color.addEventListener('input', () => {
+            if (color.validity.valid) swatch.value = color.value;
+            if (replaceLegacy) replaceLegacy.checked = true;
+        });
+        swatch.addEventListener('input', () => {
+            color.value = swatch.value;
+            if (replaceLegacy) replaceLegacy.checked = true;
+        });
+    }
+</script>
 </body>
 </html>

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/data/MedicationDisplay.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 27,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "47a91f209c6d6d1af61a19be06da0f9c6e634320"
+  },
+  "evidenceSha256": "6d993cab6caa209c7d6c12d59bf577aaa06a88829ed7b602ec6c71cf3c208b5e"
+}

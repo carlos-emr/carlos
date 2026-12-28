@@ -1121,6 +1121,37 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
     }
 
     @Override
+    public Map<String, Measurement> findLatestByDemographicId(Integer demographicId) {
+        if (demographicId == null) {
+            return Collections.emptyMap();
+        }
+        // Rank only IDs for this patient. Join the winning rows to the same catalogue
+        // revision as findMeasurementsTypes, so the map has the panel's exact keys.
+        // Hibernate's MariaDB dialect otherwise infers Object for the window result.
+        List<Object[]> rows = entityManager.createQuery("""
+                select t.type, m
+                  from Measurement m join MeasurementType t on t.type = m.type
+                 where m.demographicId = :patient
+                   and t.id = (select max(d.id) from MeasurementType d where d.type = m.type)
+                   and m.id in (
+                       select ranked.readingId from (
+                           select r.id as readingId,
+                                  cast(row_number() over (partition by r.type
+                                      order by r.dateObserved desc, r.createDate desc, r.id desc) as Long) as rn
+                             from Measurement r where r.demographicId = :patient
+                       ) ranked where ranked.rn = 1
+                   )
+                """, Object[].class)
+                .setParameter(PARAM_PATIENT, demographicId)
+                .getResultList();
+        Map<String, Measurement> latestByType = new HashMap<>();
+        for (Object[] row : rows) {
+            latestByType.put((String) row[0], (Measurement) row[1]);
+        }
+        return latestByType;
+    }
+
+    @Override
     public List<Measurement> findByType(Integer demographicId, String type) {
         String sqlCommand = "select x from Measurement x where x.demographicId = ?1 and x.type = ?2 order by x.dateObserved desc";
 

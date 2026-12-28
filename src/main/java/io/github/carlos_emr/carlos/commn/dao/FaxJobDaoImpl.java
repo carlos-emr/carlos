@@ -33,6 +33,7 @@ package io.github.carlos_emr.carlos.commn.dao;
 
 import java.util.Collections;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -80,12 +81,22 @@ public class FaxJobDaoImpl extends AbstractDaoImpl<FaxJob> implements FaxJobDao 
         return true;
     }
 
+    /** How the lines of this account may be stored: a received fax names its line, not the account's user. */
+    private Set<String> faxLines(String faxUser) {
+        Set<String> lines = new HashSet<>();
+        entityManager.createQuery("select c.faxNumber from FaxConfig c where c.faxUser = :faxUser", String.class)
+                .setParameter("faxUser", faxUser).getResultList()
+                .forEach(line -> lines.addAll(FaxRouting.storedForms(line)));
+        return lines;
+    }
+
     @SuppressWarnings("unchecked")
     @Override
     public List<FaxJob> getFaxStatusByDateDemographicProviderStatusTeam(String demographic_no, String provider_no,
                                                                         String status, String team, Date beginDate, Date endDate) {
 
         StringBuilder sql = new StringBuilder("select job from FaxJob job ");
+        Set<String> teamLines = team == null ? Set.of() : faxLines(team);
 
         if (demographic_no != null || status != null || team != null || beginDate != null || endDate != null
                 || provider_no != null) {
@@ -106,7 +117,9 @@ public class FaxJobDaoImpl extends AbstractDaoImpl<FaxJob> implements FaxJobDao 
         }
         if (team != null) {
             if (!firstClause) sql.append(" and ");
-            sql.append("job.user = :team");
+            sql.append("(((job.direction is null or job.direction <> :incoming) and job.user = :team)");
+            if (!teamLines.isEmpty()) sql.append(" or (job.direction = :incoming and job.fax_line in :teamLines)");
+            sql.append(")");
             firstClause = false;
         }
         if (beginDate != null) {
@@ -136,6 +149,8 @@ public class FaxJobDaoImpl extends AbstractDaoImpl<FaxJob> implements FaxJobDao 
         }
         if (team != null) {
             query.setParameter("team", team);
+            query.setParameter("incoming", FaxJob.Direction.IN);
+            if (!teamLines.isEmpty()) query.setParameter("teamLines", teamLines);
         }
         if (beginDate != null) {
             query.setParameter("beginDate", beginDate);

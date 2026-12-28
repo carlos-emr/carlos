@@ -28,7 +28,9 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import java.io.Serializable;
 import java.time.Instant;
 
@@ -38,7 +40,11 @@ import java.time.Instant;
  * @since 2026-12-21
  */
 @Entity
-@Table(name = "fhir_smart_jti_replay")
+@Table(
+        name = "fhir_smart_jti_replay",
+        uniqueConstraints = @UniqueConstraint(
+                name = "uq_fhir_smart_jti_client_hash",
+                columnNames = {"client_id", "jti_hash"}))
 public class SmartJtiReplay extends AbstractModel<Long> implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -58,6 +64,18 @@ public class SmartJtiReplay extends AbstractModel<Long> implements Serializable 
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
+
+    @Column(name = "lastUpdateUser", length = 100, nullable = false, updatable = false)
+    private String lastUpdateUser;
+
+    @Column(name = "lastUpdateDate", nullable = false, updatable = false)
+    private Instant lastUpdateDate;
+
+    @PrePersist
+    void stampReplayInsertion() {
+        lastUpdateUser = "SYSTEM";
+        lastUpdateDate = createdAt;
+    }
 
     @Override
     public Long getId() {

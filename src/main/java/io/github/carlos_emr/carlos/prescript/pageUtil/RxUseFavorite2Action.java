@@ -33,8 +33,6 @@ package io.github.carlos_emr.carlos.prescript.pageUtil;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 
 import java.io.IOException;
-import java.util.ArrayList;
-import java.util.List;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -133,7 +131,8 @@ public final class RxUseFavorite2Action extends ActionSupport {
      * most recently opened patient. Needs {@code _rx} write, and the same privilege for that patient plus record access
      * ({@link io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess#resolveForWrite}).
      *
-     * The AJAX variant of {@link #execute()}: stages the favourite and returns its card.
+     * The AJAX variant of {@link #execute()}: stages the favourite and returns its card, or a notice
+     * when the draft already holds a card for the same product.
      *
      * @return {@code useFav2}, or {@code NONE} after an error response
      * @throws SecurityException when the caller may not write Rx for the patient
@@ -181,21 +180,8 @@ public final class RxUseFavorite2Action extends ActionSupport {
                 // The page names the card's key; it must be unused in this stash (#3908).
                 rx.setRandomId(RxStashIds.acceptOrNext(bean, randomId, RxStashIds.DEFAULT_BOUND));
 
-                List<RxPrescriptionData.Prescription> listRxDrugs = new ArrayList();
-                if (RxUtil.isRxUniqueInStash(bean, rx)) {
-                    int rxStashIndex = bean.addStashItem(loggedInInfo, rx);
-                    // addStashItem may reuse an existing card. Never render the discarded copy
-                    // with a key that no card in the shared stash actually carries.
-                    if (bean.getStashItem(rxStashIndex) == rx) {
-                        listRxDrugs.add(rx);
-                    }
-                    bean.setStashIndex(rxStashIndex);
-                }
-
-
-
-
-                request.setAttribute("listRxDrugs", listRxDrugs);
+                // The page draws the card, or says that the prescription is already staged.
+                request.setAttribute("listRxDrugs", RxWriteScript2Action.stageNewCard(request, loggedInInfo, bean, rx));
                 request.setAttribute("BoxNoFillFirstLoad", "true");
             }
         } catch (Exception e) {

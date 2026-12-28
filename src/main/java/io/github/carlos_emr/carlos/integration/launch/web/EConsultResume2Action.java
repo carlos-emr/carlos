@@ -22,9 +22,8 @@
  */
 package io.github.carlos_emr.carlos.integration.launch.web;
 
-import io.github.carlos_emr.carlos.integration.launch.dto.ContextualLaunchRequest;
-import io.github.carlos_emr.carlos.integration.launch.dto.ContextualLaunchResult;
 import io.github.carlos_emr.carlos.integration.launch.service.ContextualLaunchService;
+import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
@@ -33,9 +32,6 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.util.Locale;
-import java.util.Optional;
-import java.util.UUID;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 
@@ -43,10 +39,11 @@ import org.apache.struts2.ServletActionContext;
  * {@code GET /econsult/resume}: handles {@code OneIdReturnDestination.ECONSULT_RESUME} after ONE ID
  * step-up or reconnect for OntarioMD OTNhub eConsult / eReferral Contextual Launch.
  *
- * <p>Reads only non-PHI session resume metadata (never accepting raw redirect URLs from query
- * parameters), enforces {@code _ereferral r} and GET-only method semantics, and renders
- * {@code /WEB-INF/jsp/launch/econsultResume.jsp} with either the validated HTTPS launch URL or
- * status feedback.</p>
+ * <p>Launches nothing itself. A clinician can have eConsult open for several patients in several
+ * windows of one session, and only the window knows which of them it left with. The page's script
+ * ({@code econsult-resume.js}) reads the note the window kept and sends it back to {@code /econsult}
+ * for that patient, where the access check runs. Enforces {@code _ereferral r} or {@code _con r} and
+ * GET-only method semantics.</p>
  *
  * @since 2026-12-21
  */
@@ -55,12 +52,16 @@ public class EConsultResume2Action extends ActionSupport {
     private static final long serialVersionUID = 1L;
 
     private final transient SecurityInfoManager securityInfoManager;
-    private final transient ContextualLaunchService contextualLaunchService;
+    private final transient SmartFeatureAvailability availability;
+    private final transient boolean resolveLaunchLazily;
+    private transient ContextualLaunchService contextualLaunchService;
 
-    /** Default Struts/Spring constructor resolving beans lazily via {@link SpringUtils}. */
+    /** Default Struts/Spring constructor resolving Ontario launch beans lazily only when Ontario is active. */
     public EConsultResume2Action() {
         this.securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-        this.contextualLaunchService = SpringUtils.getBean(ContextualLaunchService.class);
+        SmartFeatureAvailability resolvedAvailability = resolveOptionalBean(SmartFeatureAvailability.class);
+        this.availability = resolvedAvailability != null ? resolvedAvailability : new SmartFeatureAvailability();
+        this.resolveLaunchLazily = true;
     }
 
     /**
@@ -72,8 +73,24 @@ public class EConsultResume2Action extends ActionSupport {
     public EConsultResume2Action(
             SecurityInfoManager securityInfoManager,
             ContextualLaunchService contextualLaunchService) {
+        this(securityInfoManager, contextualLaunchService, null);
+    }
+
+    /**
+     * Injectable constructor allowing explicit billing-region isolation testing.
+     *
+     * @param securityInfoManager     SecurityInfoManager RBAC privilege evaluator
+     * @param contextualLaunchService ContextualLaunchService OntarioMD contextual launch coordinator
+     * @param availability            SmartFeatureAvailability optional billing-region availability guard
+     */
+    public EConsultResume2Action(
+            SecurityInfoManager securityInfoManager,
+            ContextualLaunchService contextualLaunchService,
+            SmartFeatureAvailability availability) {
         this.securityInfoManager = securityInfoManager;
         this.contextualLaunchService = contextualLaunchService;
+        this.availability = availability;
+        this.resolveLaunchLazily = false;
     }
 
     @Override
@@ -92,7 +109,12 @@ public class EConsultResume2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
-        if (!contextualLaunchService.isEnabled()) {
+        if (availability != null && !availability.isOntarioBillingRegion()) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return NONE;
+        }
+        ContextualLaunchService launchService = resolveContextualLaunchService();
+        if (launchService == null || !launchService.isEnabled()) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
@@ -100,32 +122,24 @@ public class EConsultResume2Action extends ActionSupport {
         response.setHeader("Cache-Control", "no-store");
         response.setHeader("Referrer-Policy", "no-referrer");
         response.setHeader("X-Frame-Options", "DENY");
-        String correlationId = UUID.randomUUID().toString();
-        response.setHeader("X-Correlation-ID", correlationId);
 
-        Locale locale = LocaleUtils.resolveBundleLocale(request);
-        request.setAttribute("econsultResumeLocale", locale);
-
-        Optional<ContextualLaunchRequest> pendingOpt =
-                contextualLaunchService.readPendingResumeRequest(request, correlationId);
-        if (pendingOpt.isPresent()) {
-            ContextualLaunchResult result =
-                    contextualLaunchService.prepareLaunch(request, loggedInInfo, pendingOpt.get());
-            request.setAttribute("econsultResumeStatus", result.status().name());
-            if (result.status() == ContextualLaunchResult.Status.READY) {
-                request.setAttribute("econsultLaunchUrl", result.launchUrl());
-            } else if (result.status() == ContextualLaunchResult.Status.STEP_UP_REQUIRED) {
-                String destName = result.returnDestination() != null
-                        ? result.returnDestination().name()
-                        : "ECONSULT_RESUME";
-                request.setAttribute("econsultStepUpDestination", destName);
-                request.setAttribute("econsultErrorCategory", result.errorCategory());
-            } else {
-                request.setAttribute("econsultErrorCategory", result.errorCategory());
-            }
-        } else {
-            request.setAttribute("econsultResumeStatus", "CONNECTED");
-        }
+        request.setAttribute("econsultResumeLocale", LocaleUtils.resolveBundleLocale(request));
+        request.setAttribute("econsultResumeStatus", "CONNECTED");
         return SUCCESS;
+    }
+
+    private ContextualLaunchService resolveContextualLaunchService() {
+        if (contextualLaunchService == null && resolveLaunchLazily) {
+            contextualLaunchService = resolveOptionalBean(ContextualLaunchService.class);
+        }
+        return contextualLaunchService;
+    }
+
+    private static <T> T resolveOptionalBean(Class<T> type) {
+        try {
+            return SpringUtils.getBean(type);
+        } catch (RuntimeException ignored) {
+            return null;
+        }
     }
 }

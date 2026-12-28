@@ -23,6 +23,10 @@
 
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.PharmacyInfo" %>
+<%!
+    private static final com.fasterxml.jackson.databind.ObjectWriter PHARMACY_JSON =
+            new com.fasterxml.jackson.databind.ObjectMapper().writer();
+%>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.*" %>
 
 <%@ page import="io.github.carlos_emr.carlos.prescript.util.RxUtil" %>
@@ -130,7 +134,7 @@ document.addEventListener("DOMContentLoaded", () => {
             <%
               if (pharmacyList != null) {
                   for (PharmacyInfo pi : pharmacyList) {
-                      String json = RxUtil.toJson(pi);
+                      String json = PHARMACY_JSON.writeValueAsString(pi);
             %>
               <option value="<carlos:encode value='<%= json %>' context="htmlAttribute"/>" title="<carlos:encode value='<%= pi.getAddress() %>' context="htmlAttribute"/>, <carlos:encode value='<%= pi.getCity() %>' context="htmlAttribute"/>, Fax: <carlos:encode value='<%= pi.getFax() %>' context="htmlAttribute"/>">
                 <carlos:encode value='<%= pi.getName() %>' context="html"/>

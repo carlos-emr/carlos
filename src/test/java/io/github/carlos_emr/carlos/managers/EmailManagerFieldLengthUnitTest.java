@@ -64,6 +64,7 @@ class EmailManagerFieldLengthUnitTest {
     @Mock private EmailConfigDaoImpl emailConfigDao;
     @Mock private EmailLogDaoImpl emailLogDao;
     @Mock private LoggedInInfo loggedInInfo;
+    @Mock private EmailComposeManager emailComposeManager;
     @InjectMocks private EmailManager emailManager;
 
     @BeforeEach

@@ -48,6 +48,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import ca.uhn.hl7v2.HL7Exception;
@@ -239,20 +240,51 @@ class MEDITECHHandlerUnitTest {
     @ParameterizedTest
     @MethodSource("hl7MessageProvider")
     @DisplayName("should give every result line a heading the viewer can match")
-    void shouldListObservationHeaderOfEveryResultLine_forViewerMatching(String hl7Body) throws HL7Exception {
+    void shouldListHeadingOfEveryResultLine_forViewerMatching(String hl7Body) throws HL7Exception {
         MEDITECHHandler handler = createHandler(hl7Body);
-        List<String> headers = handler.getHeaders();
 
         for (int i = 0; i < handler.getOBRCount(); i++) {
             for (int j = 0; j < handler.getOBXCount(i); j++) {
-                String observationHeader = handler.getObservationHeader(i, j);
-                // An OBR with neither OBR-4 nor a diagnostic service gets its heading from the OBR
-                // name, which the viewer cannot match; OSCAR 19 behaved the same way.
-                if (!observationHeader.isEmpty()) {
-                    assertThat(headers).contains(observationHeader);
-                }
+                assertThat(handler.getHeaders()).contains(MessageHandler.headingOf(handler, i, j));
             }
         }
+    }
+
+    /** The order without a name is listed as "FAKE-RAD"; only its own rows decide on its layout. */
+    @ParameterizedTest
+    @CsvSource({"ITS, TX|||FAKE line, true", "ITS, NM|K^Potassium||6.9|mmol/L, false", "LAB, TX|||FAKE line, true",
+            "LAB, NM|K^Potassium||6.9|mmol/L, false", "PTH, ED|||^application^pdf^Base64^JVBERi0=, true"})
+    @DisplayName("should call a heading narrative only when nothing under it was measured")
+    void shouldTellNarrativeHeadings_byTheirOwnRows(String application, String row, boolean narrative) throws HL7Exception {
+        String order = "|R|20261001100000|20261001100000||||||||||||FAKE-RAD||20261001110000|||F\r";
+        MEDITECHHandler handler = createHandler("MSH|^~\\&|" + application + "|FAKELAB|CARLOS|CLINIC|20261001101500||ORU^R01|FAKE6|P|2.3\r"
+                + "PID|1||9999999999|FAKE-ACC-6|FAKE^PATIENT^||19800102|F\r"
+                + "OBR|1|PL|FAKE-ACC-6|XR^FAKE report" + order + "OBX|1|TX|||FAKE line||||||F\r"
+                + "OBR|2|PL|FAKE-ACC-6|" + ("LAB".equals(application) ? "HEM^FAKE panel" : "") + order
+                + "OBX|1|TX|||FAKE line||||||F\rOBX|2|" + row + "\r");
+
+        assertThat(handler.isNarrative("FAKE report")).isTrue();
+        assertThat(handler.getHeaders()).hasSize(2);
+        assertThat(handler.isNarrative(handler.getHeaders().get(1))).isEqualTo(narrative);
+    }
+
+    /** Microbiology and pathology of Interior Health repeat the test on every line of its text. */
+    @ParameterizedTest
+    @CsvSource(delimiter = ';', value = {
+            "OBX|1|TX|UC^FAKE culture||FAKE line one|OBX|2|TX|UC^FAKE culture||FAKE line two; true",
+            "OBX|1|FT|RPT^FAKE report||FAKE text that needs more room than the narrow column for a single result has, so it runs across the page.; true",
+            "OBX|1|TX|HIV^FAKE screen||Negative; false",
+            "OBX|1|TX|HIV^FAKE screen||Negative|OBX|2|TX|HBS^FAKE antigen||Negative; false",
+            "OBX|1|TX|UC^FAKE culture||FAKE line one|OBX|2|TX|UC^FAKE culture||FAKE line two|||A; false",
+            "OBX|1|TX|UC^FAKE culture||FAKE line one|OBX|2|TX|||FAKE line two; false"})
+    @DisplayName("should call the lines of one named test narrative, but not a short result")
+    void shouldTellNarrativeHeadings_forTextOfOneNamedTest(String rows, boolean narrative) throws HL7Exception {
+        MEDITECHHandler handler = createHandler("MSH|^~\\&|LAB^2.0|FAKELAB|CARLOS|CLINIC|20261001101500||ORU^R01|FAKE7|P|2.3\r"
+                + "PID|1||9999999999|FAKE-ACC-7|FAKE^PATIENT^||19800102|F\r"
+                + "OBR|1|PL|FAKE-ACC-7|UC^FAKE order|R|20261001100000|20261001100000||||||||||||||||MIC|F\r"
+                + rows.replace("|OBX", "\rOBX") + "\r");
+
+        assertThat(handler.isNarrative(handler.getHeaders().get(0))).isEqualTo(narrative);
     }
 
     @Test
@@ -270,5 +302,45 @@ class MEDITECHHandlerUnitTest {
         assertThat(handler.getOBXCount(1)).isPositive();
         assertThat(handler.getHeaders()).containsExactly("ABDOMEN 2-3 VIEWS", "CHEST 2 VIEWS *");
         assertThat(handler.getHeaders()).contains(handler.getObservationHeader(1, 0));
+    }
+
+    /**
+     * Text alone is a line of the report, printed below its heading. A code, flag, range or unit makes it a
+     * result, and a document is one.
+     */
+    @ParameterizedTest
+    @CsvSource({
+            "ITS, TX|||FAKE line, ''",
+            "ITS, TX|ZQ7||FAKE line, ZQ7",
+            "ITS, TX|||FAKE line|||A, unnamed",
+            "ITS, ST|||FAKE line, ''",
+            "ITS, NM|ZQ7||88.8|U/L|0-20|H, ZQ7",
+            "ITS, NM|||5||0-9, unnamed",
+            "ITS, ED|||^application^pdf^Base64^JVBERi0=, unnamed",
+            "LAB, FT|||FAKE line||||||F, ''",
+            "LAB, ST|||FAKE negative, unnamed",
+            "LAB, NM|||5|mmol/L, unnamed"})
+    @DisplayName("should name a result that came without a name, and not a line of narrative text")
+    void shouldTellResultsFromNarrativeLines_whenTheNameIsMissing(String application, String row, String shown)
+            throws HL7Exception {
+        MEDITECHHandler handler = createHandler("MSH|^~\\&|" + application + "|FAKELAB|CARLOS|CLINIC|20261001101500||ORU^R01|FAKE6|P|2.3\r"
+                + "PID|1||9999999999|FAKE-ACC-6|FAKE^PATIENT^||19800102|F\r"
+                + "OBR|1|PL|FAKE-ACC-6|XR^FAKE report|R|20261001100000|20261001100000\r"
+                + "OBX|1|ST|K^Potassium||4.1||||||F\r"
+                + "OBX|2|" + row + "\r");
+
+        assertThat(MessageHandler.displayName(handler, 0, 1, "unnamed")).isEqualTo(shown);
+    }
+
+    @ParameterizedTest
+    @MethodSource("hl7MessageProvider")
+    @DisplayName("should leave the narrative lines of the sample reports without a name")
+    void shouldLeaveNarrativeLinesUnnamed_inEverySampleReport(String hl7Body) throws HL7Exception {
+        MEDITECHHandler handler = createHandler(hl7Body);
+        for (int i = 0; i < handler.getOBRCount(); i++) {
+            for (int j = 0; j < handler.getOBXCount(i); j++) {
+                assertThat(MessageHandler.displayName(handler, i, j, "unnamed")).isEqualTo(handler.getOBXName(i, j));
+            }
+        }
     }
 }

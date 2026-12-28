@@ -34,12 +34,16 @@ import org.xml.sax.SAXParseException;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Date;
 import java.util.Hashtable;
 import java.util.List;
 import java.util.Map;
 import java.util.Vector;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -388,25 +392,23 @@ class SimpleXmlRpcClientTest {
     @Test
     @DisplayName("should fail promptly when a custom per-request timeout is exceeded")
     void shouldTimeoutPromptly_whenCustomTimeoutIsExceeded() {
-        mockServer.createContext("/slow", exchange -> {
-            try {
-                Thread.sleep(1500);
-            } catch (InterruptedException ignored) {
+        CountDownLatch releaseResponse = new CountDownLatch(1);
+        mockServer.createContext("/", exchange -> {
+            try (exchange) {
+                // Withhold headers until the client times out. If it ignores the short timeout,
+                // return a distinct HTTP error well before the 30-second default.
+                if (!releaseResponse.await(5, TimeUnit.SECONDS)) {
+                    exchange.sendResponseHeaders(503, -1);
+                }
+            } catch (InterruptedException _) {
                 Thread.currentThread().interrupt();
             }
-            byte[] bytes = "<methodResponse><params><param><value><string>late</string></value></param></params></methodResponse>"
-                    .getBytes(StandardCharsets.UTF_8);
-            exchange.sendResponseHeaders(200, bytes.length);
-            exchange.getResponseBody().write(bytes);
-            exchange.getResponseBody().close();
         });
-        SimpleXmlRpcClient slowClient = new SimpleXmlRpcClient(
-                "http://localhost:" + mockServer.getAddress().getPort() + "/slow");
-
-        long startNanos = System.nanoTime();
-        assertThatThrownBy(() -> slowClient.execute("identify", new Vector<>(), java.time.Duration.ofMillis(150)))
-                .isInstanceOf(java.net.http.HttpTimeoutException.class);
-        long elapsedMillis = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
-        assertThat(elapsedMillis).isLessThan(1200L);
+        try {
+            assertThatThrownBy(() -> client.execute("identify", new Vector<>(), Duration.ofMillis(150)))
+                    .isInstanceOf(HttpTimeoutException.class);
+        } finally {
+            releaseResponse.countDown();
+        }
     }
 }

@@ -36,10 +36,12 @@ import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
 
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.commn.model.converter.TicklerPriorityConverter;
 import io.github.carlos_emr.carlos.commn.model.converter.TicklerStatusConverter;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
+import io.github.carlos_emr.carlos.webserv.rest.util.SmartDateDeserializer;
 import jakarta.persistence.*;
 
 import org.hibernate.annotations.BatchSize;
@@ -223,6 +225,8 @@ public class Tickler extends AbstractModel<Integer> {
         return serviceDate;
     }
 
+    /** A due date sent without a time is a day in the clinic, on both REST surfaces, not midnight UTC. */
+    @JsonDeserialize(using = SmartDateDeserializer.class)
     public void setServiceDate(Date serviceDate) {
         this.serviceDate = serviceDate;
     }

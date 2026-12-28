@@ -106,7 +106,8 @@
             String onsetOfReaction = "";
             Boolean nonDrug = null;
 
-            if (allergyToArchive != null && !allergyToArchive.isEmpty()) {
+            boolean editing = allergyToArchive != null && !allergyToArchive.isEmpty();
+            if (editing) {
                 Allergy a = patient.getAllergy(Integer.parseInt(allergyToArchive));
                 if (a != null) {
                     reaction = a.getReaction() != null ? a.getReaction() : "";
@@ -177,10 +178,7 @@
                                 function checkStartDate() {
                                     var field = document.forms.RxAddAllergyForm.startDate;
                                     if (field.value.trim() != "") {
-                                        var t = /^\d{4}(-[0-1]*\d{1}(-[0-3]*\d{1})*)*$/;
-                                        var startDate = new Date(field.value);
-
-                                        if (!t.test(field.value) || startDate == "Invalid Date") {
+                                        if (!CarlosAllergyDialog.isStartDate(field.value.trim())) {
                                             alert("Invalid Start Date");
                                             setTimeout(function () {
                                                 field.focus();
@@ -191,9 +189,10 @@
 
                                 function checkAgeOfOnset() {
                                     var field = document.forms.RxAddAllergyForm.ageOfOnset;
-                                    if (field.value.trim() !== "") {
+                                    // The server keeps an imported text that is left as it was.
+                                    if (field.value.trim() !== "" && field.value !== field.defaultValue) {
                                         var t = /^\d{1,3}$/;
-                                        if (!t.test(field.value)) {
+                                        if (!t.test(field.value.trim())) {
                                             alert("Invalid Age of Onset (3-digit integer only)");
                                             setTimeout(function () {
                                                 field.focus();
@@ -228,13 +227,13 @@
                             <table>
                                 <tr id="addReactionSubheading">
                                     <td>
-                                        Adding Allergy: <carlos:encode value='<%= name %>' context="html"/><% if (atc != null) { %> (ATC class <carlos:encode value='<%= atc %>' context="html"/>)<% } %>
+                                        <% if (editing) { %>Modify Allergy:<% } else { %>Adding Allergy:<% } %> <carlos:encode value='<%= name %>' context="html"/><% if (atc != null) { %> (ATC class <carlos:encode value='<%= atc %>' context="html"/>)<% } %>
                                     </td>
                                 </tr>
                                 <tr valign="center">
                                     <td>
-                                        <label for="reactionDescription" class="label">Comment: </label>
-                                        <textarea name="reactionDescription" id="reactionDescription" cols="40" rows="3"><carlos:encode value='<%= reaction %>' context="html"/></textarea>
+                                        <label for="reactionDescription" class="label">Reaction: </label>
+                                        <textarea name="reactionDescription" id="reactionDescription" placeholder="Leave blank if the reaction is unknown" cols="40" rows="3"><carlos:encode value='<%= reaction %>' context="html"/></textarea>
                                         <input type="hidden" name="ID" value="<carlos:encode value='<%= drugrefId %>' context="htmlAttribute"/>"/>
                                         <input type="hidden" name="name" id="name" value="<carlos:encode value='<%= name %>' context="htmlAttribute"/>"/>
                                         <input type="hidden" name="allergyToArchive" id="allergyToArchive" value="<carlos:encode value='<%= allergyToArchive %>' context="htmlAttribute"/>"/>
@@ -262,7 +261,8 @@
                                                 showsTime: false,
                                                 button: "startDateCal",
                                                 singleClick: true,
-                                                step: 1
+                                                step: 1,
+                                                partialDates: true // a year, or a year and month, as the hint beside the box says
                                             });
                                         </script>
 
@@ -352,7 +352,7 @@
 
                                 <tr>
                                     <td>
-                                        <input type="submit" name="submit" value="Add Allergy" class="ControlPushButton" onclick="return doSubmit()"/>
+                                        <input type="submit" name="submit" value="<carlos:encode value='<%= editing ? "Save Changes" : "Add Allergy" %>' context="htmlAttribute"/>" class="ControlPushButton" onclick="return doSubmit()"/>
                                         <input type=button class="ControlPushButton" id="cancelAddReactionButton"
                                                onclick="window.location='<%= request.getContextPath() %>/rx/showAllergy?demographicNo=<%=bean.getDemographicNo() %>'"
                                                value="Cancel"/>

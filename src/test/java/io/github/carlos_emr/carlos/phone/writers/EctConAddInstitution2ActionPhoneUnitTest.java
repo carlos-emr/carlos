@@ -24,7 +24,7 @@ class EctConAddInstitution2ActionPhoneUnitTest extends DirectoryPhoneWriterTestB
         when(dao.find(Integer.valueOf(37))).thenReturn(row);
         doAnswer(this::written).when(dao).merge(any());
         var action = new EctConAddInstitution2Action();
-        action.setWhichType(2); action.setId("37"); action.setPhone(typed);
+        action.setWhichType(2); action.setId("37"); action.setName("FAKE Institution"); action.setPhone(typed);
         request.setParameter(input(), typed);
         return action.execute();
     }

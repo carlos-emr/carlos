@@ -91,8 +91,8 @@
 <%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
 <%@ page import="io.github.carlos_emr.Misc" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
+<%@ page import="io.github.carlos_emr.carlos.providers.ProviderNameResolver" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<jsp:useBean id="providerBean" class="java.util.Properties" scope="session"/>
 
 <%
     Boolean isMobileOptimized = session.getAttribute("mobileOptimized") != null;
@@ -144,6 +144,7 @@
     DemographicDao demographicDao = (DemographicDao) SpringUtils.getBean(DemographicDao.class);
     OscarLogDao oscarLogDao = (OscarLogDao) SpringUtils.getBean(OscarLogDao.class);
     String providerNo = loggedInInfo.getLoggedInProviderNo();
+    ProviderNameResolver recordedNames = ProviderNameResolver.forPage(request);
     boolean outOfDomain = true;
 
 %>
@@ -545,7 +546,7 @@
                     </td>
                     <td class="dob"><carlos:encode value='<%= demo.getYearOfBirth() + "-" + demo.getMonthOfBirth() + "-" + demo.getDateOfBirth() %>' context="html"/>
                     </td>
-                    <td class="doctor"><carlos:encode value='<%= providerBean.getProperty(demo.getProviderNo() == null ? "" : demo.getProviderNo()) == null ? "" : providerBean.getProperty(demo.getProviderNo()) %>' context="html"/>
+                    <td class="doctor"><carlos:encode value='<%= recordedNames.label(demo.getProviderNo()) %>' context="html"/>
                     </td>
                 </tr>
 

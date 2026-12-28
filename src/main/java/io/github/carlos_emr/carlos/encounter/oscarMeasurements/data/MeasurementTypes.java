@@ -56,7 +56,7 @@ public class MeasurementTypes {
     // Creation and refresh use separate monitors, as the former class and instance monitors did:
     // once the first catalog is published, getInstance() never waits for a refresh's database reads.
     private static final Object INSTANCE_LOCK = new Object();
-    private static volatile MeasurementTypes measurementTypes;
+    private static final AtomicReference<MeasurementTypes> INSTANCE = new AtomicReference<>();
 
     private record Catalog(Map<String, EctMeasurementTypesBean> byId,
                            Map<String, EctMeasurementTypesBean> byType) { }
@@ -90,17 +90,18 @@ public class MeasurementTypes {
      * @return MeasurementTypes the shared catalog
      */
     public static MeasurementTypes getInstance() {
-        MeasurementTypes current = measurementTypes;
+        MeasurementTypes current = INSTANCE.get();
         if (current != null) {
             return current;
         }
         synchronized (INSTANCE_LOCK) {
-            if (measurementTypes == null) {
-                MeasurementTypes created = new MeasurementTypes();
-                created.reInit();
-                measurementTypes = created;
+            current = INSTANCE.get();
+            if (current == null) {
+                current = new MeasurementTypes();
+                current.reInit();
+                INSTANCE.set(current);
             }
-            return measurementTypes;
+            return current;
         }
     }
 

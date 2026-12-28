@@ -23,14 +23,18 @@
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.carlos.commn.model.Document;
+import io.github.carlos_emr.carlos.integration.launch.service.ContextualLaunchService;
 import io.github.carlos_emr.carlos.managers.ConsultationManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.DateUtils;
 import io.github.carlos_emr.carlos.util.StringUtils;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
 
@@ -42,6 +46,11 @@ import java.util.List;
  * {@link ConsultationManager#getEconsultDocuments(LoggedInInfo, int)}, and encodes every
  * rendered title through {@link SafeEncode#forHtmlContent(String)} after truncation so HTML
  * entities can never be split or bypassed.</p>
+ *
+ * <p>Every chart asks for this tile. Its links open {@code /econsult}, so they are offered only when
+ * the launch is configured; without them and without a report the chart goes without the tile
+ * ({@link #isLeftOutWhenUnused()}). The Documents boxes leave eConsult documents to it only for a
+ * reader it lists them to ({@link #listsReports}).</p>
  *
  * @since 2026-12-21
  */
@@ -90,32 +99,22 @@ public class EctDisplayEconsult2Action extends EctDisplayAction {
         }
 
         String contextPath = request.getContextPath() != null ? request.getContextPath() : "";
-        String heading = resolveHeading();
-        dao.setLeftHeading(heading);
-        dao.setLeftPopup(700, 960, "eConsult" + demoNo, contextPath + "/econsult?demographicNo=" + demoNo);
-        dao.setRightPopup(700, 960, "newEconsult" + demoNo, contextPath + "/econsult?demographicNo=" + demoNo);
-        dao.setRightHeadingID(CMD);
+        dao.setLeftHeading(resolveHeading());
+        if (isLaunchConfigured()) {
+            dao.setLeftPopup(700, 960, "eConsult" + demoNo, contextPath + "/econsult?demographicNo=" + demoNo);
+            dao.setRightPopup(700, 960, "newEconsult" + demoNo, contextPath + "/econsult?demographicNo=" + demoNo);
+            dao.setRightHeadingID(CMD);
+        }
 
         ConsultationManager manager = resolveConsultationManager();
-        if (manager == null) {
+        if (manager == null || !canReadReports(securityInfoManager, loggedInInfo, rawDemo)) {
             return true;
         }
 
-        List<Document> econsultDocs = manager.getEconsultDocuments(loggedInInfo, demoNo);
-        if (econsultDocs == null) {
-            return true;
-        }
-        for (Document doc : econsultDocs) {
-            if (doc == null || doc.getDocumentNo() == null) {
-                continue;
-            }
+        for (Document doc : newestFirst(manager.getEconsultDocuments(loggedInInfo, demoNo))) {
             NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
-            String rawDesc = (doc.getDocdesc() != null && !doc.getDocdesc().isBlank())
-                    ? doc.getDocdesc().trim()
-                    : "eConsult";
-            Date obsDate = doc.getObservationdate() != null
-                    ? doc.getObservationdate()
-                    : doc.getUpdatedatetime();
+            String rawDesc = reportTitle(doc);
+            Date obsDate = reportDate(doc);
             String dateLabel = obsDate != null ? DateUtils.formatDate(obsDate, request.getLocale()) : "";
 
             String docUrl = "popupPage(700, 960, 'eConsultDoc" + doc.getDocumentNo() + "', '"
@@ -129,6 +128,79 @@ public class EctDisplayEconsult2Action extends EctDisplayAction {
             dao.addItem(item);
         }
         return true;
+    }
+
+    @Override
+    protected boolean isLeftOutWhenUnused() {
+        return true;
+    }
+
+    /**
+     * Whether the reader finds the patient's eConsult reports in this tile (and in ChartSpace's
+     * eConsult block): the rights of {@link #canReadReports} and the chart's own gate for the module,
+     * {@code _econsult}. When not, the Documents boxes list them.
+     *
+     * @param security      SecurityInfoManager resolving the reader's rights
+     * @param reader        LoggedInInfo the signed-in user
+     * @param demographicNo String the patient
+     * @return boolean {@code true} when the reports are listed here for this reader
+     */
+    public static boolean listsReports(SecurityInfoManager security, LoggedInInfo reader, String demographicNo) {
+        return canReadReports(security, reader, demographicNo)
+                && canReadModuleObject(security, reader, "_econsult", demographicNo);
+    }
+
+    /**
+     * Whether the reader may list and open the patient's eConsult reports. The rights without a patient
+     * are those the managers and the document viewer ask for.
+     *
+     * @param security      SecurityInfoManager resolving the reader's rights
+     * @param reader        LoggedInInfo the signed-in user
+     * @param demographicNo String the patient
+     * @return boolean {@code true} when every right is held and the patient's record is open to the reader
+     */
+    public static boolean canReadReports(SecurityInfoManager security, LoggedInInfo reader, String demographicNo) {
+        int patient = parsePositiveInt(demographicNo);
+        return patient > 0
+                && security.hasPrivilege(reader, "_con", SecurityInfoManager.READ, String.valueOf(patient))
+                && security.hasPrivilege(reader, "_con", SecurityInfoManager.READ, null)
+                && security.hasPrivilege(reader, "_newCasemgmt.documents", SecurityInfoManager.READ, null)
+                && security.hasPrivilege(reader, "_edoc", SecurityInfoManager.READ, null)
+                && security.isAllowedAccessToPatientRecord(reader, patient);
+    }
+
+    /**
+     * @param reports the patient's eConsult documents, or {@code null}
+     * @return the numbered ones by {@link #reportDate}, newest first and undated last
+     */
+    public static List<Document> newestFirst(List<Document> reports) {
+        return reports == null ? List.of() : reports.stream()
+                .filter(report -> report != null && report.getDocumentNo() != null)
+                .sorted(Comparator.comparing(EctDisplayEconsult2Action::reportDate,
+                        Comparator.nullsLast(Comparator.reverseOrder())))
+                .toList();
+    }
+
+    /** @return the report's observation date, else the date it was stored, else {@code null} */
+    public static Date reportDate(Document report) {
+        return report.getObservationdate() != null ? report.getObservationdate() : report.getUpdatedatetime();
+    }
+
+    /** @return the report's stored description as plain text, or "eConsult" for a blank one */
+    public static String reportTitle(Document report) {
+        return report.getDocdesc() == null || report.getDocdesc().isBlank() ? "eConsult" : report.getDocdesc().trim();
+    }
+
+    /** The launch state is a convenience here: when it cannot be read, the reports are still listed. */
+    private static boolean isLaunchConfigured() {
+        try {
+            ContextualLaunchService launch = SpringUtils.getBean(ContextualLaunchService.class);
+            return launch != null && launch.isEnabled();
+        } catch (RuntimeException e) {
+            MiscUtils.getLogger().warn("eConsult launch state could not be read; the chart offers no launch link: {}",
+                    LogSafe.exceptionTrace(e));
+            return false;
+        }
     }
 
     private ConsultationManager resolveConsultationManager() {

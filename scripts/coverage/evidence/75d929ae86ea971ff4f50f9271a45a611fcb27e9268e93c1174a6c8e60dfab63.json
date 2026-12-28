@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "07d531b94cd23ed88fa4492dd25e6a5d1e1ff389",
+  "comparisonSha256": "170f43941b8b2075e9d4431d896da0928aa958a01022725e576f616dfe48f240",
+  "baselineCommit": "6947ddd0b0587c31f8849ecc6247635ff1057c9a",
+  "baselineSourceTree": "07d531b94cd23ed88fa4492dd25e6a5d1e1ff389",
+  "baselineReportSha256": "a58ab2d9e244de8fe1a2de248a90e3b295d3e35f68c3672fcf7783496bb2f238",
+  "baselineLane": "Focused local JaCoCo run at 6947ddd0b058 (JDK 25): CaseManagementPrintLabsUnitTest, PdfWriterFactoryUnitTest, LabPDFCreatorEmbeddedDocumentPrintUnitTest, LabPDFCreatorEmbeddedDocumentsUnitTest, LabPDFCreatorObrCommentUnitTest, LabPDFCreatorPageIdentifierUnitTest, LabPDFCreatorPatientRemarkUnitTest, LabPDFCreatorReferenceRangeUnitTest, LabPDFCreatorTextSectionUnitTest, LabPDFCreatorUnnamedResultUnitTest, LabPdfUnicodeIntegrationTest, OlisHl7DisplayHandlerUnitTest, LabPatientReadSecurityUnitTest, LabManagerUnitTest, LabPDFCreatorIntegrationTest, 243 cases, 0 failures, 0 skips; changed lines against the comparison base.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/pageUtil/LabPDFCreator.java": {
+      "executableLines": 759,
+      "lines": 89.45981554677206,
+      "instructions": 89.1058086285852,
+      "branches": 77.86666666666666,
+      "sourceBlob": "69c0b407184aac1c88c15cea0b2d7b0431f7263b"
+    }
+  }
+}

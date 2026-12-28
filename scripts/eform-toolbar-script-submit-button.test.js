@@ -49,7 +49,9 @@ function page(controls, demographicNo, validPhone = true) {
   const listeners = [];
   const calls = [];
   let blocked = false;
+  const saveForm = {};
   const document = {
+    forms: [saveForm],
     addEventListener(type, listener, capture) { listeners.push({ type, listener, capture }); },
     getElementById(id) {
       if (id === 'demographicNo') return demographicNo === undefined ? null : { value: demographicNo };
@@ -65,6 +67,7 @@ function page(controls, demographicNo, validPhone = true) {
     eFormValidationBlocked: () => { calls.push('eFormValidationBlocked'); return blocked; },
     appendImageInputs: () => calls.push('appendImageInputs'),
     moveSubject: () => calls.push('moveSubject'),
+    eformChoiceState: { addTemporaryInput: form => { assert.equal(form, saveForm); calls.push('addTemporaryInput'); } },
   });
   vm.runInContext(code, context);
   context.hideElements();
@@ -147,8 +150,9 @@ test('a page without the toolbar demographic field keeps the script button', () 
 });
 
 test('the kept script button runs the toolbar Save steps before its own handler', () => {
-  // The form's handler is its save (the Rourke form's Sign & Save): the toolbar's subject and image
-  // placeholders must be in the form first, as they are when the toolbar's own Save is used.
+  // The form's handler is its save (the Rourke form's Sign & Save): the toolbar's subject, the image
+  // placeholders and the state of the boxes must be in the form first, as they are when the toolbar's
+  // own Save is used.
   const p = page([{ id: 'SubmitButton', type: 'button' }], '5');
   const [signSave] = p;
 
@@ -156,7 +160,8 @@ test('the kept script button runs the toolbar Save steps before its own handler'
   assert.equal(p.listeners[0].capture, true, 'a capture listener on document runs before the button\'s onclick');
   const event = click(p, signSave);
 
-  assert.deepEqual(p.calls, ['checkEFormPhoneInputs', 'eFormValidationBlocked', 'appendImageInputs', 'moveSubject']);
+  assert.deepEqual(p.calls, ['checkEFormPhoneInputs', 'eFormValidationBlocked', 'appendImageInputs', 'moveSubject',
+    'addTemporaryInput']);
   assert.equal(event.prevented, false);
   assert.equal(event.stopped, false);
 });
@@ -189,7 +194,8 @@ test('a click inside the kept button counts; a click elsewhere is left alone', (
   click(p, { elsewhere: true });
   assert.deepEqual(p.calls, []);
   click(p, label);
-  assert.deepEqual(p.calls, ['checkEFormPhoneInputs', 'eFormValidationBlocked', 'appendImageInputs', 'moveSubject']);
+  assert.deepEqual(p.calls, ['checkEFormPhoneInputs', 'eFormValidationBlocked', 'appendImageInputs', 'moveSubject',
+    'addTemporaryInput']);
 });
 
 test('a hidden submit button gets no extra click handling', () => {

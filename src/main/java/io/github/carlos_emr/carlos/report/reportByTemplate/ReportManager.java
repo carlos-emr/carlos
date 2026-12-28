@@ -43,12 +43,16 @@ import java.sql.SQLTimeoutException;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 
 import com.google.common.base.Utf8;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.xml.sax.SAXException;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlAttribute;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlCdata;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlContent;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlCharacters;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlDocument;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlFormat;
@@ -315,9 +319,39 @@ public class ReportManager {
                 "<param(?=[\\s/])(?:[^<>\"'/]++|/(?!\\s*>)|\"[^<\"]*+\"|'[^<']*+')*+/\\s*+>");
     }
 
+    /** The opening tag of an element that holds SQL. A self-closing tag holds none. */
+    private static final java.util.regex.Pattern SQL_ELEMENT =
+            java.util.regex.Pattern.compile("<(query|param-query)(?=[\\s>])[^<>]*+(?<!/)>");
+
+    /**
+     * Escapes template text for the XML parser, which would otherwise refuse the raw {@code <} and {@code &}
+     * that authors write.
+     *
+     * <p>SQL is text up to its closing tag. A report may print markup, as in
+     * {@code concat('<b>', last_name, '</b>')}; read as elements, those tags and every filter between them
+     * would be missing from the statement that runs.</p>
+     */
+    private static String escapeTemplateXml(String xml) {
+        StringBuilder escaped = new StringBuilder(xml.length() + 64);
+        int copied = 0;
+        var opening = SQL_ELEMENT.matcher(xml);
+        while (opening.find()) {
+            int sqlEnd = xml.indexOf("</" + opening.group(1) + ">", opening.end());
+            if (opening.start() < copied || sqlEnd < 0) {
+                continue;
+            }
+            escaped.append(xml.substring(copied, opening.end()).replace("&", "&amp;"))
+                    .append(xml.substring(opening.end(), sqlEnd)
+                            .replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"));
+            copied = sqlEnd;
+        }
+        escaped.append(xml.substring(copied).replace("&", "&amp;"));
+        return UtilXML.escapeUnmatchedTags(escaped.toString());
+    }
+
     /** Restores empty parameter metadata while retaining the established legacy SQL escaping policy. */
     private static XmlDocument parseTemplateXml(String xml) throws SAXException, IOException {
-        XmlDocument doc = XmlUtils.createSecureXmlTreeParser().parse(new StringReader(UtilXML.escapeXML(xml)));
+        XmlDocument doc = XmlUtils.createSecureXmlTreeParser().parse(new StringReader(escapeTemplateXml(xml)));
         XmlElement root = doc.getRootElement();
         List<XmlElement> reports = "report".equals(root.getName()) ? List.of(root)
                 : root.getChildren().stream().filter(element -> "report".equals(element.getName())).toList();
@@ -382,8 +416,89 @@ public class ReportManager {
                     index += restored.size() - 1;
                 }
             }
+            changeLabels(report, ReportManager::readCharacterCodes);
         }
         return doc;
+    }
+
+    /** Changes the title, description, prompts and choices of a report: all its text that is not SQL. */
+    private static void changeLabels(XmlElement report, UnaryOperator<String> change) {
+        changeAttributes(report, change);
+        for (XmlElement param : report.getChildren("param")) {
+            changeAttributes(param, change);
+            for (XmlElement choice : param.getChildren("choice")) {
+                changeAttributes(choice, change);
+                for (int index = 0; index < choice.getContentSize(); index++) {
+                    if (choice.getContent(index) instanceof XmlText text) {
+                        choice.removeContent(index);
+                        choice.addContent(index, List.of(new XmlText(change.apply(text.getValue()))));
+                    }
+                }
+            }
+        }
+    }
+
+    private static void changeAttributes(XmlElement element, UnaryOperator<String> change) {
+        for (XmlAttribute attribute : List.copyOf(element.getAttributes())) {
+            element.setAttribute(new XmlAttribute(attribute.getName(), change.apply(attribute.getValue()),
+                    attribute.getNamespace()));
+        }
+    }
+
+    private static final java.util.regex.Pattern CHARACTER_CODE = java.util.regex.Pattern.compile(
+            "&(?:lt|gt|amp|quot|apos|#[0-9]{1,7}|#x[0-9a-fA-F]{1,6});");
+
+    /**
+     * Gives the characters back that a label holds as codes, as XML does. The escaping above keeps every code as
+     * text, which is right for SQL only: there {@code &lt;} is text the query may need, but a choice with the
+     * value {@code &lt;18} would match nothing.
+     */
+    private static String readCharacterCodes(String label) {
+        return CHARACTER_CODE.matcher(label).replaceAll(match ->
+                java.util.regex.Matcher.quoteReplacement(character(match.group())));
+    }
+
+    private static String character(String code) {
+        return switch (code) {
+            case "&lt;" -> "<";
+            case "&gt;" -> ">";
+            case "&amp;" -> "&";
+            case "&quot;" -> "\"";
+            case "&apos;" -> "'";
+            default -> {
+                boolean hexadecimal = code.charAt(2) == 'x';
+                int number = Integer.parseInt(code.substring(hexadecimal ? 3 : 2, code.length() - 1),
+                        hexadecimal ? 16 : 10);
+                yield Character.isValidCodePoint(number) && XmlCharacters.isLegalText(Character.toString(number))
+                        ? Character.toString(number) : code;
+            }
+        };
+    }
+
+    // The writer still validates character data and escapes XML metacharacters.
+    // Literal UTF-8 avoids feeding numeric character references to the legacy reader.
+    private static final XmlFormat STORED_FORMAT = XmlFormat.raw().withLiteralSupplementaryCharacters();
+
+    /**
+     * The text that is stored, shown in the editor and read again at every run. It holds {@code <}, {@code >} and
+     * {@code &} as they are. Labels get codes instead when the plain text would be read as something else, as with
+     * {@code <b>x</b>} in a choice or a label that shows {@code &lt;}.
+     */
+    private static String storedCopy(XmlElement report) throws SAXException, IOException {
+        String written = report.toXml(STORED_FORMAT);
+        XmlElement copy = XmlUtils.createSecureXmlTreeParser().parse(new StringReader(written)).getRootElement();
+        changeLabels(copy, label -> label.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"));
+        String plain = UtilXML.unescapeXML(written).trim();
+        String coded = UtilXML.unescapeXML(copy.toXml(STORED_FORMAT)).trim();
+        return readAgain(plain).equals(readAgain(coded)) ? plain : coded;
+    }
+
+    private static String readAgain(String stored) throws IOException {
+        try {
+            return parseTemplateXml(stored).getRootElement().toXml(STORED_FORMAT);
+        } catch (SAXException unreadable) {
+            return "";
+        }
     }
 
     /**
@@ -411,9 +526,6 @@ public class ReportManager {
                 return "Error: The template UUID must be at most " + ReportTemplates.UUID_MAX_LENGTH + " characters";
             }
             List<PreparedTemplate> prepared = new ArrayList<>(reports.size());
-            // The writer still validates character data and escapes XML metacharacters.
-            // Literal UTF-8 avoids feeding numeric character references to the legacy reader.
-            XmlFormat xmlFormat = XmlFormat.raw().withLiteralSupplementaryCharacters();
             for (XmlElement report : reports) {
                 String title = report.getAttributeValue("title");
                 if (title == null) {
@@ -437,9 +549,10 @@ public class ReportManager {
                 }
                 String sqlRefusal = ReportTemplateSqlValidator.validateReport(report);
                 if (sqlRefusal != null) {
-                    return sqlRefusal;
+                    return statements(report).stream().anyMatch(ReportManager::holdsXmlOutsideQuotes)
+                            ? sqlRefusal + HOW_TO_WRITE_A_QUERY : sqlRefusal;
                 }
-                String xml = UtilXML.unescapeXML(report.toXml(xmlFormat).trim());
+                String xml = storedCopy(report);
                 if (exceedsTextCapacity(xml)) {
                     return "Error: The report template XML is too large to store";
                 }
@@ -456,6 +569,93 @@ public class ReportManager {
             return "Error: The report template could not be saved";
         }
         return "Saved Successfully";
+    }
+
+    /**
+     * Saves the reports of an uploaded file, which may be written as standard XML, with {@code &lt;} or CDATA
+     * sections. The editor's text and the stored copy are in the raw form instead and never pass through here:
+     * there a code is text the query needs, such as {@code replace(last_name, '&lt;', '<')}.
+     *
+     * @param templateId the template the file replaces, or {@code null} to add templates
+     * @param templateXML the content of the file
+     * @param loggedInInfo the acting template author
+     * @return a success status, which says so when a code was kept as text, or a user-facing refusal
+     * @throws SecurityException if the caller cannot author templates
+     */
+    public String saveUploadedTemplate(String templateId, String templateXML, LoggedInInfo loggedInInfo) {
+        ReportTemplateAuthoring.require(securityInfoManager, loggedInInfo);
+        XmlDocument document;
+        boolean keptCodes = false;
+        try {
+            document = readXml(templateXML);
+            for (XmlElement report : document.getRootElement().getChildren()) {
+                keptCodes |= readStandardXml(report);
+            }
+        } catch (Exception e) {
+            MiscUtils.getLogger().warn("Could not parse report template ({})", e.getClass().getSimpleName());
+            return "Error: The report template could not be read";
+        }
+        String result = addUpdateTemplate(null, templateId, document, loggedInInfo);
+        return keptCodes && !result.startsWith("Error") ? result + CODES_KEPT_AS_TEXT : result;
+    }
+
+    private static final java.util.regex.Pattern XML_SYNTAX =
+            java.util.regex.Pattern.compile("&(?:lt|gt|amp|quot|apos|#[0-9a-fA-Fx]++);|<!\\[CDATA\\[");
+
+    /** A quoted part of a statement. A doubled quote inside it reads as two quoted parts side by side. */
+    private static final java.util.regex.Pattern QUOTED_SQL =
+            java.util.regex.Pattern.compile("'[^']*+'|\"[^\"]*+\"");
+
+    private static final String HOW_TO_WRITE_A_QUERY =
+            ". Write the characters <, > and & as they are in a query, not as &lt;, &gt; and &amp;, and without CDATA.";
+
+    private static final String CODES_KEPT_AS_TEXT =
+            ". A query contains a code such as &amp; or &lt; inside quotes. It was saved exactly as written."
+                    + " If you meant the character itself, edit the template and write the character.";
+
+    /**
+     * Turns an uploaded report written as standard XML into the raw form. In a statement, a code or a CDATA
+     * section outside quotes is no SQL, so a statement that is refused with them was written as XML. One that
+     * is valid as it stands holds them inside quotes only, where the author may mean the code itself; it is
+     * left alone. The codes of titles, prompts and choices are read already, as they are in the editor's text.
+     *
+     * @return whether a statement was left with a code in it
+     */
+    private static boolean readStandardXml(XmlElement report) {
+        if (ReportTemplateSqlValidator.validateReport(report) == null) {
+            return statements(report).stream().anyMatch(sql -> XML_SYNTAX.matcher(sql.getText()).find());
+        }
+        for (XmlElement statement : statements(report)) {
+            if (statement.getChildren().isEmpty()) {
+                statement.setText(readText(statement.getText()));
+            }
+        }
+        return false;
+    }
+
+    /** The meaning of a text by the rules of XML, or the text as it is when it does not follow them. */
+    private static String readText(String raw) {
+        try {
+            XmlElement element = XmlUtils.createSecureXmlTreeParser()
+                    .parse(new StringReader("<text>" + raw + "</text>")).getRootElement();
+            boolean onlyText = element.getContent().stream()
+                    .allMatch(part -> part instanceof XmlText || part instanceof XmlCdata);
+            // The stored copy has no way to write a carriage return.
+            return onlyText ? element.getText().replaceAll("\r\n?", "\n") : raw;
+        } catch (SAXException | IOException notXml) {
+            return raw;
+        }
+    }
+
+    private static boolean holdsXmlOutsideQuotes(XmlElement statement) {
+        return XML_SYNTAX.matcher(QUOTED_SQL.matcher(statement.getText()).replaceAll("''")).find();
+    }
+
+    /** The elements of a report whose text is run as SQL. */
+    private static List<XmlElement> statements(XmlElement report) {
+        List<XmlElement> statements = new ArrayList<>(report.getChildren("query")); // NOSONAR javabugs:S2259 - the callers pass an element of the parsed file
+        report.getChildren("param").forEach(param -> statements.addAll(param.getChildren("param-query")));
+        return statements;
     }
 
     private static boolean exceedsCharacterLimit(String value, int limit) {

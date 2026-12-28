@@ -43,8 +43,16 @@ public class BillRecipientsDao extends AbstractDaoImpl<BillRecipients> {
         super(BillRecipients.class);
     }
 
+    /**
+     * Finds the recipients stored for a bill, newest first. The table has no unique key on the bill,
+     * so a bill can have more than one row; readers that need one recipient take the first, the same
+     * row the private billing statement uses.
+     *
+     * @param billingNo the bill's number
+     * @return the stored recipients, newest first; empty when there are none
+     */
     public List<BillRecipients> findByBillingNo(int billingNo) {
-        Query q = entityManager.createQuery("SELECT b FROM BillRecipients b WHERE b.billingNo=?1");
+        Query q = entityManager.createQuery("SELECT b FROM BillRecipients b WHERE b.billingNo=?1 ORDER BY b.id DESC");
 
         q.setParameter(1, billingNo);
 

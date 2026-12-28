@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
+ * modify it under the terms of the GNU Affero General Public License
  * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -30,6 +31,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.util.Comparator;
+import java.util.Date;
 import java.util.List;
 
 /**
@@ -46,6 +49,14 @@ public class AllergyBlockLoader implements ChartSpaceBlockLoader {
 
     /** The block's id in the layout, the page and {@code encounter/chartspace/block?id=}. */
     public static final String BLOCK_ID = "allergies";
+
+    /**
+     * The legacy box's order (NavBarDisplayDAO.ChronologicAsc on the entry date): allergies with no
+     * entry date first, then the newest entered first. The sort is stable, so equal dates keep the
+     * manager's order.
+     */
+    static final Comparator<Allergy> LEGACY_ORDER = Comparator.comparing(Allergy::getEntryDate,
+            Comparator.nullsFirst(Comparator.<Date>reverseOrder()));
 
     private final SecurityInfoManager securityInfoManager;
     private final AllergyManager allergyManager;
@@ -101,6 +112,7 @@ public class AllergyBlockLoader implements ChartSpaceBlockLoader {
         }
 
         List<AllergyBlockDto.Item> items = allergies.stream()
+                .sorted(LEGACY_ORDER)
                 .map(a -> {
                     // One query per allergy, same as the existing Rx code (RxPatientData).
                     PartialDate pd = partialDateDao.getPartialDate(

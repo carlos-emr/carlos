@@ -21,13 +21,22 @@
  */
 package io.github.carlos_emr.carlos.app;
 
+import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.lang.reflect.Proxy;
+import java.util.Set;
 
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.ServletRequest;
+import jakarta.servlet.ServletResponse;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import net.bull.javamelody.MonitoringFilter;
 import org.apache.logging.log4j.Logger;
 
@@ -47,8 +56,10 @@ import org.apache.logging.log4j.Logger;
  *
  * <p>This subclass keeps the first step and drops the second, so JSP render timings are still
  * recorded for ordinary page requests while JavaMelody never reads, marks, or buffers an HTTP
- * request body. HTTP counter, SQL, response, and {@code /monitoring} loopback-only IP restriction
- * behaviour are unchanged.</p>
+ * request body. Static asset requests (CSS, JS, images, fonts, source maps) are passed straight
+ * through without JavaMelody overhead while keeping {@code web.xml}'s {@code url-exclude-pattern}
+ * unchanged for ONE ID and FHIR telemetry redaction. HTTP counter, SQL, response, and
+ * {@code /monitoring} loopback-only IP restriction behaviour are unchanged.</p>
  *
  * <p>{@code JspWrapper.createHttpRequestWrapper} is package-private in JavaMelody 2.9.0, so it is
  * resolved reflectively once at class load. It has no body access: it overrides only
@@ -56,15 +67,110 @@ import org.apache.logging.log4j.Logger;
  * removes or changes it, the filter fails safe by passing the original request through (JSP
  * timings are lost, request bodies are still never read) and logs one warning at start-up.</p>
  *
+ * <p>A session that ends while JavaMelody uses it does not fail the request ({@link MonitoringRequest}).</p>
+ *
  * @since 2026-12-06
  */
 public class CarlosMonitoringFilter extends MonitoringFilter {
 
     private static final Logger logger = MiscUtils.getLogger();
 
+    private static final Set<String> STATIC_ASSET_EXTENSIONS = Set.of(
+            "css", "js", "png", "gif", "jpg", "jpeg", "svg", "ico",
+            "woff", "woff2", "ttf", "eot", "map");
+
     /** JavaMelody's JSP-timing request decorator, or {@code null} when it cannot be resolved. */
     private static final Method JSP_TIMING_WRAPPER =
             resolveJspTimingWrapper(loadJavaMelodyJspWrapper(MonitoringFilter.class.getClassLoader()));
+
+    @Override
+    public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain)
+            throws IOException, ServletException {
+        if (request instanceof HttpServletRequest httpRequest
+                && isStaticAssetRequest(httpRequest.getRequestURI())) {
+            chain.doFilter(request, response);
+            return;
+        }
+        if (!(request instanceof HttpServletRequest httpRequest)) {
+            super.doFilter(request, response, chain);
+            return;
+        }
+        MonitoringRequest forMonitoring = new MonitoringRequest(httpRequest);
+        // An excluded address is handed on without createRequestWrapper(), so unwrap it here as well.
+        super.doFilter(forMonitoring, response,
+                (req, res) -> chain.doFilter(req == forMonitoring ? httpRequest : req, res));
+    }
+
+    /**
+     * The request as JavaMelody sees it. JavaMelody reads the session before the page runs and notes the
+     * user's address and browser in it afterwards. A sign-in or a sign-out in another window can end the
+     * session just then, and the library lets the {@link IllegalStateException} out, which failed the page
+     * (#6897). Its two calls now find nothing in, and leave nothing in, a session that has ended.
+     *
+     * <p>Never handed to the application, which must still notice that its session is gone.</p>
+     */
+    private static final class MonitoringRequest extends HttpServletRequestWrapper {
+
+        private MonitoringRequest(HttpServletRequest request) {
+            super(request);
+        }
+
+        private HttpServletRequest original() {
+            return (HttpServletRequest) getRequest();
+        }
+
+        @Override
+        public HttpSession getSession() {
+            return getSession(true);
+        }
+
+        @Override
+        public HttpSession getSession(boolean create) {
+            HttpSession session = super.getSession(create);
+            return session == null ? null : (HttpSession) Proxy.newProxyInstance(
+                    MonitoringRequest.class.getClassLoader(), new Class<?>[] {HttpSession.class},
+                    (proxy, method, arguments) -> callUnlessEnded(session, method, arguments));
+        }
+
+        private static Object callUnlessEnded(HttpSession session, Method method, Object[] arguments)
+                throws Throwable {
+            try {
+                return method.invoke(session, arguments);
+            } catch (InvocationTargetException e) {
+                boolean attributeCall = "getAttribute".equals(method.getName())
+                        || "setAttribute".equals(method.getName());
+                if (attributeCall && e.getCause() instanceof IllegalStateException) {
+                    return null;
+                }
+                throw e.getCause();
+            }
+        }
+    }
+
+    private static final int MAX_STATIC_EXTENSION_LENGTH = 5;
+
+    static boolean isStaticAssetRequest(String requestUri) {
+        if (requestUri == null || requestUri.isEmpty()) {
+            return false;
+        }
+        int lastSlash = requestUri.lastIndexOf('/');
+        int end = requestUri.indexOf(';', lastSlash + 1);
+        if (end < 0) {
+            end = requestUri.length();
+        }
+        int lastDot = requestUri.lastIndexOf('.', end - 1);
+        int extStart = lastDot + 1;
+        int extLen = end - extStart;
+        if (lastDot <= lastSlash || extLen <= 0 || extLen > MAX_STATIC_EXTENSION_LENGTH) {
+            return false;
+        }
+        char[] extChars = new char[extLen];
+        for (int i = 0; i < extLen; i++) {
+            char c = requestUri.charAt(extStart + i);
+            extChars[i] = (c >= 'A' && c <= 'Z') ? (char) (c + ('a' - 'A')) : c;
+        }
+        return STATIC_ASSET_EXTENSIONS.contains(new String(extChars));
+    }
 
     /**
      * Installs JavaMelody's JSP-timing decorator on the request, without JavaMelody's
@@ -78,7 +184,9 @@ public class CarlosMonitoringFilter extends MonitoringFilter {
      */
     @Override
     protected HttpServletRequest createRequestWrapper(HttpServletRequest request, HttpServletResponse response) {
-        return applyJspTimingWrapper(JSP_TIMING_WRAPPER, request, response);
+        // The application gets the container's own request and session, not the tolerant ones.
+        HttpServletRequest original = request instanceof MonitoringRequest monitored ? monitored.original() : request;
+        return applyJspTimingWrapper(JSP_TIMING_WRAPPER, original, response);
     }
 
     /**

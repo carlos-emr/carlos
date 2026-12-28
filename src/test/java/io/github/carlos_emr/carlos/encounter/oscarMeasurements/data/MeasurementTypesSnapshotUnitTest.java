@@ -26,7 +26,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
 import org.mockito.MockedStatic;
-import java.lang.reflect.Field;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -37,19 +37,21 @@ import static org.mockito.Mockito.*;
 @Tag("unit")
 @Isolated
 class MeasurementTypesSnapshotUnitTest {
-    private Object original;
-    private Field singleton;
+    private MeasurementTypes original;
+    private AtomicReference<MeasurementTypes> singleton;
 
     @BeforeEach
-    void preserveSingleton() throws Exception {
-        singleton = MeasurementTypes.class.getDeclaredField("measurementTypes");
-        singleton.setAccessible(true);
-        original = singleton.get(null);
-        singleton.set(null, null);
+    @SuppressWarnings("unchecked")
+    void preserveSingleton() {
+        singleton = (AtomicReference<MeasurementTypes>) org.springframework.test.util.ReflectionTestUtils
+                .getField(MeasurementTypes.class, "INSTANCE");
+        original = singleton.getAndSet(null);
     }
 
     @AfterEach
-    void restoreSingleton() throws Exception { singleton.set(null, original); }
+    void restoreSingleton() {
+        singleton.set(original);
+    }
 
     private MeasurementType type(int id, String name) {
         MeasurementType result = new MeasurementType();

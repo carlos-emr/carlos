@@ -4,12 +4,12 @@
  * Incoming Docs' Fast entry mode: the quick picks no check presses. incoming-pdf-extraction and
  * incoming-docs-delete-pdf-mrp file through the patient search in Normal mode.
  * User path: Schedule ▸ Inbox ▸ Incoming Docs (documentManager/ViewIncomingDocs) ▸ Data Entry Mode Fast ▸ queue 1,
- * File ▸ a queued PDF ▸ a document type button (selectDocType), a Last Patients button (loadRecentDemo) and a flag
+ * File ▸ a queued PDF ▸ a document type button (selectDocType), a Last Patients button (choosePatient) and a flag
  * provider button (addflagprovider) ▸ Save.
  * What the page means (read from incomingDocs.jsp and IncomingDocUtil): Fast mode adds a button per document type, a
  * button per patient filed for in this session (Last Patients, newest first, from the lastdemographic_no each save
  * passes back), and a button per provider the login's recent documents were routed to; each button fills the field it
- * names and nothing else.
+ * names. A Last Patients button also loads that patient's MRP for the MRP button, and flags nobody in the File folder.
  * Asserted, on the check's own queued PDFs and two owned FAKE patients only:
  *   - Data Entry Mode Fast stores the login's choice and offers the document type buttons;
  *   - filing a PDF for each owned patient through the patient search lists both under Last Patients, and offers the

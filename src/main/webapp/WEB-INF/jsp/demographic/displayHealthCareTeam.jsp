@@ -61,7 +61,8 @@
         if (!StringUtils.isBlank(demographicNoString)) {
             demographicDao = SpringUtils.getBean(DemographicDao.class);
             demographic = demographicDao.getClientByDemographicNo(Integer.parseInt(demographicNoString));
-            demographicContacts = Contact2Action.getDemographicContacts(demographic);
+            // Family and other personal contacts are kept in Manage Contacts, not in the team.
+            demographicContacts = Contact2Action.getDemographicContacts(demographic, DemographicContact.CATEGORY_PROFESSIONAL);
             specialtyDao = SpringUtils.getBean(ContactSpecialtyDao.class);
             specialty = specialtyDao.findAll();
         }
@@ -87,7 +88,7 @@
         <link rel="stylesheet" type="text/css"
               href="${ pageContext.request.contextPath }/share/css/OscarStandardLayout.css"/>
         <script type="text/javascript" src="${ pageContext.request.contextPath }/library/jquery/jquery-3.7.1.min.js" integrity="sha384-rrYZg18h8Kng0xHt9B6RkvjX4SYWmG8jlKHtH2q2PvoEk9S6Y4afq1Y5t9ouXU6b"></script>
-        <script src="${ pageContext.request.contextPath }/library/jquery/jquery-compat.js" integrity="sha384-0lcqfSe1p2yKvoIzJq83NR0oIxK1ocNwKIrJ5ae7BxQ3abmh0rHOLC04wjUwFyww"></script>
+        <script src="${ pageContext.request.contextPath }/library/jquery/jquery-compat.js" integrity="sha384-T5B0FD+lgL6+EuQ53jQNKDxaEkTNdUT4GVDPHadijt/iOoeK5SOn5MLVS/kQ/UtJ"></script>
 
     </c:if>
     <%-- END DETACHED VIEW ENABLED  --%>

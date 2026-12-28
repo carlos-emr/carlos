@@ -188,8 +188,6 @@
                                 MiscUtils.getLogger().debug("ARR " + arr.length);
                             }
 
-                            long now = System.currentTimeMillis();
-                            long month = 1000L * 60L * 60L * 24L * 30L;
                             for (int idx = 0; idx < arr.length; ++idx) {
                                 RxPrescriptionData.Prescription drug = arr[idx];
                                 if (drug.isArchived()) {
@@ -198,12 +196,6 @@
 
                                 if (drug.isCustom()) {
                                     continue;
-                                }
-                                String styleColor = "";
-                                if (drug.isCurrent() && (drug.getEndDate().getTime() - now <= month)) {
-                                    styleColor = "style=\"color:orange;font-weight:bold;\"";
-                                } else if (drug.isCurrent()) {
-                                    styleColor = "style=\"color:red;\"";
                                 }
                         %>
                         <li><input type="checkbox"  <%=getChecked(h, drug.getRegionalIdentifier())%> name="drug"

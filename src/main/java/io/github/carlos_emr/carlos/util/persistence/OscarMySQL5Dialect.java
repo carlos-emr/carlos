@@ -29,7 +29,15 @@
 package io.github.carlos_emr.carlos.util.persistence;
 
 import org.hibernate.dialect.MySQLDialect;
+import org.hibernate.dialect.sql.ast.MySQLSqlAstTranslator;
+import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.query.sqm.CastType;
+import org.hibernate.sql.ast.SqlAstTranslator;
+import org.hibernate.sql.ast.SqlAstTranslatorFactory;
+import org.hibernate.sql.ast.spi.StandardSqlAstTranslatorFactory;
+import org.hibernate.sql.ast.tree.Statement;
+import org.hibernate.sql.ast.tree.from.QueryPartTableReference;
+import org.hibernate.sql.exec.spi.JdbcOperation;
 
 /**
  * Custom MySQL dialect for CARLOS EMR.
@@ -56,6 +64,27 @@ public class OscarMySQL5Dialect extends MySQLDialect {
         // Hibernate's MySQL FLOAT(53) cast target is rejected by MariaDB.
         // DOUBLE retains the floating-point semantics of existing HQL casts.
         return to == CastType.DOUBLE ? "cast(?1 as double)" : super.castPattern(from, to);
+    }
+
+    /**
+     * Names the columns of a select in a FROM clause inside that select. Hibernate writes them behind its
+     * alias, {@code (select ...) ranked(c0,c1)}, for MySQL 8. MariaDB refuses that before 11.7, and CARLOS
+     * supports 11.4 (#7483).
+     */
+    @Override
+    public SqlAstTranslatorFactory getSqlAstTranslatorFactory() {
+        return new StandardSqlAstTranslatorFactory() {
+            @Override
+            protected <T extends JdbcOperation> SqlAstTranslator<T> buildTranslator(
+                    SessionFactoryImplementor sessionFactory, Statement statement) {
+                return new MySQLSqlAstTranslator<>(sessionFactory, statement, OscarMySQL5Dialect.this) {
+                    @Override
+                    public void visitQueryPartTableReference(QueryPartTableReference tableReference) {
+                        emulateQueryPartTableReferenceColumnAliasing(tableReference);
+                    }
+                };
+            }
+        };
     }
 
     /**

@@ -26,8 +26,11 @@ import java.io.IOException;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Map;
 
+import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDao;
+import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.commn.model.Queue;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import org.junit.jupiter.api.AfterEach;
@@ -60,8 +63,10 @@ class EDocUtilRefileQueueUnitTest extends CarlosUnitTestBase {
     /** Stored document filename: 14-char timestamp prefix, then the uploaded name. */
     private static final String STORED_FILENAME = "20260708120000scan (1).pdf";
 
-    /** What refileDocument writes for the filename above: "R" + the name past the prefix. */
-    private static final String REFILED_NAME = "Rscan (1).pdf";
+    private static final String DOCUMENT_NO = "42";
+
+    /** What refileDocument writes for the document above: "R" + its number + "_" + the name past the prefix. */
+    private static final String REFILED_NAME = "R42_scan (1).pdf";
 
     @TempDir
     Path incomingRoot;
@@ -92,9 +97,9 @@ class EDocUtilRefileQueueUnitTest extends CarlosUnitTestBase {
     void shouldReportNotRefiled_whenRefileDirectoryMissing() {
         // showDocument.jsp calls this for every queue while rendering, so throwing here
         // broke viewing any document as soon as one queue had never received a refile.
-        assertThatCode(() -> EDocUtil.isDocumentAlreadyRefiledInQueue(STORED_FILENAME, 1))
+        assertThatCode(() -> EDocUtil.isDocumentAlreadyRefiledInQueue(DOCUMENT_NO, STORED_FILENAME, 1))
                 .doesNotThrowAnyException();
-        assertThat(EDocUtil.isDocumentAlreadyRefiledInQueue(STORED_FILENAME, 1)).isFalse();
+        assertThat(EDocUtil.isDocumentAlreadyRefiledInQueue(DOCUMENT_NO, STORED_FILENAME, 1)).isFalse();
     }
 
     @Test
@@ -102,7 +107,7 @@ class EDocUtilRefileQueueUnitTest extends CarlosUnitTestBase {
     void shouldFailLoudly_whenIncomingDocumentRootUnconfigured() {
         CarlosProperties.getInstance().remove("INCOMINGDOCUMENT_DIR");
 
-        assertThatThrownBy(() -> EDocUtil.isDocumentAlreadyRefiledInQueue(STORED_FILENAME, 1))
+        assertThatThrownBy(() -> EDocUtil.isDocumentAlreadyRefiledInQueue(DOCUMENT_NO, STORED_FILENAME, 1))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("INCOMINGDOCUMENT_DIR");
     }
@@ -113,7 +118,7 @@ class EDocUtilRefileQueueUnitTest extends CarlosUnitTestBase {
         CarlosProperties.getInstance().setProperty(
                 "INCOMINGDOCUMENT_DIR", incomingRoot.resolve("missing-root").toString());
 
-        assertThatThrownBy(() -> EDocUtil.isDocumentAlreadyRefiledInQueue(STORED_FILENAME, 1))
+        assertThatThrownBy(() -> EDocUtil.isDocumentAlreadyRefiledInQueue(DOCUMENT_NO, STORED_FILENAME, 1))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("Configured path is not a directory");
     }
@@ -123,7 +128,7 @@ class EDocUtilRefileQueueUnitTest extends CarlosUnitTestBase {
     void shouldReportNotRefiled_whenRefiledFileAbsent() throws Exception {
         Files.createDirectories(refileDir().toPath());
 
-        assertThat(EDocUtil.isDocumentAlreadyRefiledInQueue(STORED_FILENAME, 1)).isFalse();
+        assertThat(EDocUtil.isDocumentAlreadyRefiledInQueue(DOCUMENT_NO, STORED_FILENAME, 1)).isFalse();
     }
 
     @Test
@@ -133,9 +138,9 @@ class EDocUtilRefileQueueUnitTest extends CarlosUnitTestBase {
         Files.createDirectories(refileDir.toPath());
         Files.createFile(refileDir.toPath().resolve(REFILED_NAME));
 
-        // Normalizing the looked-up name produced "Rscan_1.pdf", which refileDocument never
+        // Normalizing the looked-up name produced "R42_scan_1.pdf", which refileDocument never
         // writes, so an already-refiled document kept reporting as not refiled.
-        assertThat(EDocUtil.isDocumentAlreadyRefiledInQueue(STORED_FILENAME, 1)).isTrue();
+        assertThat(EDocUtil.isDocumentAlreadyRefiledInQueue(DOCUMENT_NO, STORED_FILENAME, 1)).isTrue();
     }
 
     @Test
@@ -143,9 +148,9 @@ class EDocUtilRefileQueueUnitTest extends CarlosUnitTestBase {
     void shouldDetectRefiledDocument_withPlainName() throws Exception {
         File refileDir = refileDir();
         Files.createDirectories(refileDir.toPath());
-        Files.createFile(refileDir.toPath().resolve("Rreport.pdf"));
+        Files.createFile(refileDir.toPath().resolve("R42_report.pdf"));
 
-        assertThat(EDocUtil.isDocumentAlreadyRefiledInQueue("20260708120000report.pdf", 1)).isTrue();
+        assertThat(EDocUtil.isDocumentAlreadyRefiledInQueue(DOCUMENT_NO, "20260708120000report.pdf", 1)).isTrue();
     }
 
     @Test
@@ -153,10 +158,10 @@ class EDocUtilRefileQueueUnitTest extends CarlosUnitTestBase {
     void shouldDetectRefiledDocument_whenStoredFilenameContainsRelativeDirectory() throws Exception {
         File refileDir = refileDir();
         Files.createDirectories(refileDir.toPath());
-        Files.createFile(refileDir.toPath().resolve("Rreport.pdf"));
+        Files.createFile(refileDir.toPath().resolve("R42_report.pdf"));
 
         assertThat(EDocUtil.isDocumentAlreadyRefiledInQueue(
-                "legacy/20260708120000report.pdf", 1)).isTrue();
+                DOCUMENT_NO, "legacy/20260708120000report.pdf", 1)).isTrue();
     }
 
     @Test
@@ -166,7 +171,7 @@ class EDocUtilRefileQueueUnitTest extends CarlosUnitTestBase {
 
         // The path validator rejects blocked final extensions, and that rejection must not
         // escape a read-only predicate that runs while every document view renders.
-        assertThat(EDocUtil.isDocumentAlreadyRefiledInQueue("20260708120000payload.jsp", 1)).isFalse();
+        assertThat(EDocUtil.isDocumentAlreadyRefiledInQueue(DOCUMENT_NO, "20260708120000payload.jsp", 1)).isFalse();
     }
 
     @Test
@@ -175,7 +180,7 @@ class EDocUtilRefileQueueUnitTest extends CarlosUnitTestBase {
         Files.createDirectories(refileDir().toPath());
 
         assertThat(EDocUtil.isDocumentAlreadyRefiledInQueue(
-                "20260708120000bad\0name.pdf", 1)).isFalse();
+                DOCUMENT_NO, "20260708120000bad\0name.pdf", 1)).isFalse();
     }
 
     @Test
@@ -184,8 +189,8 @@ class EDocUtilRefileQueueUnitTest extends CarlosUnitTestBase {
         Files.createDirectories(refileDir().toPath());
 
         // HTML documents carry no filename at all.
-        assertThat(EDocUtil.isDocumentAlreadyRefiledInQueue("   ", 1)).isFalse();
-        assertThat(EDocUtil.isDocumentAlreadyRefiledInQueue(null, 1)).isFalse();
+        assertThat(EDocUtil.isDocumentAlreadyRefiledInQueue(DOCUMENT_NO, "   ", 1)).isFalse();
+        assertThat(EDocUtil.isDocumentAlreadyRefiledInQueue(DOCUMENT_NO, null, 1)).isFalse();
     }
 
     @Test
@@ -195,9 +200,9 @@ class EDocUtilRefileQueueUnitTest extends CarlosUnitTestBase {
         Files.createDirectories(refileDir.toPath());
         // What the old normalizing lookup searched for. refileDocument never writes this,
         // so matching it would resurrect the mismatch this fix removed.
-        Files.createFile(refileDir.toPath().resolve("Rscan_1.pdf"));
+        Files.createFile(refileDir.toPath().resolve("R42_scan_1.pdf"));
 
-        assertThat(EDocUtil.isDocumentAlreadyRefiledInQueue(STORED_FILENAME, 1)).isFalse();
+        assertThat(EDocUtil.isDocumentAlreadyRefiledInQueue(DOCUMENT_NO, STORED_FILENAME, 1)).isFalse();
     }
 
     @Test
@@ -241,7 +246,7 @@ class EDocUtilRefileQueueUnitTest extends CarlosUnitTestBase {
     void shouldCreateMissingRefileDirectory_whenPreparingFirstRefile() throws Exception {
         Path source = Files.writeString(incomingRoot.resolve(STORED_FILENAME), "content");
 
-        File destination = EDocUtil.prepareRefileDestination(source.toFile(), "1");
+        File destination = EDocUtil.prepareRefileDestination(DOCUMENT_NO, source.toFile(), "1");
         EDocUtil.copyRefiledDocument(source.toFile(), destination);
 
         assertThat(destination.toPath())
@@ -255,7 +260,7 @@ class EDocUtilRefileQueueUnitTest extends CarlosUnitTestBase {
     void shouldRejectNonexistentQueue_withoutCreatingDirectory() {
         File source = incomingRoot.resolve(STORED_FILENAME).toFile();
 
-        assertThatThrownBy(() -> EDocUtil.prepareRefileDestination(source, "99"))
+        assertThatThrownBy(() -> EDocUtil.prepareRefileDestination(DOCUMENT_NO, source, "99"))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Queue not found");
         assertThat(incomingRoot.resolve("99")).doesNotExist();
@@ -266,10 +271,55 @@ class EDocUtilRefileQueueUnitTest extends CarlosUnitTestBase {
     void shouldRejectNoncanonicalQueueId_withoutCreatingDirectory() {
         File source = incomingRoot.resolve(STORED_FILENAME).toFile();
 
-        assertThatThrownBy(() -> EDocUtil.prepareRefileDestination(source, "01"))
+        assertThatThrownBy(() -> EDocUtil.prepareRefileDestination(DOCUMENT_NO, source, "01"))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("queueId must be a positive integer");
         assertThat(incomingRoot.resolve("01")).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("should refile each of two documents uploaded under the same name")
+    void shouldRefileEachDocument_whenOriginalNamesAreEqual() throws Exception {
+        String previousDocumentDir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
+        Path stored = Files.createDirectory(incomingRoot.resolve("stored"));
+        CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", stored.toString());
+        try {
+            DocumentDao documents = mock(DocumentDao.class);
+            registerMock(DocumentDao.class, documents);
+            Map<String, String> names = Map.of("11", "20260708120000scan.pdf",
+                    "12", "20260709120000scan.pdf",
+                    // Filed from Incoming Documents: a longer stamp, a mark, then the name.
+                    "13", "20260710120000123~scan.pdf");
+            for (Map.Entry<String, String> name : names.entrySet()) {
+                Document document = new Document();
+                document.setDocfilename(name.getValue());
+                when(documents.find(Integer.parseInt(name.getKey()))).thenReturn(document);
+                Files.writeString(stored.resolve(name.getValue()), "FAKE scan " + name.getKey());
+            }
+
+            EDocUtil.refileDocument("11", "1");
+
+            assertThat(EDocUtil.isDocumentAlreadyRefiledInQueue("11", names.get("11"), 1)).isTrue();
+            assertThat(EDocUtil.isDocumentAlreadyRefiledInQueue("12", names.get("12"), 1)).isFalse();
+            assertThat(EDocUtil.isDocumentAlreadyRefiledInQueue("13", names.get("13"), 1)).isFalse();
+
+            EDocUtil.refileDocument("12", "1");
+            EDocUtil.refileDocument("13", "1");
+
+            for (String documentNo : names.keySet()) {
+                assertThat(EDocUtil.isDocumentAlreadyRefiledInQueue(documentNo, names.get(documentNo), 1)).isTrue();
+                assertThat(refileDir().toPath().resolve("R" + documentNo + "_scan.pdf"))
+                        .hasContent("FAKE scan " + documentNo);
+            }
+            assertThatThrownBy(() -> EDocUtil.refileDocument("11", "1"))
+                    .isInstanceOf(FileAlreadyExistsException.class);
+        } finally {
+            if (previousDocumentDir == null) {
+                CarlosProperties.getInstance().remove("DOCUMENT_DIR");
+            } else {
+                CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", previousDocumentDir);
+            }
+        }
     }
 
     private File refileDir() {

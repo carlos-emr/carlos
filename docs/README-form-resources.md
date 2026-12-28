@@ -1,3 +1,29 @@
+<!--
+  SPDX-License-Identifier: GPL-3.0-or-later
+  Copyright (c) 2025. Magenta Health. All Rights Reserved.
+
+  This software is published under the GPL GNU General Public License.
+  This program is free software; you can redistribute it and/or
+  modify it under the terms of the GNU General Public License
+  as published by the Free Software Foundation; either version 3
+  of the License, or (at your option) any later version.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+  GNU General Public License for more details.
+
+  You should have received a copy of the GNU General Public License
+  along with this program; if not, write to the Free Software
+  Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+
+  This software was written for
+  Magenta Health
+  Toronto, Ontario, Canada
+
+  Modifications by CARLOS Contributors, 2026.
+-->
+
 # CARLOS Form Resources Directory Documentation
 
 This document describes the `/oscar/form/` directory which contains resources for CARLOS's comprehensive medical forms system, supporting various Canadian provincial health forms and clinical assessments. The system dynamically loads these resources at runtime based on form requirements.
@@ -66,6 +92,11 @@ Standard CDC/WHO growth charts:
 #### Utility Files
 - `a6blank.pdf` - Blank A6 paper template
 - `fundal_graph.png` - Fundal height graph image
+
+### Continuation sheets
+BC-AR 2020 and Rourke 2017 and 2020 use `/oscar/form/added-text.jrxml` for entries too long to fit at a readable size.
+A letter in the original box points to the complete entry on a sheet after the form. The sheet identifies the patient,
+the date of birth, the page and the matching letter.
 
 ### `/bcar2020/` - BC Antenatal Record 2020 Version
 Modern form using Jasper Reports for PDF generation instead of text-based configurations.

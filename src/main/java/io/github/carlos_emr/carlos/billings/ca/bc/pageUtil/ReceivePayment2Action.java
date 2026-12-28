@@ -72,8 +72,8 @@ public class ReceivePayment2Action
 
     private static final Pattern DIGITS = Pattern.compile("\\d{1,9}");
     private static final Pattern AMOUNT = Pattern.compile("\\d{1,4}(\\.\\d{1,2})?");
-    /** billing_history.amount_received is varchar(7); a refund's minus sign counts. */
-    private static final int AMOUNT_COLUMN_WIDTH = 7;
+    /** Characters of a payment, a refund's minus sign included: 9999.99 is the largest payment, 999.99 the largest refund. */
+    private static final int AMOUNT_WIDTH = 7;
 
     private static final String LINE_NOT_FOUND = "That billing line was not found.";
     private static final String BILL_DELETED = "That bill was deleted, so no payment can be received for it.";
@@ -200,8 +200,8 @@ public class ReceivePayment2Action
     }
 
     /**
-     * Checks what the form shape cannot: that the amount is a real payment that fits the history
-     * column, that the method is one the form offers, that the submitted invoice owns the
+     * Checks what the form shape cannot: that the amount is a real payment within this page's
+     * limits, that the method is one the form offers, that the submitted invoice owns the
      * billing line and is a private bill (the history this writes is only read back for those),
      * and that the bill was not deleted. {@link BcPrivatePaymentService} checks the bill type and
      * the deletion again under the bill's locks.
@@ -209,7 +209,7 @@ public class ReceivePayment2Action
      * @return the message to show, or null when the payment may be recorded
      */
     private String rejection(double amount) {
-        if (amount == 0 || String.valueOf(amount).length() > AMOUNT_COLUMN_WIDTH) {
+        if (amount == 0 || String.valueOf(amount).length() > AMOUNT_WIDTH) {
             return "Enter a payment between 0.01 and 9999.99 (a refund up to 999.99).";
         }
         boolean offered = ViewReceivePayment2Action.manualPaymentTypes().stream()

@@ -15,4 +15,4 @@ published bytes; `scripts/chart-draw-playwright-checks.js` checks visible grids
 on native line/bar charts and the custom image renderer in Chromium.
 
 `carlos-chart-draw.js` is the application adapter, licensed separately under
-GPL-2.0-or-later as stated in its header. Make application rendering changes there.
+GPL-3.0-or-later as stated in its header. Make application rendering changes there.

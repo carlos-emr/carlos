@@ -89,8 +89,16 @@ input[name="pdfButton"], input[name="pdfSaveButton"],
 }
 #toolbarWrapper #oscar-spinner-screen.active-oscar-spinner { display: flex; }
 #toolbarWrapper #img-oscar-spinner { width: 100px; height: 77px; }
+/*
+ * The notices are fixed boxes, which a browser prints on every page, over the form: that a script of
+ * the form failed (eform-runtime-compat.js), that a PDF may lack something (eform_floating_toolbar.js)
+ * and that lab decision support is missing (EFormAssetDeployer).
+ */
 @media print {
-    #toolbarWrapper { display: none !important; }
+    #toolbarWrapper,
+    #carlos-eform-timer-compat-error,
+    #carlos-render-advisory,
+    #carlos-lab-ds-unavailable { display: none !important; }
 }
 /*
  * Where the toolbar's jQuery UI dialogs are mounted (eformDialogHost() in eform_floating_toolbar.js):

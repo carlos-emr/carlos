@@ -34,6 +34,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.apache.commons.io.IOUtils;
 import org.apache.logging.log4j.Logger;
@@ -88,6 +89,13 @@ import io.github.carlos_emr.carlos.utility.PathValidationUtils;
  * @see org.kie.api.KieBase
  */
 public final class DroolsHelper {
+
+    // Scoped to the web application. Command-line and standalone callers use KIE's defaults.
+    private static final AtomicReference<ClassLoader> BUILD_LOADER = new AtomicReference<>();
+
+    static void setBuildLoader(ClassLoader loader) {
+        BUILD_LOADER.set(loader);
+    }
 
     private static final Logger log = MiscUtils.getLogger();
 
@@ -261,7 +269,8 @@ public final class DroolsHelper {
             kfs.generateAndWritePomXML(releaseId);
             kfs.write("src/main/resources/rules/generated.drl", drl);
 
-            KieBuilder kb = ks.newKieBuilder(kfs);
+            ClassLoader loader = BUILD_LOADER.get();
+            KieBuilder kb = loader == null ? ks.newKieBuilder(kfs) : ks.newKieBuilder(kfs, loader);
             kb.buildAll();
 
             // Check for compilation errors (warnings are acceptable)
@@ -273,7 +282,7 @@ public final class DroolsHelper {
                         + errorMessages.size() + " error(s): " + errorMessages);
             }
 
-            kContainer = ks.newKieContainer(releaseId);
+            kContainer = loader == null ? ks.newKieContainer(releaseId) : ks.newKieContainer(releaseId, loader);
             return kContainer.getKieBase();
         } catch (DroolsCompilationException e) {
             throw e;

@@ -135,11 +135,7 @@ public class RxWebService extends AbstractServiceImpl {
     /** Query opt-in keeps legacy XML and JSON response shapes unchanged. Clients echo the
      * returned rowVersion on edits; omitting it retains the legacy write contract. */
     private boolean includeRowVersion() {
-        // Resolve each request from CXF's current message. A singleton service's injected
-        // servlet-request field is not a reliable source of per-request query parameters.
-        var message = org.apache.cxf.phase.PhaseInterceptorChain.getCurrentMessage();
-        if (message == null) return false;
-        String value = new org.apache.cxf.jaxrs.impl.UriInfoImpl(message).getQueryParameters().getFirst("includeRowVersion");
+        String value = RestRequestContext.queryParameter("includeRowVersion");
         return validateVersionPreference(value);
     }
 
@@ -149,10 +145,7 @@ public class RxWebService extends AbstractServiceImpl {
     }
 
     static boolean includeMedicationDetails() {
-        var message = org.apache.cxf.phase.PhaseInterceptorChain.getCurrentMessage();
-        if (message == null) return false;
-        String value = new org.apache.cxf.jaxrs.impl.UriInfoImpl(message)
-                .getQueryParameters().getFirst("includeMedicationDetails");
+        String value = RestRequestContext.queryParameter("includeMedicationDetails");
         return validateBooleanPreference("includeMedicationDetails", value);
     }
 

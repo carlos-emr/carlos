@@ -22,7 +22,10 @@
 --%>
 <%--
   Confirm a pending SMART-on-FHIR v2.0 EHR launch authorization with the signed-in clinician.
-  FhirSmartAuthorizeFilter supplies smartClient, smartProvider, smartScopes, and smartRequest.
+  The page names the patient of the launch and says in plain words what the application may do, for
+  which patients and for how long. FhirSmartAuthorizeFilter supplies smartClient, smartProvider,
+  smartPatient, smartPatientBirthDate (empty when not recorded), smartSummary (SmartConsentSummary),
+  smartLifetime and smartRequest.
   @since 2026-12-21
 --%>
 <%@ page contentType="text/html; charset=UTF-8" session="false" %>
@@ -48,12 +51,37 @@
         <fmt:param value="${carlos:forHtml(smartClient)}"/>
         <fmt:param value="${carlos:forHtml(smartProvider)}"/>
     </fmt:message></p>
-    <p><fmt:message key="smart.consent.labelScopes"/></p>
-    <ul>
-        <c:forEach items="${smartScopes}" var="scope">
-            <li><carlos:encode value="${scope}"/></li>
-        </c:forEach>
-    </ul>
+    <p id="smartPatient">
+        <fmt:message key="smart.consent.labelPatient"/> <strong><carlos:encode value="${smartPatient}"/></strong>
+        <c:if test="${not empty smartPatientBirthDate}">
+            <br><fmt:message key="smart.consent.labelBirthDate"/> <strong><carlos:encode value="${smartPatientBirthDate}"/></strong>
+        </c:if>
+    </p>
+    <c:forEach items="allPatients,thisPatient,clinic" var="group">
+        <c:if test="${not empty smartSummary[group]}">
+            <div id="${carlos:forHtmlAttribute(group)}" class="${group eq 'allPatients' ? 'alert alert-warning' : 'mb-3'}">
+                <fmt:message key="smart.consent.group.${group}"/>
+                <ul class="mb-0">
+                    <c:forEach items="${smartSummary[group]}" var="entry">
+                        <li><fmt:message key="${entry.recordKey}"/>: <c:forEach items="${entry.actionKeys}" var="action" varStatus="each"><c:if test="${not each.first}">, </c:if><fmt:message key="${action}"/></c:forEach></li>
+                    </c:forEach>
+                </ul>
+            </div>
+        </c:if>
+    </c:forEach>
+    <c:if test="${smartSummary.identity or smartSummary.openChart}">
+        <div id="smartSignIn" class="mb-3">
+            <fmt:message key="smart.consent.group.signIn"/>
+            <ul class="mb-0">
+                <c:if test="${smartSummary.identity}"><li><fmt:message key="smart.consent.identity"/></li></c:if>
+                <c:if test="${smartSummary.openChart}"><li><fmt:message key="smart.consent.openChart"/></li></c:if>
+            </ul>
+        </div>
+    </c:if>
+    <p id="smartLifetime">
+        <fmt:message key="smart.consent.lifetime"><fmt:param value="${carlos:forHtml(smartLifetime)}"/></fmt:message>
+        <c:if test="${smartSummary.stayConnected}"><fmt:message key="smart.consent.stayConnected"/></c:if>
+    </p>
     <form method="post" action="<c:url value='/smart/consent'/>">
         <c:if test="${not empty smartCsrfName and not empty smartCsrfToken}">
             <input type="hidden" name="${carlos:forHtmlAttribute(smartCsrfName)}" value="${carlos:forHtmlAttribute(smartCsrfToken)}">

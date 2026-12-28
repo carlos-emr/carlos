@@ -35,10 +35,12 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.IncomingLabRulesDao;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicCust;
 import io.github.carlos_emr.carlos.commn.model.IncomingLabRules;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.service.InboxDateSearchTypeResolver;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMCategoryDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
@@ -99,7 +101,7 @@ class HrmRoutingAndDisplayUnitTest {
 
         Provider npProvider = new Provider();
         npProvider.setProviderNo("999010");
-        when(providerDao.getProviderByPractitionerNo("12345678")).thenReturn(npProvider);
+        when(providerDao.getProvidersByPractitionerNo("12345678")).thenReturn(List.of(npProvider));
 
         HRMDocumentToProvider existingAuto = new HRMDocumentToProvider();
         existingAuto.setHrmDocumentId(50);
@@ -188,7 +190,7 @@ class HrmRoutingAndDisplayUnitTest {
             assertThat(service.matchDemographic(report)).isNull();
             // Queens resident tagging adds only verified providers (skipping nonexistent nurse)
             assertThat(service.deliverToProviders(60, report)).isTrue();
-            verify(providerDao, never()).getProviderByPractitionerNo(any());
+            verify(providerDao, never()).getProvidersByPractitionerNo(any());
             verify(toProvDao).findByHrmDocumentIdAndProviderNoList(60, "999111");
             verify(toProvDao).findByHrmDocumentIdAndProviderNoList(60, "999222");
             verify(toProvDao, never()).findByHrmDocumentIdAndProviderNoList(60, "999999-missing");
@@ -362,7 +364,7 @@ class HrmRoutingAndDisplayUnitTest {
         unmatchedRoute.setProviderNo("999998");
         unmatchedRoute.setSignedOff(0);
         when(toProvDao.findForInbox(any(), any(), any(), any(), any(), any(), any(),
-                Mockito.anyBoolean(), any(), any(), any()))
+                Mockito.anyBoolean(), any(), any(), any(), any()))
                 .thenReturn(List.of(matchedRoute, unmatchedRoute));
 
         HRMDocumentToDemographic link = new HRMDocumentToDemographic();
@@ -400,6 +402,10 @@ class HrmRoutingAndDisplayUnitTest {
              MockedStatic<HRMReportParser> parserMock = Mockito.mockStatic(HRMReportParser.class)) {
             springMock.when(() -> SpringUtils.getBean(DemographicManager.class)).thenReturn(demoMgr);
             springMock.when(() -> SpringUtils.getBean(HRMDocumentToProviderDao.class)).thenReturn(toProvDao);
+            springMock.when(() -> SpringUtils.getBean(InboxDateSearchTypeResolver.class))
+                    .thenReturn(new InboxDateSearchTypeResolver(mock(SystemPreferencesDao.class)));
+            springMock.when(() -> SpringUtils.getBean(HrmVersionService.class))
+                    .thenReturn(new HrmVersionService(docDao, toDemoDao, sec));
             springMock.when(() -> SpringUtils.getBean(HRMDocumentToDemographicDao.class)).thenReturn(toDemoDao);
             springMock.when(() -> SpringUtils.getBean(HRMDocumentDao.class)).thenReturn(docDao);
             springMock.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(sec);

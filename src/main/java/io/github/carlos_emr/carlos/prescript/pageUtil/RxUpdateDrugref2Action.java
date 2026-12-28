@@ -52,6 +52,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -62,6 +63,7 @@ public class RxUpdateDrugref2Action extends ActionSupport {
 
     /** RFC 8259 JSON content type. Replaces the legacy non-standard {@code text/x-json}. */
     private static final String JSON_CONTENT_TYPE = "application/json;charset=UTF-8";
+    private static final String LAST_UPDATE = "lastUpdate";
 
     /**
      * Short TTL for successful {@code verify()} metadata probes fired by {@code TopLinks2.jspf}
@@ -73,7 +75,8 @@ public class RxUpdateDrugref2Action extends ActionSupport {
     private record VerifyCacheEntry(Map<String, String> payload, long expiresAtNanos) {
     }
 
-    private static volatile VerifyCacheEntry verifyCache;
+    private static final AtomicReference<VerifyCacheEntry> VERIFY_CACHE =
+            new AtomicReference<>(new VerifyCacheEntry(null, 0L));
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
@@ -83,11 +86,15 @@ public class RxUpdateDrugref2Action extends ActionSupport {
     
     private static final ObjectMapper objectMapper = new ObjectMapper();
 
-    /**
-     * Clears the cached {@code verify()} payload. Package-private for unit tests.
-     */
+    /** Each invalidation replaces even an empty entry so earlier probes lose permission to publish. */
+    private static VerifyCacheEntry invalidateVerifyCache() {
+        VerifyCacheEntry empty = new VerifyCacheEntry(null, 0L);
+        VERIFY_CACHE.set(empty);
+        return empty;
+    }
+
     static void resetVerifyCacheForTesting() {
-        verifyCache = null;
+        invalidateVerifyCache();
     }
 
     /**
@@ -204,12 +211,12 @@ public class RxUpdateDrugref2Action extends ActionSupport {
     }
 
     public String updateDB() throws IOException, ServletException {
-        verifyCache = null;
+        invalidateVerifyCache();
         Map<String, Object> d = new HashMap<>();
         // A null result means the call itself failed (DrugRef down, unreachable, or a fault):
         // the page shows that as an error rather than the silent nothing it used to render.
         d.put("result", runOrFallback("updateDB", () -> createDrugRefClient().updateDB(), null));
-        verifyCache = null;
+        invalidateVerifyCache();
         writeJson(d);
         return NONE;
     }
@@ -230,7 +237,7 @@ public class RxUpdateDrugref2Action extends ActionSupport {
      * least able to cope with a surprise.</p>
      */
     private String status() throws IOException, ServletException {
-        verifyCache = null;
+        invalidateVerifyCache();
         Map<String, String> fallback = RxDrugRef.unavailableStatus();
         writeJson(runOrFallback("getUpdateStatus", () -> createDrugRefClient().getUpdateStatus(), fallback));
         return NONE;
@@ -239,12 +246,10 @@ public class RxUpdateDrugref2Action extends ActionSupport {
     private String verify() throws IOException, ServletException {
         String freshParam = request.getParameter("fresh");
         boolean bypassCache = "1".equals(freshParam) || "true".equals(freshParam) || "TRUE".equals(freshParam);
-        if (!bypassCache) {
-            VerifyCacheEntry cached = verifyCache;
-            if (cached != null && System.nanoTime() - cached.expiresAtNanos() < 0L) {
-                writeJson(cached.payload());
-                return NONE;
-            }
+        VerifyCacheEntry cached = bypassCache ? invalidateVerifyCache() : VERIFY_CACHE.get();
+        if (cached.payload() != null && System.nanoTime() - cached.expiresAtNanos() < 0L) {
+            writeJson(cached.payload());
+            return NONE;
         }
 
         // On failure, supply a payload with null fields — existing clients
@@ -252,17 +257,19 @@ public class RxUpdateDrugref2Action extends ActionSupport {
         // "DrugRef unavailable" and render a friendly banner instead of
         // the HTTP 500 errorpage.jsp painted into the Rx print-preview iframe.
         Map<String, String> fallback = new HashMap<>();
-        fallback.put("lastUpdate", null);
+        fallback.put(LAST_UPDATE, null);
         fallback.put("drugDatabase", null);
         fallback.put("version", null);
         Map<String, String> result = runOrFallback("verify", () -> createDrugRefClient().verify(), fallback);
-        if (result != fallback && result != null && !"updating".equals(result.get("lastUpdate"))) {
+        // Ordinary concurrent misses share the same expected entry. Only the first completion
+        // can publish, and a rebuild, status check or fresh probe supersedes all earlier probes.
+        if (result != fallback && result != null && !"updating".equals(result.get(LAST_UPDATE))) {
             // Note: a healthy never-updated DrugRef returns lastUpdate == null with non-null
             // drugDatabase/version; HashMap permits null values while Map.copyOf would reject them.
             Map<String, String> snapshot = Collections.unmodifiableMap(new HashMap<>(result));
-            verifyCache = new VerifyCacheEntry(snapshot, System.nanoTime() + VERIFY_CACHE_TTL_NANOS);
+            VERIFY_CACHE.compareAndSet(cached, new VerifyCacheEntry(snapshot, System.nanoTime() + VERIFY_CACHE_TTL_NANOS));
         } else {
-            verifyCache = null;
+            VERIFY_CACHE.compareAndSet(cached, new VerifyCacheEntry(null, 0L));
         }
         writeJson(result);
         return NONE;
@@ -270,7 +277,7 @@ public class RxUpdateDrugref2Action extends ActionSupport {
 
     private String getLastUpdate() throws IOException, ServletException {
         Map<String, String> d = new HashMap<>();
-        d.put("lastUpdate", runOrFallback("getLastUpdateTime", () -> createDrugRefClient().getLastUpdateTime(), null));
+        d.put(LAST_UPDATE, runOrFallback("getLastUpdateTime", () -> createDrugRefClient().getLastUpdateTime(), null));
         writeJson(d);
         return NONE;
     }

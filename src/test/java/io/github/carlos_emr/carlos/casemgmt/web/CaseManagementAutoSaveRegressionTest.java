@@ -79,7 +79,8 @@ class CaseManagementAutoSaveRegressionTest {
         assertThat(closeEncBody)
                 .as("closeEnc must not re-introduce the method=cancel submit that wiped autosave drafts (#1873)")
                 .doesNotContain("frm.method.value = \"cancel\"")
-                .doesNotContain("method.value = 'cancel'");
+                .doesNotContain("method.value = 'cancel'")
+                .doesNotContain("method=cancel", "sendBeacon");
         assertThat(js.substring(guardStart, closeEncStart)).contains("clearAutoSaveTimer()");
         // Exit closes the encounter window: this one, or the ChartSpace page holding its notes frame (#4349).
         assertThat(js.substring(closeEncStart, closeEncEnd))

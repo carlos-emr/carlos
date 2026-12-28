@@ -1,3 +1,29 @@
+<!--
+  SPDX-License-Identifier: GPL-3.0-or-later
+  Copyright (c) 2025. Magenta Health. All Rights Reserved.
+
+  This software is published under the GPL GNU General Public License.
+  This program is free software; you can redistribute it and/or
+  modify it under the terms of the GNU General Public License
+  as published by the Free Software Foundation; either version 3
+  of the License, or (at your option) any later version.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+  GNU General Public License for more details.
+
+  You should have received a copy of the GNU General Public License
+  along with this program; if not, write to the Free Software
+  Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+
+  This software was written for
+  Magenta Health
+  Toronto, Ontario, Canada
+
+  Modifications by CARLOS Contributors, 2026.
+-->
+
 # CARLOS EMR - Healthcare Electronic Medical Records System
 
 > **⚠️ DEVCONTAINER ENVIRONMENT NOTICE**
@@ -866,8 +892,9 @@ public Example2Action(SomeManager someManager) {
 - **Never Remove**: Existing copyright notices - this violates GPL
 - **Never Change GPL Version**: Preserve GPL2, GPL3, GPL3+, etc. exactly as-is in each file. On
   `release/2026.08` the former GPL-2.0-or-later notices were deliberately moved to GPL-3.0-or-later;
-  new files use `GPL-3.0-or-later`, and `python3 scripts/legal/relicense_gpl3_headers.py --check` must
-  pass. Never change a GPL-2.0-only notice.
+  new files follow the component licence in `NOTICE.md`. The new JDBC pool infrastructure uses
+  `AGPL-3.0-or-later` while the inherited `CarlosDataSource` retains `GPL-3.0-or-later`.
+  Run `python3 scripts/legal/relicense_gpl3_headers.py --check`. Never change a GPL-2.0-only notice.
 - **Attribution**: See `NOTICE.md` for full project attribution and heritage documentation
 
 ## Healthcare Integration Standards
@@ -881,7 +908,7 @@ public Example2Action(SomeManager someManager) {
 
 **Standards & Protocols**:
 - **HL7 v2/v3**: Full message processing with MSH, PID, OBX, ORC, OBR segment handlers
-- **FHIR DSTU3**: HAPI FHIR 8.12.1; core follows HAPI (6.9.12 minimum enforced), Saxon-HE remains 11.6, and outbound JSON retains the legacy blank-primitive contract
+- **FHIR DSTU3**: HAPI FHIR 8.12.1; core follows HAPI (6.9.12 minimum enforced), JAXP uses the JDK transformer, CARLOS persists DOMs through DomXml, and outbound JSON retains the legacy blank-primitive contract
 - **SNOMED CT**: Clinical terminology with core dataset loading
 - **ICD-9/ICD-10**: Diagnosis coding systems fully integrated
 - **ATC Codes**: Anatomical Therapeutic Chemical classification for medications
@@ -925,7 +952,7 @@ public Example2Action(SomeManager someManager) {
 - **Hibernate 7.2.7**: ORM framework with custom MySQL dialect (`OscarMySQL5Dialect`)
 - **Maven 3**: Build management with 200+ healthcare-specific dependencies
 - **Apache Tomcat 11.0**: Web application server with debugging enabled (Jakarta EE 11)
-- **MariaDB/MySQL**: Database with custom connection tracking (`OscarTrackingBasicDataSource`)
+- **MariaDB/MySQL**: Database with custom connection tracking (`CarlosDataSource`)
 
 ### Web Technologies
 - **Struts 7.5.1**: Modern actions (2Action pattern) using `org.apache.struts2.ActionSupport`
@@ -1181,7 +1208,7 @@ This migration pattern allows CARLOS EMR to modernize incrementally while mainta
   - Static assets are excluded from Struts by `struts.action.excludePattern`
 - **Database Configuration**:
   - Custom MySQL dialect: `OscarMySQL5Dialect`
-  - Connection tracking: `OscarTrackingBasicDataSource`
+  - Connection tracking: `CarlosDataSource`
   - Legacy MySQL compatibility settings
 - **Security Configuration**:
   - `web.xml` - Filter chain with CSRFGuard 4.5 CSRF protection (see `docs/csrf-protection-architecture.md`)

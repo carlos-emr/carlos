@@ -78,7 +78,7 @@ class WebappBinaryAssetIntegrityUnitTest {
             "form/graphics/BCAR2020_ref_pg1_top.png",
             "form/graphics/boyHeadCirc36m.jpg",
             "form/graphics/girlHeadCirc36m.jpg",
-            "css/font/Roboto/Roboto-Regular.woff"
+            "webfonts/fa-solid-900.woff2"
     })
     @DisplayName("should recognize a file whose invalid UTF-8 bytes were dropped")
     void shouldRecognizeDamage_whenInvalidBytesAreDropped(String asset) throws IOException {

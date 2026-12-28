@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/operation/MeasurementAppendOperation.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 94.82758620689656,
+    "missedLines": [],
+    "missedBranchLines": [
+      109,
+      126,
+      137
+    ],
+    "executableLines": 60,
+    "sourceBlob": "3647c9adefe4208bda6f27714075dc6abbfe8540"
+  },
+  "evidenceSha256": "49a207c67316c1168c70cc9e3f9c57b18bd48993c31c82d1de687a051bea67b4"
+}

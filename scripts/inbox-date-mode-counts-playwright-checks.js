@@ -37,14 +37,13 @@ const SERVICE = 'DATEMODE';
 const placeholders = ids => ids.map(() => '?').join(',');
 const positiveIds = ids => ids.filter(id => /^[1-9]\d*$/.test(String(id))).map(Number);
 
-// Each item is inside April by exactly one of its two dates. Document receipt times stay off the window's
-// edges: the Inbox Hub document list binds its End Date as that day's midnight while the counts include the
-// whole day, a list-side boundary outside what this check judges. Lab bounds are the same on both sides.
+// Each item is inside April by exactly one of its two dates. One document and one lab arrive in the evening
+// of the End Date: the list and the counts both include that whole day.
 const DOCUMENTS = {
   observed1: { observed: '2026-04-10', created: '2026-05-20 12:00:00' },
   observed2: { observed: '2026-04-11', created: '2026-05-21 12:00:00' },
   observed3: { observed: '2026-04-30', created: '2026-03-31 12:00:00' },
-  received: { observed: '2026-03-01', created: '2026-04-12 12:00:00' },
+  received: { observed: '2026-03-01', created: '2026-04-30 21:15:00' },
 };
 const LABS = {
   observed: { observed: '2026-04-10 10:00:00', created: '2026-05-20 10:00:00' },

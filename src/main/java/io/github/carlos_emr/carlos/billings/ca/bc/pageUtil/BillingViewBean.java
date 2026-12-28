@@ -593,13 +593,14 @@ public class BillingViewBean {
     }
 
     /**
-     * calculateSubtotal
+     * The amounts of the lines before tax. Not price times quantity: older and imported lines can have an amount
+     * but no quantity.
      */
     public double calculateSubtotal() {
         double ret = 0.0;
         for (Iterator<BillingItem> iter = this.billitem.iterator(); iter.hasNext(); ) {
             BillingItem billingItem = iter.next();
-            ret += billingItem.price * billingItem.units;
+            ret += billingItem.lineTotal - billingItem.gstTotal;
         }
         return ret;
     }

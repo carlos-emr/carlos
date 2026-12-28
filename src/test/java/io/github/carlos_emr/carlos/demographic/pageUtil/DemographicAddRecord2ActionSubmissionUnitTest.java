@@ -36,6 +36,7 @@ import io.github.carlos_emr.carlos.commn.dao.WaitingListDao;
 import io.github.carlos_emr.carlos.commn.model.ConsentType;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicCust;
+import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
 import io.github.carlos_emr.carlos.managers.PatientConsentManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
@@ -43,6 +44,7 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.waitinglist.WaitingList;
+import io.github.carlos_emr.carlos.waitinglist.WaitingListAvailabilityService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.apache.logging.log4j.Level;
 import org.apache.struts2.ActionSupport;
@@ -61,6 +63,9 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.AbstractPlatformTransactionManager;
 import org.springframework.transaction.support.DefaultTransactionStatus;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -93,6 +98,8 @@ class DemographicAddRecord2ActionSubmissionUnitTest extends CarlosUnitTestBase {
 
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private final DemographicDao demographics = mock(DemographicDao.class);
+    private final DemographicMergeResolver mergeResolver = mock(DemographicMergeResolver.class);
+    private final WaitingListAvailabilityService waitingListAvailability = mock(WaitingListAvailabilityService.class);
     private final PatientConsentManager consents = mock(PatientConsentManager.class);
     private final ProgramDao programs = mock(ProgramDao.class);
     private final LoggedInInfo info = mock(LoggedInInfo.class);
@@ -128,6 +135,8 @@ class DemographicAddRecord2ActionSubmissionUnitTest extends CarlosUnitTestBase {
     void setUpAction() {
         registerMock(SecurityInfoManager.class, security);
         registerMock(DemographicDao.class, demographics);
+        registerMock(DemographicMergeResolver.class, mergeResolver);
+        registerMock(WaitingListAvailabilityService.class, waitingListAvailability);
         registerMock(DemographicCustDao.class, mock(DemographicCustDao.class));
         registerMock(DemographicExtDao.class, extras);
         registerMock(DemographicArchiveDao.class, mock(DemographicArchiveDao.class));
@@ -151,6 +160,7 @@ class DemographicAddRecord2ActionSubmissionUnitTest extends CarlosUnitTestBase {
         waitingLists = mockStatic(WaitingList.class);
         waitingLists.when(WaitingList::getInstance).thenReturn(noWaitingList);
 
+        when(mergeResolver.findHead(anyInt())).thenAnswer(inv -> inv.getArgument(0, Integer.class));
         when(info.getLoggedInProviderNo()).thenReturn("999998");
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), isNull())).thenReturn(true);
         when(consents.getActiveConsentTypes()).thenReturn(List.of());
@@ -195,7 +205,11 @@ class DemographicAddRecord2ActionSubmissionUnitTest extends CarlosUnitTestBase {
         }
         fields.forEach(request::setParameter);
         response = new MockHttpServletResponse();
-        return new DemographicAddRecord2Action().execute();
+        try {
+            return new DemographicAddRecord2Action().execute();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     private String rendering() {
@@ -224,6 +238,34 @@ class DemographicAddRecord2ActionSubmissionUnitTest extends CarlosUnitTestBase {
         Mockito.verifyNoInteractions(demographics, extras, consents);
         fields.put("demo_cell", "");
         assertThat(submit(token, "FAKE")).isEqualTo(ActionSupport.SUCCESS);
+    }
+
+    @Test
+    void shouldBringTheFormBackWithItsClaim_whenTheHealthNumberIsAlreadyUsed() {
+        when(demographics.searchByHealthCard("9876543225")).thenReturn(List.of(new Demographic(77)));
+        String token = rendering();
+        fields.put("hin", "9876543225");
+        assertThat(submit(token, "FAKE")).isEqualTo("duplicate");
+        assertShowsTheFormAgain();
+        fields.put("hin", "");
+        assertThat(submit(token, "FAKE")).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(request.getAttribute("phoneMessagesByInput")).isNull();
+    }
+
+    @Test
+    void shouldBringTheFormBackWithItsClaim_whenAFieldIsTooLong() {
+        String token = rendering();
+        fields.put("address", "F".repeat(500));
+        assertThat(submit(token, "FAKE")).isEqualTo("validationError");
+        assertShowsTheFormAgain();
+        fields.put("address", "1 FAKE Street");
+        assertThat(submit(token, "FAKE")).isEqualTo(ActionSupport.SUCCESS);
+    }
+
+    /** What makes DemographicAdd2Action restore the entries, as after a refused phone number. */
+    private void assertShowsTheFormAgain() {
+        assertThat(request.getAttribute("phoneMessagesByInput")).isEqualTo(Map.of());
+        verify(demographics, never()).save(any(Demographic.class));
     }
 
     @Test
@@ -295,7 +337,7 @@ class DemographicAddRecord2ActionSubmissionUnitTest extends CarlosUnitTestBase {
             assertThat(submit(token, "FAKE-CONSENT")).isEqualTo("validationError");
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(request.getAttribute("invalidConsent")).isEqualTo(Boolean.TRUE);
-            verify(demographics, never()).save(any(Demographic.class));
+            assertShowsTheFormAgain();
             assertThat(transactions.commits).isZero();
 
             consentChoice = "1";
@@ -471,27 +513,66 @@ class DemographicAddRecord2ActionSubmissionUnitTest extends CarlosUnitTestBase {
         verify(demographics, times(2)).save(any(Demographic.class));
     }
 
-    /** Issue #5869: a list id that is not a number skips the waiting-list row; the patient is still registered. */
+    /** A malformed waiting-list id is not selectable and refuses registration with 409 before saving. */
     @Test
-    void shouldRegisterWithoutAWaitingListRow_whenTheListIdIsNotANumber() {
+    void shouldRefuseRegistrationWithConflict_whenTheListIdIsNotSelectable() {
         WaitingListDao waitingListRows = mock(WaitingListDao.class);
         registerMock(WaitingListDao.class, waitingListRows);
-        WaitingList found = mock(WaitingList.class);
-        when(found.getFound()).thenReturn(true);
-        waitingLists.when(WaitingList::getInstance).thenReturn(found);
         waitingListId = "FAKE-LIST";
 
-        try (LogCapture log = LogCapture.forLogger(DemographicAddRecord2Action.class)) {
-            assertThat(submit(rendering(), "FAKE-WL-ID")).isEqualTo(ActionSupport.SUCCESS);
-
-            assertThat(log.events()).anySatisfy(event -> {
-                assertThat(event.getLevel()).isEqualTo(Level.WARN);
-                assertThat(event.getMessage().getFormattedMessage()).contains("skipping waiting list entry");
-            });
-        }
-        verify(demographics).save(any(Demographic.class));
+        assertThat(submit(rendering(), "FAKE-WL-ID")).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+        verify(waitingListAvailability).isSelectable(isNull(), eq(-1));
+        verify(demographics, never()).save(any(Demographic.class));
         verify(waitingListRows, never()).getMaxPosition(anyInt());
         verify(waitingListRows, never()).persist(any());
+    }
+
+    @Test
+    void shouldDelegateWaitingListInsertionToUtil_whenListIsSelectable() {
+        WaitingListDao waitingListRows = mock(WaitingListDao.class);
+        registerMock(WaitingListDao.class, waitingListRows);
+        when(waitingListAvailability.isSelectable(isNull(), eq(12))).thenReturn(true);
+        when(waitingListRows.getMaxPosition(12)).thenReturn(3);
+        when(waitingListRows.findByWaitingListId(12)).thenReturn(List.of());
+        waitingListId = "12";
+        fields.put("waiting_list_referral_date", "2026-03-15");
+
+        assertThat(submit(rendering(), "FAKE-WL-OK")).isEqualTo(ActionSupport.SUCCESS);
+        verify(demographics).save(any(Demographic.class));
+        ArgumentCaptor<io.github.carlos_emr.carlos.commn.model.WaitingList> persisted =
+                ArgumentCaptor.forClass(io.github.carlos_emr.carlos.commn.model.WaitingList.class);
+        verify(waitingListRows).persist(persisted.capture());
+        assertThat(persisted.getValue().getListId()).isEqualTo(12);
+        assertThat(persisted.getValue().getDemographicNo()).isEqualTo(321);
+        assertThat(persisted.getValue().getPosition()).isEqualTo(4L);
+        verify(waitingListRows).findByWaitingListId(12);
+    }
+
+    @Test
+    void shouldSkipDuplicateLookup_whenTrimmedHinIsFiveOrFewerChars() {
+        fields.put("hin", "  12345  ");
+
+        assertThat(submit(rendering(), "FAKE-HIN-SHORT")).isEqualTo(ActionSupport.SUCCESS);
+        verify(demographics, never()).searchByHealthCard(anyString());
+        verify(demographics).save(any(Demographic.class));
+    }
+
+    @Test
+    void shouldIgnoreVersion66AndMergedHolders_whenCheckingDuplicateHin() {
+        Demographic newborn = new Demographic(71);
+        newborn.setVer("66");
+        Demographic merged = new Demographic(72);
+        merged.setPatientStatus("MERGED");
+        Demographic mergedViaResolver = new Demographic(73);
+        when(mergeResolver.findHead(73)).thenReturn(99);
+        when(demographics.searchByHealthCard("9876543225"))
+                .thenReturn(List.of(newborn, merged, mergedViaResolver));
+        fields.put("hin", "  9876543225  ");
+
+        assertThat(submit(rendering(), "FAKE-HIN-SKIP")).isEqualTo(ActionSupport.SUCCESS);
+        verify(demographics).searchByHealthCard("9876543225");
+        verify(demographics).save(any(Demographic.class));
     }
 
     /** Issue #5128: the saved patient keeps Name Used whole in the alias; pref_name holds what fits. */

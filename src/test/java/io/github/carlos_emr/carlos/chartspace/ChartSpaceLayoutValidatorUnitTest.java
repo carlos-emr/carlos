@@ -106,6 +106,15 @@ class ChartSpaceLayoutValidatorUnitTest {
             assertThat(validator.parse(json)).isEmpty();
         }
 
+        @ParameterizedTest
+        @ValueSource(strings = {"{\"version\":2,\"version\":3}", "{\"version\":3,\"version\":2}",
+                "{\"version\":2,\"boxes\":{\"allergies\":{\"rows\":3,\"rows\":9}}}",
+                "{\"version\":2} trailing words", "{\"version\":2}{\"version\":2}", "{\"version\":2}]"})
+        @DisplayName("should refuse a name given twice, or text after the layout, rather than guess which was meant")
+        void shouldRefuse_whenAmbiguous(String json) {
+            assertThat(validator.parse(json)).isEmpty();
+        }
+
         @Test
         @DisplayName("should refuse a document longer than the limit before parsing it")
         void shouldRefuse_whenTooLong() {
@@ -273,6 +282,20 @@ class ChartSpaceLayoutValidatorUnitTest {
         }
 
         @Test
+        @DisplayName("should remove invisible characters from a title, but those a script or emoji needs")
+        void shouldRemoveInvisibleCharacters_fromTitle() {
+            ChartSpaceLayout layout = parse("{\"version\":2,\"right\":[\"w1\",\"w2\"],\"widgets\":{"
+                    // a right-to-left override, a zero-width space, a byte-order mark, a line
+                    // separator and a lone half of a surrogate pair
+                    + "\"w1\":{\"type\":\"latestResult\",\"title\":\"Holter\\u202E1\\u200B2\\uFEFF\\u2028ECG\\uD800\",\"settings\":{\"code\":\"HOLT\"}},"
+                    + "\"w2\":{\"type\":\"latestResult\",\"title\":\"Heart \\u2764\\u200D\\uD83E\\uDE79\",\"settings\":{\"code\":\"ECG\"}}}}");
+
+            assertThat(layout.widgets().get("w1").title()).isEqualTo("Holter12 ECG");
+            assertThat(layout.widgets().get("w2").title()).as("an emoji sequence joined by ZWJ")
+                    .isEqualTo("Heart \u2764\u200D\uD83E\uDE79");
+        }
+
+        @Test
         @DisplayName("should keep a title as plain text: control characters and runs of spaces collapsed, length capped")
         void shouldCleanTitle_toPlainCappedText() {
             String long_ = "x".repeat(ChartSpaceLayoutValidator.MAX_TITLE_LENGTH + 10);
@@ -420,6 +443,7 @@ class ChartSpaceLayoutValidatorUnitTest {
                     .get().extracting(ChartSpaceLayout::header)
                     .isEqualTo(List.of(List.of("name"), List.of("city", "dob", "editLayout")));
             assertThat(validator.parseSubmitted("{\"version\":2}")).as("an older page: the default header").isPresent();
+            assertThat(validator.parseSubmitted("{\"version\":2,\"header\":null}")).as("no header, the default").isPresent();
             assertThat(validator.parseSubmitted("{\"version\":2,\"header\":\"x\"}")).isEmpty();
         }
     }

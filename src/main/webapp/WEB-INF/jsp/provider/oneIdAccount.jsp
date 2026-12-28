@@ -116,6 +116,7 @@
                 <c:otherwise>
                     <p><fmt:message key="oneid.account.notLinked"/></p>
                     <c:if test="${oneIdProfileActive}">
+                        <p><fmt:message key="oneid.account.linkNeedsOperatorNote"/></p>
                         <form method="post" action="${pageContext.request.contextPath}/oneId/linkStart" autocomplete="off">
                             <div class="mb-2">
                                 <label class="form-label" for="linkLocalPassword"><fmt:message key="oneid.directChallenge.localLoginLabel"/></label>

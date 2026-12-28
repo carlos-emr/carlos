@@ -50,6 +50,7 @@
      encoded where it is used: a translation may contain a quote (French "si c'est absolument"),
      which ended the string, so the script failed to parse in that language. --%>
 <fmt:message key="ChooseDrug.msgCustomWarning" var="customDrugWarning"/>
+<fmt:message key="SearchDrug.js.saveRefused" var="staleSearch"/>
 
 
 <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
@@ -61,6 +62,7 @@
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver" %><%@ page import="io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.RxDrugData" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%-- Rx state is per patient (#3875): expose this request's bean where the page's EL expects it. --%>
 <%-- No bean for the request's patient (none named and none open, a patient whose Rx is not open,
      or a malformed/conflicting demographicNo): redirect and stop here, before any scriptlet below
@@ -73,13 +75,15 @@
     <%
         // Directly access the RxSessionBean from the session
         bean = RxRequestedPatientAccess.resolveAuthorised(request, "_rx", "r");
-        if (bean != null && !bean.isValid()) {
+        if (bean == null || !bean.isValid()) {
             response.sendRedirect("error.html");
             return; // Ensure no further JSP processing
         }
     %>
 </c:if>
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
+<%-- Keep every search hop in the opener's card workflow, including generic and class lookups. --%>
+<c:set var="rxPopup" value="${param.rx2 eq 'true'}"/>
 <html>
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
@@ -133,6 +137,19 @@
         <script type="text/javascript">
 
             function setDrugRx2(drugId, drugName) {
+                // The opener may have closed or navigated to another chart during the search.
+                let samePatient = false;
+                try {
+                    samePatient = window.opener && !window.opener.closed
+                        && window.opener.RxPatientContext?.demographicNo === '<%= bean.getDemographicNo() %>'
+                        && typeof window.opener.setSearchedDrug === 'function';
+                } catch {
+                    // A cross-origin opener cannot confirm the prescribing patient.
+                }
+                if (!samePatient) {
+                    alert('${carlos:forJavaScript(staleSearch)}');
+                    return;
+                }
                 window.opener.setSearchedDrug(drugId, drugName);
                 window.close();
             }
@@ -167,11 +184,13 @@
             }
 
             function buildRoute() {
-                pickRoute = "";
+                // With route filtering disabled, Search Again has no route controls.
+                if (!document.RxSearchDrugForm.searchRoute) return;
+                var pickRoute = "";
                 <% for (int j=0; j<d_route.length; j++) { %>
-                if (document.forms[0].route<%=j%>.checked) pickRoute += " " + document.forms[0].route<%=j%>.value;
+                if (document.RxSearchDrugForm.route<%=j%>.checked) pickRoute += " " + document.RxSearchDrugForm.route<%=j%>.value;
                 <% } %>
-                document.forms[0].searchRoute.value = pickRoute;
+                document.RxSearchDrugForm.searchRoute.value = pickRoute;
             }
 
             function processData() {
@@ -190,7 +209,7 @@
     </head>
     <body topmargin="0" leftmargin="0" vlink="#0000FF">
     <% if (drugSearch != null && drugSearch.failed) {
-        out.write(drugSearch.errorMessage);
+        out.write(SafeEncode.forHtmlContent(drugSearch.errorMessage));
     } %>
 
 
@@ -205,7 +224,7 @@
                     <tr>
                         <td width="0%" valign="top">
                             <div class="DivCCBreadCrumbs">
-                                <a href="<%= request.getContextPath() %>/rx/searchDrug?demographicNo=<%= bean == null ? "" : String.valueOf(bean.getDemographicNo()) %>">
+                                <a href="<%= request.getContextPath() %>/rx/searchDrug?rx2=${rxPopup}&amp;demographicNo=<carlos:encode value='<%= String.valueOf(bean.getDemographicNo()) %>' context="uriComponent"/>">
                                     <fmt:message key="SearchDrug.title"/></a>
                                 <b><fmt:message key="ChooseDrug.title"/></b>
                             </div>
@@ -225,9 +244,9 @@
                     <tr>
                         <td>
                             <form name="RxSearchDrugForm" action="${pageContext.request.contextPath}/rx/searchDrug" method="post" focus="searchString" onsubmit="processData();">
-                                <%if (request.getParameter("rx2") != null && request.getParameter("rx2").equals("true")) { %>
-                                <input type="hidden" name="rx2" value="true"/>
-                                <%}%>
+                                <c:if test="${rxPopup}">
+                                    <input type="hidden" name="rx2" value="true"/>
+                                </c:if>
 
                                 <input type="hidden" name="demographicNo" id="demographicNo" value="<carlos:encode value='<%= demoNo %>' context="htmlAttribute"/>"/>
                                 <table>
@@ -259,11 +278,11 @@
                                             <input type=button class="ControlPushButton"
                                                    onclick="javascript:document.forms.RxSearchDrugForm.searchString.value='';document.forms.RxSearchDrugForm.searchString.focus();"
                                                    value="<fmt:message key="ChooseDrug.msgReset"/>"/>
-                                            <%if (request.getParameter("rx2") == null || !request.getParameter("rx2").equals("true")) { %>
-                                            <input type=button class="ControlPushButton"
-                                                   onclick="javascript:customWarning();"
-                                                   value="<fmt:message key="ChooseDrug.msgCustomDrug"/>"/>
-                                            <%}%>
+                                            <c:if test="${not rxPopup}">
+                                                <input type=button class="ControlPushButton"
+                                                       onclick="javascript:customWarning();"
+                                                       value="<fmt:message key="ChooseDrug.msgCustomDrug"/>"/>
+                                            </c:if>
 
                                         </td>
                                     </tr>
@@ -303,9 +322,9 @@
                                                 %>
                                                 <tr>
                                                     <td bgcolor="<%=bgColor%>">
-                                                        <a href="<%= request.getContextPath() %>/rx/searchDrug?genericSearch=<carlos:encode value='<%= t.pKey %>' context="uriComponent"/>&demographicNo=<carlos:encode value='<%= demoNo %>' context="uriComponent"/>"
-                                                           title="<%=t.name%>">
-                                                            <%= getMaxVal(t.name)%>
+                                                        <a href="<%= request.getContextPath() %>/rx/searchDrug?genericSearch=<carlos:encode value='<%= t.pKey %>' context="uriComponent"/>&amp;rx2=${rxPopup}&amp;demographicNo=<carlos:encode value='<%= demoNo %>' context="uriComponent"/>"
+                                                           title="<%= SafeEncode.forHtmlAttribute(t.name) %>">
+                                                            <%= SafeEncode.forHtmlContent(getMaxVal(t.name)) %>
                                                         </a>
                                                         <span>&nbsp;&nbsp;(<a
                                                                 href="${pageContext.request.contextPath}/rx/drugInfo?GN=<carlos:encode value='<%= t.name %>' context="uriComponent"/>" onclick="ShowDrugInfoGN('<carlos:encode value='<%= t.name %>' context="javaScriptAttribute"/>'); return false;"><fmt:message key="ChooseDrug.msgInfo"/></a>)</span>
@@ -328,15 +347,18 @@
                                                 %>
                                                 <tr>
                                                     <td bgcolor="<%=bgColor%>">
-                                                        <%if (request.getParameter("rx2") != null && request.getParameter("rx2").equals("true")) {%>
-                                                        <a href="javascript: void(0);"
-                                                           onclick="setDrugRx2('<carlos:encode value='<%= t.pKey %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= brandName %>' context="javaScriptAttribute"/>')"><carlos:encode value='<%= brandName %>'/></a>
-                                                        <%}else{%>
-                                                            <%-- Choosing stages the drug (a POST), so the name is a button styled as the link it was. --%>
-                                                            <button type="button" class="ChooseDrugName"
-                                                                    onclick="chooseDrug('<carlos:encode value='<%= brandName %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= t.pKey %>' context="javaScriptAttribute"/>')"
-                                                                    title="<carlos:encode value='<%= brandName %>' context="htmlAttribute"/>"><carlos:encode value='<%= brandName %>'/></button>
-                                                        <%}%>
+                                                        <c:choose>
+                                                            <c:when test="${rxPopup}">
+                                                                <a href="javascript: void(0);"
+                                                                   onclick="setDrugRx2('<carlos:encode value='<%= t.pKey %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= brandName %>' context="javaScriptAttribute"/>')"><carlos:encode value='<%= brandName %>'/></a>
+                                                            </c:when>
+                                                            <c:otherwise>
+                                                                <%-- Choosing stages the drug (a POST), so the name is a button styled as the link it was. --%>
+                                                                <button type="button" class="ChooseDrugName"
+                                                                        onclick="chooseDrug('<carlos:encode value='<%= brandName %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= t.pKey %>' context="javaScriptAttribute"/>')"
+                                                                        title="<carlos:encode value='<%= brandName %>' context="htmlAttribute"/>"><carlos:encode value='<%= brandName %>'/></button>
+                                                            </c:otherwise>
+                                                        </c:choose>
                                                             <span>&nbsp;&nbsp;(<a
                                                                     href="${pageContext.request.contextPath}/rx/drugInfo?BN=<carlos:encode value='<%= t.pKey %>' context="uriComponent"/>" onclick="ShowDrugInfoBN('<carlos:encode value='<%= t.pKey %>' context="javaScriptAttribute"/>'); return false;"><fmt:message key="ChooseDrug.msgInfo"/></a>)</span>
                                                     </td>
@@ -380,11 +402,11 @@
                                 <input type="hidden" name="demographicNo" value="<carlos:encode value='<%= demoNo %>' context="htmlAttribute"/>"/>
                             </form>
                             <div class="LeftMargin">
-                                <%if (request.getParameter("rx2") == null || !request.getParameter("rx2").equals("true")) { %>
-                                <a href="javascript:customWarning();">
-                                    <fmt:message key="ChooseDrug.msgDrugNotFound"/>
-                                </a>
-                                <%}%>
+                                <c:if test="${not rxPopup}">
+                                    <a href="javascript:customWarning();">
+                                        <fmt:message key="ChooseDrug.msgDrugNotFound"/>
+                                    </a>
+                                </c:if>
                             </div>
                         </td>
                     </tr>
@@ -401,8 +423,8 @@
                                     %>
                                     <tr>
                                         <td bgcolor="<%=bgColor%>">
-                                            <a href="<%= request.getContextPath() %>/rx/searchDrug?genericSearch=<carlos:encode value='<%= t.pKey %>' context="uriComponent"/>&demographicNo=<carlos:encode value='<%= demoNo %>' context="uriComponent"/>">
-                                                <%= t.name%>
+                                            <a href="<%= request.getContextPath() %>/rx/searchDrug?genericSearch=<carlos:encode value='<%= t.pKey %>' context="uriComponent"/>&amp;rx2=${rxPopup}&amp;demographicNo=<carlos:encode value='<%= demoNo %>' context="uriComponent"/>">
+                                                <%= SafeEncode.forHtmlContent(t.name) %>
                                             </a>
                                             <span>&nbsp;&nbsp;(<a
                                                     href="${pageContext.request.contextPath}/rx/drugInfo?BN=<carlos:encode value='<%= t.pKey %>' context="uriComponent"/>" onclick="ShowDrugInfo('<carlos:encode value='<%= t.pKey %>' context="javaScriptAttribute"/>'); return false;"><fmt:message key="ChooseDrug.msgInfo"/></a>)</span>

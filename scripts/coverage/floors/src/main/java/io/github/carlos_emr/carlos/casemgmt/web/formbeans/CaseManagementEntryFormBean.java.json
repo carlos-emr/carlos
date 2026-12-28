@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/formbeans/CaseManagementEntryFormBean.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 131,
+    "executableLines": 32,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "b7285c6a08d474d3f41a0a628524d900d3c29d8f"
+    "sourceBlob": "2dd20bab1f65f052e7659b56d3e5f28fb75f7f0d"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

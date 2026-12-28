@@ -3,11 +3,13 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/messenger/docxfer/util/MsgCommxml.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 39,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "31b8885f6f64f5863bd3f2ab7cb6555b94e48840"
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 2,
+    "sourceBlob": "f6ed0ea7b04d2e940c4df8a5217ff62c157a8df8"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "e3ae0b90fbe3741de11d3060a118cf23a998346112fb4a206b2f8acda1140c57"
 }

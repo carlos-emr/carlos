@@ -63,25 +63,42 @@ class PackageLifecycleTest(unittest.TestCase):
                         with self.assertRaises(SystemExit):
                             verify(archive)
 
-    def test_packaged_recovery_pairs_cover_published_beta10_and_current_physical_contracts(self):
+    def test_packaged_recovery_pairs_cover_every_published_and_the_current_physical_contracts(self):
+        """An import staged on a published release resumes after the upgrade only through its own entry."""
         root = gate.ROOT / 'database/mysql/schema-contract'
-        # Canonical contract hashes from the published beta 10 EMR package.
-        beta10 = {
-            'on': 'c91172a797fc9d165bdd62d752e4f7c7fae16d04d7513e06e90c1fa8998b62b2',
-            'bc': 'a5438cc9634b67f12c7f532a78661e0c3d115254e50d3e902b1f20d6d9b74087',
+        # Canonical (contract, migrations) hashes of the published EMR packages. Beta 12 ships beta 11's contracts.
+        published = {
+            '2026.08.0-beta10': {
+                'on': ('c91172a797fc9d165bdd62d752e4f7c7fae16d04d7513e06e90c1fa8998b62b2',
+                       'ba49a0e2626cf0269fc5580d459b9e8c006fa07982ca445b24d3b587beb7333a'),
+                'bc': ('a5438cc9634b67f12c7f532a78661e0c3d115254e50d3e902b1f20d6d9b74087',
+                       '0968ccc83d52bd44949c70eb6dad02b110ad8b655945834e590963f100a69147')},
+            '2026.08.0-beta11': {
+                'on': ('9b7ba27106b7512b529858014672a38fa81eb9e73781bb3713274e7cae2f139c',
+                       'e36cc24fcb991c671b5e9ee0a2518f9c7c959028a7a6fb067d697e144655e20c'),
+                'bc': ('1f2a2aae557bd2f31cfba7e10e1b11e934a26e658c5e02efe013bf93f7f6657d',
+                       'd11c3bb609d8591ccbae16a9cc55b76b4f7d86970edd8ada71113b94f05db583')},
         }
+        # Recording a release's migrations here brings its contracts into this check too.
+        recorded = list(dict.fromkeys(
+            line.split()[0] for line in (gate.ROOT / 'scripts/flyway-released-migrations.txt').read_text().splitlines()
+            if line and not line.startswith(('#', 'floor '))))
+        self.assertEqual(recorded[recorded.index('2026.08.0-beta10'):], list(published),
+                         'add the contract of the release, and its entries in o19-pre-copy-transitions.json')
         transitions = json.loads((root / 'o19-pre-copy-transitions.json').read_text())
         migration_digest = runpy.run_path(str(gate.ROOT / 'scripts/schema-contract.py'))['migration_digest']
-        for province, previous in beta10.items():
-            with self.subTest(province=province):
-                # Even a SQL-only edit that preserves the physical tables changes the migration digest.
-                contract = root / (province + '.json')
-                self.assertEqual(json.loads(contract.read_text())['migration_sha256'], migration_digest(province))
-                target = contract_digest(contract)
-                matches = [step for step in transitions if step['province'] == province
-                           and step['from_contract_sha256'] == previous and step['to_contract_sha256'] == target]
-                self.assertEqual(len(matches), 1)
-                self.assertRegex(matches[0]['from_migrations_sha256'], r'^[0-9a-f]{64}$')
+        for province in ('on', 'bc'):
+            # Even a SQL-only edit that preserves the physical tables changes the migration digest.
+            contract = root / (province + '.json')
+            self.assertEqual(json.loads(contract.read_text())['migration_sha256'], migration_digest(province))
+            target = contract_digest(contract)
+            for release, contracts in published.items():
+                with self.subTest(province=province, release=release):
+                    previous, migrations = contracts[province]
+                    self.assertEqual([step for step in transitions if step['province'] == province
+                                      and step['from_contract_sha256'] == previous],
+                                     [{'province': province, 'from_contract_sha256': previous,
+                                       'from_migrations_sha256': migrations, 'to_contract_sha256': target}])
 
     def test_fresh_history_requires_the_exact_successful_java_phone_migration(self):
         exporter = runpy.run_path(str(gate.ROOT / 'scripts/schema-contract.py'))
@@ -511,7 +528,7 @@ class PackageLifecycleTest(unittest.TestCase):
         for role in ('clean', *BASELINE_TAGS, 'o19-resume'):
             cell = {'role': role, 'profile': 'ON', 'source': source, 'warSha256': 'c' * 64,
                 'failureType': None, 'assertions': dict.fromkeys(CELL_ASSERTIONS, True),
-                'dependencyContract': {'floor': '1.5.2', 'installedCli': '1.5.2', 'olderCliRefused': True,
+                'dependencyContract': {'floor': '1.6.2', 'installedCli': '1.6.2', 'olderCliRefused': True,
                     'compatibleCliResolved': True, 'statePreserved': True},
                 'initialDeployment': {'scope': 'installed-package-application', 'packageSha256': 'd' * 64,
                     'contentSha256': 'e' * 64},
@@ -573,18 +590,24 @@ class PackageLifecycleTest(unittest.TestCase):
                     require_drugref_deferral(100, path)
 
     def test_resume_requires_the_candidate_versions_and_all_three_configured_at_completion(self):
+        from lifecycle_baselines import candidate_cli
+        cli_version = candidate_cli(gate.read_json(gate.ROOT / 'docs/testing/release-2026.08-lifecycle-baselines.json'))['version']
         version = '2026.08.0~beta11'
         rows = (f'carlos-emr\t{version}\tinstall ok installed\n'
                 f'carlos-emr-drugref\t{version}\tinstall ok half-configured\n'
-                'carlos-ctl\t1.5.2\tinstall ok installed\n')
+                f'carlos-ctl\t{cli_version}\tinstall ok installed\n')
         with patch('o19_package_lifecycle.subprocess.check_output', return_value=rows) as query:
             require_candidate_packages(version, 'half-configured')
             with self.assertRaises(EvidenceError):
                 require_candidate_packages(version, 'installed')
             query.return_value = rows.replace('half-configured', 'installed')
             require_candidate_packages(version, 'installed')
-            query.return_value = query.return_value.replace('1.5.2', '1.3.7')
-            with self.assertRaises(EvidenceError):
+            for previous in ('1.3.7', '1.5.2', '1.5.3', '1.5.4', '1.5.5', '1.6.0', '1.6.1'):
+                query.return_value = rows.replace('half-configured', 'installed').replace(cli_version, previous)
+                with self.subTest(previous=previous), self.assertRaises(EvidenceError):
+                    require_candidate_packages(version, 'installed')
+            query.return_value = rows.replace('half-configured', 'installed').replace(cli_version, '1.6.3')
+            with patch('o19_package_lifecycle.candidate_cli', return_value={'version': '1.6.3'}):
                 require_candidate_packages(version, 'installed')
 
     def test_fixture_resume_acknowledges_only_the_reviewed_vendor_columns_and_missing_scan(self):
@@ -650,9 +673,15 @@ class PackageLifecycleTest(unittest.TestCase):
         dependency = f'carlos-ctl (>= {CANDIDATE_CLI_FLOOR})'
         self.assertIn('\n ' + dependency + ',\n', (gate.ROOT / 'debian/control').read_text())
         packages = {name: {'path': '/' + name + '.deb'} for name in ('emr', 'ctl', 'drugref')}
-        for role, version, below_floor in [('clean', '1.5.2', False), ('previous', '1.3.5', True),
+        for role, version, below_floor in [('clean', '1.6.2', False), ('beta10', '1.3.7', True),
+                                          ('previous', '1.3.5', True), ('upgrade', '1.6.1', True),
+                                          ('upgrade', '1.6.0', True),
+                                          ('upgrade', '1.5.5', True),
+                                          ('upgrade', '1.5.4', True),
+                                          ('upgrade', '1.5.3', True),
+                                          ('upgrade', '1.5.2', True),
                                           ('main', '1.3.1', True), ('historical', '1.3.0', True)]:
-            with self.subTest(role=role), tempfile.TemporaryDirectory() as directory, \
+            with self.subTest(role=role, version=version), tempfile.TemporaryDirectory() as directory, \
                     patch.object(cell, 'OUTPUT', Path(directory)), \
                     patch.object(cell.subprocess, 'check_output', side_effect=['nginx, ' + dependency, version, version + '\n']), \
                     patch.object(cell.state, 'clinical_state', return_value={}), patch.object(cell.state, 'stored_files', return_value={}), \
@@ -735,7 +764,7 @@ document={'schemaVersion':1,'source':source,'profile':'ON','warSha256':gate.dige
 for role in ['clean', *BASELINE_TAGS, 'o19-resume']:
  cell={'role':role,'profile':'ON','source':source,'warSha256':gate.digest(artifact),'failureType':None,
   'assertions':dict.fromkeys(CELL_ASSERTIONS,True),
-  'dependencyContract':{'floor':'1.5.2','installedCli':'1.5.2','olderCliRefused':True,'compatibleCliResolved':True,'statePreserved':True},
+  'dependencyContract':{'floor':'1.6.2','installedCli':'1.6.2','olderCliRefused':True,'compatibleCliResolved':True,'statePreserved':True},
   'initialDeployment':{'scope':'installed-package-application','packageSha256':'d'*64,'contentSha256':'e'*64},
   'candidateDeployment':{'scope':'installed-package-application','warSha256':gate.digest(artifact),'contentSha256':'f'*64}}
  if role!='clean':

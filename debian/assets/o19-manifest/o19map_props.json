@@ -2,7 +2,7 @@
  "format": 1,
  "kind": "o19map-props",
  "generator": "scripts/migration/o19/generate_manifests.py",
- "PROPS_MAP_VERSION": "o19map-11+33d5c8a7",
+ "PROPS_MAP_VERSION": "o19map-14+418e9a46",
  "O19_DEFAULTS": {
   "ALLOW_UPDATE_DOCUMENT_CONTENT": "false",
   "ALT_DISCHARGE_REASON": "no",
@@ -1066,13 +1066,13 @@
    "d": "dropped-flag"
   },
   "log.purge.minDays": {
-   "d": "deploy-owned"
+   "d": "dropped-flag"
   },
   "log.purge.mysqldump": {
-   "d": "deploy-owned"
+   "d": "dropped-flag"
   },
   "log.purge.outputdir": {
-   "d": "deploy-owned"
+   "d": "dropped-flag"
   },
   "login_local_ip": {
    "d": "carry"
@@ -1516,6 +1516,12 @@
    "password.",
    {
     "d": "carry"
+   }
+  ],
+  [
+   "tickler_email_",
+   {
+    "d": "dropped-flag"
    }
   ],
   [

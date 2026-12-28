@@ -26,7 +26,39 @@ for (const name of ['ManagePharmacy2.jsp', 'SelectPharmacy2.jsp']) {
         assert.equal(released, 2);
     });
 }
-test('discontinuation failure keeps the dialog and explains partial persistence instead of signalling success', () => {
+test('a new Discontinue target clears the old answer and refuses an empty reason before posting', () => {
+    const source = fs.readFileSync(path.join(dir, 'SearchDrug3.jsp'), 'utf8');
+    const code = source.slice(source.indexOf('function Discontinue('), source.indexOf('//represcribe long term meds'))
+        .replace(/<%[\s\S]*?%>/g, '42');
+    const fields = {
+        discontinueUI: {style: {}, offsetWidth: 400, offsetHeight: 220},
+        disDrugId: {value: '1'}, disDrug: {}, prescrip_2: {textContent: 'FAKE medication 2'},
+        disReason: {value: 'allergy', focus() {}}, disComment: {value: 'previous comment'},
+        disReasonRequired: {}, discontinueChanged: {},
+    };
+    const requests = [];
+    const context = {
+        document: {getElementById: id => fields[id], documentElement: {clientWidth: 1920}},
+        window: {innerHeight: 580}, ctx: '/carlos',
+        CarlosAjax: {request(url, options) { requests.push(new URLSearchParams(options.postBody)); }},
+    };
+    vm.runInNewContext(code, context);
+    context.Discontinue(null, {id: 'discont_2', getBoundingClientRect: () => ({left: 1700, top: 550, height: 16})});
+    assert.equal(fields.disDrugId.value, '2');
+    assert.equal(fields.disDrug.textContent, 'FAKE medication 2');
+    assert.equal(fields.disReason.value, '');
+    assert.equal(fields.disComment.value, '');
+    context.Discontinue2('2', '', '', fields.disDrug.textContent);
+    assert.equal(requests.length, 0);
+    assert.equal(fields.disReasonRequired.hidden, false);
+    context.Discontinue2(fields.disDrugId.value, 'doseChange', 'FAKE reason', fields.disDrug.textContent);
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].get('drugId'), '2');
+    assert.equal(requests[0].get('reason'), 'doseChange');
+    assert.equal(requests[0].get('comment'), 'FAKE reason');
+});
+
+test('a discontinuation that was rolled back keeps the dialog and says that the drug is still active', () => {
     const source = fs.readFileSync(path.join(dir, 'SearchDrug3.jsp'), 'utf8');
     const start = source.indexOf('function Discontinue2(');
     const code = source.slice(start, source.indexOf('//represcribe long term meds', start))
@@ -35,17 +67,17 @@ test('discontinuation failure keeps the dialog and explains partial persistence 
     const alerts = [];
     const context = {
         ctx: '/carlos', CarlosAjax: {request(url, options) { requests.push(options); }},
-        jsMsg: {discontinueIncomplete: 'review medication and encounter note before retrying'},
+        jsMsg: {discontinueFailed: 'not discontinued, try again'},
         alert: message => alerts.push(message), reportRefusedRequest() {alerts.push('request refused');},
         document: { getElementById() {assert.fail('failure must not hide the dialog or mark the drug discontinued');}},
     };
     vm.runInNewContext(code, context);
     context.Discontinue2('42', 'allergy', 'owned note', 'drug');
-    requests[0].onFailure({status: 500, responseJSON: {error: 'INCOMPLETE_RX_DISCONTINUE'}});
+    requests[0].onFailure({status: 500, responseJSON: {error: 'RX_DISCONTINUE_FAILED'}});
     requests[0].onFailure({status: 403});
     requests[0].onSuccess({status: 200, responseText: '<html>login</html>'});
     requests[0].onSuccess({status: 200, responseText: '{"id":99}'});
-    assert.deepEqual(alerts, ['review medication and encounter note before retrying',
+    assert.deepEqual(alerts, ['not discontinued, try again',
         'request refused', 'request refused', 'request refused']);
 });
 
@@ -59,6 +91,7 @@ test('stale discontinuation shows the reload message while keeping the form and 
     const context = {
         ctx: '/carlos', CarlosAjax: {request(url, options) { request = options; }},
         document: {getElementById(id) {
+            if (id === 'disDrugId') return {value: '42'};
             assert.equal(id, 'discontinueChanged', 'The stale refusal must not alter the form or profile');
             return notice;
         }},
@@ -68,6 +101,31 @@ test('stale discontinuation shows the reload message while keeping the form and 
     context.Discontinue2('42', 'allergy', 'Keep my typed comment', 'drug');
     request.onFailure({status: 409, responseJSON: {error: 'STALE_RX_DISCONTINUE'}});
     assert.equal(notice.hidden, false);
+});
+
+test('an earlier discontinuation can update its own row without closing or flagging another dialog', () => {
+    const source = fs.readFileSync(path.join(dir, 'SearchDrug3.jsp'), 'utf8');
+    const code = source.slice(source.indexOf('function Discontinue2('), source.indexOf('//represcribe long term meds'))
+        .replace(/<%[\s\S]*?%>/g, '42');
+    const fields = {
+        disDrugId: {value: '1'}, discontinueUI: {style: {display: ''}}, discontinueChanged: {hidden: true},
+        rxDate_1: {style: {}}, reRx_1: {style: {}}, del_1: {style: {}}, discont_1: {}, prescrip_1: {style: {}},
+    };
+    let request;
+    let refreshes = 0;
+    const context = {
+        ctx: '/carlos', CarlosAjax: {request(url, options) { request = options; }},
+        document: {getElementById: id => fields[id]}, updateCurrentInteractions() {refreshes++;},
+    };
+    vm.runInNewContext(code, context);
+    context.Discontinue2('1', 'allergy', '', 'FAKE medication 1');
+    fields.disDrugId.value = '2';
+    request.onFailure({status: 409, responseJSON: {error: 'STALE_RX_DISCONTINUE'}});
+    assert.equal(fields.discontinueChanged.hidden, true);
+    request.onSuccess({responseText: '{"id":1,"reason":"allergy"}'});
+    assert.equal(fields.discontinueUI.style.display, '');
+    assert.equal(fields.discont_1.textContent, 'allergy');
+    assert.equal(refreshes, 1);
 });
 
 test('a long-term status conflict reloads the chart version and other failures restore the checkbox', () => {

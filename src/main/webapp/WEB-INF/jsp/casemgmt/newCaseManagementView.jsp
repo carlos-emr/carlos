@@ -32,6 +32,7 @@
 
 
 <%@include file="/WEB-INF/jsp/casemgmt/taglibs.jsp" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 
 
 
@@ -64,6 +65,11 @@
 
 <%@page import="io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver" %>
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
+<%@page import="io.github.carlos_emr.carlos.utility.LocaleUtils" %>
+<%-- The chart includes this page, and an included page does not see the bundle its parent chose. --%>
+<% pageContext.setAttribute("pageLocale", LocaleUtils.resolveBundleLocale(request)); %>
+<fmt:setLocale value="${pageLocale}"/>
+<fmt:setBundle basename="oscarResources"/>
 
 <% java.util.Properties oscarVariables = CarlosProperties.getInstance(); %>
 <c:set var="ctx" value="${pageContext.request.contextPath}" scope="request"/>
@@ -106,6 +112,10 @@
             LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo()));
     if (echartShowOcean) {
 %>
-<div id="ocean_placeholder" style="display:none">
+<fmt:message key="chartspace.chartSpace.oceanUnavailable" var="oceanUnavailable"/>
+<fmt:message key="chartspace.chartSpace.oceanAddressRefused" var="oceanAddressRefused"/>
+<div id="ocean_placeholder" style="display:none"
+     data-unavailable-message="${carlos:forHtmlAttribute(oceanUnavailable)}"
+     data-address-refused-message="${carlos:forHtmlAttribute(oceanAddressRefused)}">
 </div>
 <% } %>

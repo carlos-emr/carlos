@@ -35,7 +35,6 @@ import io.github.carlos_emr.carlos.commn.model.ProviderSitePK;
 import io.github.carlos_emr.carlos.commn.model.Site;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.apache.xml.security.utils.resolver.ResourceResolver;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
@@ -44,10 +43,8 @@ import io.github.carlos_emr.carlos.PMmodule.utility.RoleCache;
 import io.github.carlos_emr.carlos.commn.jobs.OscarJobUtils;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMFixMissingReportHelper;
 import io.github.carlos_emr.carlos.hospitalReportManager.HrmReportRepairDeferredException;
-import io.github.carlos_emr.carlos.integration.mcedt.mailbox.CidPrefixResourceResolver;
 
 import io.github.carlos_emr.carlos.daos.security.SecroleDao;
-import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportMaintenanceService;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportService;
 import io.github.carlos_emr.carlos.documentManager.data.LabAttachmentReference;
@@ -61,7 +58,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 public class ContextStartupListener implements jakarta.servlet.ServletContextListener {
     private static final Logger logger = MiscUtils.getLogger();
-    private static final CarlosProperties oscarProperties = CarlosProperties.getInstance();
 
     private ClinicalStartupCoordinator clinicalStartup;
     private CdsImportMaintenanceService maintenance;
@@ -85,9 +81,6 @@ public class ContextStartupListener implements jakarta.servlet.ServletContextLis
             MiscUtils.setShutdownSignaled(false);
             MiscUtils.registerShutdownHook();
 
-            if (oscarProperties.isPropertyActive("encrypted_xml.remove_cid_prefix")) {
-                ResourceResolver.register(new CidPrefixResourceResolver(), true);
-            }
             maintenance = SpringUtils.getBean(CdsImportMaintenanceService.class);
             clinicalStartup = new ClinicalStartupCoordinator(maintenance::isClinicalAccessBlocked,
                     this::initializeClinicalProcesses);
@@ -179,6 +172,8 @@ public class ContextStartupListener implements jakarta.servlet.ServletContextLis
         new ResourceDatabasePopulator(new ClassPathResource("db/o19/import-rourke-answers.sql"))
                 .execute(Objects.requireNonNull(jdbc.getDataSource()));
         jdbc.update("INSERT INTO property (name, value, provider_no) VALUES (?, 'done', NULL)", marker);
+        io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAllFromSpringContext(
+                io.github.carlos_emr.carlos.config.CacheConfig.PROPERTIES);
     }
 
     private record LinkCounts(long unresolvedLabs, long pendingDhir) {

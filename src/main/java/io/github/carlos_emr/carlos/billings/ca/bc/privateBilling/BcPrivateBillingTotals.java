@@ -36,7 +36,8 @@ import java.util.List;
  * @param grandTotal sum of {@code lineAmount} across line items
  * @param totalPayments sum of {@code lineReceived} across line items
  * @param refunds total refunds applied (currently zero)
- * @param balance remaining balance ({@code grandTotal - totalPayments})
+ * @param adjustments sum of what the clinic wrote off (positive) or added (negative) itself
+ * @param balance remaining balance ({@code grandTotal - totalPayments - adjustments})
  * @since 2026-12-19
  */
 public record BcPrivateBillingTotals(
@@ -45,6 +46,7 @@ public record BcPrivateBillingTotals(
         BigDecimal grandTotal,
         BigDecimal totalPayments,
         BigDecimal refunds,
+        BigDecimal adjustments,
         BigDecimal balance) {
 
     private static final BigDecimal ZERO = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
@@ -60,6 +62,7 @@ public record BcPrivateBillingTotals(
         BigDecimal totalGst = ZERO;
         BigDecimal grandTotal = ZERO;
         BigDecimal totalPayments = ZERO;
+        BigDecimal adjustments = ZERO;
 
         if (items != null) {
             for (BcPrivateBillingLineItem item : items) {
@@ -73,16 +76,18 @@ public record BcPrivateBillingTotals(
                 totalGst = totalGst.add(gst);
                 grandTotal = grandTotal.add(amount);
                 totalPayments = totalPayments.add(received);
+                adjustments = adjustments.add(item.adjustments() != null ? item.adjustments() : ZERO);
             }
         }
 
-        BigDecimal balance = grandTotal.subtract(totalPayments);
+        BigDecimal balance = grandTotal.subtract(totalPayments).subtract(adjustments);
         return new BcPrivateBillingTotals(
                 subtotal.setScale(2, RoundingMode.HALF_UP),
                 totalGst.setScale(2, RoundingMode.HALF_UP),
                 grandTotal.setScale(2, RoundingMode.HALF_UP),
                 totalPayments.setScale(2, RoundingMode.HALF_UP),
                 ZERO,
+                adjustments.setScale(2, RoundingMode.HALF_UP),
                 balance.setScale(2, RoundingMode.HALF_UP));
     }
 }

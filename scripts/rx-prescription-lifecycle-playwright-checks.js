@@ -191,11 +191,11 @@ async function workflow(s) {
     h.assert(matched === 1, `The allergy check did not report this run's ${ALLERGEN} allergy as a match (matches ${matched}, `
       + `results ${(payload.results || []).length}, unchecked ${(payload.unchecked || []).length}, complete ${payload.checkComplete}, `
       + `failed ${payload.checkFailed === true}, disabled ${payload.disabled === true})`);
-    const alert = rx.locator("table[id^='alleg_tbl_']").first();
+    const alert = rx.locator("[data-rx-allergy]").first();
     await alert.waitFor({ state: 'visible', timeout: TIMEOUT });
     await alert.getByText(reaction, { exact: false }).waitFor({ state: 'visible', timeout: TIMEOUT });
     h.assert((await alert.innerText()).toUpperCase().includes(ALLERGEN), `The allergy alert does not name ${ALLERGEN}`);
-    const card = rx.locator('fieldset').filter({ has: rx.locator("table[id^='alleg_tbl_']") }).first();
+    const card = rx.locator('fieldset').filter({ has: rx.locator("[data-rx-allergy]") }).first();
     await card.locator("a[onclick^='removePrescribingDrug']").first().click();
     await card.waitFor({ state: 'detached', timeout: TIMEOUT });
     h.assert(await rx.locator('[id^="drugName_"]').count() === 0, 'Removing the card left a staged drug');

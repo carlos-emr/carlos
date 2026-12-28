@@ -36,6 +36,7 @@ def comparison(root, base, head):
 # Keep test-only scripts outside this set; the adapter tests also reconcile the
 # scripts named by debian/rules so a new build input cannot silently escape.
 RELEASE_BUILD_INPUTS = frozenset({
+    "scripts/build/GenerateJdbcRows.java",
     "scripts/build-demo-additive.sh",
     "scripts/check-demo-additive.sh",
     "scripts/schema-contract.py",
@@ -44,6 +45,7 @@ RELEASE_BUILD_INPUTS = frozenset({
     "scripts/migration/o19/export-medication-floats.py",
     "scripts/migration/o19/generate_manifests.py",
     "scripts/ci/check-release-base-image.sh",
+    "scripts/ci/installed_o19_manifests.py",
     # Every release Maven build refuses a download whose SHA-512 is not on this list.
     "scripts/maven_trusted_checksums.py",
     # The release builds' Maven, and the mirror it may use with the list above enforced.

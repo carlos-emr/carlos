@@ -63,6 +63,8 @@
 
         <action name="logout" class="io.github.carlos_emr.carlos.login.Logout2Action">
             <result name="success" type="redirect">/index</result>
+            <!-- Forwards: the page reads request attributes that a redirect would lose. -->
+            <result name="brokerLogoutDeferred">/WEB-INF/jsp/login/logout.jsp</result>
         </action>
         <action name="login" class="io.github.carlos_emr.carlos.login.Login2Action">
             <result name="provider" type="redirect">/provider/providercontrol</result>

@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -20,7 +20,7 @@
     Magenta Health
     Toronto, Ontario, Canada
 
-    SPDX-License-Identifier: GPL-2.0-or-later
+    SPDX-License-Identifier: GPL-3.0-or-later
 --%>
 <%@ page import="java.util.*" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
@@ -124,7 +124,8 @@
                     <td>${carlos:forHtml(labResult.sex)}</td>
                     <td><c:if test="${labResult.resultStatus == 'A'}"><fmt:message key="inboxhub.list.abnormal"/></c:if></td>
                     <td>${carlos:forHtml(labResult.label == 'null' ? '' : labResult.label)}</td>
-                    <td>${carlos:forHtml(labResult.dateTime)}${labResult.document ? ' / ' : ''}${carlos:forHtml(labResult.document ? labResult.lastUpdateDate : '')}</td>
+                    <%-- The table sorts by data-order: a hospital report can show a year alone or no date. --%>
+                    <td data-order="${carlos:forHtmlAttribute(labResult.dateTimeOrder)}">${carlos:forHtml(labResult.dateTime)}${labResult.document ? ' / ' : ''}${carlos:forHtml(labResult.document ? labResult.lastUpdateDate : '')}</td>
                     <td>${carlos:forHtml(labResult.requestingClient)}</td>
                     <td>${carlos:forHtml(labResult.document ? labResult.discipline : labResult.disciplineDisplayString)}</td>
                     <td>${carlos:forHtml(labResult.reportStatus)}</td>

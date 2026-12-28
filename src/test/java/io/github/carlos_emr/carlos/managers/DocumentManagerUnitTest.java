@@ -511,6 +511,30 @@ class DocumentManagerUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        @DisplayName("should leave out documents restricted to a program the reader does not work in")
+        void shouldLeaveOutDocuments_whenRestrictedToAnotherProgram() {
+            grantDocumentsReadPrivilege();
+            when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+            ProgramManager2 programs = createAndRegisterMock(ProgramManager2.class);
+            io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider own =
+                    new io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider();
+            own.setProgramId(10L);
+            when(programs.getProgramDomain(loggedInInfo, "999998")).thenReturn(List.of(own));
+            Document open = createTestDocument(1, "open.pdf");
+            Document ownProgram = createTestDocument(2, "own.pdf");
+            ownProgram.setRestrictToProgram(true);
+            ownProgram.setProgramId(10);
+            Document otherProgram = createTestDocument(3, "other.pdf");
+            otherProgram.setRestrictToProgram(true);
+            otherProgram.setProgramId(11);
+            when(mockDocumentDao.findByDemographicAndDoctype(100, DocumentDao.DocumentType.ECONSULT))
+                    .thenReturn(List.of(open, ownProgram, otherProgram));
+
+            assertThat(manager.getDemographicDocumentsByDocumentType(loggedInInfo, 100, DocumentDao.DocumentType.ECONSULT))
+                    .containsExactly(open, ownProgram);
+        }
+
+        @Test
         @DisplayName("should throw RuntimeException when documents read privilege denied")
         void shouldThrowException_whenDocumentsReadDenied() {
             denyDocumentsReadPrivilege();

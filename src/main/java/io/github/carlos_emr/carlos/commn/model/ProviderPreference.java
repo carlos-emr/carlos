@@ -50,8 +50,22 @@ import io.github.carlos_emr.CarlosProperties;
 @Entity
 public class ProviderPreference extends AbstractModel<String> implements Serializable {
 
+    /**
+     * Capacity of the default diagnostic code column, in characters. Outside strict SQL mode the
+     * database drops the end of a longer code without an error, and what is left can be another valid
+     * code, so callers must refuse it.
+     */
+    public static final int DEFAULT_DX_CODE_MAX_LENGTH = 4;
+
     @Embeddable
     public static class QuickLink {
+        /**
+         * Capacity of the two columns, in characters. Outside strict SQL mode the database drops the
+         * end of a longer text without an error, so callers must refuse it.
+         */
+        public static final int NAME_MAX_LENGTH = 64;
+        public static final int URL_MAX_LENGTH = 255;
+
         private String name;
         private String url;
 
@@ -112,11 +126,14 @@ public class ProviderPreference extends AbstractModel<String> implements Seriali
         }
     }
 
+    private static final int DEFAULT_SLOT_MINUTES = 15;
+    private static final int MAX_SLOT_MINUTES = 120;
+
     @Id
     private String providerNo;
     private Integer startHour = 8;
     private Integer endHour = 18;
-    private Integer everyMin = 15;
+    private Integer everyMin = DEFAULT_SLOT_MINUTES;
     private String myGroupNo = null;
     private String colourTemplate = "deepblue";
     private String newTicklerWarningWindow = "disabled";
@@ -192,6 +209,17 @@ public class ProviderPreference extends AbstractModel<String> implements Seriali
 
     public void setEndHour(Integer endHour) {
         this.endHour = endHour;
+    }
+
+    /**
+     * The length of a provider's schedule slots, which a booking that states no length takes.
+     *
+     * @param stored the provider's saved preferences, or {@code null} when there are none
+     * @return the saved length when a schedule can use it (1 to 120 minutes), otherwise 15
+     */
+    public static int slotMinutes(ProviderPreference stored) {
+        Integer saved = stored == null ? null : stored.everyMin;
+        return saved == null || saved < 1 || saved > MAX_SLOT_MINUTES ? DEFAULT_SLOT_MINUTES : saved;
     }
 
     public Integer getEveryMin() {
@@ -294,6 +322,11 @@ public class ProviderPreference extends AbstractModel<String> implements Seriali
         this.defaultDoNotDeleteBilling = defaultDoNotDeleteBilling;
     }
 
+    /** Whether the column can hold the whole default diagnostic code. */
+    public static boolean defaultDxCodeFits(String code) {
+        return code == null || code.length() <= DEFAULT_DX_CODE_MAX_LENGTH;
+    }
+
     public String getDefaultDxCode() {
         return defaultDxCode;
     }
@@ -304,6 +337,62 @@ public class ProviderPreference extends AbstractModel<String> implements Seriali
 
     public Collection<QuickLink> getAppointmentScreenQuickLinks() {
         return appointmentScreenQuickLinks;
+    }
+
+    /**
+     * Returns a detached deep copy of {@code source} with independent copies of {@code lastUpdated}
+     * and all three element collections, or {@code null} when {@code source} is {@code null}.
+     *
+     * @param source ProviderPreference entity to copy, may be {@code null}
+     * @return ProviderPreference detached deep copy, or {@code null}
+     */
+    public static ProviderPreference copyOf(ProviderPreference source) {
+        if (source == null) {
+            return null;
+        }
+        ProviderPreference copy = new ProviderPreference();
+        copy.providerNo = source.providerNo;
+        copy.startHour = source.startHour;
+        copy.endHour = source.endHour;
+        copy.everyMin = source.everyMin;
+        copy.myGroupNo = source.myGroupNo;
+        copy.colourTemplate = source.colourTemplate;
+        copy.newTicklerWarningWindow = source.newTicklerWarningWindow;
+        copy.defaultServiceType = source.defaultServiceType;
+        copy.defaultCaisiPmm = source.defaultCaisiPmm;
+        copy.defaultNewOscarCme = source.defaultNewOscarCme;
+        copy.printQrCodeOnPrescriptions = source.printQrCodeOnPrescriptions;
+        copy.appointmentScreenLinkNameDisplayLength = source.appointmentScreenLinkNameDisplayLength;
+        copy.defaultDoNotDeleteBilling = source.defaultDoNotDeleteBilling;
+        copy.defaultDxCode = source.defaultDxCode;
+        copy.defaultBillingLocation = source.defaultBillingLocation;
+        copy.lastUpdated = source.lastUpdated == null ? null : new Date(source.lastUpdated.getTime());
+
+        copy.appointmentScreenForms = source.appointmentScreenForms == null
+                ? new HashSet<>()
+                : new HashSet<>(source.appointmentScreenForms);
+
+        HashSet<EformLink> eformCopies = new HashSet<>();
+        if (source.appointmentScreenEForms != null) {
+            for (EformLink link : source.appointmentScreenEForms) {
+                if (link != null) {
+                    eformCopies.add(new EformLink(link.getAppointmentScreenEForm(), link.geteFormName()));
+                }
+            }
+        }
+        copy.appointmentScreenEForms = eformCopies;
+
+        HashSet<QuickLink> quickLinkCopies = new HashSet<>();
+        if (source.appointmentScreenQuickLinks != null) {
+            for (QuickLink link : source.appointmentScreenQuickLinks) {
+                if (link != null) {
+                    quickLinkCopies.add(new QuickLink(link.getName(), link.getUrl()));
+                }
+            }
+        }
+        copy.appointmentScreenQuickLinks = quickLinkCopies;
+
+        return copy;
     }
 
 }

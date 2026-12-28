@@ -830,7 +830,8 @@ public class RxDrugRef {
     private Object callWebserviceLite(String procedureName, Vector params, Object noResult, Duration timeout) throws Exception {
         try {
             SimpleXmlRpcClient server = new SimpleXmlRpcClient(server_url);
-            return server.execute(procedureName, params, timeout);
+            return timeout == null ? server.execute(procedureName, params)
+                    : server.execute(procedureName, params, timeout);
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
             throw new Exception("DrugRef: call interrupted for procedure '" + procedureName + "'");

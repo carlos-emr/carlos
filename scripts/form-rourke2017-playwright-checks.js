@@ -29,9 +29,12 @@
  *      plain Save redirect is checked with both legacy and extensionless
  *      form links; both must render the stored values as HTML;
  *   4. reopens the latest form through forwardshortcutname?formId=latest and
- *      asserts the values render back.
+ *      asserts the values render back;
+ *   5. on a new Rourke 2017 and a new Rourke 2020 form, presses Print right
+ *      after typing and again after an autosave: the record Print asks for
+ *      must hold the typed text, and its PDF must show it (pdftotext).
  *
- * The patient is a FAKE one this check creates (lib/owned-patient.js: last name = a FAKE-PW run marker). Every formRourke2017 row
+ * The patient is a FAKE one this check creates (lib/owned-patient.js: last name = a FAKE-PW run marker). Every formRourke2017 and formRourke2020 row
  * created for it during the run (the form also autosaves every 10 seconds), the 434 form_boolean_value rows the application keeps
  * for each saved form (keyed by form name and form id, so nothing but a delete by those finds them), and the patient are deleted
  * in a finally. It used to run on DEMO patient 1 and delete only the form row, which left the 434 checkbox rows behind per run.
@@ -47,6 +50,7 @@ const legacyHarness=require('./lib/legacy-check');
 const { chromium } = require('playwright');
 const { shouldIgnoreHttpsErrors } = require('./lib/playwright-harness');
 const { createOwnedPatient, newOwnedMarker, removeOwnedPatient } = require('./lib/owned-patient');
+const { pdfTextBuffer, requirePoppler, squash } = require('./lib/export-content-helpers');
 const { execFileSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
@@ -115,6 +119,7 @@ function sqlRows(query) {
 }
 
 let formHighWater = 0;
+let form2020HighWater = 0;
 function newFormRows() {
   return sqlRows(`SELECT ID, c_pName, c_birthDate, c_length, p1_date1w, p1_ht1w, p1_wt1w, p1_hc1w, provider_no FROM formRourke2017 WHERE demographic_no=${Number(demographicNo)} AND ID > ${formHighWater} ORDER BY ID`)
     .map(([id, name, dob, length, date1w, ht1w, wt1w, hc1w, provider]) => ({ id, name, dob, length, date1w, ht1w, wt1w, hc1w, provider }));
@@ -123,16 +128,32 @@ function newFormRows() {
 const ownedSql = { value: (query) => sql(query), execute: (query) => { sql(query); } };
 function cleanupRows() {
   if (demographicNo === null) return;
-  const ids = newFormRows().map((row) => Number(row.id));
-  if (ids.length) {
-    // The checkbox values are keyed by form name and id, and the id alone is shared with the other forms.
-    sql(`DELETE FROM form_boolean_value WHERE form_name='formRourke2017' AND form_id IN (${ids.join(',')})`);
-  }
-  for (const id of ids) {
-    sql(`DELETE FROM formRourke2017 WHERE ID=${id}`);
+  for (const [table, highWater] of [['formRourke2017', formHighWater], ['formRourke2020', form2020HighWater]]) {
+    const ids = sqlRows(`SELECT ID FROM ${table} WHERE demographic_no=${Number(demographicNo)} AND ID > ${highWater}`).map(([id]) => Number(id));
+    if (ids.length) {
+      // The checkbox values are keyed by form name and id, and the id alone is shared with the other forms.
+      sql(`DELETE FROM form_boolean_value WHERE form_name='${table}' AND form_id IN (${ids.join(',')})`);
+    }
+    for (const id of ids) {
+      sql(`DELETE FROM ${table} WHERE ID=${id}`);
+    }
   }
   // Everything else left for the patient (the chart's rows), then the patient, by its key.
-  removeOwnedPatient(ownedSql, demographicNo, ownedMarker, { extra: [['formRourke2017', 'demographic_no']] });
+  removeOwnedPatient(ownedSql, demographicNo, ownedMarker, { extra: [['formRourke2017', 'demographic_no'], ['formRourke2020', 'demographic_no']] });
+}
+
+/** Presses Print and returns the text of the PDF of the record that Print asked for. */
+async function printedText(context, page, edition) {
+  const isPrint = (request) => request.method() === 'POST' && /[?&]submit=printAllJasperReport/.test(request.url());
+  const asked = context.waitForEvent('request', { predicate: isPrint, timeout: 60000 });
+  await page.locator('#tab-cp1 input[type="submit"][value="Print"]').first().click({ noWaitAfter: true });
+  const formId = new URLSearchParams((await asked).postData() || '').get('formId');
+  assert(/^[1-9]\d*$/.test(formId || ''), `Rourke ${edition} Print asked for record ${formId}, which is no stored record`);
+  const pages = [1, 2, 3, 4].map((number) => `&__cfgfile=${edition === '2017' ? 'rourke' : 'Rourke'}${edition}printCfgPg${number}`).join('');
+  const answer = await context.request.get(`${config.baseUrl}/form/formname?submit=printAllJasperReport&form_class=Rourke${edition}`
+    + `&demographic_no=${encodeURIComponent(demographicNo)}&formId=${formId}${pages}`);
+  assert(answer.status() === 200, `the PDF of Rourke ${edition} record ${formId} answered HTTP ${answer.status()}`);
+  return squash(pdfTextBuffer(await answer.body()));
 }
 
 async function openForm(context, recorder, label, appPath) {
@@ -174,12 +195,14 @@ function runCleanup() {
 // Signals unwind through the shared entry point and the existing finally below.
 
 legacyHarness.runLegacyCheck('form-rourke2017',async({cancellation})=>{
+  requirePoppler('pdftotext');
   const recorder = createRecorder();
   initMysqlDefaults();
   // Staging and the browser launch sit inside the protected scope so a failure in
   // either still reaches the fixture cleanup below.
   try {
     formHighWater = Number(sql('SELECT IFNULL(MAX(ID), 0) FROM formRourke2017'));
+    form2020HighWater = Number(sql('SELECT IFNULL(MAX(ID), 0) FROM formRourke2020'));
     // The patient first, so a failure anywhere below still reaches cleanupRows() through runCleanup().
     const ownedProvider = sql(`SELECT provider_no FROM security WHERE user_name='${config.testUser.replace(/'/g, "''")}'`);
     assert(ownedProvider, 'the configured test login has no provider');
@@ -280,11 +303,31 @@ legacyHarness.runLegacyCheck('form-rourke2017',async({cancellation})=>{
     await page.close();
     cancellation?.throwIfCancelled();
 
+    // 5. The PDF is made from the stored record, so Print must first store what is on the page.
+    for (const edition of ['2017', '2020']) {
+      const printing = await openForm(context, recorder, `rourke-print-${edition}`, `/form/formrourke${edition}complete?demographic_no=${encodeURIComponent(demographicNo)}&formId=0&provNo=${encodeURIComponent(providerNo)}`);
+      cancellation?.throwIfCancelled();
+      const concern = printing.locator('#p1_pConcern1w');
+      await concern.fill('FAKE typed before Print');
+      let text = await printedText(context, printing, edition);
+      cancellation?.throwIfCancelled();
+      assert(text.includes(squash('FAKE typed before Print')), `Rourke ${edition} Print left out the text typed just before it`);
+      await concern.fill('FAKE autosaved text');
+      await printing.waitForFunction(() => /^Autosaved at [^.]*$/.test(document.getElementsByName('saveMessageDiv')[0].innerText)
+        && !formsTimedAutosaver.changed, null, { timeout: 60000 });
+      cancellation?.throwIfCancelled();
+      text = await printedText(context, printing, edition);
+      cancellation?.throwIfCancelled();
+      assert(text.includes(squash('FAKE autosaved text')), `Rourke ${edition} Print left out the autosaved text`);
+      await printing.close();
+      cancellation?.throwIfCancelled();
+    }
+
     const consoleIssues = recorder.consoleIssues;
     assertNoPageErrors(recorder);
     assert(recorder.badResponses.length === 0, `unexpected HTTP errors: ${JSON.stringify(recorder.badResponses, null, 2)}`);
     assert(consoleIssues.length === 0, `unexpected console issues: ${JSON.stringify(consoleIssues, null, 2)}`);
-    console.log(`PASS Rourke 2017 form saved (ID ${saved.id}) and reopened for demographic ${demographicNo}; ${confirms.length} confirm prompt(s) answered`);
+    console.log(`PASS Rourke 2017 form saved (ID ${saved.id}) and reopened for demographic ${demographicNo}; the 2017 and 2020 forms printed what was on the page; ${confirms.length} confirm prompt(s) answered`);
   } catch (error) {
     console.error(`FAIL Rourke 2017 form check: ${error.stack || error.message}`);
     console.error(JSON.stringify(buildFailureDetails(recorder), null, 2));

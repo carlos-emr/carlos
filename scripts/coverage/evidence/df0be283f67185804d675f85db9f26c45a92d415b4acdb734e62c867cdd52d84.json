@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "eeddc3fd7b206c8af00adbad509911e5b9e42c12",
+  "comparisonSha256": "03e251e1cf1860de1f9d39c289d42e157405da12f6a578a97dd2a73e538d0275",
+  "baselineCommit": "cfe1ba934c4d92095c45f5f1be0fcedba4cccc9f",
+  "baselineSourceTree": "eeddc3fd7b206c8af00adbad509911e5b9e42c12",
+  "baselineReportSha256": "8c91d875bb83fe2c02fe8064f4df1b5f70bbad1e613a006c3d8b99729cb5f098",
+  "baselineLane": "Local JaCoCo run at cfe1ba934c (OpenJDK 25.0.3): Focused mvn -o -Dtest=<selected classes> jacoco:prepare-agent surefire:test runs for OLIS versioned chart lookup, lab routing, parser, lab copies, web and ingestion checks followed by mvn jacoco:report. Focused run for #7555 across 8 test classes. No zero-floor waiver is added.",
+  "baselineTestCounts": {
+    "tests": 542,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Surefire testcase elements across the hashed XML reports.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.commn.dao.LabRoutingLookupDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.integration.olis.ingest.OlisInboxIngestionServiceUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.ingest.OlisLaboratoryCopyUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.ingest.OlisMeasurementFilingIntegrationTest",
+    "io.github.carlos_emr.carlos.integration.olis.ingest.OlisPatientResolverIntegrationTest",
+    "io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirAndHl7ParserUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.parser.OlisPublishedHl7ReplyUnitTest",
+    "io.github.carlos_emr.carlos.integration.olis.web.OlisWebActionsUnitTest"
+  ],
+  "baselineTestReportsSha256": "8a6de5a3022c17547b7d6bb97cfb01245220cb69141276bb60cc1169098791be",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/LabRoutingLookupDao.java": {
+      "lines": 88.76404494382022,
+      "instructions": 89.43533697632058,
+      "branches": 80.0,
+      "sourceBlob": "7c87f2b46ebc79ededc83fad1f7ba45b49adb7d2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/ingest/OlisPatientResolver.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "739bab104f76623249f092902c78386fe3f70a85"
+    }
+  }
+}

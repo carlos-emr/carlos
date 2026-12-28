@@ -44,7 +44,7 @@ import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import javax.sql.DataSource;
-import org.apache.commons.dbcp2.BasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -221,7 +221,7 @@ class TeleplanBatchSendServiceIntegrationTest extends CarlosTestBase {
 
     /** Closes the pool's idle sessions, so the next ones open with the database's current default lock wait. */
     private void renewPooledSessions() throws Exception {
-        if (!(dataSource instanceof BasicDataSource pool)) {
+        if (!(dataSource instanceof CarlosDataSource pool)) {
             return;
         }
         List<Connection> idle = new ArrayList<>();

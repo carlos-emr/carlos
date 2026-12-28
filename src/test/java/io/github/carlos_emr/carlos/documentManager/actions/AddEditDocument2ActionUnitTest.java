@@ -28,11 +28,13 @@ import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentStorageDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderInboxRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentExtraReviewerDao;
 import io.github.carlos_emr.carlos.commn.model.CtlDocument;
 import io.github.carlos_emr.carlos.commn.model.CtlDocumentPK;
 import io.github.carlos_emr.carlos.commn.model.DocumentStorage;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.dao.TicklerLinkDao;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
@@ -107,6 +109,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -1155,6 +1158,39 @@ class AddEditDocument2ActionUnitTest extends CarlosUnitTestBase {
             }
             Files.deleteIfExists(documentDir);
         }
+    }
+
+    @ParameterizedTest(name = "providers={0} goes to the inbox of {1}")
+    @org.junit.jupiter.params.provider.CsvSource({"101,101", "0,0", "-2,0", "'',0", "999,0"})
+    @DisplayName("should file an html5 upload under Unassigned when its provider does not exist")
+    void shouldFileHtml5UploadUnderUnassigned_whenProviderDoesNotExist(String posted, String inbox,
+            @org.junit.jupiter.api.io.TempDir Path documentDir) throws Exception {
+        tempUploadFile = File.createTempFile("add-edit-document", ".txt");
+        Files.writeString(tempUploadFile.toPath(), "FAKE content");
+        bindDocFileUpload(tempUploadFile, "FAKE-upload.txt", "text/plain");
+        request.setParameter("providers", posted);
+        lenient().when(mockProviderDao.getProvider("101")).thenReturn(new Provider("101"));
+        ProviderInboxRoutingDao inboxes = mock(ProviderInboxRoutingDao.class);
+        WebApplicationContext context = mock(WebApplicationContext.class);
+        when(context.getBean(ProviderInboxRoutingDao.class)).thenReturn(inboxes);
+        request.getSession().getServletContext()
+                .setAttribute(WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, context);
+        String originalDocumentDir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
+        CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documentDir.toString());
+
+        try (MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class, CALLS_REAL_METHODS)) {
+            eDocUtilMock.when(() -> EDocUtil.addDocumentSQL(any(EDoc.class))).thenReturn("321");
+
+            assertThat(action.html5MultiUpload()).isEqualTo(ActionSupport.NONE);
+        } finally {
+            if (originalDocumentDir == null) {
+                CarlosProperties.getInstance().remove("DOCUMENT_DIR");
+            } else {
+                CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", originalDocumentDir);
+            }
+        }
+        verify(inboxes).addToProviderInbox(inbox, 321, "DOC");
+        verifyNoMoreInteractions(inboxes);
     }
 
     @Test

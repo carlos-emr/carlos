@@ -268,7 +268,8 @@ public interface CaseManagementManager {
 
     /**
      * Atomically replaces the draft for one provider, patient and program. A failed replacement
-     * rolls back deletion of the previous draft.
+     * rolls back deletion of the previous draft. Text the provider typed for an older version of
+     * another note ({@link #getNewerRevision}) is kept.
      *
      * @param providerNo String identifying the provider who owns the draft
      * @param demographicNo String containing the patient identifier
@@ -316,11 +317,39 @@ public interface CaseManagementManager {
     <T> T saveWithOwnedNoteLock(CasemgmtNoteLock observed, java.util.concurrent.Callable<T> save,
                                 java.util.function.Function<T, Long> savedNoteId) throws Exception;
 
+    /**
+     * Removes the provider's drafts for one patient and program, for New Note and for clients that
+     * name no draft. Text typed for an older version of a note ({@link #getNewerRevision}) is kept;
+     * only {@link #discardTmpSave} removes it.
+     */
     public void deleteTmpSave(String providerNo, String demographicNo, String programId);
 
     void discardTmpSave(String providerNo, String demographicNo, String programId, int draftId);
 
     public CaseManagementTmpSave getTmpSave(String providerNo, String demographicNo, String programId);
+
+    /**
+     * The provider's latest draft of one note, also when {@link #getTmpSave} restores a draft of
+     * another note because that one was stored later. Every chart window stores drafts of its own.
+     *
+     * @param noteId the newest version of the note
+     * @return a draft of that version, or else one of an earlier version ({@link #getNewerRevision});
+     *         null when there is none
+     * @since 2026-12-25
+     */
+    CaseManagementTmpSave getTmpSaveOfNote(String providerNo, String demographicNo, String programId, long noteId);
+
+    /**
+     * The newest revision of the note a draft was typed for, when the note was revised after the
+     * draft's own version. A draft on such an older version can no longer be saved there: every
+     * save is refused with {@link StaleNoteRevisionException}.
+     *
+     * @param draft an unsaved chart draft
+     * @return the newest revision, or null when the draft's note is current, was a new note, no
+     *         longer exists or does not belong to the draft's patient
+     * @since 2026-12-24
+     */
+    CaseManagementNote getNewerRevision(CaseManagementTmpSave draft);
 
     public CaseManagementTmpSave restoreTmpSave(String providerNo, String demographicNo, String programId);
 

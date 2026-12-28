@@ -312,6 +312,17 @@ class ConvertToEdocRenderUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldPreserveDefaultRoot_whenParsingWithExplicitRoot() {
+        ConvertToEdoc.setWebappRoot(directory.toString());
+        String otherRoot = directory.resolve("other").toString();
+
+        ConvertToEdoc.getDocument("<p>one</p>", otherRoot);
+        assertThat(ConvertToEdoc.webappRoot()).isEqualTo(directory.toString());
+        ConvertToEdoc.tidyDocument("<p>two</p>", null);
+        assertThat(ConvertToEdoc.webappRoot()).isEqualTo(directory.toString());
+    }
+
+    @Test
     @DisplayName("should isolate per-call webapp roots across concurrent renders without global serialization")
     void shouldIsolateWebappRoots_acrossConcurrentRenders() throws Exception {
         Path rootA = Files.createDirectory(directory.resolve("webapp-a"));

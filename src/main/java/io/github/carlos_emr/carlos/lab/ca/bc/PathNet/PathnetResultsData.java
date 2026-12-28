@@ -338,6 +338,7 @@ public class PathnetResultsData {
     }
 
     public int findPathnetAdnormalResults(String labId) {
-        return hl7ObxDao.findByMessageIdAndAbnormalFlags(ConversionUtils.fromIntString(labId), Arrays.asList(new String[]{"A", "H", "HH", "L"})).size();
+        return hl7ObxDao.findByMessageIdAndAbnormalFlags(ConversionUtils.fromIntString(labId),
+                Arrays.asList("A", "AA", "H", "HH", "L", "LL", "<", ">")).size();
     }
 }

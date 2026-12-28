@@ -265,6 +265,15 @@ class BillingOnReviewViewModelAssemblerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldOfferTheProvinceSymbol_inTheAddressToBill() {
+        Demographic patient = new Demographic();
+        patient.setCity("Toronto");
+        patient.setProvince("CA-ON");
+
+        assertThat(BillingOnReviewViewModelAssembler.buildPatientAddress(patient)).contains("\nToronto, ON\n");
+    }
+
+    @Test
     void shouldLoadProviderOhip_whenXmlProviderProvided() {
         Provider p = new Provider();
         p.setOhipNo("OHIP1");

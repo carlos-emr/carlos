@@ -1,0 +1,14 @@
+{
+  "format": 1,
+  "language": "en",
+  "messages": {
+    "ageAtVisit": "{years} years old at this visit",
+    "byLetter": "Letter",
+    "byTelephone": "Telephone",
+    "notChosen": "Not chosen",
+    "noBirthDate": "The chart has no date of birth.",
+    "changeNoteNeeded": "Describe what has changed.",
+    "visitDateHint": "The day on which the patient was seen",
+    "visitAfterToday": "The date of the visit is after today."
+  }
+}

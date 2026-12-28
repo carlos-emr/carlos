@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/web/PageTexts.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 95.74468085106383,
+    "branches": 75.0,
+    "missedLines": [],
+    "missedBranchLines": [
+      56,
+      58
+    ],
+    "executableLines": 9,
+    "sourceBlob": "c29bb8adcf8d77f708973587ef4d586c41b40474"
+  },
+  "evidenceSha256": "49a207c67316c1168c70cc9e3f9c57b18bd48993c31c82d1de687a051bea67b4"
+}

@@ -116,4 +116,23 @@ public class DiagnosticCode extends AbstractCodeSystemModel<Integer> implements 
         setDiagnosticCode(code);
     }
 
+    /**
+     * Returns a detached copy of {@code source}, or {@code null} when {@code source} is {@code null}.
+     *
+     * @param source DiagnosticCode entity to copy, may be {@code null}
+     * @return DiagnosticCode detached copy, or {@code null}
+     */
+    public static DiagnosticCode copyOf(DiagnosticCode source) {
+        if (source == null) {
+            return null;
+        }
+        DiagnosticCode copy = new DiagnosticCode();
+        copy.id = source.id;
+        copy.diagnosticCode = source.diagnosticCode;
+        copy.description = source.description;
+        copy.status = source.status;
+        copy.region = source.region;
+        return copy;
+    }
+
 }

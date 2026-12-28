@@ -44,6 +44,11 @@
         }
         return 2000 + jitter;
     }
+    // The next page no longer shows a warning about the saved form, so its reader decides when to go on.
+    if (document.getElementById('eform-render-capacity-notice')) {
+        status.textContent = form.dataset.cancelledMessage;
+        return;
+    }
     // The server emits this page only for a typed pre-admission refusal. Each later
     // busy page may wait again; network failures and other server responses cannot.
     timer = window.setTimeout(() => {

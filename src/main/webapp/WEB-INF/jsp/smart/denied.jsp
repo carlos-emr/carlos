@@ -21,9 +21,10 @@
   https://github.com/carlos-emr/carlos
 --%>
 <%--
-  Explain a SMART-on-FHIR authorization that ended without approval (session/chart mismatch or
-  clinical access paused during CDS maintenance) and return the browser to the validated callback.
-  FhirSmartAuthorizeFilter supplies smartDeniedReturn and optional smartDeniedReason ("Paused").
+  Explain why CARLOS ended a SMART-on-FHIR authorization. The browser stays here until the clinician
+  presses the button, which returns to the validated callback with the refusal.
+  FhirSmartAuthorizeFilter supplies smartDeniedReturn and smartDeniedReason: Paused (maintenance),
+  Mfa (signed in without MFA), OneId (ONE ID sign-in ended), OtherUser or Chart.
   @since 2026-12-21
 --%>
 <%@ page contentType="text/html; charset=UTF-8" session="false" %>
@@ -41,7 +42,20 @@
     </c:when>
     <c:otherwise>
         <fmt:message key="smart.denied.title" var="deniedTitle"/>
-        <fmt:message key="smart.denied.msgMismatch" var="deniedMessage"/>
+        <c:choose>
+            <c:when test="${smartDeniedReason eq 'Mfa'}">
+                <fmt:message key="smart.denied.msgMfa" var="deniedMessage"/>
+            </c:when>
+            <c:when test="${smartDeniedReason eq 'OneId'}">
+                <fmt:message key="smart.denied.msgOneId" var="deniedMessage"/>
+            </c:when>
+            <c:when test="${smartDeniedReason eq 'OtherUser'}">
+                <fmt:message key="smart.denied.msgOtherUser" var="deniedMessage"/>
+            </c:when>
+            <c:otherwise>
+                <fmt:message key="smart.denied.msgChart" var="deniedMessage"/>
+            </c:otherwise>
+        </c:choose>
     </c:otherwise>
 </c:choose>
 <!doctype html>
@@ -57,11 +71,9 @@
     <h1><carlos:encode value="${deniedTitle}"/></h1>
     <p><carlos:encode value="${deniedMessage}"/></p>
     <a id="return-to-client" class="btn btn-secondary"
-       href="${carlos:forHtmlAttribute(smartDeniedReturn)}"
-       data-redirect-url="${carlos:forHtmlAttribute(smartDeniedReturn)}" rel="noreferrer">
+       href="${carlos:forHtmlAttribute(smartDeniedReturn)}" rel="noreferrer">
         <fmt:message key="smart.denied.linkReturn"/>
     </a>
 </main>
-<script defer src="<c:url value='/js/integration/ereferral-ui.js'/>"></script>
 </body>
 </html>

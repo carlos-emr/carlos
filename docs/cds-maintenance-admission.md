@@ -23,8 +23,8 @@ owner's lifetime. Ordinary guarded SQL takes a shared lock on `clinical-maintena
 transaction; autocommit clinical statements receive a bounded statement transaction. Autocommit
 query admission ends when its result closes/exhausts. Entering maintenance takes the exclusive
 row lock and therefore waits for admitted JDBC, Hibernate and background transactions to commit
-or roll back. New ordinary clinical work refuses once the advisory owner is entering. Neither
-pool abandoned-connection reclamation nor a heartbeat controls ownership.
+or roll back. New ordinary clinical work refuses once the advisory owner is entering.
+The database advisory lock on the dedicated physical session controls ownership.
 
 Both the maintenance and coordinator physical sessions set and verify a `wait_timeout` of the
 import's stall window (`cds.import.maxDurationMillis`) plus the bounded network-unwind interval. A
@@ -42,7 +42,7 @@ Connector/J parameter encoder must actually be UTF-8; changing only server varia
 prove this. Alternate drivers require an explicit verified adapter before activation. It adds `STRICT_ALL_TABLES` for that unit, including when
 legacy configuration uses an empty `sql_mode` and `jdbcCompliantTruncation=false`. The captured
 mode survives removal of the thread marker until actual commit/rollback, then restores before
-the connection can return to DBCP. A restoration failure aborts the physical connection; an error
+the connection can return to HikariCP. A restoration failure aborts the physical connection. An error
 after commit can require acknowledgement reconciliation. Ordinary legacy transactions retain
 their session settings. This checks the actual session, rather than assuming character-count
 validation or a JDBC truncation option prevents database loss.
@@ -53,6 +53,17 @@ coordinator access; it cannot admit clinical writes or escape into another scope
 ledger and source-derived login tables have an exact SQL allowlist. Joins/subqueries with clinical
 tables still require admission. Vendor unwrap, multiple SQL statements, callable routines,
 unreviewed functions and implicit-commit SQL are refused while the guard is installed.
+
+A statement the guard cannot read is refused in every request, not only in the import, so SQL
+the application sends must stay within what it reads. Besides the read-only built-ins the
+reporting validator knows, the guard admits `REGEXP_REPLACE`, `REGEXP_SUBSTR` and `CHAR` (telephone
+searches, prevention report) and `SCHEMA()`, all unqualified only. Its SQL parser does not know
+the `BINARY x` operator or a `BETWEEN` that ends with a `CASE`: write an exact byte comparison as
+`CAST(x AS BINARY)`, and the upper bound as its own `<=`.
+`CdsJdbcAdmissionGuardUnitTest` classifies the SQL that the DAOs behind the day sheet, the
+unbilled visits report, the Phone review page and the telephone searches send, and checks every
+database function that JPQL in the application calls through `function('name', ...)`;
+`PreventionReportBuilderIntegrationTest` classifies the prevention report.
 
 The export wait adapter may prepare exactly `SET SESSION max_statement_time = ?`.
 It sets or restores a bound statement deadline without committing the transaction or
@@ -71,8 +82,9 @@ SQL keyword and allowlist-token classification folds ASCII letters only. The cla
 `Owner.close()` stops new unit admission, drains old units and releases the advisory connection.
 It retains durable maintenance by default, including after failure or process/connection loss.
 Only an explicit `allowReopen()` after successful clinical reconciliation and backlog/care-owner
-policy, or after an operator's audited abandon has released a stopped run's holds, can reopen,
-and a remaining chart hold vetoes reopening. A successor first drains old units
+policy, after an operator's audited abandon has released a stopped run's holds, or after an
+explicit cancel of a stopped run that wrote nothing, can reopen, and a remaining chart hold vetoes
+reopening. A successor first drains old units
 and advances the owner generation. The HTTP filter keeps login, static assets and authenticated
 import/recovery routes available; clinical chart/API/print/download routes receive a safe 503.
 It does not grant import privileges.

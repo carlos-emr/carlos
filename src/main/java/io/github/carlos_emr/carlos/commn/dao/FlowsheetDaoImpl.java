@@ -32,15 +32,20 @@
 
 package io.github.carlos_emr.carlos.commn.dao;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import jakarta.persistence.Query;
+import jakarta.persistence.criteria.CriteriaSelect;
 
 import io.github.carlos_emr.carlos.commn.model.Flowsheet;
 import org.springframework.stereotype.Repository;
 
 @Repository
 public class FlowsheetDaoImpl extends AbstractDaoImpl<Flowsheet> implements FlowsheetDao {
+
+    private static final int SETTINGS_BATCH_SIZE = 32;
 
     public FlowsheetDaoImpl() {
         super(Flowsheet.class);
@@ -54,6 +59,36 @@ public class FlowsheetDaoImpl extends AbstractDaoImpl<Flowsheet> implements Flow
         List<Flowsheet> results = query.getResultList();
 
         return results;
+    }
+
+    /**
+     * Project only the positions of disabled settings. The database compares each requested
+     * name under its column collation. Even two distinct input spellings that match the
+     * same row keep their own keys. No flowsheet XML is read by this query.
+     */
+    @Override
+    public Set<String> findDisabledNames(List<String> names) {
+        List<String> keys = names.stream().distinct().toList();
+        Set<String> disabled = new HashSet<>();
+        var cb = entityManager.getCriteriaBuilder();
+        for (int start = 0; start < keys.size(); start += SETTINGS_BATCH_SIZE) {
+            int end = Math.min(start + SETTINGS_BATCH_SIZE, keys.size());
+            CriteriaSelect<Integer> batch = null;
+            for (int i = start; i < end; i++) {
+                var lookup = cb.createQuery(Integer.class);
+                var row = lookup.from(Flowsheet.class);
+                var first = lookup.subquery(Integer.class);
+                var candidate = first.from(Flowsheet.class);
+                first.select(cb.min(candidate.<Integer>get("id")))
+                        .where(cb.equal(candidate.get("name"), keys.get(i)));
+                lookup.select(cb.literal(i)).where(cb.equal(row.get("id"), first), cb.isFalse(row.get("enabled")));
+                batch = batch == null ? lookup : cb.unionAll(batch, lookup);
+            }
+            for (Integer index : entityManager.createQuery(java.util.Objects.requireNonNull(batch)).getResultList()) {
+                disabled.add(keys.get(index));
+            }
+        }
+        return disabled;
     }
 
     @Override

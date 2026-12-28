@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/SystemPreferencesDaoImpl.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 63,
+    "executableLines": 111,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "9ed544fd07202d4e7f38dc67fb26ace75f066a3f"
+    "sourceBlob": "0cdba390558a527b8ae25553937102f4391d76ea"
   },
-  "evidenceSha256": "7ab2295f0933eae426272258060315faba1cc92780398032b4d6a3ed5ecf415d"
+  "evidenceSha256": "41a12f87db8aca9a8704e778f17fc9bf1bc0d2e049212e381f85c428df5f9ccc"
 }

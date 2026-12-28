@@ -42,6 +42,7 @@ import jakarta.persistence.Temporal;
 import jakarta.persistence.TemporalType;
 
 import io.github.carlos_emr.carlos.util.ConversionUtils;
+import io.github.carlos_emr.carlos.utility.TimeOfDay;
 
 @Entity
 @Table(name = "billing")
@@ -198,7 +199,7 @@ public class Billing extends AbstractModel<Integer> {
     }
 
     public void setUpdateTime(Date updateTime) {
-        this.updateTime = updateTime;
+        this.updateTime = TimeOfDay.of(updateTime);
     }
 
     public Date getBillingDate() {
@@ -214,7 +215,7 @@ public class Billing extends AbstractModel<Integer> {
     }
 
     public void setBillingTime(Date billingTime) {
-        this.billingTime = billingTime;
+        this.billingTime = TimeOfDay.of(billingTime);
     }
 
     public String getClinicRefCode() {

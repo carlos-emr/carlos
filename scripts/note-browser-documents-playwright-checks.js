@@ -29,7 +29,7 @@ const ui = require('./lib/playwright-ui');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
 const { failureMark, consumeExpectedFailure } = require('./lib/concurrency-support');
 const {
-  requirePoppler, pdfText, sha, directory, ownedPdfDocuments, seedOwnedPdfDocuments,
+  requirePoppler, pdfText, sha, directory, ownedPdfDocuments, refiledPdfName, seedOwnedPdfDocuments,
   removeOwnedPdfDocuments, assertOwnedPdfDocumentsRemoved,
 } = require('./lib/stored-pdf-documents');
 
@@ -43,9 +43,7 @@ async function workflow(s) {
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'carlos-note-browser-'));
   const docs = ownedPdfDocuments(store, marker, [{ key: 'A' }, { key: 'B' }]);
   const [docA, docB] = docs;
-  // EDocUtil.getRefiledDocumentFileName drops the 14-character upload timestamp and prefixes R.
-  const refiled = path.join(incoming, '1', 'Refile', `R${docB.filename.substring(14)}`);
-  const owned = { sql, marker, patient, docs, files: [...docs.map(doc => doc.file), refiled] };
+  const owned = { sql, marker, patient, docs, files: docs.map(doc => doc.file) };
   const texts = [1, 2, 3].map(n => `${marker} note revision ${n}`);
   texts[0] += "\n<em>literal & text</em>";
   let storedHistory;
@@ -74,8 +72,11 @@ async function workflow(s) {
     assertOwnedPdfDocumentsRemoved(owned);
   });
 
-  h.assert(!fs.existsSync(refiled), 'The refile destination already exists');
   seedOwnedPdfDocuments({ sql, store, patient, provider, docs });
+  // The refile copy is named after the document number, so it can only be claimed now.
+  const refiled = path.join(incoming, '1', 'Refile', refiledPdfName(docB));
+  h.assert(!fs.existsSync(refiled), 'The refile destination already exists');
+  owned.files.push(refiled);
   const status = doc => sql.value(`SELECT status FROM document WHERE document_no=${doc.id}`);
 
   // Independent of the Note Browser page, so it runs before the steps that page's script

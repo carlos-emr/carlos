@@ -29,8 +29,10 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
+import java.util.stream.Collectors;
 
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import org.junit.jupiter.api.DisplayName;
@@ -56,8 +58,6 @@ class CarlosPropertiesRuntimeDefaultsTest extends CarlosUnitTestBase {
 
     private static final List<String> SMOKE_TEST_DEFAULT_KEYS = List.of(
             "FAX_INCOMING_DIR",
-            "log.purge.outputdir",
-            "log.purge.daysfromnowtopurge",
             "PREVENTION_FILE",
             "WAF_TRUSTED_PROXY_IPS",
             "WAF_TRUSTED_PROXY_CIDRS",
@@ -84,10 +84,7 @@ class CarlosPropertiesRuntimeDefaultsTest extends CarlosUnitTestBase {
         assertThat(properties.stringPropertyNames()).containsAll(SMOKE_TEST_DEFAULT_KEYS);
         assertThat(properties.stringPropertyNames())
                 .doesNotContainAnyElementsOf(STARTUP_DERIVED_DOCUMENT_PATH_KEYS);
-        assertThat(properties.getProperty("log.purge.outputdir"))
-                .isEqualTo("/var/lib/CarlosDocument/carlos/document/");
         assertThat(properties.getProperty("FAX_INCOMING_DIR")).isEmpty();
-        assertThat(properties.getProperty("log.purge.daysfromnowtopurge")).isEmpty();
         assertThat(properties.getProperty("PREVENTION_FILE")).isEmpty();
         assertThat(properties.getProperty("WAF_TRUSTED_PROXY_IPS")).isEmpty();
         assertThat(properties.getProperty("WAF_TRUSTED_PROXY_CIDRS")).isEmpty();
@@ -143,6 +140,53 @@ class CarlosPropertiesRuntimeDefaultsTest extends CarlosUnitTestBase {
         }
         assertThat(properties.getProperty("onare_labreqver")).isEqualTo("10");
         assertThat(properties.getProperty("invoice_due_date")).isEqualTo("30");
+    }
+
+    /** An operator who sets up eConsult reads this file first; the switch itself is on a page. */
+    @Test
+    @DisplayName("should point eConsult set-up at the settings page in carlos properties")
+    void shouldPointToTheSettingsPage_forEconsultSetUp() throws IOException {
+        Properties labels = new Properties();
+        try (InputStream inputStream = Thread.currentThread().getContextClassLoader()
+                .getResourceAsStream("oscarResources_en.properties")) {
+            labels.load(inputStream);
+        }
+
+        assertThat(commentThatStartsWith("eConsult is set up on a page"))
+                .contains("Administration > " + labels.getProperty("ereferral.admin.nav.title")
+                        + " > " + labels.getProperty("ereferral.admin.nav.settings"))
+                .contains(labels.getProperty("ereferral.admin.flag.contextualLaunchEnabled"))
+                .contains("frontendEconsultUrl");
+        assertThat(commentAbove("#carlosBaseUrl="))
+                .contains("Rich Text Letter")
+                .doesNotContainIgnoringCase("eConsult");
+    }
+
+    /** The comment lines directly above a setting, as one line of text. */
+    private String commentAbove(String setting) throws IOException {
+        List<String> comment = new ArrayList<>();
+        for (String line : readCarlosPropertiesContent().lines().toList()) {
+            if (line.startsWith(setting)) {
+                return String.join(" ", comment);
+            }
+            if (line.startsWith("#")) {
+                comment.add(line.substring(1).trim());
+            } else {
+                comment.clear();
+            }
+        }
+        throw new IllegalStateException("Not in carlos.properties: " + setting);
+    }
+
+    /** A comment that belongs to no setting, as one line of text. */
+    private String commentThatStartsWith(String text) throws IOException {
+        String comment = readCarlosPropertiesContent().lines()
+                .map(line -> line.startsWith("#") ? line.substring(1).trim() : "")
+                .dropWhile(line -> !line.startsWith(text))
+                .takeWhile(line -> !line.isEmpty())
+                .collect(Collectors.joining(" "));
+        assertThat(comment).as("comment that starts with: " + text).isNotEmpty();
+        return comment;
     }
 
     private String readCarlosPropertiesContent() throws IOException {

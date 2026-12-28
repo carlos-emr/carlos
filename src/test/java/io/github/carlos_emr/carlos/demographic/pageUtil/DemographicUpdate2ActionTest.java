@@ -492,4 +492,33 @@ class DemographicUpdate2ActionTest extends CarlosWebTestBase {
     void shouldParseOnlyPositiveListIds_forSubmittedValues(String submitted, int expected) {
         assertThat(DemographicUpdate2Action.parseListId(submitted)).isEqualTo(expected);
     }
+
+    @ParameterizedTest
+    @CsvSource({
+            "date_joined_year,date_joined_month,date_joined_date,Date Joined",
+            "end_date_year,end_date_month,end_date_date,End Date",
+            "eff_date_year,eff_date_month,eff_date_date,Effective Date",
+            "hc_renew_date_year,hc_renew_date_month,hc_renew_date_date,HC Renew Date",
+            "roster_date_year,roster_date_month,roster_date_day,Roster Date",
+            "roster_termination_date_year,roster_termination_date_month,roster_termination_date_day,Roster Termination Date",
+            "patientstatus_date_year,patientstatus_date_month,patientstatus_date_day,Patient Status Date"
+    })
+    @DisplayName("should reject impossible three-box calendar dates before any write")
+    void shouldRejectImpossibleThreeBoxDate_beforeAnyWrite(String yearParam, String monthParam,
+                                                          String dayParam, String label) throws Exception {
+        allowPrivilege("_demographic", "w");
+        replaceSpringUtilsBean(DemographicDao.class, mockDemographicDao);
+        mockRequest.setMethod("POST");
+        addRequestParameter("demographic_no", "123");
+        addRequestParameter(yearParam, "2026");
+        addRequestParameter(monthParam, "02");
+        addRequestParameter(dayParam, "31");
+        when(mockDemographicDao.getDemographic("123")).thenReturn(new Demographic(123));
+
+        assertThat(executeAction(action)).isEqualTo("validationError");
+        assertThat(mockResponse.getStatus()).isEqualTo(400);
+        assertThat(mockRequest.getAttribute("fieldLengthValidationErrors"))
+                .isEqualTo(List.of(label + " is not a valid calendar date."));
+        verify(mockDemographicDao, never()).save(any(Demographic.class));
+    }
 }

@@ -66,9 +66,8 @@ public class CdsLegacyProjectionService {
         if (categories==null || categories.isEmpty()) throw new IllegalArgumentException("Invalid feed projection context");
         if (records.hasAnySourceFields(categories)) throw soapFault(new CdsLegacyProjectionException());
     }
-    private static org.apache.cxf.binding.soap.SoapFault soapFault(CdsLegacyProjectionException unsupported) {
-        return new org.apache.cxf.binding.soap.SoapFault(unsupported.getMessage(),
-                org.apache.cxf.binding.soap.SoapFault.FAULT_CODE_CLIENT);
+    private static RuntimeException soapFault(CdsLegacyProjectionException unsupported) {
+        return io.github.carlos_emr.carlos.webserv.SoapServiceFaults.client(unsupported.getMessage());
     }
 
     /** A detailed native medication list names the protected source view when it contains additional original fields. */

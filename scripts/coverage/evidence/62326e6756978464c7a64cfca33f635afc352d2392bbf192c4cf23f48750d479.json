@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "27b8f8425525bf7689e5ca09a7e48baa08b6b0cd",
+  "comparisonSha256": "1cfe6a760624352b04f95c2f6246819e8c821b15d869f996bf4dc53ee9b9a88c",
+  "baselineCommit": "f4e94eda37323dc97d1bfb95763f8dce02076517",
+  "baselineSourceTree": "27b8f8425525bf7689e5ca09a7e48baa08b6b0cd",
+  "baselineReportSha256": "6ca061abe466ec3df55607db4019f2886a5a6aa5dbe10b5c04f53d39ea49969c",
+  "baselineLane": "Merged SMART, native forms, phone fields and reporting checks (#7484)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/support/CdsJdbcAdmissionGuard.java": {
+      "executableLines": 536,
+      "lines": 75.3731343283582,
+      "instructions": 73.87798036465638,
+      "branches": 56.964285714285715,
+      "sourceBlob": "32a4409feab28c1bfcb25682933955a2ce4e016a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/PhoneFields.java": {
+      "executableLines": 254,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "6c9d5318d3cabddc99db14ce3fd51902869dcc3d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/QueryByExampleSqlValidator.java": {
+      "executableLines": 274,
+      "lines": 94.16058394160584,
+      "instructions": 97.02181208053692,
+      "branches": 81.44329896907216,
+      "sourceBlob": "a4fed0f2a5e0bde88c3aaf85e6e94df6d9b0bad5"
+    }
+  }
+}

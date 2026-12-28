@@ -57,6 +57,7 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.UserSessionManagerImpl;
 import io.github.carlos_emr.carlos.security.AccountLivenessResolver;
+import io.github.carlos_emr.carlos.status.action.SessionHeartbeat2Action;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -140,6 +141,10 @@ public class LoginFilter implements Filter {
     /** Pre-compiled pattern for collapsing consecutive slashes. */
     private static final Pattern REPEATED_SLASH_PATTERN = Pattern.compile("/+");
 
+    /** The style sheets, scripts, pictures and fonts a page is drawn with; see {@link #isExemptFromInactivityTimer}. */
+    private static final Pattern PAGE_FILE = Pattern.compile(
+            ".*\\.(?:css|js|map|png|jpe?g|gif|svg|ico|webp|woff2?|ttf|otf|eot)", Pattern.CASE_INSENSITIVE);
+
     private static final String LOGOUT_PATH = "/logout";
 
     /** Session marker stamped only when {@link SecurityTokenManager#handleToken} authenticates a request. */
@@ -203,7 +208,6 @@ public class LoginFilter implements Filter {
             "/images/Oscar.ico",
             "/images/Logo.png",
             "/images/favicon.ico",
-            "/images/OSCAR-LOGO.gif",
             "/images/carlos-logo.png",
             "/library/bootstrap/",
             "/library/jquery/",
@@ -252,9 +256,7 @@ public class LoginFilter implements Filter {
             "/EFormApCacheForPdfGenerationServlet",
             "/js/global.js",
             "/css/fontawesome-all.min.css",
-            "/css/Roboto.css",
             "/loginResource",
-            "/css/font/Roboto",
 		"/csrfguard",
 		"/mfa/",
 		// Heartbeat endpoint must be reachable without an active session so windows
@@ -274,6 +276,9 @@ public class LoginFilter implements Filter {
 		"/oneId/backchannelLogout"
     };
 
+    /** The old day and week schedule, which refreshes itself. */
+    private static final String SCHEDULE_PAGE = "/provider/providercontrol";
+
     /**
      * URLs exempt from inactivity timeout timer reset.
      *
@@ -283,18 +288,18 @@ public class LoginFilter implements Filter {
      * <ul>
      *   <li>AJAX polling endpoints (SystemMessage, FacilityMessage, tabAlertsRefresh.jsp)</li>
      *   <li>Static resources that shouldn't reset activity timer (JS, CSS, fonts)</li>
-     *   <li>Provider control page refresh (providercontrol.jsp)</li>
+     *   <li>Provider control page refresh (providercontrol.jsp), but not what the user asks of it</li>
      * </ul>
      *
      * <p>By exempting these URLs, background polling and resource loading won't
-     * prevent legitimate inactivity timeouts, improving security.
+     * prevent legitimate inactivity timeouts, improving security. A page that refreshes itself loads
+     * its files again each time, so one counted file is enough to keep a session signed in for ever:
+     * {@link #PAGE_FILE} exempts them wherever they are, and this list names those without a file ending.
      */
     private static final String[] EXEMPT_URLS_FOR_REQUEST_TIMEOUT = {
-            "/images/Oscar.ico",
-            "/images/Logo.png",
-            "/images/favicon.ico",
-            "/images/OSCAR-LOGO.gif",
-            "/images/carlos-logo.png",
+            // The schedule asks for "/images/null" when a visit's status has no icon.
+            "/images/",
+            "/csrfguard",
             "/library/bootstrap/",
             "/library/jquery/",
             "/share/css/",
@@ -320,7 +325,9 @@ public class LoginFilter implements Filter {
             "/EFormSignatureViewForPdfGenerationServlet",
             "/EFormImageViewForPdfGenerationServlet",
             "/EFormApCacheForPdfGenerationServlet",
-            "/provider/providercontrol",
+            SCHEDULE_PAGE,
+            // The script of the schedule page, read again with every refresh of it.
+            "/provider/ViewSchedulePageJs",
             "/provider/ViewTabAlertsRefresh",
             // Schedule Workspace background refresh (#7452): the open schedule re-reads its
             // appointments on a timer, which must not keep an idle session alive. Its tab badges
@@ -329,16 +336,20 @@ public class LoginFilter implements Filter {
             "/schedule/workspace/poll",
             "/js/global.js",
             "/css/fontawesome-all.min.css",
-            "/css/Roboto.css",
             "/loginResource",
-            "/css/font/Roboto",
             // Heartbeat polling must not extend the inactivity timer, otherwise
             // background heartbeats would prevent legitimate session timeouts
             "/status/SessionHeartbeat"
     };
 
-    /** Of those, the ones that start the timer of a session that has none; they never move it. */
-    private static final String[] STARTS_INACTIVITY_TIMER = {"/schedule/workspace/poll"};
+    /**
+     * Of those, the ones that start the timer of a session that has none; they never move it. A user may
+     * sign in to the schedule page and ask for nothing else.
+     */
+    private static final String[] STARTS_INACTIVITY_TIMER = {"/schedule/workspace/poll", SCHEDULE_PAGE};
+
+    /** The poll of every open window, told by its answer and not by a redirect that the sign-in is over. */
+    private static final String[] HEARTBEAT = {SessionHeartbeat2Action.PATH};
 
     /**
      * URLs exempt from inactivity timeout redirect.
@@ -372,18 +383,14 @@ public class LoginFilter implements Filter {
      * files; a page or an action here would outlive the timeout. {@link UserActivityFilter} asks
      * {@link #isSignInFrameAsset} the same question.</p>
      *
-     * <p>A file entry matches only that file, without the path-info allowance the other lists
-     * give their entries ({@code /images/carlos-logo.png/x} is redirected); an entry ending in
-     * {@code /} matches the files inside that directory. Package-private for the unit test that
-     * checks every entry is public and off the timer.</p>
+     * <p>Each entry matches exactly, without the path-info allowance the other lists
+     * give their entries ({@code /images/carlos-logo.png/x} is redirected).
+     * The unit test checks that each file is public and off the timer.</p>
      */
     static final List<String> SIGN_IN_FRAME_ASSETS = List.of(
             "/images/favicon.ico",
             "/images/carlos-logo.png",
-            "/share/css/login-shell.css",
-            "/css/Roboto.css",
-            // The Roboto faces Roboto.css and login-shell.css name.
-            "/css/font/Roboto/");
+            "/share/css/login-shell.css");
 
     /**
      * Initializes the filter on application startup.
@@ -435,7 +442,8 @@ public class LoginFilter implements Filter {
      * <p>Inactivity timeout:
      * <ul>
      *   <li>Compares current time to "last_request_time" session attribute</li>
-     *   <li>If exceeded INACTIVITY_LIMIT_MINS → redirect to {@code /logoutPage}</li>
+     *   <li>If exceeded INACTIVITY_LIMIT_MINS → redirect to {@code /logoutPage}; the heartbeat is
+     *       answered that the sign-in is no longer valid, so that open windows close</li>
      *   <li>Updates "last_request_time" unless URL is in EXEMPT_URLS_FOR_REQUEST_TIMEOUT</li>
      * </ul>
      *
@@ -563,18 +571,22 @@ public class LoginFilter implements Filter {
                     if (timeSinceLastRequest > timeBeforeExpire
                             && !inListOfExemptions(requestURI, contextPath, EXEMPT_URLS_FOR_REQUEST_TIMEOUT_REDIRECT)
                             && !isSignInFrameAsset(requestURI, contextPath)) {
+                        if (matchesExemption(requestURI, contextPath, HEARTBEAT)) {
+                            SessionHeartbeat2Action.answerIdle(httpResponse);
+                            return;
+                        }
                         httpResponse.sendRedirect(ContainerRequestPath.localPath(contextPath, "/logoutPage"));
                         return;
                     }
                 }
 
                 // Background polls still pass authentication and expiry checks above.
-                // The workspace's poll never moves the timer, but starts it in a session that has none: a
-                // session that only polls must end as well. The other exempt paths are left as they were;
-                // a client that only uses /ws/ would otherwise be signed out while it is working.
+                // The refresh of either schedule never moves the timer, but starts it in a session that has
+                // none: a session that only refreshes must end as well. The other exempt paths are left as they
+                // were; a client that only uses /ws/ would otherwise be signed out while it is working.
                 boolean startedByPoll = lastRequestDate == null
                         && matchesExemption(requestURI, contextPath, STARTS_INACTIVITY_TIMER);
-                if (startedByPoll || (!inListOfExemptions(requestURI, contextPath, EXEMPT_URLS_FOR_REQUEST_TIMEOUT)
+                if (startedByPoll || (!isExemptFromInactivityTimer(httpRequest, requestURI, contextPath)
                         && (lastRequestDate == null || !Boolean.parseBoolean(httpRequest.getParameter("autoRefresh"))))) {
                     logger.debug("reseting timer list uri {}", LogSafe.sanitizeUri(httpRequest.getRequestURI()));
                     // nosemgrep: tainted-session-from-http-request -- thisRequestDate is a server-generated Date object (new Date()), not user input
@@ -649,8 +661,8 @@ public class LoginFilter implements Filter {
     /**
      * Reports whether requests to {@code requestURI} must not count as the user's own activity:
      * the paths in {@link #EXEMPT_URLS_FOR_REQUEST_TIMEOUT} (background polls such as the tab
-     * alerts and the heartbeat, the schedule's self-refresh, static assets and the login and
-     * logout pages). {@code UserActivityFilter} uses the same list, so the two inactivity timers
+     * alerts and the heartbeat, the schedule's self-refresh, and the login and logout pages) and
+     * the files pages are drawn with. {@code UserActivityFilter} uses the same list, so the two inactivity timers
      * agree on what is a user request (issue #5305).
      *
      * @param requestURI the full request URI, including the context path
@@ -658,8 +670,32 @@ public class LoginFilter implements Filter {
      * @return {@code true} when the URI is exempt from the inactivity timer
      */
     public static boolean isExemptFromInactivityTimer(String requestURI, String contextPath) {
-        return requestURI != null && matchesExemption(requestURI, contextPath == null ? "" : contextPath,
-                EXEMPT_URLS_FOR_REQUEST_TIMEOUT);
+        return requestURI != null && (PAGE_FILE.matcher(normalizeUri(requestURI)).matches()
+                || matchesExemption(requestURI, contextPath == null ? "" : contextPath,
+                        EXEMPT_URLS_FOR_REQUEST_TIMEOUT));
+    }
+
+    /**
+     * The same for one request. The old schedule refreshes itself with a GET of its own address. A status click
+     * or a change of group is posted to that address, and a click on another day asks for it with
+     * {@code Sec-Fetch-User: ?1}, which browsers send only when a person started the navigation: those are the
+     * user's own. Browsers leave the header out over plain HTTP, and some never send it; there a click on
+     * another day passes for a refresh.
+     *
+     * @param request the request, for its method and headers
+     * @param requestURI the full request URI, including the context path
+     * @param contextPath the servlet context path
+     * @return {@code true} when the request must not count as the user's activity
+     */
+    // FindSecBugs SERVLET_HEADER: the header only tells a click from a refresh of a page the session may open
+    // anyway; a client that forges it could as well ask for any other page to stay signed in.
+    @SuppressFBWarnings(value = "SERVLET_HEADER",
+            justification = "tells a click from a self-refresh for the inactivity timer; grants no access")
+    public static boolean isExemptFromInactivityTimer(HttpServletRequest request, String requestURI, String contextPath) {
+        return isExemptFromInactivityTimer(requestURI, contextPath)
+                && !(("POST".equals(request.getMethod()) || "?1".equals(request.getHeader("Sec-Fetch-User")))
+                        && matchesExemption(requestURI, contextPath == null ? "" : contextPath,
+                                new String[] {SCHEDULE_PAGE}));
     }
 
     private static boolean isOAuthWrite(String method, String requestURI, String contextPath) {
@@ -692,11 +728,7 @@ public class LoginFilter implements Filter {
         int contextLen = context.length();
         int relLen = uri.length() - contextLen;
         for (String asset : SIGN_IN_FRAME_ASSETS) {
-            int assetLen = asset.length();
-            boolean matches = asset.endsWith("/")
-                    ? relLen > assetLen && uri.regionMatches(contextLen, asset, 0, assetLen)
-                    : relLen == assetLen && uri.regionMatches(contextLen, asset, 0, assetLen);
-            if (matches) {
+            if (relLen == asset.length() && uri.regionMatches(contextLen, asset, 0, relLen)) {
                 return true;
             }
         }

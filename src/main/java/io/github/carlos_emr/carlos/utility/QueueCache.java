@@ -135,15 +135,6 @@ public final class QueueCache<K, V> implements AutoCloseable {
         }
     }
 
-    private void shiftPools() {
-        rwLock.writeLock().lock();
-        try {
-            shiftPoolsLocked();
-        } finally {
-            rwLock.writeLock().unlock();
-        }
-    }
-
     private void shiftPoolsLocked() {
         if (closed) return;
         System.arraycopy(data, 0, data, 1, data.length - 1);
@@ -222,10 +213,13 @@ public final class QueueCache<K, V> implements AutoCloseable {
         }
 
         public void run() {
+            rwLock.writeLock().lock();
             try {
-                QueueCache.this.shiftPools();
-            } catch (Exception var2) {
-                QueueCache.logger.error("Error", var2);
+                shiftPoolsLocked();
+            } catch (RuntimeException e) {
+                logger.error("Error rotating cache pools", e);
+            } finally {
+                rwLock.writeLock().unlock();
             }
 
         }

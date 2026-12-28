@@ -31,7 +31,7 @@ import java.nio.file.*;
 import java.security.MessageDigest;
 import java.util.*;
 import javax.sql.DataSource;
-import org.apache.commons.dbcp2.BasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import org.junit.jupiter.api.*;
 import org.springframework.context.annotation.*;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -54,7 +54,7 @@ class CdsExportRelatedSourceMariaDbIntegrationTest {
     @EnableTransactionManagement(proxyTargetClass = true)
     static class Config {}
 
-    private BasicDataSource source;
+    private CarlosDataSource source;
     private AnnotationConfigApplicationContext context;
     private JdbcTemplate sql;
     private TransactionTemplate read;
@@ -79,7 +79,7 @@ class CdsExportRelatedSourceMariaDbIntegrationTest {
                         .getProperty("jdbcUrl", "")
                         .matches("jdbc:mariadb://[^/]+/cds_export_test(?:\\?.*)?"))
             throw new IllegalArgumentException("Owned fixture database only");
-        source = new BasicDataSource();
+        source = new CarlosDataSource();
         source.setMaxTotal(4);
         source.setUrl(properties.getProperty("jdbcUrl"));
         source.setUsername(properties.getProperty("jdbcUser"));

@@ -316,6 +316,30 @@ public final class LoginCheckLogin {
     }
 
     /**
+     * Whether counted failures have locked this address, or this user name at it. Unlike
+     * {@link #isBlock(String, String)} it leaves out attempts that are still being checked, so the
+     * request that holds one of them is not refused because of its own.
+     *
+     * @param ip String the client IP address
+     * @param userName String the username attempting authentication
+     * @return boolean {@code true} when locked out; always {@code false} for a LAN-exempt address
+     */
+    boolean isLockedOut(String ip, String userName) {
+        if (ipFound(ip)) {
+            return false;
+        }
+        boolean useUsernameLock = CarlosProperties.getInstance()
+                .getProperty(PROP_LOGIN_LOCK, "").trim().equals("true");
+        LoginList lockList = lockList();
+        synchronized (LOCK_LIST_MONITOR) {
+            removeExpired(lockList, new GregorianCalendar());
+            LoginInfoBean entry = (LoginInfoBean) lockList.get(
+                    useUsernameLock ? new AccountAddressKey(userName, ip) : ip);
+            return entry != null && entry.getStatus() == 0;
+        }
+    }
+
+    /**
      * Atomically checks lockout state and reserves one in-flight attempt slot before expensive
      * credential verification (BCrypt) runs.
      *

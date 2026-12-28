@@ -33,6 +33,12 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import jakarta.persistence.LockModeType;
+import jakarta.persistence.PersistenceException;
+import jakarta.persistence.Query;
+import org.hibernate.engine.spi.EntityKey;
+import org.hibernate.engine.spi.PersistenceContext;
+import org.hibernate.engine.spi.SessionImplementor;
+import org.hibernate.persister.entity.EntityPersister;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -41,7 +47,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 
-import jakarta.persistence.Query;
 import io.github.carlos_emr.carlos.consultation.dto.ConsultationListRow;
 
 import io.github.carlos_emr.carlos.commn.model.ConsultationRequest;
@@ -412,14 +417,63 @@ public class ConsultationRequestDaoImpl extends AbstractDaoImpl<ConsultationRequ
     @Override
     @org.springframework.transaction.annotation.Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
     public ConsultationRequest lockForEdit(Integer id) {
-        ConsultationRequest current = entityManager.find(ConsultationRequest.class, id, LockModeType.PESSIMISTIC_WRITE);
-        if (current != null) entityManager.refresh(current, LockModeType.PESSIMISTIC_WRITE);
-        return current;
+        if (id != null) {
+            detachIfManaged(id);
+        }
+        return lockRootRow(id);
     }
 
     @Override
     public ConsultationRequest lockForAttachmentSync(Integer id) {
-        return entityManager.find(ConsultationRequest.class, id, LockModeType.PESSIMISTIC_WRITE);
+        return lockRootRow(id);
+    }
+
+    /**
+     * Locks only {@code consultationRequests} with {@code FOR UPDATE}, so eager {@code professionalSpecialists}
+     * and {@code DemographicContact} associations are not joined into the locking read. A request this
+     * transaction already holds stays the managed one: the query first writes its pending changes.
+     */
+    private ConsultationRequest lockRootRow(Integer id) {
+        if (id == null) {
+            return null;
+        }
+        List<ConsultationRequest> rows = entityManager.createQuery(
+                        "SELECT c FROM ConsultationRequest c WHERE c.id = :id", ConsultationRequest.class)
+                .setParameter("id", id)
+                .setLockMode(LockModeType.PESSIMISTIC_WRITE)
+                .getResultList();
+        return rows.isEmpty() ? null : rows.get(0);
+    }
+
+    /** Drops the loaded request, and every change to it not written yet, so that the next read sees the stored row. */
+    private void detachIfManaged(Integer id) {
+        SessionImplementor session;
+        try {
+            session = entityManager.unwrap(SessionImplementor.class);
+        } catch (PersistenceException | UnsupportedOperationException ignored) {
+            return;
+        }
+        if (session == null || session.getFactory() == null) {
+            return;
+        }
+        var metamodel = session.getFactory().getMappingMetamodel();
+        PersistenceContext persistenceContext = session.getPersistenceContextInternal();
+        if (metamodel == null || persistenceContext == null) {
+            return;
+        }
+        EntityPersister persister = metamodel.getEntityDescriptor(ConsultationRequest.class);
+        if (persister == null) {
+            return;
+        }
+        EntityKey key = session.generateEntityKey(id, persister);
+        Object proxy = persistenceContext.getProxy(key);
+        if (proxy != null) {
+            entityManager.detach(proxy);
+        }
+        Object cached = persistenceContext.getEntity(key);
+        if (cached != null) {
+            entityManager.detach(cached);
+        }
     }
 
 }

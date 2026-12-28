@@ -759,10 +759,20 @@
                     </tr>
                 </c:if>
 
-                <c:if test="${not empty allForms }">
+                <c:if test="${not empty allForms or not empty formsUnavailableWarning}">
                     <tr>
                         <td><h2><fmt:message key="encounter.oscarConsultationRequest.AttachDocPopup.formsCurrentOnly"/></h2></td>
                     </tr>
+                    <c:if test="${not empty formsUnavailableWarning}">
+                        <tr>
+                            <td>
+                                <div class="alert alert-warning" role="alert">
+                                    <carlos:encode value="${formsUnavailableWarning}"/>
+                                </div>
+                            </td>
+                        </tr>
+                    </c:if>
+                    <c:if test="${not empty allForms}">
                     <tr>
                         <td>
                             <ul id="formList" style="list-style-type: none;padding:0;">
@@ -795,6 +805,7 @@
                             </ul>
                         </td>
                     </tr>
+                    </c:if>
                 </c:if>
             </table>
         </div>

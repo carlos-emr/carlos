@@ -38,6 +38,9 @@ SOURCE_SCRAPE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("reads-main-java-source", re.compile(r"src/main/java/[^\s\"']*\.java")),
     ("reads-main-jsp-source", re.compile(r"src/main/webapp/WEB-INF/jsp/[^\s\"']*\.jsp")),
     ("multiline-path-main-source", re.compile(r"Path\.of\s*\([^)]{0,200}[\"']src[\"']\s*,\s*[\"']main[\"']\s*,\s*[\"'](?:java|webapp)[\"']", re.S)),
+    ("multiline-paths-get-main-source", re.compile(r"Paths\.get\s*\([^)]{0,200}(?:[\"']src[\"']\s*,\s*[\"']main[\"']\s*,\s*[\"'](?:java|webapp)[\"']|src/main/(?:java|webapp)/)", re.S)),
+    ("resolve-main-source", re.compile(r"\.resolve\s*\([^)]{0,200}(?:src/main/(?:java|webapp)|[\"'](?:java|webapp)[\"']|\.(?:java|jsp|jspf)\b)", re.S)),
+    ("new-file-main-source", re.compile(r"new\s+File\s*\([^)]{0,200}(?:src/main/(?:java|webapp)|[\"']src[\"']\s*,\s*[\"']main[\"']\s*,\s*[\"'](?:java|webapp)[\"'])", re.S)),
     ("files-read-source", re.compile(r"Files\.(?:readString|readAllLines|readAllBytes|lines|newBufferedReader)\s*\([\s\S]{0,200}?(?:src/main|\.java\b|\.jsp\b)", re.I)),
     ("filereader-source", re.compile(r"new\s+FileReader\s*\([\s\S]{0,200}?(?:src/main|\.java\b|\.jsp\b)", re.I)),
     ("fs-readfile-source", re.compile(r"(?:readFileSync|readFile)\s*\([\s\S]{0,200}?(?:src/main|\.java\b|\.jsp\b)", re.I)),
@@ -48,7 +51,10 @@ SOURCE_SCRAPE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 REFLECTION_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("private-reflection-declared-member", re.compile(r"\.getDeclared(?:Field|Fields|Method|Methods|Constructor|Constructors)\s*\(")),
     ("private-reflection-set-accessible", re.compile(r"\.setAccessible\s*\(\s*true\s*\)")),
+    ("private-reflection-try-set-accessible", re.compile(r"\.trySetAccessible\s*\(\s*\)")),
     ("private-reflection-test-utils", re.compile(r"\bReflectionTestUtils\.(?:getField|setField|invokeMethod)\s*\(")),
+    ("private-reflection-spring-utils", re.compile(r"\bReflectionUtils\.(?:findField|findMethod|getField|setField|invokeMethod|makeAccessible|doWithFields|doWithMethods|doWithLocalFields|doWithLocalMethods)\s*\(")),
+    ("private-reflection-field-utils", re.compile(r"\bFieldUtils\.(?:readField|readDeclaredField|readStaticField|readDeclaredStaticField|writeField|writeDeclaredField|writeStaticField|writeDeclaredStaticField|getField|getDeclaredField)\s*\(")),
     ("private-reflection-lookup", re.compile(r"\bMethodHandles\.privateLookupIn\s*\(")),
 )
 

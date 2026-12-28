@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.integration.oneid.web;
 import io.github.carlos_emr.carlos.PMmodule.web.utils.UserRoleUtils;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdDirectLoginService;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLocalProofReservation;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader;
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdReturnDestination;
 import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionOutcome;
@@ -183,17 +184,21 @@ public final class OneIdDirectChallenge2Action extends OneIdActionSupport {
                 || "on".equalsIgnoreCase(auaAccepted)
                 || "1".equals(auaAccepted);
 
-        OneIdDirectLoginService.DirectLoginOutcome outcome = directSvc.submitLocalProof(
-                req,
-                resp,
-                loadedOpt.get().config(),
-                loadedOpt.get().profile(),
-                new OneIdDirectLoginService.ChallengeSubmission(
-                        localPassword, newPassword, confirmNewPassword, pin, mfaCode,
-                        acceptedAua, mobileOptimized, submitType),
-                resolveClientIp(req));
-
-        return routeDirectOutcome(req, resp, loadedOpt.get(), outcome, directSvc);
+        // Held until the answer has been counted and committed, and the page for another try is made.
+        try (OneIdLocalProofReservation reservation =
+                directSvc.reserveLocalProof(req, loadedOpt.get().config(), resolveClientIp(req))) {
+            OneIdDirectLoginService.DirectLoginOutcome outcome = directSvc.submitLocalProof(
+                    req,
+                    resp,
+                    loadedOpt.get().config(),
+                    loadedOpt.get().profile(),
+                    new OneIdDirectLoginService.ChallengeSubmission(
+                            localPassword, newPassword, confirmNewPassword, pin, mfaCode,
+                            acceptedAua, mobileOptimized, submitType),
+                    resolveClientIp(req),
+                    reservation);
+            return routeDirectOutcome(req, resp, loadedOpt.get(), outcome, directSvc);
+        }
     }
 
     private String routeDirectOutcome(

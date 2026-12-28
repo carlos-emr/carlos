@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/HHSEmrDownloadHandler.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 137,
-    "lines": 21.9,
-    "instructions": 25.19,
-    "branches": 25.0,
-    "sourceBlob": "bc0dafbbaf77b3b88a824183d368cd5f6774f6a8"
+    "executableLines": 161,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "c665c4a3b8fbb81dc4dc6b2fce136a36a613203f"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "166ed592762c6b6035147e122e27d845322bc01068feabac8473f262e0410b60"
 }

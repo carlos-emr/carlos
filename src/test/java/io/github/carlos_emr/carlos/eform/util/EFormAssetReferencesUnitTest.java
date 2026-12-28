@@ -192,6 +192,8 @@ class EFormAssetReferencesUnitTest {
         @ValueSource(strings = {
                 "<script src=\"/carlos/EFormImageViewForPdfGenerationServlet?imagefile=jSignature.min.js\"></script>",
                 "<script src=\"/carlos/eform/displayImage?imagefile=jSignature.min.js\"></script>",
+                "<script src=\"displayImage?imagefile=jSignature.min.js\"></script>",
+                "<script src=\"./displayImage.do?imagefile=jSignature.min.js\"></script>",
                 "<script src=\"${oscar_image_path}/jSignature.min.js\"></script>"})
         @DisplayName("should recognise the marker twin once expanded onto an asset route or written with a slash")
         void shouldKeepBareScriptTwin_whenMarkerCopyIsExpandedOrSlashed(String markerCopy) {
