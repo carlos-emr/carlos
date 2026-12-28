@@ -29,6 +29,8 @@ import com.nimbusds.jwt.SignedJWT;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
+import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
+import io.github.carlos_emr.carlos.integration.smart.crypto.SmartJwtAssertionVerifier;
 import io.github.carlos_emr.carlos.integration.smart.crypto.SmartIdTokenIssuer;
 import io.github.carlos_emr.carlos.integration.smart.crypto.SmartKeyEnvelopeService;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartAuthorizationDao;
@@ -64,6 +66,8 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionSynchronizationUtils;
 
 /**
  * SMART signing keys and applications in a real database: how long a replaced key stays trusted, and what
@@ -142,6 +146,52 @@ class SmartAdminServiceIntegrationTest {
         assertThat(published()).containsExactly(second);
         after(Duration.ofDays(400));
         assertThat(published()).as("the key in use, however old it is").containsExactly(second);
+    }
+
+    @Test
+    void shouldKeepRotatedKey_whenInitializationIsRetriedOrDeactivationIsInvalid() {
+        SmartSigningKey initial = service.generateFirstSigningKey("999998");
+        String active = rotate();
+        service.storeFirstSigningKey(initial);
+        for (String invalid : List.of(" ", "bad id", "a".repeat(65))) {
+            assertThatThrownBy(() -> service.deactivateSigningKey(administrator, invalid))
+                    .isInstanceOfSatisfying(SmartProtocolException.class, error -> assertThat(error.getHttpStatus()).isEqualTo(400))
+                    .hasMessage("Invalid signing key id");
+        }
+        assertThat(service.listActiveSigningKeys(administrator)).extracting(SmartSigningKey::getKid).containsExactly(active);
+    }
+
+    @Test
+    void shouldEvictClientKeysOnlyAfterCommit_whenAnExistingClientIsDisabled() {
+        saveClient("FAKE App");
+        var verifier = mock(SmartJwtAssertionVerifier.class);
+        service.setJwtAssertionVerifier(verifier);
+        assertThatThrownBy(() -> service.setClientEnabled(administrator, "  ", false))
+                .isInstanceOf(SmartProtocolException.class).hasMessage("client_id is required");
+        assertThatThrownBy(() -> service.setClientEnabled(administrator, "FAKE-unknown", false))
+                .isInstanceOf(SmartProtocolException.class).hasMessage("Unknown SMART client");
+        assertThat(client().isEnabled()).isTrue();
+
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            service.setClientEnabled(administrator, "FAKE-client", false);
+            assertThat(client().isEnabled()).isFalse();
+            verify(verifier, never()).invalidateClientJwks(any());
+            TransactionSynchronizationUtils.triggerAfterCommit();
+            verify(verifier).invalidateClientJwks("FAKE-client");
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
+    void shouldRejectInvalidInlineKeySets_beforeStoringAClient() {
+        for (String json : List.of("{", "{\"keys\":[]}", "x".repeat(256 * 1024 + 1))) {
+            assertThatThrownBy(() -> service.registerClient(administrator, "FAKE-client", "FAKE App",
+                    SmartClient.AUTH_PRIVATE_KEY_JWT, null, null, json, List.of(ADDRESS), SCOPES))
+                    .isInstanceOfSatisfying(SmartProtocolException.class, error -> assertThat(error.getHttpStatus()).isEqualTo(400));
+        }
+        assertThat(clients.findByClientId("FAKE-client")).isEmpty();
     }
 
     @Test
