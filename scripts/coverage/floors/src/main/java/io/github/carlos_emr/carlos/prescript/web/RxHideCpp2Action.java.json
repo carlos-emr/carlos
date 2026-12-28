@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/web/RxHideCpp2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 32,
-    "lines": 90.62,
-    "instructions": 92.65,
-    "branches": 75.0,
-    "sourceBlob": "5f4af07e05c0dd2920573e6b301e29f860ad8f91"
+    "executableLines": 41,
+    "lines": 92.6829268292683,
+    "instructions": 94.9238578680203,
+    "branches": 81.81818181818181,
+    "sourceBlob": "47f49703e340bd89c32d039f6fc7dc0667c87bdc"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "82ce66d8126c13f0e2bf43277dad7b52fe7dd3ede14f25934ad7bcf4b6ea9869"
 }

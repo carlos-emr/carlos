@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxPreviewSnapshot.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 22,
+    "executableLines": 35,
     "lines": 100.0,
     "instructions": 100.0,
-    "branches": 92.86,
-    "sourceBlob": "27b2efb8e9c278c947560d5a1997757b65cde382"
+    "branches": 96.15384615384616,
+    "sourceBlob": "a845c6f8decfbe5134a25fa08cd228ca26aaf5fa"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "82ce66d8126c13f0e2bf43277dad7b52fe7dd3ede14f25934ad7bcf4b6ea9869"
 }

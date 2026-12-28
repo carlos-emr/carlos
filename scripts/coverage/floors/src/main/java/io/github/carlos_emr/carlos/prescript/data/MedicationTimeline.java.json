@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/data/MedicationTimeline.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 97,
+    "executableLines": 106,
     "lines": 100.0,
     "instructions": 100.0,
-    "branches": 97.10144927536231,
-    "sourceBlob": "5191e66d04f8a121720532550b278268fd8e4d8d"
+    "branches": 97.46835443037975,
+    "sourceBlob": "ba9ea892b3304e02680cac87df0c270020680c4f"
   },
-  "evidenceSha256": "e7b90e67f1c9b0b1a1c288b2c18d02ac283034e223158587613f6f79b39bbc94"
+  "evidenceSha256": "82ce66d8126c13f0e2bf43277dad7b52fe7dd3ede14f25934ad7bcf4b6ea9869"
 }

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/rx/StaticScriptBean.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 92,
-    "lines": 81.48148148148148,
-    "instructions": 77.28613569321534,
-    "branches": 58.333333333333336,
-    "sourceBlob": "1fe4af45dc752c37b7b6446b550e75099d738473"
+    "executableLines": 96,
+    "lines": 88.54166666666667,
+    "instructions": 83.65853658536585,
+    "branches": 59.375,
+    "sourceBlob": "1dabadec633159bb42db840abfa0ee860949ee15"
   },
-  "evidenceSha256": "001cc5de7ad850341f4c067d8b823b862ea51425245d5368bad5a0a0595c785e"
+  "evidenceSha256": "82ce66d8126c13f0e2bf43277dad7b52fe7dd3ede14f25934ad7bcf4b6ea9869"
 }
