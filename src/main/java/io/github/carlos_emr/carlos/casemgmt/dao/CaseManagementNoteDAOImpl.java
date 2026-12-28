@@ -950,7 +950,7 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
                     cmn.id, cmn.update_date, cmn.observation_date, cmn.demographic_no,
                     cmn.signed, cmn.providerNo, cmn.signing_provider_no, cmn.encounter_type,
                     cmn.billing_code, cmn.program_no, cmn.uuid,
-                    cmn.locked, cmn.archived, cmn.appointmentNo,
+                    coalesce(cmn.locked, false), coalesce(cmn.archived, false), coalesce(cmn.appointmentNo, 0),
                     p.lastName, p.firstName)
                 FROM CaseManagementNote cmn
                 LEFT JOIN Provider p ON p.providerNo = cmn.providerNo

@@ -71,6 +71,27 @@ class CaseManagementNoteLegacyFlagsIntegrationTest extends CaseManagementNoteDao
         assertRawFlags(id, archived, archived ? 17 : -3);
     }
 
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.NullSource
+    @ValueSource(ints = {0, 42})
+    void shouldKeepRecordedValues_whenEditingUnrelatedNoteText(Integer appointment) {
+        Long id = persistLegacy(null, null);
+        entityManager.createNativeQuery("UPDATE casemgmt_note SET locked=NULL, appointmentNo=:appt WHERE note_id=:id")
+                .setParameter("appt", appointment).setParameter("id", id).executeUpdate();
+        entityManager.clear();
+        var note = caseManagementNoteDAO.getNote(id);
+        assertThat(note.getMap()).containsEntry("locked", false).containsEntry("archived", false)
+                .containsEntry("appointment_no", appointment == null ? 0 : appointment);
+        assertThat(note.copyForRevision().getAppointmentNo()).isEqualTo(note.getAppointmentNo());
+        note.setNote("FAKE revised text");
+        entityManager.flush();
+        entityManager.clear();
+        assertRawFlags(id, null, null);
+        assertThat((Object[]) entityManager.createNativeQuery(
+                "SELECT locked, appointmentNo FROM casemgmt_note WHERE note_id=:id")
+                .setParameter("id", id).getSingleResult()).containsExactly(null, appointment);
+    }
+
     private Long persistLegacy(Boolean archived, Integer position) {
         CaseManagementNote note = new CaseManagementNote();
         note.setDemographic_no(PATIENT);

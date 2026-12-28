@@ -29,6 +29,7 @@ import jakarta.persistence.*;
 import java.util.List;
 
 @Entity
+@org.hibernate.annotations.DynamicUpdate // Keep legacy fallback values out of unrelated writes.
 @Table(name = "emailConfig")
 public class EmailConfig extends AbstractModel<Integer> {
 

@@ -57,6 +57,7 @@ import jakarta.persistence.TemporalType;
 import jakarta.persistence.Transient;
 
 @Entity
+@org.hibernate.annotations.DynamicUpdate // Keep legacy fallback values out of unrelated writes.
 @Table(name = "demographicExt")
 public class DemographicExt extends AbstractModel<Integer> implements Serializable {
 

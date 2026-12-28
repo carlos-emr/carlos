@@ -165,16 +165,25 @@ public class CaseManagementNote extends BaseObject {
     private String uuid;
     private String revision;
 
-    private boolean locked;
-    private boolean archived;
+    // Persist the recorded values, keeping primitive defaults confined to the public API.
+    @jakarta.persistence.Access(jakarta.persistence.AccessType.FIELD)
+    @jakarta.persistence.Column(name = "locked")
+    private Boolean locked = false;
+    @jakarta.persistence.Access(jakarta.persistence.AccessType.FIELD)
+    @jakarta.persistence.Column(name = "archived")
+    private Boolean archived = false;
 
     private boolean remote = false;
     private String facilityName = "None Specified";
 
     private int hashCode = Integer.MIN_VALUE;
-    private int position = 0;
+    @jakarta.persistence.Access(jakarta.persistence.AccessType.FIELD)
+    @jakarta.persistence.Column(name = "position")
+    private Integer position = 0;
 
-    private int appointmentNo;
+    @jakarta.persistence.Access(jakarta.persistence.AccessType.FIELD)
+    @jakarta.persistence.Column(name = "appointmentNo")
+    private Integer appointmentNo = 0;
     private Integer hourOfEncounterTime;
     private Integer minuteOfEncounterTime;
     private Integer hourOfEncTransportationTime;
@@ -211,11 +220,11 @@ public class CaseManagementNote extends BaseObject {
         map.put("program_name", programName);
         map.put("uuid", uuid);
         map.put("revision", revision);
-        map.put("locked", locked);
-        map.put("archived", archived);
+        map.put("locked", isLocked());
+        map.put("archived", isArchived());
         map.put("remote", remote);
         map.put("facility_name", facilityName);
-        map.put("appointment_no", appointmentNo);
+        map.put("appointment_no", getAppointmentNo());
 
         return map;
     }
@@ -628,22 +637,17 @@ public class CaseManagementNote extends BaseObject {
         }
         return false;
     }
-    @jakarta.persistence.Column(name = "locked")
-    // Legacy CHAR(1) NULL means the existing false default; retain explicit locks and write values.
-    @jakarta.persistence.Convert(converter = io.github.carlos_emr.carlos.commn.model.converter.LegacyFalseFlagConverter.class)
-
+    @jakarta.persistence.Transient
     public boolean isLocked() {
-        return locked;
+        return Boolean.TRUE.equals(locked);
     }
 
     public void setLocked(boolean locked) {
         this.locked = locked;
     }
-    @jakarta.persistence.Column(name = "archived")
-    @jakarta.persistence.Convert(converter = io.github.carlos_emr.carlos.commn.model.converter.LegacyFalseFlagConverter.class)
-
+    @jakarta.persistence.Transient
     public boolean isArchived() {
-        return archived;
+        return Boolean.TRUE.equals(archived);
     }
 
     public void setArchived(boolean archived) {
@@ -658,16 +662,14 @@ public class CaseManagementNote extends BaseObject {
         } else {
             status = "Unsigned";
         }
-        if (locked) {
+        if (isLocked()) {
             status += "/Locked";
         }
         return status;
     }
-    @jakarta.persistence.Column(name = "position")
-    @jakarta.persistence.Convert(converter = io.github.carlos_emr.carlos.commn.model.converter.LegacyZeroIntegerConverter.class)
-
+    @jakarta.persistence.Transient
     public int getPosition() {
-        return position;
+        return position == null ? 0 : position;
     }
 
     public void setPosition(int position) {
@@ -751,12 +753,9 @@ public class CaseManagementNote extends BaseObject {
         return null;
     }
 
-    @jakarta.persistence.Column(name = "appointmentNo")
-    @jakarta.persistence.Convert(converter = io.github.carlos_emr.carlos.commn.model.converter.LegacyAppointmentNumberConverter.class)
-
-
+    @jakarta.persistence.Transient
     public int getAppointmentNo() {
-        return appointmentNo;
+        return appointmentNo == null ? 0 : appointmentNo;
     }
 
     public void setAppointmentNo(int appointmentNo) {

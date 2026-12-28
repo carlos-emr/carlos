@@ -34,6 +34,7 @@ import java.util.Date;
 import jakarta.persistence.*;
 
 @Entity
+@org.hibernate.annotations.DynamicUpdate // Keep legacy fallback values out of unrelated writes.
 public class DigitalSignature extends AbstractModel<Integer> {
 
     @Id

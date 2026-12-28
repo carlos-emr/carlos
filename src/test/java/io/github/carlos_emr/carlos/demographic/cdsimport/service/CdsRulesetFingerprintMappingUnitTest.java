@@ -30,6 +30,12 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.ResourceLock;
 
+import io.github.carlos_emr.carlos.demographic.cdsimport.command.CdsImportCommand;
+import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsImportJobDocumentDto;
+import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsImportJobDto;
+import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsImportException;
+import static org.mockito.Mockito.*;
+
 import java.io.IOException;
 import java.net.URL;
 import java.util.List;
@@ -46,6 +52,7 @@ class CdsRulesetFingerprintMappingUnitTest {
                         "commn/model/CdsImportUnit",
                         "commn/model/CdsImportCheckpoint",
                         "PMmodule/model/Program",
+                        "commn/model/converter/LegacyCharZeroOneBooleanConverter",
                         "PMmodule/model/ProgramProvider",
                         "commn/model/ProviderDefaultProgram",
                         "model/security/Secrole",
@@ -108,6 +115,26 @@ class CdsRulesetFingerprintMappingUnitTest {
                         "casemgmt/dao/CaseManagementIssueDAOImpl",
                         "casemgmt/dao/IssueDAO",
                         "casemgmt/dao/IssueDAOImpl"));
+    }
+
+    @Test
+    void shouldRefuseStagedImport_whenConverterManifestHasChanged() {
+        var ledger = mock(CdsImportLedgerService.class);
+        var configuration = mock(CdsImportConfigurationService.class);
+        var document = mock(CdsImportJobDocumentDto.class);
+        var job = mock(CdsImportJobDto.class);
+        var command = mock(CdsImportCommand.class);
+        when(command.sourceProfile()).thenReturn("FAKE");
+        when(document.command()).thenReturn(command);
+        when(configuration.normalizationPolicyDigest(command)).thenReturn("a".repeat(64));
+        when(job.rulesetDigest()).thenReturn("b".repeat(64));
+        when(ledger.status("staged")).thenReturn(job);
+        var planning = new CdsImportPlanningService(ledger, configuration, null, null, null, null,
+                null, null, null, null, null);
+        assertThatThrownBy(() -> planning.plan("staged", 1, document, null))
+                .isInstanceOf(CdsImportException.class).hasMessageContaining("IMPORT_RULESET_OR_OPTIONS_INCOMPATIBLE");
+        verify(ledger).status("staged");
+        verifyNoMoreInteractions(ledger);
     }
 
     private static void assertMappedByteChanges(List<String> mappings) {

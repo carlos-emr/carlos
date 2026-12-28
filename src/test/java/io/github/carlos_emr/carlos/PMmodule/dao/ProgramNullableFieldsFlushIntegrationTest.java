@@ -69,6 +69,7 @@ class ProgramNullableFieldsFlushIntegrationTest extends CarlosTestBase {
 
     private Program newProgram() {
         var program = new Program(); program.setName("FAKE-Nullable-Program"); program.setType(Program.SERVICE_TYPE);
+        program.setFacilityId(1);
         program.setProgramStatus(Program.PROGRAM_STATUS_ACTIVE); program.setMaxAllowed(10);
         program.setAgeMin(1); program.setAgeMax(200); program.setExclusiveView("no");
         return program;
@@ -102,8 +103,14 @@ class ProgramNullableFieldsFlushIntegrationTest extends CarlosTestBase {
     }
 
     private Object[] storedValues(Integer id) {
-        return transaction().execute(status -> (Object[]) entityManager.createNativeQuery(
+        Object[] row = transaction().execute(status -> (Object[]) entityManager.createNativeQuery(
                 "SELECT "+RAW_COLUMNS+" FROM program WHERE id=:id").setParameter("id",id).getSingleResult());
+        // Flyway userDefined is INT(1), while the generated mapping returns Boolean.
+        if (row[4] instanceof Number flag) {
+            assertThat(flag.intValue()).isIn(0, 1);
+            row[4] = flag.intValue() == 1;
+        }
+        return row;
     }
 
     private void assertFriendlyDefaults(Program program) {

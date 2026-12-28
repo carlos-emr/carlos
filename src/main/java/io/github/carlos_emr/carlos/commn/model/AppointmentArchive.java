@@ -48,6 +48,7 @@ import io.github.carlos_emr.carlos.commn.model.Appointment.BookingSource;
 import io.github.carlos_emr.carlos.utility.TimeOfDay;
 
 @Entity
+@org.hibernate.annotations.DynamicUpdate // Keep legacy fallback values out of unrelated writes.
 @Table(name = "appointmentArchive")
 public class AppointmentArchive extends AbstractModel<Integer> {
 

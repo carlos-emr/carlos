@@ -50,6 +50,7 @@ import org.hibernate.annotations.FetchMode;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 @Entity
+@org.hibernate.annotations.DynamicUpdate // Keep legacy fallback values out of unrelated writes.
 @Table(name = "tickler")
 public class Tickler extends AbstractModel<Integer> {
 

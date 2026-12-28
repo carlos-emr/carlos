@@ -48,6 +48,7 @@ import org.hibernate.annotations.NotFound;
 import org.hibernate.annotations.NotFoundAction;
 
 @Entity
+@org.hibernate.annotations.DynamicUpdate // Keep legacy fallback values out of unrelated writes.
 @Table(name = "tickler_update")
 public class TicklerUpdate extends AbstractModel<Integer> {
 

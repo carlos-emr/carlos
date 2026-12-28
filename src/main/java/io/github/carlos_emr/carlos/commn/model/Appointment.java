@@ -38,6 +38,7 @@ import java.util.Comparator;
 import java.util.Date;
 
 @Entity
+@org.hibernate.annotations.DynamicUpdate // Keep legacy fallback values out of unrelated writes.
 @Table(name = "appointment")
 public class Appointment extends AbstractModel<Integer> implements Serializable, DemographicData {
 

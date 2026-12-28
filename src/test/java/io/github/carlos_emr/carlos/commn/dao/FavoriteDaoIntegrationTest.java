@@ -380,7 +380,10 @@ public class FavoriteDaoIntegrationTest extends CarlosTestBase {
         var historical = dao.find(legacyNulls.getId());
         assertThat(dao.findDuplicate(historical).getId()).isEqualTo(legacyNulls.getId());
         var source = dao.find(legacyNulls.getId());
-        source.setTakeMin(2f);
+        assertThat(source.getTakeMin()).isZero();
+        assertThat(source.getTakeMax()).isZero();
+        assertThat(source.recordedTakeMin()).isNull();
+        source.setTakeMin(0.25f);
         var copy = source.copyWithName("Copied historical minimum");
         // A different row with an explicit zero must not replace this copy's original SQL NULL.
         var recordedZero = source.copyWithName(copy.getName());
@@ -392,7 +395,8 @@ public class FavoriteDaoIntegrationTest extends CarlosTestBase {
         hibernateTemplate.flush();
         hibernateTemplate.clear();
         var read = dao.find(copy.getId());
-        assertThat(read.recordedTakeMin()).isEqualTo(2f);
+        assertThat(read.recordedTakeMin()).isEqualTo(0.25f);
+        assertThat(dao.find(recordedZero.getId()).recordedTakeMax()).isZero();
         assertThat(read.recordedTakeMax()).isNull();
         assertThat(dao.findDuplicate(read).getId()).isEqualTo(copy.getId());
 
@@ -504,13 +508,13 @@ public class FavoriteDaoIntegrationTest extends CarlosTestBase {
             fav.setProviderNo("P100");
             fav.setName("TestFav");
             fav.setBn("BrandX");
-            fav.setGcnSeqno("GCN001");
+            fav.setGcnSeqno("123");
             fav.setCustomName("Custom1");
             fav.setTakeMin(1.0f);
             fav.setTakeMax(2.0f);
             fav.setFrequencyCode("BID");
             fav.setDuration("7");
-            fav.setDurationUnit("days");
+            fav.setDurationUnit("D");
             fav.setQuantity("30");
             fav.setRepeat(3);
             fav.setNosubs(false);
@@ -523,8 +527,8 @@ public class FavoriteDaoIntegrationTest extends CarlosTestBase {
             hibernateTemplate.flush();
 
             Favorite found = dao.findByEverything(
-                    "P100", "TestFav", "BrandX", "GCN001", "Custom1",
-                    1.0f, 2.0f, "BID", "7", "days", "30", 3,
+                    "P100", "TestFav", "BrandX", "123", "Custom1",
+                    1.0f, 2.0f, "BID", "7", "D", "30", 3,
                     false, false, "Take with food", "GenericX", "mg", false);
 
             assertThat(found).isNotNull();

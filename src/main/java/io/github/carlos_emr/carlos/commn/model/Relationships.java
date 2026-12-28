@@ -44,6 +44,7 @@ import jakarta.persistence.Temporal;
 import jakarta.persistence.TemporalType;
 
 @Entity
+@org.hibernate.annotations.DynamicUpdate // Keep legacy fallback values out of unrelated writes.
 @Table(name = "relationships")
 public class Relationships extends AbstractModel<Integer> {
     /** Stored marker for a relationship created without a reciprocal row. */

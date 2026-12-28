@@ -30,8 +30,6 @@
 package io.github.carlos_emr.carlos.commn.model;
 
 import jakarta.persistence.Column;
-import jakarta.persistence.Convert;
-import io.github.carlos_emr.carlos.commn.model.converter.LegacyFacilityIdConverter;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -61,16 +59,14 @@ public class MessageList extends AbstractModel<Integer> {
 
     private int remoteLocation;
 
-    @Convert(converter = LegacyFacilityIdConverter.class)
     @Column(name = "destinationFacilityId")
-    private int destinationFacilityId;
+    private Integer destinationFacilityId = 0;
 
-    @Convert(converter = LegacyFacilityIdConverter.class)
     @Column(name = "sourceFacilityId")
-    private int sourceFacilityId;
+    private Integer sourceFacilityId = 0;
 
     public int getDestinationFacilityId() {
-        return destinationFacilityId;
+        return destinationFacilityId == null ? 0 : destinationFacilityId;
     }
 
     public void setDestinationFacilityId(int destinationFacilityId) {
@@ -78,7 +74,7 @@ public class MessageList extends AbstractModel<Integer> {
     }
 
     public int getSourceFacilityId() {
-        return sourceFacilityId;
+        return sourceFacilityId == null ? 0 : sourceFacilityId;
     }
 
     public void setSourceFacilityId(int sourceFacilityId) {
