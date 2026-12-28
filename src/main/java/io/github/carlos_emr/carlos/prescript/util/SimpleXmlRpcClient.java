@@ -43,10 +43,12 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import javax.xml.parsers.DocumentBuilderFactory;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 
 import org.w3c.dom.Document;
@@ -73,6 +75,10 @@ public class SimpleXmlRpcClient {
     private static final int PARSE_ERROR = -32700;
     static final int MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
     static final String ALLOW_INSECURE_HTTP_PROPERTY = "drugref.allow.insecure.http";
+
+    private static final String HTTP_REFUSAL = "DrugRef refused non-loopback HTTP. Configure drugref_url with HTTPS "
+            + "or set " + ALLOW_INSECURE_HTTP_PROPERTY + "=true only for a trusted internal service.";
+    private static final AtomicBoolean HTTP_REFUSAL_REPORTED = new AtomicBoolean();
 
     private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
             .proxy(ProxySelector.getDefault())
@@ -169,8 +175,12 @@ public class SimpleXmlRpcClient {
                     || "true".equalsIgnoreCase(CarlosProperties.getInstance().getProperty(ALLOW_INSECURE_HTTP_PROPERTY))) {
                 return endpoint;
             }
-            throw new IOException("Refusing plaintext HTTP DrugRef endpoint for non-loopback host; "
-                    + "configure HTTPS or set " + ALLOW_INSECURE_HTTP_PROPERTY + "=true");
+            // RxDrugRef omits exception messages because they can contain endpoint credentials.
+            // Report only fixed configuration guidance, once across all lookup clients.
+            if (HTTP_REFUSAL_REPORTED.compareAndSet(false, true)) {
+                MiscUtils.getLogger().warn(HTTP_REFUSAL);
+            }
+            throw new IOException(HTTP_REFUSAL);
         }
         throw new IOException("Unsupported DrugRef XML-RPC URL scheme");
     }

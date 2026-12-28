@@ -2,7 +2,7 @@
 
 ## Overview
 
-CARLOS EMR uses an external **DrugRef** SOAP service for drug lookup, interaction checking, and ATC classification. The service is a separate web application (`drugref2.war`) maintained at [`carlos-emr/drugref2026`](https://github.com/carlos-emr/drugref2026) and runs in its own Tomcat 11 container in dev/prod.
+CARLOS EMR uses an external **DrugRef** XML-RPC service for drug lookup, interaction checking, and ATC classification. The service is a separate web application (`drugref2.war`) maintained at [`carlos-emr/drugref2026`](https://github.com/carlos-emr/drugref2026) and runs in its own Tomcat 11 container in dev/prod.
 
 CARLOS connects via the URL configured in `carlos.properties`:
 

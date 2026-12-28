@@ -5,6 +5,7 @@
 package io.github.carlos_emr.carlos.webserv;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.utility.ResponseSanitizationFilter;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 import io.github.carlos_emr.carlos.utility.xml.XmlWireProfile;
@@ -346,6 +347,26 @@ class PublishedSoapWireIntegrationTest {
                 java.nio.charset.Charset.forName("UTF-32LE"))) {
             MetroSoapServlet.checkEnvelope(
                     new java.io.ByteArrayInputStream(utf32Xml.getBytes(order)), StandardCharsets.UTF_32);
+        }
+    }
+
+    @Test
+    void shouldIgnoreCommentsAndKeepCharacterData_whenReadingTheSoapHeader() throws Exception {
+        var beans = new DefaultListableBeanFactory();
+        MetroEndpoints.services().forEach((name, type) -> beans.registerSingleton(name, mock(type)));
+        String xml = WireProbe.envelope(WireProbe.operation("getAppointment", "<arg0>1</arg0>"),
+                "fixture-<!--note--><![CDATA[only]]>").replace(">42</w:Username>", "><!--account-->42</w:Username>");
+        var servlet = new MetroSoapServlet(beans, new FixtureTokenValidator(),
+                new SoapRequestGuardInInterceptor(), (request, response) -> {
+            assertThat(SoapRequestContext.current().isAuthenticated()).isTrue();
+            assertThat(request.getInputStream().readAllBytes()).isEqualTo(xml.getBytes(StandardCharsets.UTF_8));
+            response.setStatus(204);
+        });
+        servlet.init(new MockServletConfig());
+        try (var ignored = mockStatic(LogAction.class)) {
+            assertThat(postRaw(servlet, "/ws/ScheduleService", xml).getStatus()).isEqualTo(204);
+        } finally {
+            servlet.destroy();
         }
     }
 

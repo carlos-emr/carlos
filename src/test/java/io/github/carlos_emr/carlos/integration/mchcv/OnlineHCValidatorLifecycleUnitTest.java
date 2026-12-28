@@ -19,8 +19,12 @@ import java.io.Closeable;
 import javax.xml.namespace.QName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -79,6 +83,22 @@ class OnlineHCValidatorLifecycleUnitTest {
     @Test
     void shouldSayTheCardWasNotChecked_whenTheAnswerNamesNoCard() throws Exception {
         assertNotChecked(validateWhenTheService(null));
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"   ", "https:/missing-host", "http://example.invalid/service", "bad url"})
+    void shouldReportNotCheckedAndFailBatchExplicitly_whenTheServiceUrlIsMissingOrInvalid(String url) {
+        CarlosProperties configuration = onlineProperties();
+        when(configuration.getProperty("hcv.service.url")).thenReturn(url);
+        try (var properties = mockStatic(CarlosProperties.class)) {
+            properties.when(CarlosProperties::getInstance).thenReturn(configuration);
+            var validator = new OnlineHCValidator();
+            assertNotChecked(validator.validate("0000000000", "ZZ"));
+            assertThatThrownBy(() -> validator.validate(new Requests(), "en"))
+                    .isInstanceOf(WebServiceException.class)
+                    .hasMessage("Configure an absolute HTTPS URL for the Ontario service");
+        }
     }
 
     private static void assertNotChecked(HCValidationResult result) {

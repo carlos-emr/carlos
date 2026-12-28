@@ -105,7 +105,7 @@ final class MetroEbsClientBuilder {
     }
 
     <T> T build(URL wsdl, QName serviceName, QName name, Class<T> type) {
-        URI endpoint = URI.create(security.config().getServiceUrl());
+        URI endpoint = serviceEndpoint(security.config().getServiceUrl());
         var transport = new MetroHttpsTransport(endpoint, EbsEnvelope.DEFAULT_MAX_RESPONSE_BYTES) {
             @Override protected HttpsURLConnection openHttpsConnection(URL url) throws IOException {
                 // HCV and MCEDT deployments can require the JVM-selected HTTPS proxy.
@@ -135,6 +135,20 @@ final class MetroEbsClientBuilder {
         context.put(JAXWSProperties.SSL_SOCKET_FACTORY, tls);
         port.getBinding().setHandlerChain(List.of(security));
         return client;
+    }
+
+    private static URI serviceEndpoint(String configured) {
+        if (configured != null) {
+            try {
+                URI endpoint = new URI(configured);
+                if ("https".equalsIgnoreCase(endpoint.getScheme()) && endpoint.getHost() != null) {
+                    return endpoint;
+                }
+            } catch (java.net.URISyntaxException ignored) {
+                // URI syntax exceptions include the configured value. Report the requirement only.
+            }
+        }
+        throw new WebServiceException("Configure an absolute HTTPS URL for the Ontario service");
     }
 
     /** Metro's model constructor takes its container from the calling thread. Keep it local to this delegate. */

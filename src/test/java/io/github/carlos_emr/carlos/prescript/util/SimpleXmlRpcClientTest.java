@@ -22,6 +22,8 @@
 package io.github.carlos_emr.carlos.prescript.util;
 
 import com.sun.net.httpserver.HttpServer;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
+import org.apache.logging.log4j.Level;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -411,15 +413,27 @@ class SimpleXmlRpcClientTest {
                 .hasMessageContaining("Unsupported");
 
         java.net.URI dockerHttp = java.net.URI.create("http://drugref:8080/drugref2/DrugrefService");
-        try (var props = org.mockito.Mockito.mockStatic(io.github.carlos_emr.CarlosProperties.class)) {
+        try (var props = org.mockito.Mockito.mockStatic(io.github.carlos_emr.CarlosProperties.class);
+             var logs = LogCapture.forLogger(SimpleXmlRpcClient.class)) {
             var config = org.mockito.Mockito.mock(io.github.carlos_emr.CarlosProperties.class);
             props.when(io.github.carlos_emr.CarlosProperties::getInstance).thenReturn(config);
 
             org.mockito.Mockito.when(config.getProperty(SimpleXmlRpcClient.ALLOW_INSECURE_HTTP_PROPERTY))
                     .thenReturn(null);
+            org.mockito.Mockito.when(config.getProperty("drugref_url")).thenReturn(
+                    "http://fixture-user:fixture-secret@drugref.invalid:8080/drugref2/DrugrefService?token=fixture-token");
+            assertThat(new RxDrugRef().atc("fixture drug")).isNull();
+            assertThat(logs.events()).singleElement().satisfies(event -> {
+                assertThat(event.getLevel()).isEqualTo(Level.WARN);
+                assertThat(event.getThrown()).isNull();
+                assertThat(event.getMessage().getFormattedMessage())
+                        .contains("drugref_url", "HTTPS", "drugref.allow.insecure.http=true")
+                        .doesNotContain("fixture-user", "fixture-secret", "drugref.invalid", "fixture-token", "fixture drug");
+            });
             assertThatThrownBy(() -> SimpleXmlRpcClient.validateEndpointUri(dockerHttp))
                     .isInstanceOf(IOException.class)
                     .hasMessageContaining(SimpleXmlRpcClient.ALLOW_INSECURE_HTTP_PROPERTY);
+            assertThat(logs.events()).hasSize(1);
 
             org.mockito.Mockito.when(config.getProperty(SimpleXmlRpcClient.ALLOW_INSECURE_HTTP_PROPERTY))
                     .thenReturn("true");

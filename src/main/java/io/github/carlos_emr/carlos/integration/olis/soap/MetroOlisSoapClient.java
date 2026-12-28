@@ -58,6 +58,7 @@ import java.net.Proxy;
 import java.net.Socket;
 import java.net.SocketAddress;
 import java.net.SocketException;
+import java.net.SocketTimeoutException;
 import java.net.URI;
 import java.net.URL;
 import java.net.UnknownHostException;
@@ -73,6 +74,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import javax.net.ssl.HandshakeCompletedListener;
 import javax.net.ssl.HttpsURLConnection;
@@ -320,6 +322,15 @@ public final class MetroOlisSoapClient implements OlisSoapTransport {
         }
     }
 
+    /** All addresses share one connect timeout. Round up because Socket.connect treats zero as unlimited. */
+    static int remainingConnectMillis(long deadlineNanos, long nowNanos) throws SocketTimeoutException {
+        long remaining = deadlineNanos - nowNanos;
+        if (remaining <= 0) {
+            throw new SocketTimeoutException("OLIS connection timed out");
+        }
+        return Math.toIntExact(Math.ceilDiv(remaining, TimeUnit.MILLISECONDS.toNanos(1)));
+    }
+
     /**
      * {@link SSLSocketFactory} wrapper that restricts enabled protocols strictly to TLS 1.2 / TLS 1.3
      * and pins outbound TCP connections to the pre-validated {@link InetAddress} list to prevent
@@ -451,14 +462,16 @@ public final class MetroOlisSoapClient implements OlisSoapTransport {
 
         private SSLSocket connectPinned(String host, int port, InetAddress localHost, int localPort)
                 throws IOException {
+            long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(connectTimeoutMs);
             IOException lastFailure = null;
             for (InetAddress addr : pinnedAddrs) {
+                int remainingMs = remainingConnectMillis(deadline, System.nanoTime());
                 Socket plain = new Socket(Proxy.NO_PROXY);
                 try {
                     if (localHost != null) {
                         plain.bind(new InetSocketAddress(localHost, localPort));
                     }
-                    plain.connect(new InetSocketAddress(addr, port), connectTimeoutMs);
+                    plain.connect(new InetSocketAddress(addr, port), remainingMs);
                     return harden((SSLSocket) delegate.createSocket(plain, host, port, true), host);
                 } catch (IOException ex) {
                     lastFailure = ex;
@@ -559,8 +572,10 @@ public final class MetroOlisSoapClient implements OlisSoapTransport {
             }
             int port = isa.getPort();
             int effectiveTimeout = timeout > 0 ? timeout : defaultConnectTimeoutMs;
+            long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(effectiveTimeout);
             IOException lastFailure = null;
             for (InetAddress addr : pinnedAddrs) {
+                int remainingMs = remainingConnectMillis(deadline, System.nanoTime());
                 Socket candidate = new Socket(Proxy.NO_PROXY);
                 try {
                     if (bindpoint != null) {
@@ -572,7 +587,7 @@ public final class MetroOlisSoapClient implements OlisSoapTransport {
                     if (tcpNoDelay != null) {
                         candidate.setTcpNoDelay(tcpNoDelay);
                     }
-                    candidate.connect(new InetSocketAddress(addr, port), effectiveTimeout);
+                    candidate.connect(new InetSocketAddress(addr, port), remainingMs);
                     this.delegate = candidate;
                     return;
                 } catch (IOException ex) {

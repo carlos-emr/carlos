@@ -407,7 +407,9 @@ public final class MetroSoapServlet extends HttpServlet {
                             writer.flush();
                             return parseHeaderMessage(out.toByteArray());
                         }
-                    } else if (foundHeader && reader.hasText()) {
+                    } else if (foundHeader && (event == XMLStreamConstants.CHARACTERS
+                            || event == XMLStreamConstants.CDATA || event == XMLStreamConstants.SPACE)) {
+                        // hasText() also includes comments, which are not part of a token's value.
                         writer.writeCharacters(reader.getTextCharacters(), reader.getTextStart(), reader.getTextLength());
                     }
                 }

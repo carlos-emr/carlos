@@ -20,6 +20,7 @@ import javax.net.ssl.TrustManagerFactory;
 import java.io.ByteArrayInputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.SocketTimeoutException;
 import java.security.KeyStore;
 import java.security.cert.Certificate;
 import java.security.cert.X509Certificate;
@@ -322,12 +323,26 @@ class OlisSoapTransportIntegrationTest {
     }
 
     @Test
+    void shouldShareOneConnectTimeoutAcrossResolvedAddresses() throws SocketTimeoutException {
+        long deadline = TimeUnit.SECONDS.toNanos(10);
+        assertThat(MetroOlisSoapClient.remainingConnectMillis(deadline, 0)).isEqualTo(10_000);
+        assertThat(MetroOlisSoapClient.remainingConnectMillis(deadline, TimeUnit.MILLISECONDS.toNanos(7_500)))
+                .isEqualTo(2_500);
+        assertThat(MetroOlisSoapClient.remainingConnectMillis(deadline, deadline - 1)).isOne();
+        assertThatExceptionOfType(SocketTimeoutException.class)
+                .isThrownBy(() -> MetroOlisSoapClient.remainingConnectMillis(deadline, deadline));
+        assertThatExceptionOfType(SocketTimeoutException.class)
+                .isThrownBy(() -> MetroOlisSoapClient.remainingConnectMillis(deadline, deadline + 1));
+    }
+
+    @Test
     void shouldPinZeroArgSocketAndFailClosedOnUnpinnedTargets_inPinnedTlsSocketFactory() throws Exception {
         var authority = OlisTestCertificates.authority("FAKE authority");
         var client = authority.issue("FAKE client", null);
         var server = authority.issue("FAKE OLIS", OlisHttpsStandIn.HOST);
         String okBody = signedResponse(server, authority);
-        var https = HttpsServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        var loopback = InetAddress.getByName("127.0.0.1");
+        var https = HttpsServer.create(new InetSocketAddress(loopback, 0), 0);
         https.setHttpsConfigurator(requireClientCertificate(server, authority.certificate()));
         https.createContext("/olis", exchange -> {
             try (exchange) {
@@ -340,7 +355,6 @@ class OlisSoapTransportIntegrationTest {
         });
         https.start();
         var transport = OlisHttpsStandIn.client(Clock.systemUTC());
-        var loopback = InetAddress.getByName("127.0.0.1");
         var unpinned = InetAddress.getByName("127.0.0.2");
         String endpoint = OlisHttpsStandIn.url(https.getAddress().getPort());
         try (var credentials = OlisHttpsStandIn.credentials(endpoint, client, client, authority)) {
