@@ -176,6 +176,20 @@ public class OlisHl7AndSoapUnitTest {
     }
 
     @Test
+    void shouldDistinguishAnEmptyResponse_fromAFaultWithoutACode() {
+        assertThatThrownBy(() -> OlisSoapEnvelopeCodec.parseSoap11Response(new byte[0], 0))
+                .isInstanceOfSatisfying(OlisTransportException.class,
+                        ex -> assertThat(ex.getErrorCategory()).isEqualTo("SOAP_EMPTY_RESPONSE"));
+
+        String faultXml = "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\">"
+                + "<s:Header/><s:Body><s:Fault><faultstring>FAKE fault text</faultstring>"
+                + "</s:Fault></s:Body></s:Envelope>";
+        OlisSoapReply fault = OlisSoapEnvelopeCodec.parseSoap11Response(faultXml.getBytes(StandardCharsets.UTF_8), 0);
+        assertThat(fault.faultCode()).isEqualTo("SOAP_FAULT");
+        assertThat(fault.signedData()).isNull();
+    }
+
+    @Test
     void shouldReadASoapFault_withoutItsText() {
         String faultXml = "<soapenv:Envelope xmlns:soapenv=\"http://schemas.xmlsoap.org/soap/envelope/\">"
                 + "<soapenv:Body><soapenv:Fault>"
