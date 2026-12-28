@@ -111,7 +111,8 @@
             labPatientFirstName = StringUtils.noNull(labHandler.getFirstName());
             labPatientLastName  = StringUtils.noNull(labHandler.getLastName());
             String dob = StringUtils.noNull(labHandler.getDOB());
-            if (dob.length() == 10) {
+            // A report can also carry a birth date that is no date; its text does not belong in these fields.
+            if (dob.matches("\\d{4}\\D\\d{2}\\D\\d{2}")) {
                 labPatientDobYear  = dob.substring(0, 4);
                 labPatientDobMonth = dob.substring(5, 7);
                 labPatientDobDay   = dob.substring(8, 10);

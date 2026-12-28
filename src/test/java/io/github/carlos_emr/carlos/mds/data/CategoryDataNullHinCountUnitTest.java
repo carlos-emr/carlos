@@ -116,7 +116,8 @@ class CategoryDataNullHinCountUnitTest extends CarlosUnitTestBase {
                     document_no INT PRIMARY KEY,
                     abnormal BOOLEAN,
                     observationdate VARCHAR(30),
-                    contentdatetime VARCHAR(30)
+                    contentdatetime VARCHAR(30),
+                    status CHAR(1)
                 )
                 """).executeUpdate();
         entityManager.createNativeQuery("""

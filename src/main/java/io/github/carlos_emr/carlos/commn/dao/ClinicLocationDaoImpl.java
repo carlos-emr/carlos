@@ -39,7 +39,7 @@ import jakarta.persistence.Query;
 import io.github.carlos_emr.carlos.commn.model.AbstractModel;
 import io.github.carlos_emr.carlos.commn.model.ClinicLocation;
 import io.github.carlos_emr.carlos.config.CacheConfig;
-import io.github.carlos_emr.carlos.config.ReferenceDataCacheSupport;
+import io.github.carlos_emr.carlos.config.DaoCacheSupport;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
@@ -76,11 +76,11 @@ public class ClinicLocationDaoImpl extends AbstractDaoImpl<ClinicLocation> imple
             if (wrapper != null && wrapper.get() != null) {
                 return copyList((List<ClinicLocation>) wrapper.get());
             }
-            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            long gen = DaoCacheSupport.captureGeneration(cache);
             Query query = entityManager.createQuery("SELECT x FROM " + modelClass.getSimpleName() + " x");
             List<ClinicLocation> results = query.getResultList();
             List<ClinicLocation> snapshot = copyList(results);
-            ReferenceDataCacheSupport.putIfUnchanged(cache, ALL_KEY, snapshot, gen);
+            DaoCacheSupport.put(cache, ALL_KEY, snapshot, gen);
             return copyList(snapshot);
         }
         Query query = entityManager.createQuery("SELECT x FROM " + modelClass.getSimpleName() + " x");
@@ -98,13 +98,13 @@ public class ClinicLocationDaoImpl extends AbstractDaoImpl<ClinicLocation> imple
             if (wrapper != null && wrapper.get() != null) {
                 return copyList((List<ClinicLocation>) wrapper.get());
             }
-            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            long gen = DaoCacheSupport.captureGeneration(cache);
             String sql = "select c from ClinicLocation c where c.clinicNo=?1 order by c.clinicLocationNo";
             Query query = entityManager.createQuery(sql);
             query.setParameter(1, clinicNo);
             List<ClinicLocation> results = query.getResultList();
             List<ClinicLocation> snapshot = copyList(results);
-            ReferenceDataCacheSupport.putIfUnchanged(cache, key, snapshot, gen);
+            DaoCacheSupport.put(cache, key, snapshot, gen);
             return copyList(snapshot);
         }
         String sql = "select c from ClinicLocation c where c.clinicNo=?1 order by c.clinicLocationNo";
@@ -124,14 +124,14 @@ public class ClinicLocationDaoImpl extends AbstractDaoImpl<ClinicLocation> imple
             if (wrapper != null) {
                 return (String) wrapper.get();
             }
-            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            long gen = DaoCacheSupport.captureGeneration(cache);
             String sql = "select c from ClinicLocation c where c.clinicLocationNo=?1";
             Query query = entityManager.createQuery(sql);
             query.setParameter(1, clinicLocationNo);
             List<ClinicLocation> results = query.getResultList();
             String locationName = !results.isEmpty() ? results.get(0).getClinicLocationName() : null;
             if (locationName != null) {
-                ReferenceDataCacheSupport.putIfUnchanged(cache, key, locationName, gen);
+                DaoCacheSupport.put(cache, key, locationName, gen);
             }
             return locationName;
         }
@@ -156,7 +156,7 @@ public class ClinicLocationDaoImpl extends AbstractDaoImpl<ClinicLocation> imple
             if (wrapper != null && wrapper.get() != null) {
                 return ClinicLocation.copyOf((ClinicLocation) wrapper.get());
             }
-            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            long gen = DaoCacheSupport.captureGeneration(cache);
             String sql = "select c from ClinicLocation c where c.clinicNo=?1 and c.clinicLocationNo=?2";
             Query query = entityManager.createQuery(sql);
             query.setParameter(1, clinicNo);
@@ -164,7 +164,7 @@ public class ClinicLocationDaoImpl extends AbstractDaoImpl<ClinicLocation> imple
             ClinicLocation result = this.getSingleResultOrNull(query);
             if (result != null) {
                 ClinicLocation snapshot = ClinicLocation.copyOf(result);
-                ReferenceDataCacheSupport.putIfUnchanged(cache, key, snapshot, gen);
+                DaoCacheSupport.put(cache, key, snapshot, gen);
                 return ClinicLocation.copyOf(snapshot);
             }
             return null;
@@ -190,14 +190,14 @@ public class ClinicLocationDaoImpl extends AbstractDaoImpl<ClinicLocation> imple
             super.remove(clinicLocation);
         }
         // Programmatic clear ensures eviction even when invoked via self-call bypassing Spring AOP.
-        ReferenceDataCacheSupport.clearCaches(cacheManager, CacheConfig.CLINIC_LOCATIONS);
+        DaoCacheSupport.clearCaches(cacheManager, CacheConfig.CLINIC_LOCATIONS);
     }
 
     private Cache cacheForRead() {
-        if (!ReferenceDataCacheSupport.isCacheableReadContext()) {
+        if (!DaoCacheSupport.isCacheableReadContext()) {
             return null;
         }
-        return ReferenceDataCacheSupport.resolveCache(cacheManager, CacheConfig.CLINIC_LOCATIONS);
+        return DaoCacheSupport.resolveCache(cacheManager, CacheConfig.CLINIC_LOCATIONS);
     }
 
     private static List<ClinicLocation> copyList(List<ClinicLocation> source) {
@@ -230,19 +230,43 @@ public class ClinicLocationDaoImpl extends AbstractDaoImpl<ClinicLocation> imple
 
     @CacheEvict(value = CacheConfig.CLINIC_LOCATIONS, allEntries = true, beforeInvocation = true)
     @Override
-    public void batchPersist(List<ClinicLocation> oList) { super.batchPersist(oList); }
+    public void batchPersist(List<ClinicLocation> oList) {
+        try {
+            super.batchPersist(oList);
+        } finally {
+            DaoCacheSupport.evictAll(cacheManager, CacheConfig.CLINIC_LOCATIONS);
+        }
+    }
 
     @CacheEvict(value = CacheConfig.CLINIC_LOCATIONS, allEntries = true, beforeInvocation = true)
     @Override
-    public void batchPersist(List<ClinicLocation> oList, int batchSize) { super.batchPersist(oList, batchSize); }
+    public void batchPersist(List<ClinicLocation> oList, int batchSize) {
+        try {
+            super.batchPersist(oList, batchSize);
+        } finally {
+            DaoCacheSupport.evictAll(cacheManager, CacheConfig.CLINIC_LOCATIONS);
+        }
+    }
 
     @CacheEvict(value = CacheConfig.CLINIC_LOCATIONS, allEntries = true, beforeInvocation = true)
     @Override
-    public void batchRemove(List<ClinicLocation> oList) { super.batchRemove(oList); }
+    public void batchRemove(List<ClinicLocation> oList) {
+        try {
+            super.batchRemove(oList);
+        } finally {
+            DaoCacheSupport.evictAll(cacheManager, CacheConfig.CLINIC_LOCATIONS);
+        }
+    }
 
     @CacheEvict(value = CacheConfig.CLINIC_LOCATIONS, allEntries = true, beforeInvocation = true)
     @Override
-    public void batchRemove(List<ClinicLocation> oList, int batchSize) { super.batchRemove(oList, batchSize); }
+    public void batchRemove(List<ClinicLocation> oList, int batchSize) {
+        try {
+            super.batchRemove(oList, batchSize);
+        } finally {
+            DaoCacheSupport.evictAll(cacheManager, CacheConfig.CLINIC_LOCATIONS);
+        }
+    }
 
     @CacheEvict(value = CacheConfig.CLINIC_LOCATIONS, allEntries = true)
     @Override public void batchPersistAtomically(List<ClinicLocation> list) { super.batchPersistAtomically(list); }
@@ -253,11 +277,35 @@ public class ClinicLocationDaoImpl extends AbstractDaoImpl<ClinicLocation> imple
     @CacheEvict(value = CacheConfig.CLINIC_LOCATIONS, allEntries = true)
     @Override public void batchRemoveAtomically(List<ClinicLocation> list, int size) { super.batchRemoveAtomically(list, size); }
     @CacheEvict(value = CacheConfig.CLINIC_LOCATIONS, allEntries = true, beforeInvocation = true)
-    @Override public void batchPersistWithIndependentCommits(List<ClinicLocation> list) { super.batchPersistWithIndependentCommits(list); }
+    @Override public void batchPersistWithIndependentCommits(List<ClinicLocation> list) {
+        try {
+            super.batchPersistWithIndependentCommits(list);
+        } finally {
+            DaoCacheSupport.evictAll(cacheManager, CacheConfig.CLINIC_LOCATIONS);
+        }
+    }
     @CacheEvict(value = CacheConfig.CLINIC_LOCATIONS, allEntries = true, beforeInvocation = true)
-    @Override public void batchPersistWithIndependentCommits(List<ClinicLocation> list, int size) { super.batchPersistWithIndependentCommits(list, size); }
+    @Override public void batchPersistWithIndependentCommits(List<ClinicLocation> list, int size) {
+        try {
+            super.batchPersistWithIndependentCommits(list, size);
+        } finally {
+            DaoCacheSupport.evictAll(cacheManager, CacheConfig.CLINIC_LOCATIONS);
+        }
+    }
     @CacheEvict(value = CacheConfig.CLINIC_LOCATIONS, allEntries = true, beforeInvocation = true)
-    @Override public void batchRemoveWithIndependentCommits(List<ClinicLocation> list) { super.batchRemoveWithIndependentCommits(list); }
+    @Override public void batchRemoveWithIndependentCommits(List<ClinicLocation> list) {
+        try {
+            super.batchRemoveWithIndependentCommits(list);
+        } finally {
+            DaoCacheSupport.evictAll(cacheManager, CacheConfig.CLINIC_LOCATIONS);
+        }
+    }
     @CacheEvict(value = CacheConfig.CLINIC_LOCATIONS, allEntries = true, beforeInvocation = true)
-    @Override public void batchRemoveWithIndependentCommits(List<ClinicLocation> list, int size) { super.batchRemoveWithIndependentCommits(list, size); }
+    @Override public void batchRemoveWithIndependentCommits(List<ClinicLocation> list, int size) {
+        try {
+            super.batchRemoveWithIndependentCommits(list, size);
+        } finally {
+            DaoCacheSupport.evictAll(cacheManager, CacheConfig.CLINIC_LOCATIONS);
+        }
+    }
 }

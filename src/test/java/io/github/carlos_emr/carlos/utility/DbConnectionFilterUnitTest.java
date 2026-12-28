@@ -18,6 +18,8 @@
  */
 package io.github.carlos_emr.carlos.utility;
 
+import io.github.carlos_emr.carlos.config.CacheConfig;
+import io.github.carlos_emr.carlos.config.DaoCacheSupport;
 import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -29,6 +31,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -38,6 +41,25 @@ import static org.mockito.Mockito.mockStatic;
 
 @Tag("unit")
 class DbConnectionFilterUnitTest extends CarlosUnitTestBase {
+
+    @Test
+    @DisplayName("should retire cached permissions when a request fails on a reused thread")
+    void shouldRetirePermissionLookups_whenRequestFails() throws Exception {
+        var filter = new DbConnectionFilter();
+        var privileges = new CacheConfig(new MockEnvironment()).cacheManager().getCache(CacheConfig.SEC_OBJ_PRIVILEGES);
+        assertThatThrownBy(() -> filter.doFilter(new MockHttpServletRequest(), new MockHttpServletResponse(),
+                (request, response) -> {
+                    assertThat(DaoCacheSupport.isRequestScopeActive()).isTrue();
+                    privileges.put("role", "granted");
+                    assertThat(privileges.get("role", String.class)).isEqualTo("granted");
+                    throw new ClientAbortException("Broken pipe");
+                })).isInstanceOf(ClientAbortException.class);
+        assertThat(DaoCacheSupport.isRequestScopeActive()).isFalse();
+        assertThat(privileges.get("role")).isNull();
+        filter.doFilter(new MockHttpServletRequest(), new MockHttpServletResponse(),
+                (request, response) -> assertThat(privileges.get("role")).isNull());
+        assertThat(DaoCacheSupport.isRequestScopeActive()).isFalse();
+    }
 
     @Test
     @Tag("delete")
@@ -53,15 +75,15 @@ class DbConnectionFilterUnitTest extends CarlosUnitTestBase {
     @Tag("delete")
     void shouldContinueThreadCleanup_whenLegacyJdbcQueryCleanupFails() {
         try (MockedStatic<LegacyJdbcQuery> legacyJdbcQuery = mockStatic(LegacyJdbcQuery.class);
-             MockedStatic<OscarTrackingBasicDataSource> trackingDataSource =
-                     mockStatic(OscarTrackingBasicDataSource.class)) {
+             MockedStatic<CarlosDataSource> trackingDataSource =
+                     mockStatic(CarlosDataSource.class)) {
             legacyJdbcQuery.when(LegacyJdbcQuery::releaseThreadResources)
                     .thenThrow(new IllegalStateException("cleanup failure"));
 
             DbConnectionFilter.releaseAllThreadDbResources();
 
             legacyJdbcQuery.verify(LegacyJdbcQuery::releaseThreadResources);
-            trackingDataSource.verify(OscarTrackingBasicDataSource::releaseThreadConnections);
+            trackingDataSource.verify(CarlosDataSource::releaseThreadConnections);
         }
     }
 

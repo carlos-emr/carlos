@@ -189,7 +189,7 @@
         validationErrors.add("Submitter name is not set");
     }
     if (submitterUsername == null) {
-        validationErrors.add("Submitter OneID is not set. Please make sure you're logged into OneID SSO");
+        validationErrors.add("Submitter OneID is not set");
     }
     if (submitterPhone == null) {
         validationErrors.add("Submitter phone is missing. Please set your work phone # in provider record");
@@ -537,7 +537,7 @@
                     if (session.getAttribute("oneIdEmail") == null) {
                 %>
                 <div style="width:100%;background-color:pink;text-align:center;font-weight:bold;font-size:13pt">
-                    Warning: You are not logged into OneId and will not be able to submit data to DHIR
+                    <fmt:message key="oscarprevention.addpreventiondata.dhirWarning"/>
                 </div>
                 <% } %>
 

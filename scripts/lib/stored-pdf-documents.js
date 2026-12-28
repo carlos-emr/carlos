@@ -84,6 +84,15 @@ function ownedPdfDocuments(store, marker, specs) {
   });
 }
 
+/**
+ * The name EDocUtil.getRefiledDocumentFileName gives the refile copy: R, the document number, _ and
+ * the stored name without its 14-digit timestamp. Known only after seedOwnedPdfDocuments() set doc.id.
+ */
+function refiledPdfName(doc) {
+  h.assert(/^[1-9]\d*$/.test(doc.id || ''), 'The refile copy has no name before its document is seeded');
+  return `R${doc.id}_${doc.filename.substring(14)}`;
+}
+
 /** Write each file (owned like the store) and its document row linked to the patient; sets doc.id. */
 function seedOwnedPdfDocuments({ sql, store, patient, provider, docs, onFileCreated }) {
   const owner = fs.statSync(store);
@@ -194,6 +203,7 @@ module.exports = {
   sha,
   directory,
   ownedPdfDocuments,
+  refiledPdfName,
   seedOwnedPdfDocuments,
   removeOwnedPdfDocuments,
   assertOwnedPdfDocumentsRemoved,

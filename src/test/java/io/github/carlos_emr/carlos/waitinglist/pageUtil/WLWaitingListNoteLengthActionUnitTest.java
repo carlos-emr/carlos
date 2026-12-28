@@ -26,6 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mockConstruction;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -33,15 +34,19 @@ import static org.mockito.Mockito.when;
 import java.util.List;
 
 import org.apache.struts2.ActionSupport;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockedConstruction;
 import org.mockito.MockitoAnnotations;
+import org.springframework.transaction.PlatformTransactionManager;
 
 import io.github.carlos_emr.carlos.commn.dao.WaitingListDao;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
@@ -86,6 +91,7 @@ class WLWaitingListNoteLengthActionUnitTest extends CarlosWebTestBase {
         replaceSpringUtilsBean(SecurityInfoManager.class, mockSecurityInfoManager);
         replaceSpringUtilsBean(WaitingListDao.class, mockWaitingListDao);
         replaceSpringUtilsBean(WaitingListAvailabilityService.class, mockAvailability);
+        replaceSpringUtilsBean(PlatformTransactionManager.class, org.mockito.Mockito.mock(PlatformTransactionManager.class));
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
         setSessionAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", mockLoggedInInfo);
         setSessionAttribute("user", "999998");
@@ -128,6 +134,18 @@ class WLWaitingListNoteLengthActionUnitTest extends CarlosWebTestBase {
 
             assertThat(getMockResponse().getStatus()).isEqualTo(400);
             assertThat(getMockResponse().getErrorMessage()).isEqualTo(REFUSAL);
+            verifyNoInteractions(mockWaitingListDao);
+        }
+
+        @Test
+        void shouldRefuseWithBadRequest_whenTheDateIsNotACalendarDate() throws Exception {
+            addRequestParameter("waitingListNote", "FAKE note");
+            getMockRequest().setParameter("onListSince", "05/02/2026");
+
+            assertThat(executeAction(action)).isEqualTo(ActionSupport.NONE);
+
+            assertThat(getMockResponse().getStatus()).isEqualTo(400);
+            assertThat(getMockResponse().getErrorMessage()).contains("yyyy-mm-dd");
             verifyNoInteractions(mockWaitingListDao);
         }
 
@@ -199,11 +217,30 @@ class WLWaitingListNoteLengthActionUnitTest extends CarlosWebTestBase {
             assertThat(getMockRequest().getAttribute(WLSetupDisplayWaitingList2Action.DATE_SUBMITTED)).isEqualTo(date);
         }
 
+        @ParameterizedTest
+        @ValueSource(strings = {"05/02/2026", "02-05-2026", "2026-02-31", "FAKE"})
+        void shouldRefuseTheDateOnThePageAndChangeNoRow_whenItIsNotACalendarDate(String date) throws Exception {
+            postRowEdit("FAKE typed");
+            getMockRequest().setParameter("waitingListBean[0].onListSince", date);
+
+            assertThat(runPage()).isEqualTo("continue");
+
+            assertThat(getMockResponse().getStatus()).isEqualTo(400);
+            assertThat(getMockRequest().getAttribute(WLSetupDisplayWaitingList2Action.NOTE_ERRORS))
+                    .asInstanceOf(InstanceOfAssertFactories.list(String.class)).singleElement().asString()
+                    .contains("Date of Request", "yyyy-mm-dd");
+            assertThat(getMockRequest().getAttribute(WLSetupDisplayWaitingList2Action.DATE_REFUSED)).isEqualTo(true);
+            assertThat(getMockRequest().getAttribute(WLSetupDisplayWaitingList2Action.NOTE_SUBMITTED)).isEqualTo("FAKE typed");
+            assertThat(getMockRequest().getAttribute(WLSetupDisplayWaitingList2Action.DATE_SUBMITTED)).isEqualTo(date);
+            verifyNoInteractions(mockWaitingListDao);
+        }
+
         @Test
         void shouldSaveTheNoteWhole_whenItFillsTheColumn() throws Exception {
             WaitingList current = new WaitingList();
+            current.setDemographicNo(42);
             current.setPosition(3);
-            when(mockWaitingListDao.findByWaitingListIdAndDemographicId(7, 42)).thenReturn(List.of(current));
+            when(mockWaitingListDao.findByWaitingListIdForUpdate(7)).thenReturn(List.of(current));
             postRowEdit(LONGEST);
 
             String result = runPage();
@@ -215,6 +252,27 @@ class WLWaitingListNoteLengthActionUnitTest extends CarlosWebTestBase {
             ArgumentCaptor<WaitingList> saved = ArgumentCaptor.forClass(WaitingList.class);
             verify(mockWaitingListDao).saveEntity(saved.capture());
             assertThat(saved.getValue().getNote()).isEqualTo(LONGEST);
+        }
+
+        @Test
+        void shouldAnswerConflictAndKeepThePatientOffTheList_whenTheEntryWasRemovedMeanwhile() throws Exception {
+            // Someone took patient 42 off the list after this page was drawn: only history is left.
+            WaitingList removed = new WaitingList();
+            removed.setDemographicNo(42);
+            removed.setHistory(true);
+            when(mockWaitingListDao.findByWaitingListIdAndDemographicId(7, 42)).thenReturn(List.of(removed));
+            WaitingList other = new WaitingList();
+            other.setDemographicNo(43);
+            when(mockWaitingListDao.findByWaitingListIdForUpdate(7)).thenReturn(List.of(other));
+            postRowEdit("FAKE typed");
+
+            assertThat(runPage()).isEqualTo("continue");
+
+            verify(mockWaitingListDao, never()).saveEntity(any());
+            verify(mockWaitingListDao, never()).merge(any(WaitingList.class));
+            assertThat(getMockResponse().getStatus()).isEqualTo(409);
+            assertThat(getMockRequest().getAttribute(WLSetupDisplayWaitingList2Action.ENTRY_GONE)).isEqualTo(true);
+            assertThat(getMockRequest().getAttribute(WLSetupDisplayWaitingList2Action.NOTE_SUBMITTED)).isEqualTo("FAKE typed");
         }
 
         @Test
@@ -234,7 +292,7 @@ class WLWaitingListNoteLengthActionUnitTest extends CarlosWebTestBase {
         @Test
         void shouldReportFailure_whenTheSelectedRowCannotBeRead() throws Exception {
             postRowEdit("");
-            when(mockWaitingListDao.findByWaitingListIdAndDemographicId(7, 42))
+            when(mockWaitingListDao.findByWaitingListIdForUpdate(7))
                     .thenThrow(new IllegalStateException("Unavailable"));
 
             assertThat(runPage()).isEqualTo("failure");

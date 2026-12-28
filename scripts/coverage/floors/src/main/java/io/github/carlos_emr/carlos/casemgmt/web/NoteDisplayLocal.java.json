@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/NoteDisplayLocal.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 90,
+    "executableLines": 9,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "d8b84f63783eac2addeb20a5f996831d2cf301dd"
+    "sourceBlob": "b9d6b5d462c7151b69e280b5407f224011916768"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

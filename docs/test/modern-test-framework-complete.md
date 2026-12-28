@@ -1,11 +1,11 @@
 <!--
-  SPDX-License-Identifier: GPL-2.0-or-later
+  SPDX-License-Identifier: GPL-3.0-or-later
   Copyright (c) 2025. Magenta Health. All Rights Reserved.
 
   This software is published under the GPL GNU General Public License.
   This program is free software; you can redistribute it and/or
   modify it under the terms of the GNU General Public License
-  as published by the Free Software Foundation; either version 2
+  as published by the Free Software Foundation; either version 3
   of the License, or (at your option) any later version.
 
   This program is distributed in the hope that it will be useful,
@@ -159,6 +159,19 @@ legacy test names. New tests should use the more descriptive `*UnitTest` or
 `*IntegrationTest` suffix. The alpha16 promotion review removed narrower
 package-specific patterns that had silently omitted existing regressions.
 
+`src/test/resources/spring.properties` lets each test JVM keep at most 8 Spring
+contexts. Most contexts hold a complete Hibernate setup, and at Spring's own
+limit of 32 they filled half of the 2 GB heap. Prefer the shared context of
+`CarlosTestBase` to a new `@ContextConfiguration`.
+
+Mockito keeps a mock for as long as one of its answers refers back to it, and a
+lambda that uses a field of the test class is enough. The test instance stays in
+memory with it, and everything the instance holds: a session factory for each
+test, a parsed file, a chart of thousands of rows. Such a class puts
+`@ExtendWith(MockInvocationReleaseExtension.class)` on its top-level class, which
+releases its mocks when it has finished. Do not use it on a class that loads a
+Spring test context, because a later class may share the mock beans.
+
 ## Core Components
 
 ### 1. CarlosTestBase - Foundation Class
@@ -197,7 +210,7 @@ public abstract class CarlosTestBase {
 
 ```xml
 <!-- H2 Database Configuration -->
-<bean id="dataSource" class="org.apache.commons.dbcp2.BasicDataSource">
+<bean id="dataSource" class="io.github.carlos_emr.carlos.utility.CarlosDataSource" destroy-method="close">
     <property name="driverClassName" value="org.h2.Driver" />
     <property name="url" value="jdbc:h2:mem:testdb;MODE=MySQL;DB_CLOSE_DELAY=-1" />
     <property name="username" value="sa" />

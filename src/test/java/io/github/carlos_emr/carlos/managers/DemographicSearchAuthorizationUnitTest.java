@@ -45,6 +45,24 @@ class DemographicSearchAuthorizationUnitTest extends CarlosUnitTestBase {
             var row = new DemographicSearchResult(); row.setDemographicNo(id); return row;
         }).toList();
     }
+    @Test
+    void shouldOnlyLoadPermittedIds_whenBatchCrossesTheDaoLimit() {
+        List<Integer> ids = new ArrayList<>(Arrays.asList(null, 0, -1, 1));
+        ids.addAll(IntStream.rangeClosed(1, 501).boxed().toList());
+        readable.addAll(List.of(1, 501));
+        var rows = patients(501);
+        when(dao.getDemographics(List.of(1))).thenReturn(List.of(rows.getFirst()));
+        when(dao.getDemographics(List.of(501))).thenReturn(List.of(rows.getLast()));
+
+        assertThat(manager.getReadableDemographicsByIds(actor, ids))
+                .containsOnlyKeys(1, 501);
+        verify(privileges).getReadableDemographicIds(actor, IntStream.rangeClosed(1, 500).boxed().toList());
+        verify(privileges).getReadableDemographicIds(actor, List.of(501));
+        verify(dao).getDemographics(List.of(1));
+        verify(dao).getDemographics(List.of(501));
+        verifyNoMoreInteractions(dao);
+    }
+
     @Test void shouldApplyNameOffsets_toPermittedRowsAndAuditOnlyReturnedPatients() {
         var rows = patients(8); readable.addAll(List.of(3, 6, 7));
         when(dao.searchDemographicByNameString(eq("Synthetic"), anyInt(), anyInt()))

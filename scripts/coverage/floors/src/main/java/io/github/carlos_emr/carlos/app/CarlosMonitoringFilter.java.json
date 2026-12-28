@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/app/CarlosMonitoringFilter.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 28,
+    "executableLines": 72,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "2c8d4ee216cd204974dad73982942ce64b821a22"
+    "sourceBlob": "7b702458b523e72d268007e65548ab3b10100401"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "a284857ce40231dacba0d118c162234a5925a06491b048f49eef67fee399ccf6"
 }

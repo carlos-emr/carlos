@@ -151,9 +151,9 @@
                         <tr>
                             <td colspan="2"><fmt:message key="report.reportFormDemoConfig.label.fields"/> | <fmt:message key="report.reportFormDemoConfig.label.selected"/> <br>
                                 <br>
-                                ==<input type="submit" name="submit" value="<fmt:message key='global.btnAdd'/>"/>=&gt;&gt; <br>
+                                ==<button type="submit" name="submit" value="Add"><fmt:message key="global.btnAdd"/></button>=&gt;&gt; <br>
                                 <br>
-                                &lt;&lt;=<input type="submit" name="submit" value="<fmt:message key='global.btnDelete'/>"/>==
+                                &lt;&lt;=<button type="submit" name="submit" value="Delete"><fmt:message key="global.btnDelete"/></button>==
                         </tr>
                     </table>
                 </td>

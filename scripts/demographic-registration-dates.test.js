@@ -201,3 +201,27 @@ test('both date-of-birth pathways accept today and leap days and reject future a
   }
   assert.equal(inputs.foldName('ÉÇ œ Æ'), 'ecoeae');
 });
+
+test('checkDateYMD rejects impossible calendar dates and accepts valid leap days and blank dates', () => {
+  const { context } = harness([], ['checkDateYear', 'checkDateMonth', 'checkDateDate', 'isValidDate', 'checkDateYMD']);
+  const globalJs = fs.readFileSync(path.join(root, '../../../js/global.js'), 'utf8');
+  const checkTypeNumMatch = globalJs.match(/^function checkTypeNum\([^)]*\) \{[\s\S]*?^\}/m);
+  assert.ok(checkTypeNumMatch, 'Missing production function checkTypeNum in global.js');
+  vm.runInContext(checkTypeNumMatch[0], context);
+  const alerts = [];
+  context.alert = message => alerts.push(message);
+
+  assert.equal(context.checkDateYMD('', '', '', 'Date Joined'), true);
+  assert.equal(context.checkDateYMD('2024', '02', '29', 'Date Joined'), true);
+  assert.equal(context.checkDateYMD('2026', '02', '28', 'End Date'), true);
+  assert.deepEqual(alerts, []);
+
+  assert.equal(context.checkDateYMD('2026', '02', '31', 'Date Joined'), false);
+  assert.equal(context.checkDateYMD('2026', '02', '29', 'End Date'), false);
+  assert.equal(context.checkDateYMD('2026', '04', '31', 'EFF Date'), false);
+  assert.deepEqual(alerts, [
+    "You must type in the right 'Date Joined'.",
+    "You must type in the right 'End Date'.",
+    "You must type in the right 'EFF Date'.",
+  ]);
+});

@@ -106,23 +106,25 @@ class ShippedBonusIndicatorTemplateSqlUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest(name = "{0}")
     @CsvSource(delimiter = '|', value = {
-            "breast_cancer_bonus.xml | fin.mam>0ANDfin.refused=0 | fin.refused=2ORfin.dxexclusion>0ORfin.bexclusionLIKE${exclusionCode}",
-            "cervical_cancer_bonus.xml | fin.pap>0ANDfin.refused=0 | fin.refused=2ORfin.dxexclusion>0ORfin.bexclusionLIKE${exclusionCode}",
-            "colorectal_cancer_bonus.xml | (fin.colo>0ANDfin.coloRefused=0)OR(fin.fobt>0ANDfin.fobtRefused=0)ORfin.fobtm>0"
+            "breast_cancer_bonus.xml | fin.mam>0ANDfin.refusedIN(0,3) | fin.refused=2ORfin.dxexclusion>0ORfin.bexclusionLIKE${exclusionCode}",
+            "cervical_cancer_bonus.xml | fin.pap>0ANDfin.refusedIN(0,3) | fin.refused=2ORfin.dxexclusion>0ORfin.bexclusionLIKE${exclusionCode}",
+            "colorectal_cancer_bonus.xml | (fin.colo>0ANDfin.coloRefusedIN(0,3))OR(fin.fobt>0ANDfin.fobtRefusedIN(0,3))ORfin.fobtm>0"
                     + " | fin.coloRefused=2ORfin.fobtRefused=2ORfin.dxexclusion>0ORfin.bexclusionLIKE${exclusionCode}"
     })
-    @DisplayName("should count each patient once, so Eligible and Ineligible add up to the patient count")
+    @DisplayName("should count each patient once at most, and an excluded patient in neither column")
     void shouldCountEachPatientOnce_forScreeningBonusIndicators(String template, String screened, String excluded)
             throws Exception {
         String sql = WHITESPACE.matcher(load(template).getIndicatorQuery()).replaceAll("");
         String eligible = "(" + screened + ")ANDNOT(" + excluded + ")";
+        // The coverage rate of the bonus takes excluded patients out of the target population.
+        String ineligible = "NOT(" + screened + ")ANDNOT(" + excluded + ")";
 
         // The old arithmetic subtracted every excluded patient from the screened count and added
         // them to the unscreened count, so an excluded patient with no test was counted twice.
         assertThat(sql).doesNotContain("))-SUM(IF(");
         assertThat(sql).doesNotContain("))+SUM(IF(");
         assertThat(sql).contains("IF(COUNT(fin.patient)>0,SUM(IF(" + eligible + ",1,0)),0)AS\"%Eligible\"");
-        assertThat(sql).contains("IF(COUNT(fin.patient)>0,SUM(IF(" + eligible + ",0,1)),0)AS\"%Ineligible\"");
+        assertThat(sql).contains("IF(COUNT(fin.patient)>0,SUM(IF(" + ineligible + ",1,0)),0)AS\"%Ineligible\"");
     }
 
     @ParameterizedTest(name = "{0} {1} {2}")
@@ -130,10 +132,14 @@ class ShippedBonusIndicatorTemplateSqlUnitTest extends CarlosUnitTestBase {
             "breast_cancer_bonus.xml, 0, A, Ineligible",
             "breast_cancer_bonus.xml, 0, D, Eligible",
             "breast_cancer_bonus.xml, 1, D, Refused",
+            "breast_cancer_bonus.xml, 3, A, Ineligible",
+            "breast_cancer_bonus.xml, 3, D, Eligible",
             "cervical_cancer_bonus.xml, 0, D, Eligible",
             "cervical_cancer_bonus.xml, 1, D, Refused",
+            "cervical_cancer_bonus.xml, 3, D, Eligible",
             "colorectal_cancer_bonus.xml, 0, D, Eligible",
-            "colorectal_cancer_bonus.xml, 1, D, Refused"
+            "colorectal_cancer_bonus.xml, 1, D, Refused",
+            "colorectal_cancer_bonus.xml, 3, D, Eligible"
     })
     void shouldAgreeOnCompletedScreening_whenTestAndRegistryStatesVary(
             String template, int refused, String diagnosisStatus, String expected) throws Exception {
@@ -174,7 +180,8 @@ class ShippedBonusIndicatorTemplateSqlUnitTest extends CarlosUnitTestBase {
                     + " CROSS JOIN (SELECT CAST(NULL AS VARCHAR) AS service_code, CAST(NULL AS DATE) AS exclusion_date) TRACK";
             if (colorectal) {
                 joins += " CROSS JOIN (SELECT CAST(NULL AS INT) AS refused, CAST(NULL AS DATE) AS prevention_date) FOBT"
-                        + " CROSS JOIN (SELECT CAST(NULL AS INT) AS id, CAST(NULL AS DATE) AS dateObserved) FOBTM";
+                        + " CROSS JOIN (SELECT CAST(NULL AS INT) AS id, CAST(NULL AS DATE) AS dateObserved) FOBTM"
+                        + " CROSS JOIN (SELECT CAST(NULL AS DATE) AS prevention_date) RECENT";
             }
             try (var rows = statement.executeQuery("SELECT " + status + joins)) {
                 assertThat(rows.next()).isTrue();
@@ -193,19 +200,22 @@ class ShippedBonusIndicatorTemplateSqlUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest(name = "{0} {1}")
     @CsvSource({
-            "breast_cancer_bonus.xml, prevention",
-            "cervical_cancer_bonus.xml, prevention",
-            "colorectal_cancer_bonus.xml, colonoscopy",
-            "colorectal_cancer_bonus.xml, preventionfobt"
+            "breast_cancer_bonus.xml, prevention, MAM",
+            "cervical_cancer_bonus.xml, prevention, PAP",
+            "colorectal_cancer_bonus.xml, colonoscopy, COLO",
+            "colorectal_cancer_bonus.xml, preventionfobt, FOBT"
     })
     @DisplayName("should keep a completed screening when a patient later declines a repeat")
-    void shouldKeepCompletedScreening_whenRepeatIsRefused(String template, String parameter) throws Exception {
+    void shouldKeepCompletedScreening_whenRepeatIsRefused(String template, String parameter, String alias)
+            throws Exception {
         IndicatorTemplateXML xml = load(template);
         String placeholder = "${" + parameter + "}";
         try (var connection = java.sql.DriverManager.getConnection("jdbc:h2:mem:;MODE=MySQL", "sa", "");
              var statement = connection.createStatement()) {
             statement.execute("CREATE TABLE preventions (id INT PRIMARY KEY, demographic_no INT, refused INT,"
                     + " prevention_date DATE, deleted INT DEFAULT 0, prevention_type VARCHAR DEFAULT 'SCREEN')");
+            statement.execute("CREATE TABLE demographic (demographic_no INT PRIMARY KEY)");
+            statement.execute("INSERT INTO demographic VALUES (101), (102), (103), (104), (105)");
             statement.execute("""
                     INSERT INTO preventions (id, demographic_no, refused, prevention_date) VALUES
                     (1, 101, 0, '2025-02-01'), (2, 101, 1, '2026-02-01'),
@@ -215,15 +225,17 @@ class ShippedBonusIndicatorTemplateSqlUnitTest extends CarlosUnitTestBase {
                     (10, 105, 0, '2022-01-01'), (11, 105, 1, '2026-02-01')
                     """);
             for (String query : List.of(xml.getIndicatorQuery(), xml.getDrilldownQuery())) {
-                String normalized = collapse(query);
+                String normalized = collapse(query.replaceAll("(?m)--[^\\r\\n]*", ""));
                 int typeFilter = normalized.indexOf(placeholder, normalized.indexOf("FROM preventions p"));
                 assertThat(typeFilter).as("type filter for %s", parameter).isNotNegative();
-                int start = normalized.lastIndexOf("SELECT ", typeFilter);
-                int end = normalized.indexOf(")p2", typeFilter);
+                String join = "LEFT JOIN ( ";
+                int start = normalized.lastIndexOf(join, typeFilter) + join.length();
+                int end = normalized.indexOf(") " + alias + " ", typeFilter);
                 String sql = normalized.substring(start, end).replace(placeholder, "'SCREEN'")
+                        .replaceAll("FLOOR\\( ABS\\( DATEDIFF\\(.+? >= \\$\\{lowerLimit\\.age}", "1 = 1")
                         .replace("DATE_SUB( ${upperLimit.date}, INTERVAL ${lowerLimit.date} MONTH )", "DATE '2023-10-01'")
                         .replace("${upperLimit.date}", "DATE '2026-03-31'");
-                try (var rows = statement.executeQuery(sql + " ORDER BY demographic_no")) {
+                try (var rows = statement.executeQuery("SELECT id FROM (" + sql + ") ORDER BY demographic_no")) {
                     // A refusal alone remains visible. A later explicit exclusion or completion takes precedence.
                     for (int expectedId : List.of(1, 3, 5, 8, 11)) {
                         assertThat(rows.next()).isTrue();
@@ -253,10 +265,10 @@ class ShippedBonusIndicatorTemplateSqlUnitTest extends CarlosUnitTestBase {
 
         try (var connection = java.sql.DriverManager.getConnection("jdbc:h2:mem:;MODE=MySQL", "sa", "");
              var statement = connection.createStatement()) {
-            statement.execute("CREATE TABLE billing_on_cheader1 (id INT, demographic_no INT)");
-            statement.execute("CREATE TABLE billing_on_item (ch1_id INT, service_code VARCHAR(6), service_date DATE)");
-            statement.execute("INSERT INTO billing_on_cheader1 VALUES (1, 1), (2, 1)");
-            try (var insert = connection.prepareStatement("INSERT INTO billing_on_item VALUES (?, ?, ?)")) {
+            statement.execute("CREATE TABLE billing_on_cheader1 (id INT, demographic_no INT, status CHAR(1))");
+            statement.execute("CREATE TABLE billing_on_item (ch1_id INT, service_code VARCHAR(6), service_date DATE, status CHAR(1))");
+            statement.execute("INSERT INTO billing_on_cheader1 VALUES (1, 1, 'B'), (2, 1, 'B')");
+            try (var insert = connection.prepareStatement("INSERT INTO billing_on_item VALUES (?, ?, ?, 'B')")) {
                 insert.setInt(1, 1);
                 insert.setString(2, exclusion);
                 insert.setDate(3, java.sql.Date.valueOf("2026-01-01"));

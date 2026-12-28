@@ -655,7 +655,6 @@ public class DemographicManagerImpl implements DemographicManager {
         demographicDao.save(demographic);
 
         if (demographic.getExtras() != null) {
-            List<String> extAuditData = new ArrayList<>();
             for (DemographicExt ext : demographic.getExtras()) {
                 boolean storedExtension = ext.isPersistent();
                 if (storedExtension && io.github.carlos_emr.carlos.phone.PhoneFields.isContactKey("demographicExt", ext.getKey())) {
@@ -676,10 +675,8 @@ public class DemographicManagerImpl implements DemographicManager {
                     // in the order given, so a later extension can take the key this one gave up.
                     demographicExtDao.flush();
                 }
-                extAuditData.add(extensionAuditData(ext));
-            }
-            if (!extAuditData.isEmpty()) {
-                LogAction.addLogsSynchronous(loggedInInfo, "DemographicManager.updateDemographic ext", extAuditData);
+                LogAction.addLogSynchronous(loggedInInfo, "DemographicManager.updateDemographic ext",
+                        extensionAuditData(ext));
             }
         }
 
@@ -777,13 +774,11 @@ public class DemographicManagerImpl implements DemographicManager {
         demographicDao.save(demographic);
 
         if (demographic.getExtras() != null) {
-            List<String> extAuditData = new ArrayList<>(demographic.getExtras().length);
+            // A later extension can fail after this save has already committed.
             for (DemographicExt ext : demographic.getExtras()) {
                 updateExtension(loggedInInfo, ext);
-                extAuditData.add(extensionAuditData(ext));
-            }
-            if (!extAuditData.isEmpty()) {
-                LogAction.addLogsSynchronous(loggedInInfo, "DemographicManager.addDemographic ext", extAuditData);
+                LogAction.addLogSynchronous(loggedInInfo, "DemographicManager.addDemographic ext",
+                        extensionAuditData(ext));
             }
         }
 
@@ -849,13 +844,10 @@ public class DemographicManagerImpl implements DemographicManager {
         demographicDao.save(demographic);
 
         List<DemographicExt> exts = getDemographicExts(loggedInInfo, demographic.getDemographicNo());
-        if (exts != null && !exts.isEmpty()) {
-            List<String> extAuditData = new ArrayList<>(exts.size());
+        if (exts != null) {
             for (DemographicExt ext : exts) {
-                extAuditData.add(extensionAuditData(ext));
-            }
-            LogAction.addLogsSynchronous(loggedInInfo, "DemographicManager.deleteDemographic ext", extAuditData);
-            for (DemographicExt ext : exts) {
+                LogAction.addLogSynchronous(loggedInInfo, "DemographicManager.deleteDemographic ext",
+                        extensionAuditData(ext));
                 deleteExtension(loggedInInfo, ext);
             }
         }

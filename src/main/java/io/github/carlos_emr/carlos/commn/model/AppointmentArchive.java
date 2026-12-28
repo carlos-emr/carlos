@@ -45,6 +45,7 @@ import jakarta.persistence.Temporal;
 import jakarta.persistence.TemporalType;
 
 import io.github.carlos_emr.carlos.commn.model.Appointment.BookingSource;
+import io.github.carlos_emr.carlos.utility.TimeOfDay;
 
 @Entity
 @Table(name = "appointmentArchive")
@@ -133,7 +134,7 @@ public class AppointmentArchive extends AbstractModel<Integer> {
     }
 
     public void setStartTime(Date startTime) {
-        this.startTime = startTime;
+        this.startTime = TimeOfDay.of(startTime);
     }
 
     public Date getEndTime() {
@@ -141,7 +142,7 @@ public class AppointmentArchive extends AbstractModel<Integer> {
     }
 
     public void setEndTime(Date endTime) {
-        this.endTime = endTime;
+        this.endTime = TimeOfDay.of(endTime);
     }
 
     public String getName() {

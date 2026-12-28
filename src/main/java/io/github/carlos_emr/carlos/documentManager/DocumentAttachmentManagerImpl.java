@@ -1,10 +1,10 @@
 /**
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (c) 2023. Magenta Health. All Rights Reserved.
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -270,6 +270,7 @@ public class DocumentAttachmentManagerImpl implements DocumentAttachmentManager 
         if (owner == null || !patient.equals(owner.getDemographicId()) || !fid.equals(owner.getFormId())) {
             throw new SecurityException("Saved eForm does not match patient and template");
         }
+        requireShownFormLinks(info, source, patient, owner);
         var rows = eFormDocsDao.findByFdidIdDocTypeForUpdate(source.fdid(), DocumentType.LAB.getType());
         if (source.visibleLabs().isEmpty() && rows.isEmpty()) return List.of();
         if (source.visibleLabs().isEmpty() || !canReadLabs(info, patient)
@@ -282,6 +283,22 @@ public class DocumentAttachmentManagerImpl implements DocumentAttachmentManager 
         }
         DocumentAttach.requireDistinctUnresolvedLinks(rows, Set.of());
         return retainedMarkers(source.fdid(), rows, selected);
+    }
+
+    /** Only a link actually offered on reopen can be deliberately omitted from the new revision. */
+    private void requireShownFormLinks(LoggedInInfo info, EFormSubmissionGuard.CopySource source, Integer patient, EFormData owner) {
+        var rows = eFormDocsDao.findByFdidIdDocTypeForUpdate(source.fdid(), DocumentType.FORM.getType());
+        if (rows.isEmpty() && source.visibleForms().isEmpty()) return;
+        if (!securityInfoManager.hasPrivilege(info, "_form", SecurityInfoManager.READ, patient)
+                || !securityInfoManager.hasPrivilege(info, "_eform", SecurityInfoManager.READ, patient)
+                || !securityInfoManager.isAllowedAccessToPatientRecord(info, patient)) {
+            throw new SecurityException("eForm attachment selection unavailable");
+        }
+        Set<String> stored = new HashSet<>();
+        for (EFormDocs row : rows) stored.add(Integer.toString(row.getDocumentNo()));
+        if (!owner.isCurrent() || stored.size() != rows.size() || !stored.equals(source.visibleForms())) {
+            throw new UnresolvedFormLinksException();
+        }
     }
 
     private List<RetainedLabMarker> retainedMarkers(int sourceFdid, List<EFormDocs> rows, String[] selected) {
@@ -327,6 +344,8 @@ public class DocumentAttachmentManagerImpl implements DocumentAttachmentManager 
 
         List<EctFormData.PatientForm> attachedForms = new ArrayList<>();
         List<String> attachedFormIds = getEFormAttachments(loggedInInfo, fdid, documentType, demographicNo);
+        // Forms that cannot be read stop only an eForm that has some attached.
+        if (attachedFormIds.isEmpty()) return attachedForms;
         List<EctFormData.PatientForm> allForms = formsManager.getEncounterFormsbyDemographicNumber(loggedInInfo, demographicNo, true, true);
         for (String formId : attachedFormIds) {
             for (EctFormData.PatientForm form : allForms) {
@@ -529,6 +548,12 @@ public class DocumentAttachmentManagerImpl implements DocumentAttachmentManager 
     @Override
     public void verifyConsultAttachments(LoggedInInfo loggedInInfo, Integer requestId, Integer demographicNo,
                                          Map<DocumentType, String[]> attachmentsByType) {
+        verifyConsultAttachments(loggedInInfo, requestId, demographicNo, attachmentsByType, false);
+    }
+
+    @Override
+    public void verifyConsultAttachments(LoggedInInfo loggedInInfo, Integer requestId, Integer demographicNo,
+                                         Map<DocumentType, String[]> attachmentsByType, Boolean editOnOcean) {
         boolean attachesRecords = false;
         if (attachmentsByType != null) {
             for (String[] ids : attachmentsByType.values()) {
@@ -539,7 +564,7 @@ public class DocumentAttachmentManagerImpl implements DocumentAttachmentManager 
         if (attachmentsByType == null) {
             return;
         }
-        DocumentAttach documentAttach = new DocumentAttach(loggedInInfo, demographicNo, false);
+        DocumentAttach documentAttach = new DocumentAttach(loggedInInfo, demographicNo, editOnOcean);
         for (Map.Entry<DocumentType, String[]> entry : attachmentsByType.entrySet()) {
             documentAttach.verifyConsultAttachments(entry.getValue(), entry.getKey(), requestId);
         }
@@ -827,7 +852,7 @@ public class DocumentAttachmentManagerImpl implements DocumentAttachmentManager 
         try {
             pdfDocumentList.add(consultationFormPDFPath.toString());
             List<String> attachmentsNotIncluded = ConsultationAttachmentsNotIncluded.describe(consultationManager,
-                    loggedInInfo, Integer.parseInt(requestId), attachedForms, attachedHRMs, readerLocale);
+                    loggedInInfo, Integer.parseInt(requestId), attachedEDocs, attachedEForms, attachedForms, attachedHRMs, readerLocale);
             request.setAttribute(ConsultationAttachmentsNotIncluded.REQUEST_ATTRIBUTE, attachmentsNotIncluded);
             attachLabsNotIncludedNotice(labsNotIncluded, readerLocale, pdfDocumentList);
             attachAttachmentsNotIncludedNotice(attachmentsNotIncluded, readerLocale, pdfDocumentList);
@@ -1013,7 +1038,7 @@ public class DocumentAttachmentManagerImpl implements DocumentAttachmentManager 
             CommonLabResultData labResultData = new CommonLabResultData();
             List<LabResultData> attachedLabs = labResultData.populateLabResultsDataEForm(loggedInInfo, demographicId, fdid, CommonLabResultData.ATTACHED);
             ArrayList<HashMap<String, ? extends Object>> attachedHRMs = eformDataManager.getHRMDocumentsAttachedToEForm(loggedInInfo, fdid, demographicId);
-            List<EctFormData.PatientForm> attachedForms = eformDataManager.getFormsAttachedToEForm(loggedInInfo, fdid, demographicId);
+            List<EctFormData.PatientForm> attachedForms = eformDataManager.resolveFormsForPdf(loggedInInfo, fdid, demographicId);
             long attachmentsLocatedNanos = System.nanoTime();
 
             logger.debug("Rendering eForm with attachments: fdid={} eforms={} edocs={} labs={} hrms={} forms={}",

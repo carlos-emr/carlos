@@ -1,4 +1,5 @@
 <%--
+    SPDX-License-Identifier: GPL-3.0-or-later
 
     Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
     This software is published under the GPL GNU General Public License.
@@ -176,13 +177,7 @@
     <!-- Prototype.js/Scriptaculous removed — using vanilla JS (Phase 1c migration) -->
 
     <link rel="stylesheet" type="text/css"
-          href="<%= request.getContextPath() %>/share/css/niftyCorners.css"/>
-    <link rel="stylesheet" type="text/css"
           href="<%= request.getContextPath() %>/share/css/OscarStandardLayout.css"/>
-    <link rel="stylesheet" type="text/css" href="dms.css"/>
-    <link rel="stylesheet" type="text/css"
-          href="<%= request.getContextPath() %>/share/css/niftyPrint.css" media="print"/>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/nifty.js"></script>
     <link rel="stylesheet" type="text/css" media="all"
           href="<%= request.getContextPath() %>/share/calendar/calendar.css" title="win2k-cold-1"/>
     <style type="text/css">
@@ -210,12 +205,6 @@
     <script type="text/javascript" src="<%= request.getContextPath() %>/share/calendar/calendar-setup.js"></script>
     <fmt:message key="dms.error.descriptionTooLong" var="msgDescriptionTooLongText"/>
     <script type="text/javascript">
-        window.onload = function () {
-            if (!NiftyCheck()) return;
-
-            //Rounded("div.leftplane","top", "transparent", "#CCCCFF","small border #ccccff");
-            //Rounded("div.leftplane","bottom","transparent","#EEEEFF","small border #ccccff");
-        }
 
         function prepare() {
             // Vanilla autocomplete replacing Autocompleter.Local

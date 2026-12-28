@@ -68,7 +68,8 @@
             providerList = providerDao.getActiveProviders();
             demographicDao = SpringUtils.getBean(DemographicDao.class);
             demographic = demographicDao.getClientByDemographicNo(Integer.parseInt(demographicNoString));
-            demographicContacts = Contact2Action.getDemographicContacts(demographic);
+            // Family and other personal contacts are kept in Manage Contacts, not in the team.
+            demographicContacts = Contact2Action.getDemographicContacts(demographic, DemographicContact.CATEGORY_PROFESSIONAL);
             contactSpecialtyDao = SpringUtils.getBean(ContactSpecialtyDao.class);
             specialty = contactSpecialtyDao.findAll();
         }
@@ -100,13 +101,13 @@
         <link rel="stylesheet" type="text/css"
               href="${ pageContext.request.contextPath }/share/css/OscarStandardLayout.css"/>
         <script type="text/javascript" src="${ pageContext.request.contextPath }/library/jquery/jquery-3.7.1.min.js" integrity="sha384-rrYZg18h8Kng0xHt9B6RkvjX4SYWmG8jlKHtH2q2PvoEk9S6Y4afq1Y5t9ouXU6b"></script>
-        <script src="${ pageContext.request.contextPath }/library/jquery/jquery-compat.js" integrity="sha384-0lcqfSe1p2yKvoIzJq83NR0oIxK1ocNwKIrJ5ae7BxQ3abmh0rHOLC04wjUwFyww"></script>
+        <script src="${ pageContext.request.contextPath }/library/jquery/jquery-compat.js" integrity="sha384-T5B0FD+lgL6+EuQ53jQNKDxaEkTNdUT4GVDPHadijt/iOoeK5SOn5MLVS/kQ/UtJ"></script>
 
     </c:if>
     <%-- END DETACHED VIEW ENABLED  --%>
 
     <fmt:message key="demographic.manageHealthCareTeam.searchPlaceholder" var="teamSearchPlaceholder"/>
-    <script src="${pageContext.request.contextPath}/js/demographic/team-editor.js" integrity="sha384-eeiH8Mfp9oHPAYeLJIkY1A+GPAnMnIi1vGj9GVveuYdzIdG37IDi06FeHjZOSdT9"
+    <script src="${pageContext.request.contextPath}/js/demographic/team-editor.js" integrity="sha384-uyWbHd6eeeAHxB+d89GJ1uVATyIv9jBpOk4LPhNhC+EYLXpoPxwylyqo5ZLSRdwl"
                 data-placeholder="${carlos:forHtmlAttribute(teamSearchPlaceholder)}"
                 data-patient="${carlos:forHtmlAttribute(demographicNoString)}"
                 data-context-path="${pageContext.request.contextPath}"></script>

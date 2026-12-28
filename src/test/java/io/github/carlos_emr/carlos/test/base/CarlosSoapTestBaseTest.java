@@ -1,7 +1,12 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.test.base;
 
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import jakarta.xml.ws.BindingProvider;
+import jakarta.xml.ws.handler.MessageContext;
+import io.github.carlos_emr.carlos.utility.xml.XmlWireProfile;
 import jakarta.jws.WebService;
 import jakarta.xml.ws.soap.SOAPFaultException;
 import org.junit.jupiter.api.Test;
@@ -11,7 +16,7 @@ import io.github.carlos_emr.carlos.webserv.AbstractWs;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.when;
 
-/** Pins SOAP marshalling, static-mock visibility, fault propagation and bus isolation. */
+/** Pins SOAP marshalling, static-mock visibility, fault propagation and endpoint isolation. */
 class CarlosSoapTestBaseTest extends CarlosSoapTestBase {
     @Mock private ProbeDependency dependency;
     private final String identity = UUID.randomUUID().toString();
@@ -36,6 +41,24 @@ class CarlosSoapTestBaseTest extends CarlosSoapTestBase {
     void shouldInjectAuthenticatedRequest_throughSoap() {
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
         assertThat(createClient(ProbeService.class).auth()).isEqualTo("999998");
+    }
+
+    @Test
+    void shouldScopeRequestAndResponseHeadersToEachClientCall() {
+        ProbeService client = createClient(ProbeService.class);
+        var provider = (BindingProvider) client;
+        provider.getRequestContext().put(MessageContext.HTTP_REQUEST_HEADERS,
+                Map.of("x-carlos-xml-profile", List.of("moxy-legacy")));
+        assertThat(client.profile()).isEqualTo("moxy-legacy");
+        var headers = (Map<?, ?>) provider.getResponseContext().get(MessageContext.HTTP_RESPONSE_HEADERS);
+        assertThat(headers.get(XmlWireProfile.HEADER)).isEqualTo(List.of("moxy-legacy"));
+        assertThat(XmlWireProfile.current()).isEqualTo(XmlWireProfile.PUBLISHED);
+        assertThat(createClient(ProbeService.class).profile()).isEqualTo("published");
+
+        provider.getRequestContext().remove(MessageContext.HTTP_REQUEST_HEADERS);
+        assertThat(client.profile()).isEqualTo("published");
+        headers = (Map<?, ?>) provider.getResponseContext().get(MessageContext.HTTP_RESPONSE_HEADERS);
+        assertThat(headers.get(XmlWireProfile.HEADER)).isEqualTo(List.of("published"));
     }
 
     @Test
@@ -69,6 +92,7 @@ class CarlosSoapTestBaseTest extends CarlosSoapTestBase {
         public ProbeService(String identity) { this.identity = identity; }
         public String dependency() { return SpringUtils.getBean(ProbeDependency.class).value(); }
         public String auth() { return getLoggedInInfo().getLoggedInProviderNo(); }
+        public String profile() { return XmlWireProfile.current().wireName(); }
         public String instance() { return identity; }
     }
 }

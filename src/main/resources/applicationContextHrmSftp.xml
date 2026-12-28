@@ -36,7 +36,9 @@
       tables, or requiring encryption.util.secret.key at startup.
     -->
 
+    <!-- HRM names this clock explicitly. Keep unqualified Clock injection in OneID unambiguous. -->
     <bean id="hrmClock"
+          autowire-candidate="false"
           class="java.time.Clock"
           factory-method="systemUTC"
           lazy-init="true"/>
@@ -85,6 +87,7 @@
           class="io.github.carlos_emr.carlos.integration.hrm.crypto.HrmCredentialVaultService"
           lazy-init="true">
         <constructor-arg ref="hrmSftpConfigDao"/>
+        <constructor-arg ref="hrmPollItemDao"/>
         <constructor-arg ref="securityInfoManagerImpl"/>
         <constructor-arg ref="hrmClock"/>
     </bean>

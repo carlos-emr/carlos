@@ -39,13 +39,13 @@ test('shouldReadNoTarget_whenTheGuidelineStatesNone', () => {
 });
 
 test('shouldFindTheA1cGuideline_whetherOrNotTheHeadingCarriesAColour', () => {
-  const page = (attributes) => `<div class="preventionSection" id="BP"  style="overflow: auto;"><p class="noborder"  data-boxover="fade=[on] header=[BP] body=[Target &lt; 130/80]"></p></div>
+  const page = (attributes) => `<div class="preventionSection" id="BP"  style="overflow: auto;"><p class="noborder"  data-carlos-tooltip-header="BP" data-carlos-tooltip-body="Target &lt; 130/80"></p></div>
 <div class="preventionSection" id="A1C"  style="overflow: auto;">
-  <div class="headPrevention"><p class="noborder" ${attributes} data-boxover="fade=[on] header=[A1C] body=[Target &lt;= 7.0%]"  >`;
-  assert.equal(check.a1cGuideline(page('')), 'fade=[on] header=[A1C] body=[Target &lt;= 7.0%]');
-  assert.equal(check.a1cGuideline(page('style="background-color: yellow"')), 'fade=[on] header=[A1C] body=[Target &lt;= 7.0%]');
-  const missing = page('').replace('data-boxover="fade=[on] header=[A1C]', 'title="fade=[on] header=[A1C]');
-  const other = '</p></div><div class="preventionProcedure" data-boxover="body=[Target &lt; 9%]"></div></div>';
+  <div class="headPrevention"><p class="noborder" ${attributes} data-carlos-tooltip-header="A1C" data-carlos-tooltip-warnings="" data-carlos-tooltip-body="Target &lt;= 7.0%"  >`;
+  assert.equal(check.a1cGuideline(page('')), 'Target &lt;= 7.0%');
+  assert.equal(check.a1cGuideline(page('style="background-color: yellow"')), 'Target &lt;= 7.0%');
+  const missing = page('').replace('data-carlos-tooltip-body="Target &lt;= 7.0%"', 'title="Target &lt;= 7.0%"');
+  const other = '</p></div><div class="preventionProcedure" data-carlos-tooltip-body="Target &lt; 9%"></div></div>';
   assert.equal(check.a1cGuideline(missing + other), null, 'ignore a tooltip on a reading within A1C');
   assert.equal(check.a1cGuideline(missing + page('').replace('id="A1C"', 'id="LDL"')), null);
   assert.equal(check.a1cGuideline('<div id="BP"></div>'), null);

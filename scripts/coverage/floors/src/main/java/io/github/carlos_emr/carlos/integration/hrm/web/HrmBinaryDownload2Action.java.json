@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/hrm/web/HrmBinaryDownload2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 157,
-    "lines": 78.34,
-    "instructions": 82.66,
-    "branches": 64.66,
-    "sourceBlob": "dfa1d95ce31afb46fbf9c2639869efc34892f483"
+    "executableLines": 142,
+    "lines": 85.91549295774648,
+    "instructions": 86.85714285714286,
+    "branches": 68.75,
+    "sourceBlob": "951a1e690f08c616133f387340a9cc3737b6670a"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

@@ -39,7 +39,7 @@ import jakarta.persistence.Query;
 import io.github.carlos_emr.carlos.commn.model.AbstractModel;
 import io.github.carlos_emr.carlos.commn.model.BillingPaymentType;
 import io.github.carlos_emr.carlos.config.CacheConfig;
-import io.github.carlos_emr.carlos.config.ReferenceDataCacheSupport;
+import io.github.carlos_emr.carlos.config.DaoCacheSupport;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
@@ -75,11 +75,11 @@ public class BillingPaymentTypeDaoImpl extends AbstractDaoImpl<BillingPaymentTyp
             if (wrapper != null && wrapper.get() != null) {
                 return copyList((List<BillingPaymentType>) wrapper.get());
             }
-            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            long gen = DaoCacheSupport.captureGeneration(cache);
             Query query = entityManager.createQuery("SELECT x FROM " + modelClass.getSimpleName() + " x");
             List<BillingPaymentType> results = query.getResultList();
             List<BillingPaymentType> snapshot = copyList(results);
-            ReferenceDataCacheSupport.putIfUnchanged(cache, ALL_KEY, snapshot, gen);
+            DaoCacheSupport.put(cache, ALL_KEY, snapshot, gen);
             return copyList(snapshot);
         }
         Query query = entityManager.createQuery("SELECT x FROM " + modelClass.getSimpleName() + " x");
@@ -97,14 +97,14 @@ public class BillingPaymentTypeDaoImpl extends AbstractDaoImpl<BillingPaymentTyp
             if (wrapper != null) {
                 return (Integer) wrapper.get();
             }
-            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            long gen = DaoCacheSupport.captureGeneration(cache);
             Query query = entityManager.createQuery("SELECT x.id FROM " + modelClass.getSimpleName() + " x WHERE x.paymentType = ?1");
             query.setParameter(1, name);
             query.setMaxResults(1);
             List<Integer> results = query.getResultList();
             Integer id = results.size() == 1 ? results.get(0) : null;
             if (id != null) {
-                ReferenceDataCacheSupport.putIfUnchanged(cache, key, id, gen);
+                DaoCacheSupport.put(cache, key, id, gen);
             }
             return id;
         }
@@ -129,13 +129,13 @@ public class BillingPaymentTypeDaoImpl extends AbstractDaoImpl<BillingPaymentTyp
             if (wrapper != null && wrapper.get() != null) {
                 return BillingPaymentType.copyOf((BillingPaymentType) wrapper.get());
             }
-            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            long gen = DaoCacheSupport.captureGeneration(cache);
             Query query = entityManager.createQuery("from BillingPaymentType bpt where bpt.paymentType = :typeName");
             query.setParameter("typeName", typeName);
             BillingPaymentType result = this.getSingleResultOrNull(query);
             if (result != null) {
                 BillingPaymentType snapshot = BillingPaymentType.copyOf(result);
-                ReferenceDataCacheSupport.putIfUnchanged(cache, key, snapshot, gen);
+                DaoCacheSupport.put(cache, key, snapshot, gen);
                 return BillingPaymentType.copyOf(snapshot);
             }
             return null;
@@ -146,10 +146,10 @@ public class BillingPaymentTypeDaoImpl extends AbstractDaoImpl<BillingPaymentTyp
     }
 
     private Cache cacheForRead() {
-        if (!ReferenceDataCacheSupport.isCacheableReadContext()) {
+        if (!DaoCacheSupport.isCacheableReadContext()) {
             return null;
         }
-        return ReferenceDataCacheSupport.resolveCache(cacheManager, CacheConfig.BILLING_PAYMENT_TYPES);
+        return DaoCacheSupport.resolveCache(cacheManager, CacheConfig.BILLING_PAYMENT_TYPES);
     }
 
     private static List<BillingPaymentType> copyList(List<BillingPaymentType> source) {
@@ -182,19 +182,43 @@ public class BillingPaymentTypeDaoImpl extends AbstractDaoImpl<BillingPaymentTyp
 
     @CacheEvict(value = CacheConfig.BILLING_PAYMENT_TYPES, allEntries = true, beforeInvocation = true)
     @Override
-    public void batchPersist(List<BillingPaymentType> oList) { super.batchPersist(oList); }
+    public void batchPersist(List<BillingPaymentType> oList) {
+        try {
+            super.batchPersist(oList);
+        } finally {
+            DaoCacheSupport.evictAll(cacheManager, CacheConfig.BILLING_PAYMENT_TYPES);
+        }
+    }
 
     @CacheEvict(value = CacheConfig.BILLING_PAYMENT_TYPES, allEntries = true, beforeInvocation = true)
     @Override
-    public void batchPersist(List<BillingPaymentType> oList, int batchSize) { super.batchPersist(oList, batchSize); }
+    public void batchPersist(List<BillingPaymentType> oList, int batchSize) {
+        try {
+            super.batchPersist(oList, batchSize);
+        } finally {
+            DaoCacheSupport.evictAll(cacheManager, CacheConfig.BILLING_PAYMENT_TYPES);
+        }
+    }
 
     @CacheEvict(value = CacheConfig.BILLING_PAYMENT_TYPES, allEntries = true, beforeInvocation = true)
     @Override
-    public void batchRemove(List<BillingPaymentType> oList) { super.batchRemove(oList); }
+    public void batchRemove(List<BillingPaymentType> oList) {
+        try {
+            super.batchRemove(oList);
+        } finally {
+            DaoCacheSupport.evictAll(cacheManager, CacheConfig.BILLING_PAYMENT_TYPES);
+        }
+    }
 
     @CacheEvict(value = CacheConfig.BILLING_PAYMENT_TYPES, allEntries = true, beforeInvocation = true)
     @Override
-    public void batchRemove(List<BillingPaymentType> oList, int batchSize) { super.batchRemove(oList, batchSize); }
+    public void batchRemove(List<BillingPaymentType> oList, int batchSize) {
+        try {
+            super.batchRemove(oList, batchSize);
+        } finally {
+            DaoCacheSupport.evictAll(cacheManager, CacheConfig.BILLING_PAYMENT_TYPES);
+        }
+    }
 
     @CacheEvict(value = CacheConfig.BILLING_PAYMENT_TYPES, allEntries = true)
     @Override public void batchPersistAtomically(List<BillingPaymentType> list) { super.batchPersistAtomically(list); }
@@ -205,12 +229,36 @@ public class BillingPaymentTypeDaoImpl extends AbstractDaoImpl<BillingPaymentTyp
     @CacheEvict(value = CacheConfig.BILLING_PAYMENT_TYPES, allEntries = true)
     @Override public void batchRemoveAtomically(List<BillingPaymentType> list, int size) { super.batchRemoveAtomically(list, size); }
     @CacheEvict(value = CacheConfig.BILLING_PAYMENT_TYPES, allEntries = true, beforeInvocation = true)
-    @Override public void batchPersistWithIndependentCommits(List<BillingPaymentType> list) { super.batchPersistWithIndependentCommits(list); }
+    @Override public void batchPersistWithIndependentCommits(List<BillingPaymentType> list) {
+        try {
+            super.batchPersistWithIndependentCommits(list);
+        } finally {
+            DaoCacheSupport.evictAll(cacheManager, CacheConfig.BILLING_PAYMENT_TYPES);
+        }
+    }
     @CacheEvict(value = CacheConfig.BILLING_PAYMENT_TYPES, allEntries = true, beforeInvocation = true)
-    @Override public void batchPersistWithIndependentCommits(List<BillingPaymentType> list, int size) { super.batchPersistWithIndependentCommits(list, size); }
+    @Override public void batchPersistWithIndependentCommits(List<BillingPaymentType> list, int size) {
+        try {
+            super.batchPersistWithIndependentCommits(list, size);
+        } finally {
+            DaoCacheSupport.evictAll(cacheManager, CacheConfig.BILLING_PAYMENT_TYPES);
+        }
+    }
     @CacheEvict(value = CacheConfig.BILLING_PAYMENT_TYPES, allEntries = true, beforeInvocation = true)
-    @Override public void batchRemoveWithIndependentCommits(List<BillingPaymentType> list) { super.batchRemoveWithIndependentCommits(list); }
+    @Override public void batchRemoveWithIndependentCommits(List<BillingPaymentType> list) {
+        try {
+            super.batchRemoveWithIndependentCommits(list);
+        } finally {
+            DaoCacheSupport.evictAll(cacheManager, CacheConfig.BILLING_PAYMENT_TYPES);
+        }
+    }
     @CacheEvict(value = CacheConfig.BILLING_PAYMENT_TYPES, allEntries = true, beforeInvocation = true)
-    @Override public void batchRemoveWithIndependentCommits(List<BillingPaymentType> list, int size) { super.batchRemoveWithIndependentCommits(list, size); }
+    @Override public void batchRemoveWithIndependentCommits(List<BillingPaymentType> list, int size) {
+        try {
+            super.batchRemoveWithIndependentCommits(list, size);
+        } finally {
+            DaoCacheSupport.evictAll(cacheManager, CacheConfig.BILLING_PAYMENT_TYPES);
+        }
+    }
 
 }

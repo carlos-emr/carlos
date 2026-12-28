@@ -43,6 +43,9 @@ class FlowSheetEditorJspRegressionTest {
             Path.of("src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/EditFlowsheet.jsp");
     private static final Path PRINT_FLOWSHEET_JSP =
             Path.of("src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/TemplateFlowSheetPrint.jsp");
+    private static final Path UPDATE_FLOWSHEET_JSP = EDIT_FLOWSHEET_JSP.resolveSibling("UpdateFlowsheet.jsp");
+    private static final Path CHART_FLOWSHEET_PAGE = PRINT_FLOWSHEET_JSP.resolveSibling("TemplateFlowSheetPage.jspf");
+    private static final Path HEALTH_TRACKER_PAGE = PRINT_FLOWSHEET_JSP.resolveSibling("HealthTrackerPage.jspf");
     private static final Path PACKAGED_FAVICON =
             Path.of("src/main/webapp/images/favicon.ico");
 
@@ -58,6 +61,51 @@ class FlowSheetEditorJspRegressionTest {
                 .contains("if (!appendCsrfToken(form))")
                 .contains("The security token is unavailable. Reload this page and try again.")
                 .containsSubsequence("if (!appendCsrfToken(form))", "return;", "form.submit();");
+    }
+
+    @Test
+    void shouldAskForAMeasurement_beforeAddingOneToAFlowsheet() throws IOException {
+        String form = Files.readString(EDIT_FLOWSHEET_JSP, StandardCharsets.UTF_8).replaceAll("\\s+", " ");
+
+        assertThat(form).containsPattern("<select name=\"measurement\"[^>]* required[^>]*> <option value=\"\">");
+    }
+
+    @Test
+    void shouldListOnlyDisplayableRows_onTheFlowsheetPageAndItsPrint() throws IOException {
+        // The rules decide which rows a patient's flowsheet has, so the list is read after they ran.
+        for (Path page : new Path[] {CHART_FLOWSHEET_PAGE, PRINT_FLOWSHEET_JSP}) {
+            assertThat(Files.readString(page, StandardCharsets.UTF_8)).as(page.toString())
+                    .containsSubsequence("mFlowsheet.getMessages(mi);", "mFlowsheet.getDisplayedMeasurementList(mi)")
+                    .doesNotContain("mFlowsheet.getVisibleMeasurementList()");
+        }
+    }
+
+    @Test
+    void shouldReadPreventions_beforeTheRemindersAreWorkedOut() throws IOException {
+        for (Path page : new Path[] {CHART_FLOWSHEET_PAGE, PRINT_FLOWSHEET_JSP, HEALTH_TRACKER_PAGE}) {
+            assertThat(Files.readString(page, StandardCharsets.UTF_8)).as(page.toString())
+                    .containsSubsequence("mi.getMeasurements(", "mi.getPreventions(", "mFlowsheet.getMessages(mi);");
+        }
+    }
+
+    @Test
+    void shouldOpenTheFlowsheetOfThisChart_onEveryPageForAPatient() throws IOException {
+        // A flowsheet made for one patient or provider is not registered under its name alone.
+        for (Path page : new Path[] {CHART_FLOWSHEET_PAGE, PRINT_FLOWSHEET_JSP, HEALTH_TRACKER_PAGE,
+                EDIT_FLOWSHEET_JSP, UPDATE_FLOWSHEET_JSP}) {
+            assertThat(Files.readString(page, StandardCharsets.UTF_8).replaceAll("\\s+", "")).as(page.toString())
+                    .containsPattern("mFlowsheet=templateConfig\\.getFlowSheet\\(\\w+,\\w+(\\.getLoggedInProviderNo\\(\\))?,"
+                            + "\\w+(\\.\\w+\\(\\w+\\))?,\\w+\\);");
+        }
+    }
+
+    @Test
+    void shouldTellTheAdministrator_whenAFlowsheetOrItemCouldNotBeSaved() throws IOException {
+        for (String page : new String[] {"FlowsheetAdd.jsp", "FlowsheetItemEditor.jsp"}) {
+            assertThat(Files.readString(EDIT_FLOWSHEET_JSP.resolveSibling(page), StandardCharsets.UTF_8)).as(page)
+                    .containsSubsequence(".fail(function", "getElementById('save-error').hidden = false",
+                            "id=\"save-error\" role=\"alert\" hidden");
+        }
     }
 
     @Test

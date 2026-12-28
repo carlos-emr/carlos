@@ -199,6 +199,33 @@ class RxShowAllergy2ActionTest extends CarlosUnitTestBase {
         assertThat(action.execute()).isEqualTo("failure");
     }
 
+    @Test
+    void shouldRetainOnlyUnresolvedDrugs_whenTheCheckFails() throws Exception {
+        Allergy nkda = allergy("No Known Drug Allergies", "4");
+        nkda.setTypeCode(0);
+        Allergy pollen = allergy("POLLEN", "1");
+        pollen.setNonDrug(true);
+        pollen.setTypeCode(0);
+        Allergy drug = allergy("CUSTOM", "3");
+        JsonNode result = check(new Allergy[]{nkda, pollen, drug}, new Allergy[0], List.of(), false, true);
+        assertThat(result.path("checkFailed").asBoolean()).isTrue();
+        assertThat(result.path("unchecked")).hasSize(1);
+        assertThat(result.path("unchecked").get(0).path("DESCRIPTION").asText()).isEqualTo("CUSTOM");
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"true", "false", "no", "TRUE", "typo"})
+    void shouldDisableOnlyOnExplicitTrue_whenReadingAllergySetting(String value) throws Exception {
+        warningSetting = value;
+        Allergy[] match = {allergy("PENICILLINS", "3")};
+        JsonNode result = check(match, match, List.of(), false, false);
+        assertThat(result.path("results")).hasSize("true".equals(value) ? 0 : 1);
+        assertThat(result.path("disabled").asBoolean()).isEqualTo("true".equals(value));
+        assertThat(result.path("checkComplete").asBoolean()).isEqualTo(!"true".equals(value));
+    }
+
+    private String warningSetting = "false";
+
     private Allergy allergy(String name, String severity) {
         Allergy allergy = new Allergy();
         allergy.setId(name.hashCode());
@@ -229,6 +256,7 @@ class RxShowAllergy2ActionTest extends CarlosUnitTestBase {
         Allergy noReaction = allergy("none", "5");
         JsonNode json = check(new Allergy[]{mild, severe, noReaction, unresolved}, new Allergy[]{mild, severe, noReaction}, List.of(unresolved), true, false);
         assertThat(json.path("results")).hasSize(1);
+        assertThat(json.path("additionalMatches").asInt()).isEqualTo(2);
         assertThat(json.path("results").get(0).path("DESCRIPTION").asText()).isEqualTo("severe");
         assertThat(json.path("unchecked")).hasSize(1);
     }
@@ -242,10 +270,11 @@ class RxShowAllergy2ActionTest extends CarlosUnitTestBase {
         assertThat(json.path("unchecked")).hasSize(1);
     }
 
-    @Test
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
     @DisplayName("should identify a complete negative check when every allergy was compared")
-    void shouldIdentifyCompleteNegativeCheck_whenNoAllergiesMatch() throws Exception {
-        JsonNode json = check(new Allergy[]{allergy("unrelated", "1")}, new Allergy[0], List.of(), false, false);
+    void shouldIdentifyCompleteNegativeCheck_whenNoAllergiesMatch(boolean highestOnly) throws Exception {
+        JsonNode json = check(new Allergy[]{allergy("unrelated", "1")}, new Allergy[0], List.of(), highestOnly, false);
         assertThat(json.path("checkComplete").asBoolean()).isTrue();
         assertThat(json.path("results")).isEmpty();
         assertThat(json.path("unchecked")).isEmpty();
@@ -294,7 +323,7 @@ class RxShowAllergy2ActionTest extends CarlosUnitTestBase {
         when(patient.getActiveAllergies()).thenReturn(allergies);
         when(mockSystemPreferencesDao.isReadBooleanPreference(any())).thenReturn(highestOnly);
         CarlosProperties properties = mock(CarlosProperties.class);
-        when(properties.getProperty("rx.disable_allergy_warnings", "false")).thenReturn("false");
+        when(properties.getProperty("rx.disable_allergy_warnings", "false")).thenReturn(warningSetting);
         try (MockedStatic<CarlosProperties> propertyMock = mockStatic(CarlosProperties.class);
              MockedStatic<RxPatientData> patients = mockStatic(RxPatientData.class);
              var _ = mockConstruction(RxDrugData.class, (mock, context) -> {

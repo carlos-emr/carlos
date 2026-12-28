@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/util/persistence/LockedRefreshIntegrator.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 37,
+    "lines": 97.29729729729729,
+    "instructions": 99.39759036144578,
+    "branches": 80.0,
+    "sourceBlob": "deeda1f871cfb77f474f62adbe753ec8b73690fe"
+  },
+  "evidenceSha256": "166ed592762c6b6035147e122e27d845322bc01068feabac8473f262e0410b60"
+}

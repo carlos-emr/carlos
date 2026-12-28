@@ -23,22 +23,22 @@
 package io.github.carlos_emr.carlos.webserv;
 
 import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import com.sun.xml.ws.api.BindingID;
+import com.sun.xml.ws.api.message.Packet;
+import com.sun.xml.ws.api.server.Invoker;
+import com.sun.xml.ws.api.server.WSWebServiceContext;
+import java.lang.reflect.Method;
+import com.sun.xml.ws.api.server.Container;
+import com.sun.xml.ws.api.server.WSEndpoint;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.TreeSet;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.stream.Stream;
-import javax.wsdl.Definition;
-import javax.wsdl.factory.WSDLFactory;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
-import org.apache.cxf.bus.extension.ExtensionManagerBus;
-import org.apache.cxf.jaxws.support.JaxWsServiceFactoryBean;
-import org.apache.cxf.service.Service;
-import org.apache.cxf.wsdl11.ServiceWSDLBuilder;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -53,9 +53,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Guards the published SOAP contracts against silent drift.
  *
- * <p>Every endpoint in {@code spring_ws.xml} serves a hand-captured WSDL from
+ * <p>Every entry in {@link MetroEndpoints} serves a hand-captured WSDL from
  * {@code wsdl/published} (#5476), so {@code ?wsdl} no longer follows the implementor. This test
- * regenerates each service model with CXF from the implementor class and compares the parts of the
+ * regenerates each service model with Metro from the implementor class and compares the parts of the
  * contract a client depends on: the operations, the global elements, and for every named complex
  * type the ordered child elements with their cardinality and type. Provider-specific schema
  * metadata (final-type flags, empty sequences, default attributes, {@code minOccurs} of primitive
@@ -69,25 +69,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 class PublishedWsdlContractUnitTest {
     private static final String XSD = "http://www.w3.org/2001/XMLSchema";
     private static final String WSDL = "http://schemas.xmlsoap.org/wsdl/";
-    private static final Pattern ENDPOINT = Pattern.compile(
-            "implementor=\"#(\\w+)\"\\s+address=\"/(\\w+)\"\\s+wsdlLocation=\"classpath:(wsdl/published/\\w+\\.wsdl)\"");
 
-    static Stream<Arguments> endpoints() throws Exception {
-        String config;
-        try (InputStream input = PublishedWsdlContractUnitTest.class.getResourceAsStream("/spring_ws.xml")) {
-            assertThat(input).as("spring_ws.xml on the test class path").isNotNull();
-            config = new String(input.readAllBytes(), StandardCharsets.UTF_8);
-        }
-        List<Arguments> endpoints = new ArrayList<>();
-        Matcher matcher = ENDPOINT.matcher(config);
-        while (matcher.find()) {
-            String implementor = matcher.group(1);
-            String className = PublishedWsdlContractUnitTest.class.getPackageName() + "."
-                    + Character.toUpperCase(implementor.charAt(0)) + implementor.substring(1);
-            endpoints.add(Arguments.of(matcher.group(2), Class.forName(className), matcher.group(3)));
-        }
-        assertThat(endpoints).as("endpoints declared with a published WSDL").hasSize(13);
-        return endpoints.stream();
+    static Stream<Arguments> endpoints() {
+        assertThat(MetroEndpoints.services()).hasSize(13);
+        return MetroEndpoints.services().values().stream().map(type -> {
+            String name = MetroEndpoints.serviceName(type);
+            return Arguments.of(name, type, "wsdl/published/" + name + ".wsdl");
+        });
     }
 
     @ParameterizedTest(name = "{0}")
@@ -106,16 +94,30 @@ class PublishedWsdlContractUnitTest {
     }
 
     private static Document generate(Class<?> implementor) throws Exception {
-        ExtensionManagerBus bus = new ExtensionManagerBus();
+        // Generate from annotations alone. Supplying the published WSDL here would mask model drift.
+        var modelOnly = new Invoker() {
+            @Override public void start(WSWebServiceContext context, WSEndpoint owner) { }
+            @Override public Object invoke(Packet request, Method method, Object... args) {
+                throw new AssertionError("Contract generation must never invoke a service");
+            }
+        };
+        var endpoint = WSEndpoint.create(implementor, false, modelOnly, null, null, Container.NONE,
+                BindingID.SOAP11_HTTP.createBinding(), null, List.of(), null, true);
         try {
-            JaxWsServiceFactoryBean factory = new JaxWsServiceFactoryBean();
-            factory.setBus(bus);
-            factory.setServiceClass(implementor);
-            Service service = factory.create();
-            Definition definition = new ServiceWSDLBuilder(bus, service.getServiceInfos().get(0)).build();
-            return WSDLFactory.newInstance().newWSDLWriter().getDocument(definition);
+            var parser = XmlUtils.createSecureDocumentBuilderFactory();
+            parser.setNamespaceAware(true);
+            var builder = parser.newDocumentBuilder();
+            Document combined = builder.newDocument();
+            var contracts = combined.appendChild(combined.createElement("contracts"));
+            for (var document : endpoint.getServiceDefinition()) {
+                var out = new ByteArrayOutputStream();
+                document.writeTo(null, (current, referenced) -> referenced.getURL().toString(), out);
+                var part = builder.parse(new ByteArrayInputStream(out.toByteArray()));
+                contracts.appendChild(combined.importNode(part.getDocumentElement(), true));
+            }
+            return combined;
         } finally {
-            bus.shutdown(true);
+            endpoint.dispose();
         }
     }
 

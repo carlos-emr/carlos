@@ -93,13 +93,52 @@ public class SmartOriginValidator {
         if (host == null || host.isBlank()) {
             throw new SmartProtocolException(400, "invalid_request", label + " missing valid host");
         }
+        // URI accepts an empty port and numbers outside the TCP range. Match the upgrade
+        // rule for an explicit port (one to five digits, 1 through 65535).
+        int port = uri.getPort();
+        String authority = uri.getRawAuthority();
+        if (authority.endsWith(":") || port == 0 || port > 65535
+                || (port > 0 && authority.length() - authority.lastIndexOf(':') - 1 > 5)) {
+            throw new SmartProtocolException(400, "invalid_request", label + " contains an invalid port");
+        }
         String rawPath = uri.getRawPath();
-        if (rawPath != null && (rawPath.contains("..") || rawPath.contains("//") || rawPath.contains("%2e")
-                || rawPath.contains("%2E"))) {
+        if (rawPath != null && (rawPath.contains("..") || rawPath.contains("//") || rawPath.contains("/./")
+                || rawPath.endsWith("/.") || rawPath.contains("%2e") || rawPath.contains("%2E"))) {
             throw new SmartProtocolException(400, "invalid_request", label + " contains unsafe path segments");
         }
         validateHostNotPrivateOrLoopback(host, label);
         return uri;
+    }
+
+    /**
+     * Compares absolute HTTPS resource references without rewriting their case-sensitive paths.
+     * This compares identifiers only and does not authorize a network request.
+     *
+     * @param expected absolute reference for the expected resource
+     * @param raw candidate reference
+     * @return whether both references have the same HTTPS origin and exact raw path
+     */
+    public static boolean sameHttpsResource(String expected, String raw) {
+        if (expected == null || raw == null || !raw.regionMatches(true, 0, "https://", 0, 8)) {
+            return false;
+        }
+        try {
+            URI target = URI.create(expected);
+            URI candidate = URI.create(raw);
+            return isHttpsResource(target) && isHttpsResource(candidate)
+                    && target.getHost().equalsIgnoreCase(candidate.getHost())
+                    && (target.getPort() == -1 ? 443 : target.getPort())
+                            == (candidate.getPort() == -1 ? 443 : candidate.getPort())
+                    && target.getRawPath().equals(candidate.getRawPath());
+        } catch (IllegalArgumentException malformed) {
+            return false;
+        }
+    }
+
+    private static boolean isHttpsResource(URI uri) {
+        return "https".equalsIgnoreCase(uri.getScheme()) && uri.getHost() != null
+                && uri.getRawUserInfo() == null && uri.getRawQuery() == null && uri.getRawFragment() == null
+                && !uri.getRawAuthority().endsWith(":") && uri.getPort() != 0 && uri.getPort() <= 65535;
     }
 
     /**
@@ -260,7 +299,19 @@ public class SmartOriginValidator {
             }
             if (b0 == 0x00 && b1 == 0x64
                     && (raw[2] & 0xFF) == 0xFF && (raw[3] & 0xFF) == 0x9B
-                    && isAllZero(raw, 4, 12)) {
+                    && (isAllZero(raw, 4, 12) || (raw[4] == 0x00 && (raw[5] & 0xFF) == 0x01))) {
+                return true;
+            }
+            if (b0 == 0x20 && b1 == 0x01
+                    && (((raw[2] & 0xFF) == 0x00 && (raw[3] & 0xFF) == 0x00)
+                            || ((raw[2] & 0xFF) == 0x0D && (raw[3] & 0xFF) == 0xB8))) {
+                return true;
+            }
+            if (b0 == 0x01 && b1 == 0x00 && isAllZero(raw, 2, 8)) {
+                return true;
+            }
+            if (isAllZero(raw, 0, 8) && (raw[8] & 0xFF) == 0xFF && (raw[9] & 0xFF) == 0xFF
+                    && raw[10] == 0 && raw[11] == 0) {
                 return true;
             }
             if (isAllZero(raw, 0, 12)) {

@@ -154,6 +154,7 @@ public class HrmReportDisplay2Action extends ActionSupport {
         if (hrmReport == null) {
             request.setAttribute(VIEW_MODEL_ATTR,
                     HrmReportDisplayViewModel.unparseable(reportId, displayReq.inboxInline(), displayReq.inWindow()));
+            request.setAttribute("hrmReportTooLarge", HRMReportParser.isTooLarge(document.getReportFile()));
             return RESULT_DISPLAY;
         }
 

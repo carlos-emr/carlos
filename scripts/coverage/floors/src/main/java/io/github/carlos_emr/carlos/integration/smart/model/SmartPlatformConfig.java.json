@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/smart/model/SmartPlatformConfig.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 60,
-    "lines": 83.33,
-    "instructions": 77.12,
+    "executableLines": 27,
+    "lines": 85.18518518518519,
+    "instructions": 77.94117647058823,
     "branches": 100.0,
-    "sourceBlob": "8e6b4464080b8ecac99b9aff423b2dc955902701"
+    "sourceBlob": "b6ddee498b64e9b68df8d5e8aceb8d4bea8b268b"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "e21562df4eea6b659d037cecfb181e228a8b4ac499cfc7eebf641445b381c5bd"
 }

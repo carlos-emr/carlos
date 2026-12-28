@@ -25,22 +25,30 @@ package io.github.carlos_emr.carlos.integration.hrm.service;
 import java.util.Locale;
 
 /**
- * Classifies OntarioMD HRM v4.3 {@code ResultStatus} codes ({@code F}/{@code S} Final/Signed,
- * {@code C} Corrected/Amended, {@code X}/{@code D} Cancelled/Deleted, {@code P} Preliminary)
- * into structured display banner metadata for clinical report viewers.
+ * The one place that says what an OntarioMD HRM {@code ResultStatus} means. The report page, the
+ * report lists, the inbox and the PDF all ask here, so that they cannot disagree.
+ *
+ * <p>HRM 4.3 (data element 77) defines {@code S} (signed) and {@code C} (cancelled, "the report is
+ * null and void"). {@code C} is not the HL7 v2 "corrected": HRM has no code for a changed report,
+ * which arrives as a new version with status {@code S}. The HRM schema also permits {@code P} and
+ * {@code D}. {@code P} is shown as preliminary; what {@code D} means is defined nowhere, so the
+ * reader is asked to check with the sender instead of being told a guess. The remaining codes and
+ * words do not occur in HRM messages and are kept for rows from other sources.</p>
  *
  * @since 2026-12-20
  */
 public final class HrmReportStatusBanner {
 
     /**
-     * Normalized clinical result status classification.
+     * Normalized clinical result status classification. {@code UNDEFINED} is a status that was sent
+     * but has no known meaning, {@code UNKNOWN} is a report without any status.
      */
     public enum StatusKind {
         FINAL,
         AMENDED,
         CANCELLED,
         PRELIMINARY,
+        UNDEFINED,
         UNKNOWN
     }
 
@@ -76,15 +84,26 @@ public final class HrmReportStatusBanner {
             return new Banner(StatusKind.UNKNOWN, "", false, "", "");
         }
         return switch (normalized) {
-            case "X", "D", "CANCELLED", "CANCELED", "DELETED" -> new Banner(
+            case "C", "X", "CANCELLED", "CANCELED", "DELETED" -> new Banner(
                     StatusKind.CANCELLED, normalized, true, "danger", "hrm.status.banner.cancelled");
-            case "C", "A", "AMENDED", "CORRECTED" -> new Banner(
+            case "A", "AMENDED", "CORRECTED" -> new Banner(
                     StatusKind.AMENDED, normalized, true, "warning", "hrm.status.banner.amended");
             case "P", "PRELIMINARY" -> new Banner(
                     StatusKind.PRELIMINARY, normalized, true, "info", "hrm.status.banner.preliminary");
             case "F", "S", "FINAL", "SIGNED" -> new Banner(
                     StatusKind.FINAL, normalized, false, "", "");
-            default -> new Banner(StatusKind.UNKNOWN, normalized, false, "", "");
+            default -> new Banner(
+                    StatusKind.UNDEFINED, normalized, true, "info", "hrm.status.banner.undefined");
         };
+    }
+
+    /**
+     * Tells whether the sending facility cancelled the report, which makes it null and void.
+     *
+     * @param rawStatus String raw {@code ResultStatus} value (may be {@code null})
+     * @return boolean {@code true} when the report is cancelled
+     */
+    public static boolean isCancelled(String rawStatus) {
+        return classify(rawStatus).kind() == StatusKind.CANCELLED;
     }
 }

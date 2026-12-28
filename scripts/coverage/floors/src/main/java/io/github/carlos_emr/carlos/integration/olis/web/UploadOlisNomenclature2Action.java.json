@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/web/UploadOlisNomenclature2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 67,
-    "lines": 65.67,
-    "instructions": 64.79,
-    "branches": 45.0,
-    "sourceBlob": "66c38cc03141a48c0ee7c6db13a86e230e5ee512"
+    "executableLines": 68,
+    "lines": 82.3529411764706,
+    "instructions": 80.81180811808117,
+    "branches": 55.0,
+    "sourceBlob": "6aef407d1ca2251c1a3c04895f703ee328565dcc"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

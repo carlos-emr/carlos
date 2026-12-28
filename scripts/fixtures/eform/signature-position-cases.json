@@ -1,0 +1,38 @@
+{
+  "about": "What signatureControl.initialize({eform: true, ...}) may say about the place and size of a stored signature. signatureControl.jsp (screen) and EFormPdfSignatureSplicer (PDF) must read the same values: scripts/eform-saved-signature-image.test.js and EFormRenderPdfHtmlPipelineUnitTest both run this list.",
+  "placed": [
+    {"name": "whole numbers", "options": "top: 870, left: 30, width: 210, height: 64", "position": {"left": "30px", "top": "870px"}, "size": {"width": "210px", "height": "64px"}},
+    {"name": "quoted whole numbers", "options": "top: '870', left: \"30\", width: '210', height: '64'", "position": {"left": "30px", "top": "870px"}, "size": {"width": "210px", "height": "64px"}},
+    {"name": "decimals", "options": "top: 870.25, left: .5, width: 199.5, height: '64.25'", "position": {"left": "0.5px", "top": "870.25px"}, "size": {"width": "199.5px", "height": "64.25px"}},
+    {"name": "pixel units", "options": "top: '400px', left: '30px', width: 210, height: 64", "position": {"left": "30px", "top": "400px"}, "size": {"width": "210px", "height": "64px"}},
+    {"name": "other units", "options": "top: '2.5cm', left: '10%', width: '50%', height: '7.5%'", "position": {"left": "10%", "top": "2.5cm"}, "size": {"width": "50%", "height": "7.5%"}},
+    {"name": "offsets below zero", "options": "top: -5, left: '-2.5mm', width: 210, height: 64", "position": {"left": "-2.5mm", "top": "-5px"}, "size": {"width": "210px", "height": "64px"}},
+    {"name": "right and bottom", "options": "right: 40, bottom: '1in', width: 210, height: 64", "position": {"right": "40px", "bottom": "1in"}, "size": {"width": "210px", "height": "64px"}},
+    {"name": "one side only", "options": "top: 400, width: 210, height: 64", "position": {"top": "400px"}, "size": {"width": "210px", "height": "64px"}},
+    {"name": "no size", "options": "top: 400, left: 30", "position": {"left": "30px", "top": "400px"}, "size": {}},
+    {"name": "no place and no size", "options": "", "position": {}, "size": {}},
+    {"name": "empty values", "options": "top: null, left: '', bottom: undefined, right: 12, width: null, height: ''", "position": {"right": "12px"}, "size": {}},
+    {"name": "sizes outside the range", "options": "top: 400, left: 30, width: 0, height: 5000", "position": {"left": "30px", "top": "400px"}, "size": {}},
+    {"name": "a size of nothing in percent", "options": "top: 400, left: 30, width: '0%', height: '0.0%'", "position": {"left": "30px", "top": "400px"}, "size": {}},
+    {"name": "options about something else", "options": "top: 400, left: 30, note() { return 'top: 1'; }, target: null, width: 210, height: 64", "position": {"left": "30px", "top": "400px"}, "size": {"width": "210px", "height": "64px"}},
+    {"name": "a side left to the browser", "options": "top: 400, left: 30, right: 'auto', width: 210, height: 64", "position": {"left": "30px", "right": "auto", "top": "400px"}, "size": {"width": "210px", "height": "64px"}},
+    {"name": "text that is no length", "options": "top: '400px;color:red', left: '30 px', right: '5 %', bottom: '1cm 2cm', width: '60px', height: '-5'", "position": {}, "size": {}}
+  ],
+  "aboutBrowserOnly": "Offsets that only a browser can place. The screen uses them, as scripts/tablet-signature-browser-check.js shows in a real browser, whose spelling the positions have; the PDF asks for approval.",
+  "browserOnly": [
+    {"name": "parts of the window", "options": "top: '10vh', left: '5vw', width: 210, height: 64", "position": {"left": "5vw", "top": "10vh"}},
+    {"name": "a calculated offset", "options": "top: 'calc(50% - 10px)', left: 30, width: 210, height: 64", "position": {"left": "30px", "top": "calc(50% - 10px)"}},
+    {"name": "a unit the PDF does not read", "options": "top: '5PC', left: '+12.5px', width: 210, height: 64", "position": {"left": "12.5px", "top": "5pc"}},
+    {"name": "a number with an exponent", "options": "top: '1.5e2px', left: 30, width: 210, height: 64", "position": {"left": "30px", "top": "150px"}}
+  ],
+  "unreadable": [
+    {"name": "a sum", "options": "top: 300+100, left: 30, width: 210, height: 64"},
+    {"name": "a variable", "options": "top: signatureTop, left: 30, width: 210, height: 64"},
+    {"name": "a function", "options": "top: place(1, 2), left: 30, width: 210, height: 64"},
+    {"name": "a size that is computed", "options": "top: 400, left: 30, width: 2*105, height: 64"},
+    {"name": "a variable by its name only", "options": "top, left: 30, width: 210, height: 64"},
+    {"name": "values from another object", "options": "...place, width: 210, height: 64"},
+    {"name": "a computed name", "options": "['t' + 'op']: 400, left: 30, width: 210, height: 64"},
+    {"name": "an escaped character", "options": "top: '40\\x30', left: 30, width: 210, height: 64"}
+  ]
+}

@@ -28,12 +28,14 @@ import io.github.carlos_emr.carlos.commn.dao.forms.FormGrowth0To36Dao;
 import io.github.carlos_emr.carlos.commn.model.EncounterForm;
 import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
 import io.github.carlos_emr.carlos.form.data.FrmData;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
@@ -70,6 +72,7 @@ import static org.mockito.Mockito.mockStatic;
 @Tag("form")
 @Tag("encounter")
 @DisplayName("Forms module item row agrees with the latest form shortcut")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class EctFormDataShortcutLatestIntegrationTest {
     private static final String FORM_NAME = "Growth 0-36m";
     private static final String FORM_TABLE = "formGrowth0_36";
@@ -144,8 +147,8 @@ class EctFormDataShortcutLatestIntegrationTest {
 
         assertThat(selected.getEdited()).isEqualTo("09-03-2026 14:00:00");
         // The creation-ordered list the module used before #4678 leads with the other row.
-        assertThat(EctFormData.getPatientFormsFromLocalAndRemote(null, PATIENT, FORM_TABLE)[0].getFormId())
-                .isEqualTo("20");
+        assertThat(Arrays.stream(EctFormData.getPatientForms(PATIENT, FORM_TABLE))
+                .min(EctFormData.PatientForm.CREATED_DATE_COMPARATOR).orElseThrow().getFormId()).isEqualTo("20");
     }
 
     @Test
@@ -175,7 +178,8 @@ class EctFormDataShortcutLatestIntegrationTest {
         jdbc.update("INSERT INTO formBPMH VALUES (23,101,NULL,NULL),(24,101,'2026-03-09',NULL),"
                 + "(25,101,NULL,'2026-03-10'),(26,202,NULL,'2026-03-11')");
 
-        var history = Arrays.asList(EctFormData.getPatientFormsFromLocalAndRemote(null, PATIENT, table, true));
+        var history = Arrays.stream(EctFormData.getPatientForms(PATIENT, table))
+                .sorted(EctFormData.PatientForm.EDITED_DATE_COMPARATOR).toList();
         assertThat(history).extracting(EctFormData.PatientForm::getFormId).containsExactly("25", "24", "23");
         assertThat(history).extracting(EctFormData.PatientForm::getEdited)
                 .containsExactly("10-03-2026 00:00:00", null, null);

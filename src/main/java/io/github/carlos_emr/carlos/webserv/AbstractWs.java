@@ -34,7 +34,6 @@ import java.util.List;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
-import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.xml.ws.WebServiceContext;
 import jakarta.xml.ws.handler.MessageContext;
@@ -57,7 +56,7 @@ public abstract class AbstractWs {
 
     private static final Logger logger = MiscUtils.getLogger();
 
-    @Resource
+    /** Standard JAX-WS context supplied by the published Metro endpoint to the Spring service. */
     protected WebServiceContext context;
 
     /**
@@ -68,9 +67,9 @@ public abstract class AbstractWs {
     private SecurityInfoManager securityInfoManager;
 
     protected HttpServletRequest getHttpServletRequest() {
-        MessageContext messageContext = context.getMessageContext();
-        HttpServletRequest request = (HttpServletRequest) messageContext.get(MessageContext.SERVLET_REQUEST);
-        return (request);
+        var current = SoapRequestContext.current();
+        if (current != null) return current.request();
+        return (HttpServletRequest) context.getMessageContext().get(MessageContext.SERVLET_REQUEST);
     }
 
     protected Security getLoggedInSecurity() {
@@ -91,8 +90,7 @@ public abstract class AbstractWs {
      * Resolves the privilege checker.
      *
      * <p>Every concrete {@code *Ws} is a Spring {@code @Component}, so the injected field is
-     * normally what answers here. The {@link SpringUtils} fallback stays for the case where CXF
-     * instantiates a service outside the Spring container: {@link #requirePrivilege} must never
+     * normally what answers here. The {@link SpringUtils} fallback covers a service instantiated outside the Spring container: {@link #requirePrivilege} must never
      * degrade to "no checker, no check". The field matters for cost as much as style — the
      * per-patient loops in {@code DemographicWs} would otherwise pay a container lookup per
      * patient.</p>
@@ -193,7 +191,7 @@ public abstract class AbstractWs {
     /**
      * Records an authorization denial in the audit log.
      *
-     * <p>Authentication failures are already audited by {@code AuthenticationInWSS4JInterceptor};
+     * <p>Authentication failures are already audited by {@link SoapAuthentication};
      * without this, an authenticated caller being refused PHI left no trace at all, which is
      * precisely the event PIPEDA expects to find in the log. Only identifiers are recorded — never
      * clinical content.</p>

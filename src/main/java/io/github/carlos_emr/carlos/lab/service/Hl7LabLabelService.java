@@ -59,4 +59,14 @@ public class Hl7LabLabelService {
     public void updateLabLabel(int labNo, String label) {
         hl7TextInfoDao.createUpdateLabelByLabNumber(label, labNo);
     }
+
+    /**
+     * Takes the label off the specified HL7 lab report.
+     *
+     * @param labNo int validated positive HL7 lab identifier
+     */
+    @Transactional
+    public void removeLabLabel(int labNo) {
+        hl7TextInfoDao.createUpdateLabelByLabNumber("", labNo);
+    }
 }

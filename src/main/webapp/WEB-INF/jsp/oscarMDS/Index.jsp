@@ -303,7 +303,17 @@
                     </div>
                 </td>
                 <td id="docViewsCell">
+                    <div id="carlos-inbox-load-error" class="alert alert-danger mb-1" role="alert" hidden>
+                        <fmt:message key="oscarMDS.index.msgLoadIncomplete"/>
+                        <button type="button" id="carlos-inbox-retry" class="btn btn-sm btn-outline-danger ms-2">
+                            <fmt:message key="inboxhub.form.retryLoad"/>
+                        </button>
+                    </div>
                     <div id="docViews"></div>
+                    <div id="loader" class="text-center py-2" role="status" hidden>
+                        <span class="spinner-border spinner-border-sm text-secondary" aria-hidden="true"></span>
+                        <fmt:message key="chartspace.chartSpace.msgLoading"/>
+                    </div>
                 </td>
             </tr>
             </tbody>
@@ -362,6 +372,8 @@
             activeBoldId: categoryToBoldId[initialCategory] || "carlos-cat-all",
             loading: false,
             endReached: false,
+            failed: false,
+            listLoaded: false,
             activeAbortController: null,
             activeRequestToken: 0,
             loadedScripts: new Set()
@@ -419,9 +431,6 @@
             params.set("lname", state.lname);
             params.set("hnum", state.hnum);
             params.set("view", state.categoryKind || "all");
-            if (pageOneBased > 1 && oldestLab) {
-                params.set("newestDate", oldestLab);
-            }
             if (state.patientId !== "") {
                 params.set("demographicNo", state.patientId);
             }
@@ -482,11 +491,44 @@
             }, Promise.resolve());
         }
 
+        // importNode only copies, so each node must also leave the source or the loop never ends.
+        function moveChildren(source, target) {
+            while (source.firstChild) {
+                target.appendChild(document.importNode(source.firstChild, true));
+                source.removeChild(source.firstChild);
+            }
+        }
+
+        // Pages are read again after items left the inbox. An item on the screen stays as it is, with
+        // whatever the user typed or ticked, so its new copy and the scripts in it are left out.
+        function dropWhatIsShown(parsed, docViews) {
+            var items = "[data-lab-type][data-segment-id]";
+            var keyOf = function (item) {
+                return item.getAttribute("data-lab-type") + ":" + item.getAttribute("data-segment-id");
+            };
+            var shown = new Set(Array.prototype.map.call(docViews.querySelectorAll(items), keyOf));
+            Array.prototype.forEach.call(parsed.querySelectorAll(items), function (item) {
+                if (shown.has(keyOf(item))) {
+                    item.parentNode.removeChild(item);
+                }
+            });
+            if (docViews.querySelector('[data-inbox-incomplete="true"]')) {
+                Array.prototype.forEach.call(parsed.querySelectorAll('[data-inbox-incomplete="true"]'), function (notice) {
+                    notice.parentNode.removeChild(notice);
+                });
+            }
+        }
+
         function setLoaderVisible(visible) {
             var loader = document.getElementById("loader");
             if (loader) {
                 loader.hidden = !visible;
             }
+        }
+
+        function setLoadFailed(failed) {
+            state.failed = failed;
+            document.getElementById("carlos-inbox-load-error").hidden = !failed;
         }
 
         function fetchPage(reset) {
@@ -496,11 +538,15 @@
                 }
                 state.page = 0;
                 state.endReached = false;
+                state.listLoaded = false;
                 oldestLab = "";
-            } else if (state.loading || state.endReached) {
+                // The rows belong to the previous selection; under the new one they would mislead.
+                document.getElementById("docViews").textContent = "";
+            } else if (state.loading || state.endReached || state.failed) {
                 return Promise.resolve();
             }
 
+            setLoadFailed(false);
             state.loading = true;
             setLoaderVisible(true);
             var controller = typeof AbortController === "function" ? new AbortController() : null;
@@ -524,6 +570,12 @@
                 }
                 var parser = new DOMParser();
                 var parsed = parser.parseFromString(html, "text/html");
+                if (!parsed.querySelector("[data-carlos-inbox-page]")) {
+                    // For example the sign-in page after the session ended.
+                    throw new Error("The answer is not an inbox page");
+                }
+                var docViews = document.getElementById("docViews");
+                dropWhatIsShown(parsed, docViews);
                 var extractedScripts = Array.prototype.slice.call(parsed.querySelectorAll("script"));
                 extractedScripts.forEach(function (s) {
                     if (s.parentNode) {
@@ -531,16 +583,12 @@
                     }
                 });
 
-                var docViews = document.getElementById("docViews");
                 var hasEndMarker = parsed.querySelector('[data-carlos-inbox-end="true"]') !== null;
 
                 if (docViews) {
                     if (state.viewMode === "list") {
                         if (reset) {
-                            docViews.textContent = "";
-                            while (parsed.body.firstChild) {
-                                docViews.appendChild(document.importNode(parsed.body.firstChild, true));
-                            }
+                            moveChildren(parsed.body, docViews);
                             if (typeof jQuery === "function" && typeof jQuery.fn.tablesorter === "function") {
                                 var $table = jQuery("#summaryView");
                                 if ($table.length) {
@@ -562,7 +610,7 @@
                                 }
                             }
                             var incomingIncomplete = parsed.querySelector('[data-inbox-incomplete="true"]');
-                            if (incomingIncomplete && !docViews.querySelector('[data-inbox-incomplete="true"]')) {
+                            if (incomingIncomplete) {
                                 docViews.insertBefore(document.importNode(incomingIncomplete, true), docViews.firstChild);
                             }
                             if (hasEndMarker) {
@@ -573,48 +621,61 @@
                             }
                         }
                     } else {
-                        if (reset) {
-                            docViews.textContent = "";
-                        }
-                        while (parsed.body.firstChild) {
-                            docViews.appendChild(document.importNode(parsed.body.firstChild, true));
-                        }
+                        moveChildren(parsed.body, docViews);
                     }
                 }
 
                 state.page = targetPage;
+                state.listLoaded = true;
                 if (hasEndMarker) {
                     state.endReached = true;
                 }
                 return executeSameOriginScripts(extractedScripts);
             }).catch(function (err) {
-                if (!err || err.name !== "AbortError") {
-                    console.error("Unable to load inbox page:", err);
+                if (requestToken !== state.activeRequestToken || (err && err.name === "AbortError")) {
+                    return;
                 }
+                console.error("Unable to load inbox page:", err);
+                setLoadFailed(true);
             }).finally(function () {
                 if (requestToken === state.activeRequestToken) {
                     state.loading = false;
                     setLoaderVisible(false);
+                    loadNextPageNearEnd();
                 }
             });
         }
 
-        function maybeLoadNextPageOnScroll() {
-            if (state.loading || state.endReached) {
-                return;
-            }
+        // Without overflow the end of the list is always in view, so a short list loads on by itself.
+        function loadNextPageNearEnd() {
             var docViews = document.getElementById("docViews");
-            if (docViews && docViews.scrollHeight > docViews.clientHeight + 20) {
-                if (docViews.scrollTop + docViews.clientHeight >= docViews.scrollHeight - 120) {
-                    fetchPage(false);
+            if (docViews && docViews.scrollTop + docViews.clientHeight >= docViews.scrollHeight - 120) {
+                fetchPage(false);
+            }
+        }
+
+        // The server counts pages over what is still in the inbox. When items leave it, the later ones move
+        // up and the next page number would skip as many, so the pages are read from the first one again.
+        function startPagesAgain() {
+            if (!state.listLoaded) {
+                if (state.loading) {
+                    fetchPage(true);
                 }
                 return;
             }
-            var scrollBottom = (window.scrollY || document.documentElement.scrollTop || 0) + window.innerHeight;
-            var docHeight = Math.max(document.body.scrollHeight, document.documentElement.scrollHeight);
-            if (scrollBottom >= docHeight - 120) {
-                fetchPage(false);
+            if (state.activeAbortController) {
+                state.activeAbortController.abort();
             }
+            state.activeRequestToken++;
+            state.loading = false;
+            setLoaderVisible(false);
+            state.page = 0;
+            state.endReached = false;
+            var endText = document.querySelector('#docViews [data-carlos-inbox-end="true"]');
+            if (endText) {
+                endText.parentNode.removeChild(endText);
+            }
+            loadNextPageNearEnd();
         }
 
         function clearPreviousBold() {
@@ -650,7 +711,9 @@
             fetchPage(true);
         }
 
+        // Called whenever an item was filed, acknowledged or given to someone else.
         window.updateCategoryList = function (force) {
+            startPagesAgain();
             var url = ctx + "/documentManager/inboxManage?" + buildIndexQuery().toString();
             return fetch(url, { credentials: "same-origin", cache: "no-store" })
                 .then(function (resp) {
@@ -672,9 +735,7 @@
                     var currentList = document.getElementById("categoryList");
                     if (newList && currentList) {
                         currentList.textContent = "";
-                        while (newList.firstChild) {
-                            currentList.appendChild(document.importNode(newList.firstChild, true));
-                        }
+                        moveChildren(newList, currentList);
                     }
                     if (currentDigestEl && newDigestEl) {
                         currentDigestEl.value = newDigest;
@@ -741,11 +802,16 @@
                     fetchPage(true);
                 });
             }
+            document.getElementById("carlos-inbox-retry").addEventListener("click", function () {
+                setLoadFailed(false);
+                fetchPage(!state.listLoaded);
+            });
             var docViews = document.getElementById("docViews");
             if (docViews) {
-                docViews.addEventListener("scroll", maybeLoadNextPageOnScroll);
+                docViews.addEventListener("scroll", loadNextPageNearEnd);
+                // Also when the window is made larger, or when previews that were dealt with have folded away.
+                new ResizeObserver(loadNextPageNearEnd).observe(docViews);
             }
-            window.addEventListener("scroll", maybeLoadNextPageOnScroll);
 
             if (typeof re_bold === "function" && state.activeBoldId) {
                 re_bold(state.activeBoldId);

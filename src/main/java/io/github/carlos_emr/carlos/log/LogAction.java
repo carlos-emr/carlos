@@ -361,9 +361,8 @@ public class LogAction {
      * {@link #addLogSynchronous(LoggedInInfo, String, String)} for page/list audit loops.
      *
      * <p>Persists all entries in a single DAO batch (or a single {@code REQUIRES_NEW} transaction
-     * when the caller's transaction is read-only). If batch persistence fails on any malformed row,
-     * falls back to per-row isolated persistence so one bad entry cannot drop the rest of the
-     * page's audit trail.</p>
+     * when the caller's transaction is read-only). As with {@link #addLogsSynchronous(List)},
+     * audit entries for a write transaction commit or roll back with that transaction.</p>
      *
      * @param loggedInInfo LoggedInInfo the authenticated user
      * @param action String the audited action name
@@ -389,8 +388,9 @@ public class LogAction {
      * Best-effort synchronous batch variant of {@link #addLogSynchronous(OscarLog)}.
      *
      * <p>Uses a single {@code REQUIRES_NEW} transaction when the caller's transaction is read-only
-     * (preserving #6995 safety while avoiding N connection checkouts and commit fsyncs). Falls back
-     * to isolated per-row persistence if the batch throws so no valid audit entry is lost.</p>
+     * (preserving #6995 safety while avoiding N connection checkouts and commit fsyncs). A batch
+     * that owns its transaction retries failed writes one row at a time. A batch that participates
+     * in a clinical write must never commit those rows independently of the caller.</p>
      *
      * @param oscarLogs List&lt;OscarLog&gt; the audit entries to persist
      * @since 2026-12-25
@@ -403,13 +403,21 @@ public class LogAction {
             addLogSynchronous(oscarLogs.get(0));
             return;
         }
+        boolean readOnly = TransactionSynchronizationManager.isCurrentTransactionReadOnly();
+        boolean joinsWrite = !readOnly && TransactionSynchronizationManager.isActualTransactionActive();
         try {
-            if (TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
+            if (readOnly) {
                 getOscarLogDao().persistBatchInNewTransaction(oscarLogs);
             } else {
                 getOscarLogDao().persistBatch(oscarLogs);
             }
         } catch (Exception e) {
+            if (joinsWrite) {
+                // The failed insert can mark the caller rollback-only. Retrying in a new transaction
+                // would record clinical changes even when the entire save rolls back.
+                logger.error("Batch audit log persist failed in caller's transaction ({} entries)", oscarLogs.size(), e);
+                return;
+            }
             logger.error("Batch audit log persist failed ({} entries); falling back to per-row persistence",
                     oscarLogs.size(), e);
             for (OscarLog entry : oscarLogs) {

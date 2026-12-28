@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/model/HRMDocument.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 107,
-    "lines": 60.75,
-    "instructions": 65.81,
-    "branches": 58.33,
-    "sourceBlob": "90694eb73be092b9539e5eada3f046c442ce0e95"
+    "executableLines": 38,
+    "lines": 86.84210526315789,
+    "instructions": 84.11214953271028,
+    "branches": 66.66666666666667,
+    "sourceBlob": "fa2e951b40be34a3230552a150e8204e84eb91de"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

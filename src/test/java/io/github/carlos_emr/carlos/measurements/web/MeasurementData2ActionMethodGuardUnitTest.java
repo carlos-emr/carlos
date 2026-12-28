@@ -23,15 +23,25 @@
 package io.github.carlos_emr.carlos.measurements.web;
 
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
+import io.github.carlos_emr.carlos.commn.dao.ValidationsDao;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
+import io.github.carlos_emr.carlos.commn.model.MeasurementType;
+import io.github.carlos_emr.carlos.commn.model.Validations;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
+import java.text.MessageFormat;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.ResourceBundle;
+import java.util.TimeZone;
 import java.util.stream.Stream;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -43,6 +53,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.api.parallel.Resources;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -84,6 +96,8 @@ class MeasurementData2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
     private final MockHttpServletResponse response = new MockHttpServletResponse();
     private final MeasurementDao measurements = mock(MeasurementDao.class);
     private final OscarAppointmentDao appointments = mock(OscarAppointmentDao.class);
+    private final MeasurementTypeDao catalogue = mock(MeasurementTypeDao.class);
+    private final ValidationsDao rules = mock(ValidationsDao.class);
     private Object previousMeasurementDao;
     private SecurityInfoManager security;
     private MockedStatic<ServletActionContext> servlet;
@@ -94,6 +108,8 @@ class MeasurementData2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
         security = createAndRegisterMock(SecurityInfoManager.class);
         registerMock(MeasurementDao.class, measurements);
         registerMock(OscarAppointmentDao.class, appointments);
+        registerMock(MeasurementTypeDao.class, catalogue);
+        registerMock(ValidationsDao.class, rules);
         servlet = mockStatic(ServletActionContext.class);
         servlet.when(ServletActionContext::getRequest).thenReturn(request);
         servlet.when(ServletActionContext::getResponse).thenReturn(response);
@@ -149,9 +165,85 @@ class MeasurementData2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
         measurement("saveMeasurement");
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("1373"))).thenReturn(true);
 
-        new MeasurementData2Action().execute();
+        assertThat(new MeasurementData2Action().execute()).isEqualTo(ActionSupport.NONE);
 
         verify(measurements).persist(any(Measurement.class));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"2024-02-29", "2024-03-10", "2024-11-03"})
+    @DisplayName("should preserve the observed calendar day in the server time zone")
+    void shouldSaveTheExactObservedDay_whenPostedByEitherDialog(String observed) throws Exception {
+        patientRequest("saveMeasurement", "1373");
+        request.setParameter("dateObserved", observed);
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("1373"))).thenReturn(true);
+
+        assertThat(new MeasurementData2Action().execute()).isEqualTo(ActionSupport.NONE);
+
+        var saved = ArgumentCaptor.forClass(Measurement.class);
+        verify(measurements).persist(saved.capture());
+        assertThat(saved.getValue().getDateObserved().toInstant())
+                .isEqualTo(LocalDate.parse(observed).atStartOfDay(ZoneId.systemDefault()).toInstant());
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentAsString()).contains("\"success\":true");
+    }
+
+    static Stream<Arguments> invalidObservationDays() {
+        return Stream.of(List.<String>of(), List.of(""), List.of("2023-02-29"), List.of("2024-04-31"),
+                List.of("2024-13-01"), List.of("0000-00-00"), List.of("0999-01-01"), List.of("29/02/2024"),
+                List.of("2024-02-29T01:10:00Z"), List.of("2024-02-29", "2024-03-01")).map(Arguments::of);
+    }
+
+    @ParameterizedTest
+    @MethodSource("invalidObservationDays")
+    @DisplayName("should reject missing, invalid and ambiguous observation dates without writing or echoing input")
+    void shouldRejectInvalidObservationDay_beforePersisting(List<String> dates) throws Exception {
+        patientRequest("saveMeasurement", "1373");
+        request.removeParameter("dateObserved");
+        dates.forEach(date -> request.addParameter("dateObserved", date));
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("1373"))).thenReturn(true);
+
+        assertThat(new MeasurementData2Action().execute()).isEqualTo(ActionSupport.NONE);
+
+        verifyNoInteractions(measurements);
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getContentType()).startsWith("application/json");
+        String body = response.getContentAsString();
+        assertThat(body).contains("\"success\":false", "\"invalidKeys\":[\"dateObserved\"]");
+        for (String date : dates) {
+            if (!date.isEmpty()) assertThat(body).doesNotContain(date);
+        }
+    }
+
+    @Test
+    @ResourceLock(Resources.TIME_ZONE)
+    void shouldRejectAnEntireSkippedCalendarDay_withoutMovingAnObservationToTomorrow() throws Exception {
+        // Apia crossed the date line on this day. No local clock reading corresponds to it.
+        var original = TimeZone.getDefault();
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone(ZoneId.of("Pacific/Apia")));
+            patientRequest("saveMeasurement", "1373");
+            request.setParameter("dateObserved", "2011-12-30");
+            when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("1373"))).thenReturn(true);
+
+            assertThat(new MeasurementData2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(response.getContentAsString()).contains("\"success\":false", "\"invalidKeys\":[\"dateObserved\"]");
+            verifyNoInteractions(measurements);
+        } finally {
+            TimeZone.setDefault(original);
+        }
+    }
+
+    @Test
+    void shouldRefuseAnEmptyMeasurement_withoutPersistingAnAnswer() throws Exception {
+        patientRequest("saveMeasurement", "1373");
+        request.setParameter("value", "");
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("1373"))).thenReturn(true);
+
+        assertThat(new MeasurementData2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getContentAsString()).contains("\"success\":false");
+        verifyNoInteractions(measurements);
     }
 
     @Test
@@ -534,6 +626,125 @@ class MeasurementData2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
         assertThat(response.getContentAsString()).contains("\"" + observed.getTime() + "\"", "\"dataField\":\"70\"");
     }
 
+    /** One row of the shipped measurement type catalogue, with the rule it names. */
+    private void catalogueRow(int id, String type, String displayName, String instruction, int ruleId, Validations rule) {
+        MeasurementType row = new MeasurementType();
+        ReflectionTestUtils.setField(row, "id", id);
+        row.setType(type);
+        row.setTypeDisplayName(displayName);
+        row.setMeasuringInstruction(instruction);
+        row.setValidation(String.valueOf(ruleId));
+        when(catalogue.findByType(type)).thenReturn(List.of(row));
+        when(catalogue.findByTypeAndMeasuringInstruction(type, instruction)).thenReturn(List.of(row));
+        when(rules.find((Object) ruleId)).thenReturn(rule);
+    }
+
+    private static Validations numberUpTo(double max) {
+        Validations rule = new Validations();
+        rule.setMinValue(0d);
+        rule.setMaxValue(max);
+        rule.setNumeric(true);
+        return rule;
+    }
+
+    private void shippedCatalogue() {
+        Validations bloodPressure = new Validations();
+        bloodPressure.setRegularExp("[0-9]{2,3}/{1}[0-9]{2,3}");
+        catalogueRow(337, "WT", "WT", "in kg", 5, numberUpTo(300));
+        catalogueRow(190, "HR", "Heart Rate", "", 5, numberUpTo(300));
+        catalogueRow(169, "HEAD", "Head circumference", "in cm (nnn) Range:30-70 Interval:2mo.", 4, numberUpTo(100));
+        catalogueRow(42, "BP", "BP", "sitting position", 6, bloodPressure);
+    }
+
+    /** The dialog's save, answered with the English messages the page would show. */
+    private String saveFromTheDialog(String type, String instruction, String value, String dateObserved) throws Exception {
+        shippedCatalogue();
+        request.setMethod("POST");
+        measurement("saveMeasurement");
+        request.setParameter("type", type);
+        request.setParameter("instruction", instruction);
+        request.setParameter("value", value);
+        if (dateObserved == null) {
+            request.removeParameter("dateObserved");
+        } else {
+            request.setParameter("dateObserved", dateObserved);
+        }
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("1373"))).thenReturn(true);
+        new MeasurementData2Action() {
+            @Override
+            public String getText(String key, List<?> arguments) {
+                return MessageFormat.format(ResourceBundle.getBundle("oscarResources", Locale.ENGLISH).getString(key),
+                        arguments.toArray());
+            }
+        }.execute();
+        return response.getContentAsString();
+    }
+
+    /** The dialog words the unit itself, so HEAD, HR and BP arrive with an instruction no catalogue row has. */
+    @ParameterizedTest
+    @CsvSource(delimiter = ';', value = {
+            "WT; in kg; abc kg??; WT must be a numerical value",
+            "WT; in kg; 7,7; WT must be a numerical value",
+            "WT; in kg; 9999; WT is not in the range 0 through 300",
+            "WT; in kg; -3; WT is not in the range 0 through 300",
+            "HEAD; in cm; 350; Head circumference is not in the range 0 through 100",
+            "HR; in BPMB; fast; Heart Rate must be a numerical value",
+            "BP; ''; 120-80; BP is invalid"})
+    @DisplayName("should refuse a value the measurement type does not allow and say why")
+    void shouldRefuseMeasurement_whenValueBreaksTheRuleOfItsType(String type, String instruction, String value,
+            String reason) throws Exception {
+        String answer = saveFromTheDialog(type, instruction, value, "2026-10-20");
+
+        verify(measurements, never()).persist(any(Measurement.class));
+        assertThat(answer).contains("\"success\":false").contains(reason).doesNotContain("<li>");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "not a date", "2026-02-31"})
+    @DisplayName("should refuse a missing or unreadable observation date rather than file the reading under now")
+    void shouldRefuseMeasurement_whenObservationDateIsNotADate(String dateObserved) throws Exception {
+        String answer = saveFromTheDialog("WT", "in kg", "7.7", dateObserved);
+
+        verify(measurements, never()).persist(any(Measurement.class));
+        assertThat(answer).contains("\"success\":false").contains("The date of WT is invalid");
+    }
+
+    @Test
+    @DisplayName("should refuse a request without an observation date")
+    void shouldRefuseMeasurement_whenObservationDateIsMissing() throws Exception {
+        String answer = saveFromTheDialog("WT", "in kg", "7.7", null);
+
+        verify(measurements, never()).persist(any(Measurement.class));
+        assertThat(answer).contains("\"success\":false").contains("The date of WT is invalid");
+    }
+
+    @Test
+    @DisplayName("should refuse an observation date that has not come yet")
+    void shouldRefuseMeasurement_whenObservationDateIsInTheFuture() throws Exception {
+        String answer = saveFromTheDialog("WT", "in kg", "7.7", LocalDate.now().plusYears(1).toString());
+
+        verify(measurements, never()).persist(any(Measurement.class));
+        assertThat(answer).contains("\"success\":false").contains("The date of WT is in the future");
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = ';', value = {
+            "WT; in kg; 7.7", "HEAD; in cm; 35.5", "HR; in BPMB; 140", "BP; ''; 90/60"})
+    @DisplayName("should store an allowed value with its own date and the instruction the dialog showed")
+    void shouldStoreMeasurement_whenValueFollowsTheRuleOfItsType(String type, String instruction, String value)
+            throws Exception {
+        String answer = saveFromTheDialog(type, instruction, value, "2026-10-20");
+
+        assertThat(answer).isEqualTo("{\"success\":true}");
+        ArgumentCaptor<Measurement> saved = ArgumentCaptor.forClass(Measurement.class);
+        verify(measurements).persist(saved.capture());
+        assertThat(saved.getValue().getType()).isEqualTo(type);
+        assertThat(saved.getValue().getDataField()).isEqualTo(value);
+        assertThat(saved.getValue().getMeasuringInstruction()).isEqualTo(instruction);
+        assertThat(new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm").format(saved.getValue().getDateObserved()))
+                .isEqualTo("2026-10-20 00:00");
+    }
+
     @Test
     @DisplayName("should refuse malicious measurement type on saveMeasurement without persisting")
     void shouldRejectInvalidType_whenSavingSingleMeasurement() throws Exception {
@@ -542,7 +753,7 @@ class MeasurementData2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
         request.setParameter("type", "WT']\");alert(1);//");
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("1373"))).thenReturn(true);
 
-        assertThat(new MeasurementData2Action().execute()).isNull();
+        assertThat(new MeasurementData2Action().execute()).isEqualTo(ActionSupport.NONE);
 
         verifyNoInteractions(measurements);
         assertThat(response.getContentAsString()).contains("\"success\":false");

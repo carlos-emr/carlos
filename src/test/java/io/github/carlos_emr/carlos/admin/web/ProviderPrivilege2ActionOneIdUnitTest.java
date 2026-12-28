@@ -36,6 +36,7 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
 import io.github.carlos_emr.carlos.admin.service.ProviderPrivilegeService;
 import io.github.carlos_emr.carlos.admin.service.ProviderPrivilegeService.PrivilegeWriteResult;
@@ -119,8 +120,51 @@ class ProviderPrivilege2ActionOneIdUnitTest extends CarlosUnitTestBase {
     private void holder(String providerNo) {
         SecUserRole role = new SecUserRole();
         role.setRoleName("doctor");
+        role.setActive(true);
         role.setProviderNo(providerNo);
         holders.add(role);
+    }
+
+    @Test
+    @DisplayName("should refuse a privilege edit without a logged-in actor")
+    void shouldRejectPrivilegeEdit_whenSessionIsMissing() {
+        loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
+                .thenReturn(null);
+        request.setParameter("submit", "Delete");
+        org.assertj.core.api.Assertions.assertThatThrownBy(action(true)::execute)
+                .isInstanceOf(SecurityException.class);
+        verifyNoInteractions(providerPrivilegeService, lifecycle);
+    }
+
+    @Test
+    @DisplayName("should skip ONE ID recipient lookup for the wildcard role")
+    void shouldSkipOneIdNotification_whenWildcardChanges() throws Exception {
+        request.setParameter("submit", "Delete");
+        request.setParameter("roleUserGroup", "_ALL");
+        request.setParameter("objectName", "_edoc");
+        assertThat(action(true).execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(roleLookups).isEmpty();
+        verifyNoInteractions(lifecycle);
+    }
+
+    @Test
+    @DisplayName("should still notify a direct provider when Spring has no role holders for that name")
+    void shouldNotifyProvider_whenRoleLookupReturnsNull() throws Exception {
+        request.setParameter("submit", "Delete");
+        request.setParameter("roleUserGroup", "101");
+        request.setParameter("objectName", "_oneid.use");
+        when(providerPrivilegeService.deletePrivilege(any(), any(), any(), any(), any()))
+                .thenReturn(new PrivilegeWriteResult(null, true));
+        SecUserRoleDao roles = createAndRegisterMock(SecUserRoleDao.class);
+        when(roles.getSecUserRolesByRoleName("101")).thenReturn(null);
+        try (var lookup = mockStatic(OneIdProviderChangeInterceptor.class)) {
+            lookup.when(OneIdProviderChangeInterceptor::lookupLifecycleService).thenReturn(lifecycle);
+            assertThat(new ProviderPrivilege2Action(securityInfoManager, providerPrivilegeService).execute())
+                    .isEqualTo(ActionSupport.SUCCESS);
+        }
+        verify(roles).getSecUserRolesByRoleName("101");
+        verify(lifecycle).onProviderOrRoleChanged("101", ADMIN_NO, "192.0.2.10");
+        verifyNoMoreInteractions(lifecycle);
     }
 
     @Test
@@ -139,11 +183,14 @@ class ProviderPrivilege2ActionOneIdUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should tell ONE ID about every holder of a role whose privilege row was deleted")
+    @DisplayName("should tell ONE ID about every active holder of a role whose privilege row was deleted")
     void shouldNotifyEveryHolder_whenARolePrivilegeIsDeleted() throws Exception {
         holder("101");
         holder("102");
         holder("101");
+        holder("103");
+        holders.getLast().setActive(false);
+        holders.add(null);
         request.setParameter("submit", "Delete");
         request.setParameter("roleUserGroup", "doctor");
         request.setParameter("objectName", "_oneid.use");

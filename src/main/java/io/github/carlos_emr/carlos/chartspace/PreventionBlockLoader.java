@@ -239,36 +239,7 @@ public class PreventionBlockLoader implements ChartSpaceBlockLoader {
      * @return the hidden names; empty for null
      */
     static java.util.Set<String> hiddenPreventionNames(String stored) {
-        java.util.Set<String> names = new java.util.HashSet<>();
-        if (stored == null) {
-            return names;
-        }
-        // A one-character separator: String.split takes it literally, without a pattern.
-        String[] parts = stored.split(",", -1);
-        for (int i = 0; i < parts.length; i++) {
-            String part = parts[i];
-            int start = 0;
-            int end = part.length();
-            if (i > 0) {
-                while (start < end && isPatternSpace(part.charAt(start))) {
-                    start++;
-                }
-            }
-            if (i < parts.length - 1) {
-                while (end > start && isPatternSpace(part.charAt(end - 1))) {
-                    end--;
-                }
-            }
-            if (end > start) {
-                names.add(part.substring(start, end));
-            }
-        }
-        return names;
-    }
-
-    /** {@code \s} in a Java pattern: space, tab, newline, vertical tab, form feed, carriage return. */
-    private static boolean isPatternSpace(char c) {
-        return c == ' ' || c == '\t' || c == '\n' || c == 0x0B || c == '\f' || c == '\r';
+        return EctDisplayPrevention2Action.parseHiddenPreventionNames(stored);
     }
 
     /**

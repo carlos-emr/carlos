@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.service;
 
+import com.nimbusds.jwt.SignedJWT;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfile;
 import io.github.carlos_emr.carlos.integration.oneid.crypto.OneIdCryptoContext;
 import io.github.carlos_emr.carlos.integration.oneid.crypto.OneIdEnvelopeCipher;
@@ -34,9 +35,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import javax.net.ssl.SSLContext;
 import java.security.interfaces.RSAPrivateKey;
+import java.text.ParseException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Date;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -52,11 +55,18 @@ import java.util.function.Function;
  *       {@link #STATUS_PENDING_REVOKE} immediately (never retained for active API use).</li>
  *   <li>When {@code gatewayEnabled == true}, {@code access_token} enters
  *       {@link #STATUS_HELD_BY_ACTIVE_GRANT} and transitions atomically to
- *       {@link #STATUS_PENDING_REVOKE} on disconnect, unlink, logout, expiry, disablement, or 401.</li>
+ *       {@link #STATUS_PENDING_REVOKE} on disconnect, unlink, logout, disablement, or 401; the
+ *       clean-up cycle does the same for a grant that ran out.</li>
+ *   <li>The clean-up cycle does not ask the broker about an {@code access_token} that has expired in
+ *       the meantime: it erases it and sets {@link #STATUS_NONE}. A logout always asks, because the
+ *       ONE ID specification wants the revocation call before the end-session call (section 4.5).</li>
  *   <li>Any unsolicited {@code refresh_token} ever returned by the broker is kept unusable,
  *       persisted encrypted, and immediately scheduled as {@link #STATUS_PENDING_REVOKE} per {@code DC_GR_14}.</li>
  *   <li>Exact outer wire {@code id_token} (JWE when encrypted, signed JWS otherwise) is retained
  *       encrypted through {@code grant.absolute_expires_at} for RP-initiated end-session logout.</li>
+ *   <li>No database transaction is open while the broker is asked to revoke a token. Each answer is
+ *       stored on its own, so a slow or unreachable broker holds no row lock that a password
+ *       change, a login edit or a logout would have to wait for.</li>
  * </ul>
  *
  * @since 2026-12-05
@@ -261,7 +271,8 @@ public class OneIdTokenCleanupService {
 
     /**
      * Releases a held grant's access token for immediate revocation and attempts bounded synchronous
-     * RFC 7009 revocation (typically 3s during interactive logout).
+     * RFC 7009 revocation (typically 3s during interactive logout). Not transactional on purpose
+     * (see the class comment); call it outside a transaction.
      *
      * @param grantId            Long grant id being disconnected/logged out
      * @param signingKeyResolver Function&lt;String, RSAPrivateKey&gt; lookup for the row's signing key alias
@@ -269,7 +280,6 @@ public class OneIdTokenCleanupService {
      * @param overrideSsl        SSLContext optional OIDC mTLS SSL context
      * @return OneIdRevocationClient.RevocationOutcome outcome for logout status display
      */
-    @Transactional
     public OneIdRevocationClient.RevocationOutcome revokeGrantTokensNow(
             Long grantId,
             Function<String, RSAPrivateKey> signingKeyResolver,
@@ -285,14 +295,15 @@ public class OneIdTokenCleanupService {
     }
 
     /**
-     * Drains up to {@code batchLimit} pending revocations in background cleanup cycles.
+     * Drains up to {@code batchLimit} pending revocations in background cleanup cycles. An access
+     * token that has expired is erased instead of revoked. Not transactional on purpose (see the
+     * class comment); call it outside a transaction.
      *
      * @param signingKeyResolver Function&lt;String, RSAPrivateKey&gt; alias-to-key lookup
      * @param batchLimit         int maximum rows to process
      * @param overrideSsl        SSLContext optional OIDC mTLS SSL context
-     * @return int number of rows fully acknowledged in this cycle
+     * @return int number of rows that need no more revocation after this cycle
      */
-    @Transactional
     public int processDueRevocations(
             Function<String, RSAPrivateKey> signingKeyResolver,
             int batchLimit,
@@ -301,6 +312,7 @@ public class OneIdTokenCleanupService {
         List<OneIdTokenCleanupQueue> due = cleanupQueueDao.findDueForRevocation(now, Math.max(1, batchLimit));
         int acknowledged = 0;
         for (OneIdTokenCleanupQueue row : due) {
+            finishExpiredAccessToken(row, now);
             OneIdRevocationClient.RevocationOutcome outcome = attemptRowRevocation(
                     row, signingKeyResolver, OneIdRevocationClient.BACKGROUND_RETRY_TIMEOUT, overrideSsl, now);
             if (outcome == OneIdRevocationClient.RevocationOutcome.ACKNOWLEDGED) {
@@ -308,6 +320,43 @@ public class OneIdTokenCleanupService {
             }
         }
         return acknowledged;
+    }
+
+    private void finishExpiredAccessToken(OneIdTokenCleanupQueue row, Instant now) {
+        if (!STATUS_PENDING_REVOKE.equals(row.getAccessTokenStatus())
+                || row.getEncryptedAccessToken() == null
+                || !accessTokenHasExpired(row, now)) {
+            return;
+        }
+        // The retry time belongs to both tokens of the row: a refresh token may still wait for it.
+        Instant nextRetry = STATUS_PENDING_REVOKE.equals(row.getRefreshTokenStatus()) ? row.getNextRetryAt() : null;
+        row.setAccessTokenStatus(STATUS_NONE);
+        row.setEncryptedAccessToken(null);
+        row.setNextRetryAt(nextRetry);
+        row.setUpdatedAt(now);
+        cleanupQueueDao.updateAccessTokenOutcomeConditionally(
+                row.getId(), STATUS_PENDING_REVOKE, STATUS_NONE, row.getAttemptCount(), nextRetry, now);
+    }
+
+    /**
+     * Reads the end of the stored access token from the token itself, the only place that has it
+     * once the grant is gone. A token that cannot be read counts as valid, so ONE ID is asked.
+     */
+    private boolean accessTokenHasExpired(OneIdTokenCleanupQueue row, Instant now) {
+        try {
+            Date expiry = SignedJWT.parse(openAccessToken(row)).getJWTClaimsSet().getExpirationTime();
+            return expiry != null && expiry.toInstant()
+                    .plusSeconds(OneIdRegistrationProfile.MAX_CLOCK_SKEW_SECONDS).isBefore(now);
+        } catch (ParseException | RuntimeException unreadable) {
+            return false;
+        }
+    }
+
+    private String openAccessToken(OneIdTokenCleanupQueue row) {
+        return cipher.open(
+                tokenContext(OneIdExactBytes.fromUtf8Bytes(row.getDeploymentId()), scopeKeyFor(row),
+                        "encrypted_access_token", "cleanup_access_token"),
+                row.getEncryptedAccessToken());
     }
 
     private OneIdRevocationClient.RevocationOutcome attemptRowRevocation(
@@ -347,9 +396,7 @@ public class OneIdTokenCleanupService {
         OneIdRevocationClient.RevocationOutcome accessOutcome = null;
         if (accessPending) {
             try {
-                String rawAccess = cipher.open(
-                        tokenContext(deploymentId, scopeKey, "encrypted_access_token", "cleanup_access_token"),
-                        row.getEncryptedAccessToken());
+                String rawAccess = openAccessToken(row);
                 accessOutcome = revocationClient.revokeToken(
                         row.getRevocationUrl(),
                         row.getClientId(),

@@ -37,18 +37,27 @@ import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralDetail
 import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralWorkqueue2Action;
 import io.github.carlos_emr.carlos.integration.smart.web.RevokeSmartGrants2Action;
 import io.github.carlos_emr.carlos.integration.smart.web.RotateSmartSigningKey2Action;
+import io.github.carlos_emr.carlos.integration.smart.web.CreateSmartLaunch2Action;
+import io.github.carlos_emr.carlos.integration.smart.web.SaveSmartConfig2Action;
 import io.github.carlos_emr.carlos.integration.smart.web.SaveSmartClient2Action;
+import java.io.IOException;
+import io.github.carlos_emr.carlos.integration.smart.web.SetSmartClientEnabled2Action;
+import io.github.carlos_emr.carlos.integration.smart.web.WithdrawSmartSigningKey2Action;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import org.jsoup.Jsoup;
+import org.jsoup.parser.Parser;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
  * Verifies Struts 7 {@link StrutsParameter} opt-in annotations on every request-bound setter
- * across all 14 Track 2 SMART-on-FHIR, Contextual Launch, and Ontario eReferral/eConsult actions.
+ * across all Track 2 SMART-on-FHIR, Contextual Launch, and Ontario eReferral/eConsult actions.
  *
  * @since 2026-12-21
  */
@@ -58,8 +67,12 @@ class Track2StrutsParameterContractUnitTest {
     private static final List<Class<?>> TRACK2_ACTIONS = List.of(
             SaveEReferralSettings2Action.class,
             RevokeSmartGrants2Action.class,
+            CreateSmartLaunch2Action.class,
+            SaveSmartConfig2Action.class,
             SaveSmartClient2Action.class,
             RotateSmartSigningKey2Action.class,
+            WithdrawSmartSigningKey2Action.class,
+            SetSmartClientEnabled2Action.class,
             ViewEReferralWorkqueue2Action.class,
             ViewEReferralDetail2Action.class,
             PrintEReferralPacket2Action.class,
@@ -81,7 +94,18 @@ class Track2StrutsParameterContractUnitTest {
             Long.class);
 
     @Test
-    void shouldAnnotateEveryRequestParameterSetterWithStrutsParameter_acrossAll14Track2Actions() {
+    void shouldReturnBadRequest_whenStrutsCannotConvertLaunchDemographicNo() throws IOException {
+        Path config = Path.of("src/main/webapp/WEB-INF/classes/struts-integration.xml");
+        var routes = Jsoup.parse(Files.readString(config), "", Parser.xmlParser());
+        var launch = routes.expectFirst("package[name=integration] > action[name='smart/launch']");
+        assertThat(launch.attr("class")).isEqualTo(CreateSmartLaunch2Action.class.getName());
+        var input = launch.expectFirst("result[name=input]");
+        assertThat(input.attr("type")).isEqualTo("httpheader");
+        assertThat(input.expectFirst("param[name=error]").text()).isEqualTo("400");
+    }
+
+    @Test
+    void shouldAnnotateEveryRequestParameterSetterWithStrutsParameter_acrossAllTrack2Actions() {
         int annotatedSetters = 0;
         for (Class<?> actionClass : TRACK2_ACTIONS) {
             int actionAnnotatedCount = 0;

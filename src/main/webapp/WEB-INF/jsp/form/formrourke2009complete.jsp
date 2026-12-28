@@ -64,7 +64,10 @@
     int formId = Integer.parseInt(request.getParameter("formId"));
     int provNo = Integer.parseInt((String) session.getAttribute("user"));
     FrmRecord rec = (new FrmRecordFactory()).factory(formClass);
-    java.util.Properties props = rec.getFormRecord(LoggedInInfo.getLoggedInInfoFromSession(request), demoNo, formId);
+    LoggedInInfo editorActor = LoggedInInfo.getLoggedInInfoFromSession(request);
+    java.util.Properties props = rec instanceof FrmRourke2009Record && !"1".equals(request.getParameter("view"))
+            ? ((FrmRourke2009Record) rec).getEditorRecord(editorActor, demoNo, formId)
+            : rec.getFormRecord(editorActor, demoNo, formId);
     request.setAttribute("frmProperties", props);
     request.setAttribute("frmRecord", rec);
 %>
@@ -72,7 +75,9 @@
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+    <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/forms/completed-age.js"></script>
 
+    <script src="${pageContext.request.contextPath}/share/javascript/forms/form-choice-history.js?v=2"></script>
     <title><%= SafeEncode.forHtmlContent("Rourke2009 Record for " + props.getProperty("c_pName", "") + " DOB: " + props.getProperty("c_birthDate", ""))%>
     </title>
     <link rel="stylesheet" type="text/css" href="rourkeStyle.css">
@@ -91,8 +96,8 @@
            adding a calendar a matter of 1 or 2 lines of code. -->
     <script type="text/javascript" src="<%= request.getContextPath() %>/share/calendar/calendar-setup.js"></script>
 
-    <!-- popup mouseover js code -->
-    <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/mouseover.js"></script>
+    <!-- popup hover help js code -->
+    <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/carlos-hover-layer.js"></script>
 
     <!--Text Area text max limit code -->
     <script type="text/javascript" src="<%= request.getContextPath() %>/js/carlosTextCounter.js"></script>
@@ -419,23 +424,10 @@
                 curUnit = 0;
             }
 
-            var birthDateStr = document.getElementById("c_birthDate").value;
+            var completed = completedAge(document.getElementById("c_birthDate").value, new Date());
 
-            if (birthDateStr != "") {
-                var birthDateArr = birthDateStr.split("/");
-                var birthDate = new Date(birthDateArr[2], birthDateArr[1] - 1, birthDateArr[0], 0, 0, 0, 0);
-
-                if (ageUnits[curUnit] == "days") {
-                    age = calcAgeInDays(birthDate);
-                } else if (ageUnits[curUnit] == "weeks") {
-                    age = calcAgeInWeeks(birthDate);
-                } else if (ageUnits[curUnit] == "months") {
-                    age = calcAgeInMths(birthDate);
-                } else if (ageUnits[curUnit] == "years") {
-                    age = calcAgeInYears(birthDate);
-                }
-
-                age = age + " " + ageUnits[curUnit];
+            if (completed) {
+                age = completed[ageUnits[curUnit]] + " " + ageUnits[curUnit];
                 ++curUnit;
             } else {
                 age = "N/A";
@@ -444,53 +436,6 @@
             for (var idx = 0; idx < ageElements.length; ++idx) {
                 document.getElementById(ageElements[idx]).value = age;
             }
-        }
-
-        function calcAgeInDays(birthDate) {
-            var now = new Date();
-            var numDays = Math.floor((now.getTime() - birthDate.getTime()) / 1000 / 60 / 60 / 24);
-
-            return numDays;
-
-        }
-
-        function calcAgeInWeeks(birthDate) {
-            var now = new Date();
-            var numDays = Math.floor((now.getTime() - birthDate.getTime()) / 1000 / 60 / 60 / 24 / 7);
-
-            return numDays;
-
-        }
-
-        function calcAgeInMths(birthDate) {
-            var mths = new Array(31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31);
-            var numDays = calcAgeInDays(birthDate);
-            var numMths = 0;
-            var mth = 0;
-
-            while (numDays > 0) {
-                numDays -= mths[mth];
-
-                if (numDays > 0) {
-                    ++numMths;
-                }
-
-                if (mth == 11) {
-                    mth = 0;
-                } else {
-                    ++mth;
-                }
-
-            }
-
-            return numMths;
-        }
-
-        function calcAgeInYears(birthDate) {
-            var now = new Date();
-            var numYrs = now.getFullYear() - birthDate.getFullYear();
-
-            return numYrs;
         }
 
         //set as default "not discussed" for all radio buttons if no value is set for a group
@@ -733,5 +678,8 @@
 </form>
 <form id="frmPopUp" method="get" action="" target="_blank"></form>
 <form id="graph" method="post" action=""></form>
+<script>
+    bindFormChoiceHistory(document.getElementById('frmP1'));
+</script>
 </body>
 </html>

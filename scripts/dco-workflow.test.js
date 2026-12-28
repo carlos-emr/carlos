@@ -203,20 +203,25 @@ function runStep(t, script, files, env) {
   for (const name of ['/tmp/dco_failure_comment.md', '/tmp/dco_success_comment.md']) {
     rewritten = rewritten.replaceAll(name, path.join(directory, path.basename(name)));
   }
+  const summary = path.join(directory, 'summary');
   const result = spawnSync('bash', ['-c', rewritten], { encoding: 'utf8', timeout: 60000,
     env: { ...process.env, PATH: directory + path.delimiter + process.env.PATH,
       GH_TOKEN: 'unused-test-token', REPO: 'owner/repo', PR_NUMBER: '5291',
       GITHUB_SERVER_URL: 'https://github.test', GITHUB_RUN_ID: '1',
+      GITHUB_STEP_SUMMARY: summary,
       DCO_WRITES: writes, ...env } });
   assert.ifError(result.error);
   const recorded = fs.readFileSync(writes, 'utf8').trim().split('\n').filter(Boolean).map(line => JSON.parse(line));
-  return { ...result, writes: recorded.filter(entry => entry.method !== 'GET') };
+  return { ...result,
+    summary: fs.existsSync(summary) ? fs.readFileSync(summary, 'utf8') : '',
+    writes: recorded.filter(entry => entry.method !== 'GET') };
 }
 
 test('the workflow stays API-only: no checkout and no action runs PR code', () => {
   assert(!/^\s*-?\s*uses:/m.test(workflow), 'dco-check.yml must not use any action, including checkout');
   assert(!workflow.includes('actions/checkout'));
-  assert(workflow.includes('pull_request_target'));
+  assert(/^\s*pull_request:\s*$/m.test(workflow), 'dco-check.yml must trigger on pull_request');
+  assert(!workflow.includes('pull_request_target'), 'dco-check.yml must not use pull_request_target');
 });
 
 for (const [pr, label] of [[2721, '#2721'], [2938, '#2938'], [2976, '#2976'], [3179, '#3179']]) {
@@ -286,7 +291,7 @@ test('the failure comment lists only the real gap and names exemptions as needin
   const verify = exercise(t, commits);
   const report = runStep(t, reporter, {
     '/tmp/missing_commits.txt': verify.missing, '/tmp/exempt_commits.txt': verify.exempt },
-    { HEAD_SHA: sha(2), EVENT_NAME: 'pull_request_target', MANUAL_CONFIRMED: 'false',
+    { HEAD_SHA: sha(2), EVENT_NAME: 'pull_request', MANUAL_CONFIRMED: 'false',
       CONFIRMING_USER: '', CONFIRMING_PERMISSION: '', CONFIRMING_ROLE: '', CONFIRMING_AT: '',
       STALE_CONFIRMATION_FOUND: 'false', DCO_TRUNCATED: 'false', CONFIRMATION_PHRASE: 'Confirming DCO sign off for all commits' });
   assert.equal(report.status, 1, report.stderr);
@@ -306,7 +311,7 @@ test('the failure comment caps a long exempt list so the guidance still fits in 
   assert.match(verify.output, /commits_missing=true/);
   const report = runStep(t, reporter, {
     '/tmp/missing_commits.txt': verify.missing, '/tmp/exempt_commits.txt': verify.exempt },
-    { HEAD_SHA: sha(400), EVENT_NAME: 'pull_request_target', MANUAL_CONFIRMED: 'false',
+    { HEAD_SHA: sha(400), EVENT_NAME: 'pull_request', MANUAL_CONFIRMED: 'false',
       CONFIRMING_USER: '', CONFIRMING_PERMISSION: '', CONFIRMING_ROLE: '', CONFIRMING_AT: '',
       STALE_CONFIRMATION_FOUND: 'false', DCO_TRUNCATED: 'false', CONFIRMATION_PHRASE: 'Confirming DCO sign off for all commits' });
   assert.equal(report.status, 1, report.stderr);
@@ -335,6 +340,38 @@ test('a plain signed-off PR keeps the original success wording', t => {
   const verify = exercise(t, [commit(1), commit(2)]);
   assert.match(verify.stdout, /All commits have valid DCO sign-off\./);
   assert.match(verify.output, /success_description=All commits have valid DCO sign-off/);
+});
+
+test('fork pull requests skip write API calls and write failure guidance to step summary', t => {
+  const success = runStep(t, successStatus, {}, {
+    HEAD_SHA: sha(1), DESCRIPTION: 'All commits have valid DCO sign-off', IS_FORK_PR: 'true',
+  });
+  assert.equal(success.status, 0, success.stderr);
+  assert.equal(success.writes.length, 0);
+
+  const verify = exercise(t, [unsignedCommit(2)]);
+  const failure = runStep(t, reporter, {
+    '/tmp/missing_commits.txt': verify.missing, '/tmp/exempt_commits.txt': verify.exempt,
+  }, {
+    HEAD_SHA: sha(2), EVENT_NAME: 'pull_request', IS_FORK_PR: 'true', MANUAL_CONFIRMED: 'false',
+    CONFIRMING_USER: '', CONFIRMING_PERMISSION: '', CONFIRMING_ROLE: '', CONFIRMING_AT: '',
+    STALE_CONFIRMATION_FOUND: 'false', DCO_TRUNCATED: 'false',
+    CONFIRMATION_PHRASE: 'Confirming DCO sign off for all commits',
+  });
+  assert.equal(failure.status, 1, failure.stderr);
+  assert.equal(failure.writes.length, 0);
+  assert.match(failure.summary, /CARLOS EMR DCO Check Failed/);
+  assert.match(failure.summary, /forgot to sign 2/);
+
+  const confirmed = runStep(t, reporter, {}, {
+    HEAD_SHA: sha(2), EVENT_NAME: 'pull_request', IS_FORK_PR: 'true', MANUAL_CONFIRMED: 'true',
+    CONFIRMING_USER: 'maintainer', CONFIRMING_PERMISSION: 'write', CONFIRMING_ROLE: 'maintain',
+    CONFIRMING_AT: '2026-12-25T00:00:00Z', STALE_CONFIRMATION_FOUND: 'false', DCO_TRUNCATED: 'false',
+    CONFIRMATION_PHRASE: 'Confirming DCO sign off for all commits',
+  });
+  assert.equal(confirmed.status, 0, confirmed.stderr);
+  assert.equal(confirmed.writes.length, 0);
+  assert.match(confirmed.summary, /manual confirmation from \*\*maintainer\*\*/);
 });
 
 // Lookalikes: each of these presents some merge-like trait but lacks another,

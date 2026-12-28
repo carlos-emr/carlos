@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 CARLOS Contributors
 # carlos-emr-o19-guard — may carlos-emr start right now?
 #
 # Exit 0: no OSCAR 19 import is in progress; the application may start.

@@ -41,13 +41,12 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Base64;
 import java.util.Comparator;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Properties;
 import java.util.Vector;
+import java.util.function.Predicate;
 
 /**
  * Production {@link HrmSftpClient} backed by {@code com.github.mwiede:jsch} enforcing:
@@ -94,13 +93,20 @@ public class JschHrmSftpClient implements HrmSftpClient {
         byte[] keyBytes = spec.copyPrivateKeyBytes();
         byte[] passBytes = spec.copyPassphraseBytes();
         if (keyBytes == null || keyBytes.length == 0) {
+            if (passBytes != null) {
+                Arrays.fill(passBytes, (byte) 0);
+            }
             throw new HrmSftpException(Category.AUTH_FAILED, "SSH private key material is missing");
         }
 
         close();
 
+        JSch jsch = null;
+        Session newSession = null;
+        ChannelSftp sftpChannel = null;
+        boolean connected = false;
         try {
-            JSch jsch = new JSch();
+            jsch = createJsch();
             jsch.addIdentity("hrm-vault", keyBytes, null, passBytes);
 
             HostKeyRepository baseRepo = null;
@@ -118,7 +124,7 @@ public class JschHrmSftpClient implements HrmSftpClient {
                         baseRepo, spec.getHostKeyFingerprint().trim()));
             }
 
-            Session newSession = jsch.getSession(spec.getUsername().trim(), spec.getHost().trim(), spec.getPort());
+            newSession = jsch.getSession(spec.getUsername().trim(), spec.getHost().trim(), spec.getPort());
             Properties config = new Properties();
             config.put("StrictHostKeyChecking", "yes");
             config.put("PreferredAuthentications", "publickey");
@@ -127,15 +133,27 @@ public class JschHrmSftpClient implements HrmSftpClient {
             newSession.setTimeout(spec.getSocketTimeoutMs());
             newSession.connect(spec.getConnectTimeoutMs());
 
-            ChannelSftp sftpChannel = (ChannelSftp) newSession.openChannel("sftp");
+            sftpChannel = (ChannelSftp) newSession.openChannel("sftp");
             sftpChannel.connect(spec.getConnectTimeoutMs());
 
             this.session = newSession;
             this.channel = sftpChannel;
+            connected = true;
         } catch (JSchException e) {
-            close();
             throw classifyJschFailure(e);
         } finally {
+            if (!connected) {
+                disconnectQuietly(sftpChannel);
+                disconnectQuietly(newSession);
+                close();
+            }
+            if (jsch != null) {
+                try {
+                    jsch.removeAllIdentity();
+                } catch (JSchException ignored) {
+                    // Best-effort zeroing of in-memory JSch identity key material.
+                }
+            }
             Arrays.fill(keyBytes, (byte) 0);
             if (passBytes != null) {
                 Arrays.fill(passBytes, (byte) 0);
@@ -143,14 +161,39 @@ public class JschHrmSftpClient implements HrmSftpClient {
         }
     }
 
+    /** Package-private factory seam for unit testing SSH connect teardown without opening sockets. */
+    JSch createJsch() {
+        return new JSch();
+    }
+
+    private static void disconnectQuietly(ChannelSftp sftpChannel) {
+        if (sftpChannel != null) {
+            try {
+                sftpChannel.disconnect();
+            } catch (RuntimeException ignored) {
+                // Best-effort teardown after partial connect failure.
+            }
+        }
+    }
+
+    private static void disconnectQuietly(Session sshSession) {
+        if (sshSession != null) {
+            try {
+                sshSession.disconnect();
+            } catch (RuntimeException ignored) {
+                // Best-effort teardown after partial connect failure.
+            }
+        }
+    }
+
     @Override
     public List<HrmRemoteFile> listFiles(String remoteDirectory, int maxFiles) throws HrmSftpException {
-        return listFiles(remoteDirectory, maxFiles, java.util.Collections.emptySet());
+        return listFiles(remoteDirectory, maxFiles, file -> false);
     }
 
     @Override
     public List<HrmRemoteFile> listFiles(
-            String remoteDirectory, int maxFiles, java.util.Set<String> skipFilenameSha256s) throws HrmSftpException {
+            String remoteDirectory, int maxFiles, Predicate<HrmRemoteFile> skipped) throws HrmSftpException {
         ChannelSftp activeChannel = requireConnectedChannel();
         String safeDir;
         try {
@@ -162,7 +205,7 @@ public class JschHrmSftpClient implements HrmSftpClient {
         int cap = maxFiles > 0 ? maxFiles : DEFAULT_MAX_FILES_PER_POLL;
         try {
             Vector<ChannelSftp.LsEntry> entries = activeChannel.ls(escapeJschGlob(safeDir));
-            return collectListedFiles(entries, cap, skipFilenameSha256s);
+            return collectListedFiles(entries, cap, skipped);
         } catch (SftpException e) {
             throw new HrmSftpException(Category.DIRECTORY_ERROR, "Failed to list remote HRM directory", e);
         }
@@ -179,21 +222,20 @@ public class JschHrmSftpClient implements HrmSftpClient {
      * @return List deterministically sorted {@link HrmRemoteFile} descriptors
      */
     static List<HrmRemoteFile> collectListedFiles(Iterable<ChannelSftp.LsEntry> entries, int cap) {
-        return collectListedFiles(entries, cap, java.util.Collections.emptySet());
+        return collectListedFiles(entries, cap, file -> false);
     }
 
     /**
-     * Collects regular file entries, advancing past retained filenames whose UTF-8 SHA-256 hex
-     * digest is present in {@code skipFilenameSha256s} before applying the {@code cap} limit so
-     * directories with more than {@code cap} retained files never starve newer reports.
+     * Collects regular file entries, passing over skipped files before applying the {@code cap}
+     * limit so directories with more than {@code cap} retained files never starve newer reports.
      *
-     * @param entries             Iterable raw JSch directory entries
-     * @param cap                 int positive maximum entry count
-     * @param skipFilenameSha256s Set of SHA-256 filename hashes to skip
+     * @param entries Iterable raw JSch directory entries
+     * @param cap     int positive maximum entry count
+     * @param skipped Predicate that tells which files to pass over
      * @return List deterministically sorted {@link HrmRemoteFile} descriptors
      */
     static List<HrmRemoteFile> collectListedFiles(
-            Iterable<ChannelSftp.LsEntry> entries, int cap, java.util.Set<String> skipFilenameSha256s) {
+            Iterable<ChannelSftp.LsEntry> entries, int cap, Predicate<HrmRemoteFile> skipped) {
         List<HrmRemoteFile> files = new ArrayList<>();
         if (entries != null) {
             for (ChannelSftp.LsEntry entry : entries) {
@@ -208,12 +250,10 @@ public class JschHrmSftpClient implements HrmSftpClient {
                 if (attrs == null || attrs.isDir() || attrs.isLink()) {
                     continue;
                 }
-                if (skipFilenameSha256s != null
-                        && !skipFilenameSha256s.isEmpty()
-                        && skipFilenameSha256s.contains(sha256FilenameHex(name))) {
-                    continue;
+                HrmRemoteFile file = new HrmRemoteFile(name, attrs.getSize(), attrs.getMTime());
+                if (!skipped.test(file)) {
+                    files.add(file);
                 }
-                files.add(new HrmRemoteFile(name, attrs.getSize(), attrs.getMTime()));
             }
         }
         files.sort(Comparator.comparing(HrmRemoteFile::filename));
@@ -221,15 +261,6 @@ public class JschHrmSftpClient implements HrmSftpClient {
             return List.copyOf(files.subList(0, cap));
         }
         return List.copyOf(files);
-    }
-
-    private static String sha256FilenameHex(String filename) {
-        try {
-            MessageDigest md = MessageDigest.getInstance("SHA-256");
-            return java.util.HexFormat.of().formatHex(md.digest(filename.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 algorithm unavailable", e);
-        }
     }
 
     /**
@@ -360,8 +391,7 @@ public class JschHrmSftpClient implements HrmSftpClient {
     public static String computeSha256Fingerprint(byte[] hostKeyBlob) {
         try {
             MessageDigest md = MessageDigest.getInstance("SHA-256");
-            byte[] digest = md.digest(hostKeyBlob);
-            return "SHA256:" + Base64.getEncoder().withoutPadding().encodeToString(digest);
+            return HrmHostKeyFingerprint.of(md.digest(hostKeyBlob));
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 algorithm unavailable", e);
         }
@@ -396,27 +426,12 @@ public class JschHrmSftpClient implements HrmSftpClient {
         }
 
         static boolean matchesFingerprint(byte[] key, String configuredFingerprint) {
-            if (key == null || configuredFingerprint == null || configuredFingerprint.isBlank()) {
+            if (key == null) {
                 return false;
             }
-            String trimmed = configuredFingerprint.trim();
-            String openSshSha256 = computeSha256Fingerprint(key);
-            if (constantTimeEquals(openSshSha256, trimmed)) {
-                return true;
-            }
-            // Also support lowercase/uppercase hex SHA-256 (with or without colons or SHA256: prefix).
-            try {
-                byte[] digest = MessageDigest.getInstance("SHA-256").digest(key);
-                String hex = HexFormat.of().formatHex(digest);
-                String normalizedInput = trimmed;
-                if (normalizedInput.regionMatches(true, 0, "SHA256:", 0, 7)) {
-                    normalizedInput = normalizedInput.substring(7);
-                }
-                normalizedInput = normalizedInput.replace(":", "").toLowerCase(Locale.ROOT);
-                return normalizedInput.length() == 64 && constantTimeEquals(hex, normalizedInput);
-            } catch (NoSuchAlgorithmException e) {
-                throw new IllegalStateException("SHA-256 algorithm unavailable", e);
-            }
+            return HrmHostKeyFingerprint.canonical(configuredFingerprint)
+                    .filter(expected -> constantTimeEquals(expected, computeSha256Fingerprint(key)))
+                    .isPresent();
         }
 
         private static boolean constantTimeEquals(String a, String b) {

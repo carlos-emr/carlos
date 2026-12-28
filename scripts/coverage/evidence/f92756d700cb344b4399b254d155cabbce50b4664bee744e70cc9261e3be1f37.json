@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "6acbc5d5902e0a3c254ff9593722c1fd5e72f57f",
+  "comparisonSha256": "993a2f8b79b5540c3f44f45654d0c27931dfab5d715cb278f007bf676280133f",
+  "baselineCommit": "2c091af5bc51a0ec59a7c6687a893d8ae1d32fc9",
+  "baselineSourceTree": "6acbc5d5902e0a3c254ff9593722c1fd5e72f57f",
+  "baselineReportSha256": "82d0aca7c8f9f2b5cca9a195baf97b63ae4bf6ee574078f99c5678e9bc5b5b04",
+  "baselineLane": "SMART, provider privileges, document DAO and logout after licence updates (#7484)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/ProviderPrivilege2Action.java": {
+      "executableLines": 140,
+      "lines": 94.28571428571429,
+      "instructions": 94.91228070175438,
+      "branches": 87.5,
+      "sourceBlob": "cf39a62fe5ffd7534e92b713673f1476ae7d3d68"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DocumentDao.java": {
+      "executableLines": 6,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "76842b6147cfece3faea926346764cf28bdf74b8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DocumentDaoImpl.java": {
+      "executableLines": 264,
+      "lines": 73.86363636363636,
+      "instructions": 68.95628902765388,
+      "branches": 45.348837209302324,
+      "sourceBlob": "0fc39080641536c5d104686f4fca0bd9fa8626ec"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/login/Logout2Action.java": {
+      "executableLines": 91,
+      "lines": 82.41758241758242,
+      "instructions": 84.11764705882354,
+      "branches": 67.24137931034483,
+      "sourceBlob": "0577495f7c3e4782d20f5e1171d0ef2ac2bf5f57"
+    }
+  }
+}

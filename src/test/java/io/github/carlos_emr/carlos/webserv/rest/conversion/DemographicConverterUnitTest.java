@@ -32,6 +32,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicTo1;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.DemographicTransfer;
@@ -61,6 +62,49 @@ class DemographicConverterUnitTest {
         d.setMonthOfBirth("01");
         d.setDateOfBirth("15");
         return d;
+    }
+
+    @Test
+    @DisplayName("should give the patient's provider by number, name and type and hold nothing else of that record")
+    void shouldGiveNumberNameAndTypeOnly_forThePatientsProvider() throws Exception {
+        Provider provider = new Provider();
+        provider.setProviderNo("FAKE-41");
+        provider.setFirstName("FAKE-Ada");
+        provider.setLastName("FAKE-Nguyen");
+        provider.setStatus("1");
+        provider.setProviderType("doctor");
+        // The provider pages always store this column empty; it is not the type.
+        provider.setProviderActivity("");
+        provider.setOhipNo("WITHHELD-ohip");
+        provider.setBillingNo("WITHHELD-billing");
+        provider.setRmaNo("WITHHELD-rma");
+        provider.setHsoNo("WITHHELD-hso");
+        provider.setPractitionerNo("WITHHELD-practitioner");
+        provider.setAddress("WITHHELD-address");
+        provider.setPhone("WITHHELD-phone");
+        provider.setWorkPhone("WITHHELD-workPhone");
+        provider.setEmail("WITHHELD-email");
+        provider.setComments("WITHHELD-comments");
+        provider.setLastUpdateUser("WITHHELD-lastUpdateUser");
+        provider.setSex("F");
+        provider.setDob(new java.util.Date(0));
+        Demographic patient = demographicWithValidBirthDate();
+        patient.setProvider(provider);
+
+        ObjectMapper mapper = new ObjectMapper();
+        JsonNode shown = mapper.readTree(mapper.writeValueAsBytes(converter.getAsTransferObject(null, patient)))
+                .path("provider");
+
+        assertThat(shown.path("providerNo").asText()).isEqualTo("FAKE-41");
+        assertThat(shown.path("firstName").asText()).isEqualTo("FAKE-Ada");
+        assertThat(shown.path("lastName").asText()).isEqualTo("FAKE-Nguyen");
+        assertThat(shown.path("name").asText()).isEqualTo("FAKE-Nguyen, FAKE-Ada");
+        assertThat(shown.path("providerType").asText()).isEqualTo("doctor");
+        // A flag that cannot be left out: false would call an active provider inactive.
+        assertThat(shown.path("enabled").asBoolean()).isTrue();
+        assertThat(shown.toString()).doesNotContain("WITHHELD");
+        assertThat(shown.path("sex").isNull()).isTrue();
+        assertThat(shown.path("dob").isNull()).isTrue();
     }
 
     @Test

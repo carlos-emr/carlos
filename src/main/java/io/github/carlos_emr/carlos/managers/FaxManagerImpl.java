@@ -866,12 +866,16 @@ public class FaxManagerImpl implements FaxManager {
     @Override
     public void logFaxJob(LoggedInInfo loggedInInfo, FaxJob faxJob, TransactionType transactionType, int transactionId) {
 
+        persistFaxLog(loggedInInfo, faxJob, transactionType.name(), transactionId);
+    }
+
+    private void persistFaxLog(LoggedInInfo loggedInInfo, FaxJob faxJob, String transactionType, int transactionId) {
         FaxClientLog faxClientLog = new FaxClientLog();
         faxClientLog.setFaxId(faxJob.getId());
         faxClientLog.setProviderNo(loggedInInfo.getLoggedInProviderNo());
         faxClientLog.setStartTime(new Date(System.currentTimeMillis()));
         faxClientLog.setRequestId(transactionId);
-        faxClientLog.setTransactionType(transactionType.name());
+        faxClientLog.setTransactionType(transactionType);
 
         faxClientLogDao.persist(faxClientLog);
     }
@@ -1188,6 +1192,13 @@ public class FaxManagerImpl implements FaxManager {
 
             // Update the status of the source re-sent fax job.
             if (reSent != null) {
+                // The copy carries the same consultation, eForm, document or prescription. Its own log row
+                // gives it that type in Manage Faxes and keeps it in the consultation's fax history.
+                // Older faxes have no row to copy, or one without a type.
+                FaxClientLog sourceLog = faxClientLogDao.findClientLogbyFaxId(faxJob.getId());
+                if (sourceLog != null) {
+                    persistFaxLog(loggedInInfo, reSent, sourceLog.getTransactionType(), sourceLog.getRequestId());
+                }
                 faxJob.setStatus(STATUS.RESENT);
                 faxJob.setStatusString("Fax RE-SENT as fax id " + reSent.getId() + " by provider " + loggedInInfo.getLoggedInProviderNo());
                 saveFaxJob(loggedInInfo, faxJob);

@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "3e8c5e6d416079ad009d97d150b20c017ef60ef3",
+  "comparisonSha256": "9abc8493f2a3c9b58e287eb547b450c852a7751047f16499c5767bb2b6941eac",
+  "baselineCommit": "b08884e3157ffb61a7bc38bb8519a464a6452b16",
+  "baselineSourceTree": "3e8c5e6d416079ad009d97d150b20c017ef60ef3",
+  "baselineReportSha256": "8ad586801e5b8d618d4097dfb234644e7155a68bcb88991aed1964ed2d4843da",
+  "baselineLane": "Java 25 and JaCoCo 0.8.16, clinical form mapping, patient and archive checks with H2 and MariaDB 11.8. Prior higher floors retained.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/forms/ClinicalFormDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 47,
+      "sourceBlob": "9bfca822fa60013c3dd8a8a4cd78e18cf5f3bb8d"
+    }
+  },
+  "exclusions": {},
+  "exclusionSourceBlobs": {}
+}

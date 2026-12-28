@@ -39,6 +39,7 @@ import io.github.carlos_emr.carlos.utility.DateRange;
 import org.springframework.stereotype.Repository;
 import io.github.carlos_emr.carlos.entities.Billingmaster;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPReconcile;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillingDates;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 /**
@@ -321,6 +322,11 @@ public class BillingDaoImpl extends AbstractDaoImpl<Billing> implements BillingD
             params.put(String.valueOf(paramCounter++), MSPReconcile.PAIDWITHEXP);
             params.put(String.valueOf(paramCounter++), MSPReconcile.PAIDPRIVATE);
             params.put(String.valueOf(paramCounter++), MSPReconcile.SETTLED);
+        } else if (MSPReconcile.NOTSUBMITTED.equals(statusType)) {
+            // An ICBC claim that an older version set aside is not submitted either, and no other status lists it.
+            queryBuilder.append(" and bm.billingstatus in (?").append(paramCounter).append(", ?").append(paramCounter + 1).append(")");
+            params.put(String.valueOf(paramCounter++), MSPReconcile.NOTSUBMITTED);
+            params.put(String.valueOf(paramCounter++), MSPReconcile.ICBCUNSENT);
         } else if (statusType != null) {
             queryBuilder.append(" and bm.billingstatus like ?").append(paramCounter);
             params.put(String.valueOf(paramCounter++), statusType);
@@ -332,16 +338,14 @@ public class BillingDaoImpl extends AbstractDaoImpl<Billing> implements BillingD
             params.put(String.valueOf(paramCounter++), providerNo);
         }
 
-        // Start date clause
-        if (startDate != null && !startDate.trim().equalsIgnoreCase("")) {
-            queryBuilder.append(" and ( to_days(service_date) >= to_days(?").append(paramCounter).append("))");
-            params.put(String.valueOf(paramCounter++), startDate);
-        }
-
-        // End date clause
-        if (endDate != null && !endDate.trim().equalsIgnoreCase("")) {
-            queryBuilder.append(" and ( to_days(service_date) <= to_days(?").append(paramCounter).append("))");
-            params.put(String.valueOf(paramCounter++), endDate);
+        List<String> serviceDates = new ArrayList<>();
+        int firstDate = paramCounter;
+        queryBuilder.append(BcBillingDates.serviceDateCondition("bm.service_date", "b.billing_date", startDate, endDate, true, value -> {
+            serviceDates.add(value);
+            return "?" + (firstDate + serviceDates.size() - 1);
+        }));
+        for (String value : serviceDates) {
+            params.put(String.valueOf(paramCounter++), value);
         }
 
         // Demographic clause
@@ -609,7 +613,7 @@ public class BillingDaoImpl extends AbstractDaoImpl<Billing> implements BillingD
     @Override
     @SuppressWarnings("unchecked")
     public List<Billing> search_unsettled_history_daterange(String providerNo, Date startDate, Date endDate) {
-        Query q = entityManager.createQuery("select b from Billing b where b.providerNo=?1 and b.billingDate >=?2 and b.billingDate<=?3 and (b.status='B') and b.demographicNo <> 0 order by b.billingDate desc, b.billingTime desc");
+        Query q = entityManager.createQuery("select b from Billing b where b.providerNo like ?1 and b.billingDate >=?2 and b.billingDate<=?3 and (b.status='B') and b.demographicNo <> 0 order by b.billingDate desc, b.billingTime desc");
         q.setParameter(1, providerNo);
         q.setParameter(2, startDate);
         q.setParameter(3, endDate);

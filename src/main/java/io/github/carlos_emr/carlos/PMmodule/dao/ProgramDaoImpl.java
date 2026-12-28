@@ -41,11 +41,12 @@ import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
 import io.github.carlos_emr.carlos.commn.model.AbstractModel;
 import io.github.carlos_emr.carlos.config.CacheConfig;
-import io.github.carlos_emr.carlos.config.ReferenceDataCacheSupport;
+import io.github.carlos_emr.carlos.config.DaoCacheSupport;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
+import org.springframework.cache.interceptor.SimpleKey;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Caching;
 import org.springframework.transaction.annotation.Transactional;
@@ -95,10 +96,10 @@ public class ProgramDaoImpl extends AbstractDaoImpl<Program> implements ProgramD
     }
 
     private Cache cacheForRead() {
-        if (!ReferenceDataCacheSupport.isCacheableReadContext()) {
+        if (!DaoCacheSupport.isCacheableReadContext()) {
             return null;
         }
-        return ReferenceDataCacheSupport.resolveCache(cacheManager, CacheConfig.PROGRAMS);
+        return DaoCacheSupport.resolveCache(cacheManager, CacheConfig.PROGRAMS);
     }
 
     private static List<Program> copyList(List<Program> source) {
@@ -174,11 +175,11 @@ public class ProgramDaoImpl extends AbstractDaoImpl<Program> implements ProgramD
             if (wrapper != null && wrapper.get() != null) {
                 return Program.copyOf((Program) wrapper.get());
             }
-            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            long gen = DaoCacheSupport.captureGeneration(cache);
             Program found = entityManager.find(Program.class, programId);
             if (found != null) {
                 Program snapshot = Program.copyOf(found);
-                ReferenceDataCacheSupport.putIfUnchanged(cache, key, snapshot, gen);
+                DaoCacheSupport.put(cache, key, snapshot, gen);
                 return Program.copyOf(snapshot);
             }
             return null;
@@ -207,14 +208,14 @@ public class ProgramDaoImpl extends AbstractDaoImpl<Program> implements ProgramD
             if (wrapper != null && wrapper.get() != null) {
                 return Program.copyOf((Program) wrapper.get());
             }
-            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            long gen = DaoCacheSupport.captureGeneration(cache);
             String queryStr = "FROM Program p WHERE p.id = ?1 AND p.exclusiveView = 'appointment'";
             TypedQuery<Program> query = entityManager.createQuery(queryStr, Program.class);
             query.setParameter(1, programId);
             List<Program> resultList = query.getResultList();
             if (!resultList.isEmpty()) {
                 Program snapshot = Program.copyOf(resultList.get(0));
-                ReferenceDataCacheSupport.putIfUnchanged(cache, key, snapshot, gen);
+                DaoCacheSupport.put(cache, key, snapshot, gen);
                 return Program.copyOf(snapshot);
             }
             return null;
@@ -268,14 +269,14 @@ public class ProgramDaoImpl extends AbstractDaoImpl<Program> implements ProgramD
             if (wrapper != null) {
                 return (Integer) wrapper.get();
             }
-            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            long gen = DaoCacheSupport.captureGeneration(cache);
             String queryStr = "FROM Program p WHERE p.name = ?1 ORDER BY p.id";
             TypedQuery<Program> query = entityManager.createQuery(queryStr, Program.class);
             query.setParameter(1, programName);
             List<Program> programs = query.getResultList();
             Integer id = programs.isEmpty() ? null : programs.get(0).getId();
             if (id != null) {
-                ReferenceDataCacheSupport.putIfUnchanged(cache, key, id, gen);
+                DaoCacheSupport.put(cache, key, id, gen);
             }
             return id;
         }
@@ -303,12 +304,12 @@ public class ProgramDaoImpl extends AbstractDaoImpl<Program> implements ProgramD
             if (wrapper != null && wrapper.get() != null) {
                 return copyList((List<Program>) wrapper.get());
             }
-            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            long gen = DaoCacheSupport.captureGeneration(cache);
             String queryStr = "FROM Program p";
             TypedQuery<Program> query = entityManager.createQuery(queryStr, Program.class);
             List<Program> results = query.getResultList();
             List<Program> snapshot = copyList(results);
-            ReferenceDataCacheSupport.putIfUnchanged(cache, ALL_KEY, Collections.unmodifiableList(snapshot), gen);
+            DaoCacheSupport.put(cache, ALL_KEY, Collections.unmodifiableList(snapshot), gen);
             return copyList(snapshot);
         }
         String queryStr = "FROM Program p";
@@ -333,13 +334,13 @@ public class ProgramDaoImpl extends AbstractDaoImpl<Program> implements ProgramD
             if (wrapper != null && wrapper.get() != null) {
                 return copyList((List<Program>) wrapper.get());
             }
-            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            long gen = DaoCacheSupport.captureGeneration(cache);
             String queryStr = "FROM Program p WHERE p.type != ?1 ORDER BY p.name";
             TypedQuery<Program> query = entityManager.createQuery(queryStr, Program.class);
             query.setParameter(1, Program.COMMUNITY_TYPE);
             List<Program> results = query.getResultList();
             List<Program> snapshot = copyList(results);
-            ReferenceDataCacheSupport.putIfUnchanged(cache, ALL_NON_COMM_KEY, Collections.unmodifiableList(snapshot), gen);
+            DaoCacheSupport.put(cache, ALL_NON_COMM_KEY, Collections.unmodifiableList(snapshot), gen);
             return copyList(snapshot);
         }
         String queryStr = "FROM Program p WHERE p.type != ?1 ORDER BY p.name";
@@ -369,13 +370,13 @@ public class ProgramDaoImpl extends AbstractDaoImpl<Program> implements ProgramD
             if (wrapper != null && wrapper.get() != null) {
                 return copyList((List<Program>) wrapper.get());
             }
-            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            long gen = DaoCacheSupport.captureGeneration(cache);
             String queryStr = "FROM Program p WHERE p.programStatus = ?1";
             TypedQuery<Program> query = entityManager.createQuery(queryStr, Program.class);
             query.setParameter(1, Program.PROGRAM_STATUS_ACTIVE);
             List<Program> results = query.getResultList();
             List<Program> snapshot = copyList(results);
-            ReferenceDataCacheSupport.putIfUnchanged(cache, ALL_ACTIVE_KEY, Collections.unmodifiableList(snapshot), gen);
+            DaoCacheSupport.put(cache, ALL_ACTIVE_KEY, Collections.unmodifiableList(snapshot), gen);
             return copyList(snapshot);
         }
         String queryStr = "FROM Program p WHERE p.programStatus = ?1";
@@ -400,15 +401,15 @@ public class ProgramDaoImpl extends AbstractDaoImpl<Program> implements ProgramD
     public List<Program> getAllPrograms(String programStatus, String type, int facilityId) {
         Cache cache = cacheForRead();
         if (cache != null) {
-            String key = FILTER_PREFIX + programStatus + ":" + type + ":" + facilityId;
+            var key = new SimpleKey(FILTER_PREFIX, programStatus, type, facilityId);
             Cache.ValueWrapper wrapper = cache.get(key);
             if (wrapper != null && wrapper.get() != null) {
                 return copyList((List<Program>) wrapper.get());
             }
-            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            long gen = DaoCacheSupport.captureGeneration(cache);
             List<Program> results = queryAllPrograms(programStatus, type, facilityId);
             List<Program> snapshot = copyList(results);
-            ReferenceDataCacheSupport.putIfUnchanged(cache, key, Collections.unmodifiableList(snapshot), gen);
+            DaoCacheSupport.put(cache, key, Collections.unmodifiableList(snapshot), gen);
             return copyList(snapshot);
         }
         return queryAllPrograms(programStatus, type, facilityId);
@@ -457,13 +458,13 @@ public class ProgramDaoImpl extends AbstractDaoImpl<Program> implements ProgramD
             if (wrapper != null && wrapper.get() != null) {
                 return copyList((List<Program>) wrapper.get());
             }
-            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            long gen = DaoCacheSupport.captureGeneration(cache);
             String queryStr = "FROM Program p WHERE p.type != ?1 ORDER BY p.name";
             TypedQuery<Program> query = entityManager.createQuery(queryStr, Program.class);
             query.setParameter(1, Program.COMMUNITY_TYPE);
             List<Program> results = query.getResultList();
             List<Program> snapshot = copyList(results);
-            ReferenceDataCacheSupport.putIfUnchanged(cache, PROGRAMS_KEY, Collections.unmodifiableList(snapshot), gen);
+            DaoCacheSupport.put(cache, PROGRAMS_KEY, Collections.unmodifiableList(snapshot), gen);
             return copyList(snapshot);
         }
         String queryStr = "FROM Program p WHERE p.type != ?1 ORDER BY p.name";
@@ -490,14 +491,14 @@ public class ProgramDaoImpl extends AbstractDaoImpl<Program> implements ProgramD
             if (wrapper != null && wrapper.get() != null) {
                 return copyList((List<Program>) wrapper.get());
             }
-            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            long gen = DaoCacheSupport.captureGeneration(cache);
             String queryStr = "FROM Program p WHERE p.type <> ?1 AND p.programStatus = ?2";
             TypedQuery<Program> query = entityManager.createQuery(queryStr, Program.class);
             query.setParameter(1, Program.COMMUNITY_TYPE);
             query.setParameter(2, Program.PROGRAM_STATUS_ACTIVE);
             List<Program> results = query.getResultList();
             List<Program> snapshot = copyList(results);
-            ReferenceDataCacheSupport.putIfUnchanged(cache, ACTIVE_PROGRAMS_KEY, Collections.unmodifiableList(snapshot), gen);
+            DaoCacheSupport.put(cache, ACTIVE_PROGRAMS_KEY, Collections.unmodifiableList(snapshot), gen);
             return copyList(snapshot);
         }
         String queryStr = "FROM Program p WHERE p.type <> ?1 AND p.programStatus = ?2";
@@ -526,13 +527,13 @@ public class ProgramDaoImpl extends AbstractDaoImpl<Program> implements ProgramD
             if (wrapper != null && wrapper.get() != null) {
                 return copyList((List<Program>) wrapper.get());
             }
-            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            long gen = DaoCacheSupport.captureGeneration(cache);
             String queryStr = "FROM Program p WHERE (p.facilityId = ?1 OR p.facilityId IS NULL) ORDER BY p.name";
             TypedQuery<Program> query = entityManager.createQuery(queryStr, Program.class);
             query.setParameter(1, facilityId);
             List<Program> results = query.getResultList();
             List<Program> snapshot = copyList(results);
-            ReferenceDataCacheSupport.putIfUnchanged(cache, key, Collections.unmodifiableList(snapshot), gen);
+            DaoCacheSupport.put(cache, key, Collections.unmodifiableList(snapshot), gen);
             return copyList(snapshot);
         }
         String queryStr = "FROM Program p WHERE (p.facilityId = ?1 OR p.facilityId IS NULL) ORDER BY p.name";
@@ -559,7 +560,7 @@ public class ProgramDaoImpl extends AbstractDaoImpl<Program> implements ProgramD
             if (wrapper != null && wrapper.get() != null) {
                 return copyList((List<Program>) wrapper.get());
             }
-            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            long gen = DaoCacheSupport.captureGeneration(cache);
             String queryStr = "FROM Program p WHERE (p.facilityId = ?1 OR p.facilityId IS NULL) " +
                     "AND p.type != ?2 ORDER BY p.name";
             TypedQuery<Program> query = entityManager.createQuery(queryStr, Program.class);
@@ -567,7 +568,7 @@ public class ProgramDaoImpl extends AbstractDaoImpl<Program> implements ProgramD
             query.setParameter(2, Program.COMMUNITY_TYPE);
             List<Program> results = query.getResultList();
             List<Program> snapshot = copyList(results);
-            ReferenceDataCacheSupport.putIfUnchanged(cache, key, Collections.unmodifiableList(snapshot), gen);
+            DaoCacheSupport.put(cache, key, Collections.unmodifiableList(snapshot), gen);
             return copyList(snapshot);
         }
         String queryStr = "FROM Program p WHERE (p.facilityId = ?1 OR p.facilityId IS NULL) " +
@@ -593,15 +594,15 @@ public class ProgramDaoImpl extends AbstractDaoImpl<Program> implements ProgramD
     public List<Program> getProgramsByType(Integer facilityId, String type, Boolean active) {
         Cache cache = cacheForRead();
         if (cache != null) {
-            String key = BY_TYPE_PREFIX + facilityId + ":" + type + ":" + active;
+            var key = new SimpleKey(BY_TYPE_PREFIX, facilityId, type, active);
             Cache.ValueWrapper wrapper = cache.get(key);
             if (wrapper != null && wrapper.get() != null) {
                 return copyList((List<Program>) wrapper.get());
             }
-            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            long gen = DaoCacheSupport.captureGeneration(cache);
             List<Program> results = queryProgramsByType(facilityId, type, active);
             List<Program> snapshot = copyList(results);
-            ReferenceDataCacheSupport.putIfUnchanged(cache, key, Collections.unmodifiableList(snapshot), gen);
+            DaoCacheSupport.put(cache, key, Collections.unmodifiableList(snapshot), gen);
             return copyList(snapshot);
         }
         return queryProgramsByType(facilityId, type, active);
@@ -649,13 +650,13 @@ public class ProgramDaoImpl extends AbstractDaoImpl<Program> implements ProgramD
             if (wrapper != null && wrapper.get() != null) {
                 return copyList((List<Program>) wrapper.get());
             }
-            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            long gen = DaoCacheSupport.captureGeneration(cache);
             TypedQuery<Program> query = entityManager.createQuery(
                     "FROM Program p WHERE p.manOrWoman = ?1", Program.class);
             query.setParameter(1, genderType);
             List<Program> results = query.getResultList();
             List<Program> snapshot = copyList(results);
-            ReferenceDataCacheSupport.putIfUnchanged(cache, key, Collections.unmodifiableList(snapshot), gen);
+            DaoCacheSupport.put(cache, key, Collections.unmodifiableList(snapshot), gen);
             return copyList(snapshot);
         }
         TypedQuery<Program> query = entityManager.createQuery(
@@ -686,7 +687,7 @@ public class ProgramDaoImpl extends AbstractDaoImpl<Program> implements ProgramD
             // The caller signs the new program and archives corrections under this physical key.
             program.setId(saved.getId());
         }
-        ReferenceDataCacheSupport.clearCaches(cacheManager, CacheConfig.PROGRAMS, CacheConfig.PROGRAM_PROVIDERS);
+        DaoCacheSupport.clearCaches(cacheManager, CacheConfig.PROGRAMS, CacheConfig.PROGRAM_PROVIDERS);
         if (log.isDebugEnabled()) {
             log.debug("saveProgram: " + program.getId());
         }
@@ -711,7 +712,7 @@ public class ProgramDaoImpl extends AbstractDaoImpl<Program> implements ProgramD
         Program program = entityManager.find(Program.class, programId);
         if (program != null) {
             entityManager.remove(program);
-            ReferenceDataCacheSupport.clearCaches(cacheManager, CacheConfig.PROGRAMS, CacheConfig.PROGRAM_PROVIDERS);
+            DaoCacheSupport.clearCaches(cacheManager, CacheConfig.PROGRAMS, CacheConfig.PROGRAM_PROVIDERS);
 
             if (log.isDebugEnabled()) {
                 log.debug("deleteProgram: " + programId);
@@ -943,7 +944,7 @@ public class ProgramDaoImpl extends AbstractDaoImpl<Program> implements ProgramD
             }
 
         }
-        ReferenceDataCacheSupport.clearCaches(cacheManager, CacheConfig.PROGRAMS, CacheConfig.PROGRAM_PROVIDERS);
+        DaoCacheSupport.clearCaches(cacheManager, CacheConfig.PROGRAMS, CacheConfig.PROGRAM_PROVIDERS);
 
         if (log.isDebugEnabled()) {
             log.debug("resetHoldingTank:");
@@ -964,12 +965,12 @@ public class ProgramDaoImpl extends AbstractDaoImpl<Program> implements ProgramD
             if (wrapper != null && wrapper.get() != null) {
                 return Program.copyOf((Program) wrapper.get());
             }
-            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            long gen = DaoCacheSupport.captureGeneration(cache);
             TypedQuery<Program> query = entityManager.createQuery("SELECT p FROM Program p WHERE p.holdingTank = true", Program.class);
             List<Program> results = query.getResultList();
             if (!results.isEmpty()) {
                 Program snapshot = Program.copyOf(results.get(0));
-                ReferenceDataCacheSupport.putIfUnchanged(cache, HOLDING_TANK_KEY, snapshot, gen);
+                DaoCacheSupport.put(cache, HOLDING_TANK_KEY, snapshot, gen);
                 return Program.copyOf(snapshot);
             }
             return null;
@@ -1048,14 +1049,14 @@ public class ProgramDaoImpl extends AbstractDaoImpl<Program> implements ProgramD
             if (wrapper != null && wrapper.get() != null) {
                 return Program.copyOf((Program) wrapper.get());
             }
-            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            long gen = DaoCacheSupport.captureGeneration(cache);
             String queryStr = "SELECT p FROM Program p WHERE p.siteSpecificField = ?1";
             TypedQuery<Program> query = entityManager.createQuery(queryStr, Program.class);
             query.setParameter(1, value);
             List<Program> results = query.getResultList();
             if (!results.isEmpty()) {
                 Program snapshot = Program.copyOf(results.get(0));
-                ReferenceDataCacheSupport.putIfUnchanged(cache, key, snapshot, gen);
+                DaoCacheSupport.put(cache, key, snapshot, gen);
                 return Program.copyOf(snapshot);
             }
             return null;
@@ -1090,14 +1091,14 @@ public class ProgramDaoImpl extends AbstractDaoImpl<Program> implements ProgramD
             if (wrapper != null && wrapper.get() != null) {
                 return Program.copyOf((Program) wrapper.get());
             }
-            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            long gen = DaoCacheSupport.captureGeneration(cache);
             String queryStr = "SELECT p FROM Program p WHERE p.name = ?1";
             TypedQuery<Program> query = entityManager.createQuery(queryStr, Program.class);
             query.setParameter(1, value);
             List<Program> results = query.getResultList();
             if (!results.isEmpty()) {
                 Program snapshot = Program.copyOf(results.get(0));
-                ReferenceDataCacheSupport.putIfUnchanged(cache, key, snapshot, gen);
+                DaoCacheSupport.put(cache, key, snapshot, gen);
                 return Program.copyOf(snapshot);
             }
             return null;
@@ -1150,12 +1151,12 @@ public class ProgramDaoImpl extends AbstractDaoImpl<Program> implements ProgramD
             if (wrapper != null && wrapper.get() != null) {
                 return new ArrayList<>((List<Integer>) wrapper.get());
             }
-            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            long gen = DaoCacheSupport.captureGeneration(cache);
             String queryStr = "SELECT DISTINCT p.id FROM Program p WHERE p.facilityId = ?1";
             TypedQuery<Integer> query = entityManager.createQuery(queryStr, Integer.class);
             query.setParameter(1, facilityId);
             List<Integer> results = query.getResultList();
-            ReferenceDataCacheSupport.putIfUnchanged(cache, key, List.copyOf(results), gen);
+            DaoCacheSupport.put(cache, key, List.copyOf(results), gen);
             return new ArrayList<>(results);
         }
         String queryStr = "SELECT DISTINCT p.id FROM Program p WHERE p.facilityId = ?1";
@@ -1215,25 +1216,49 @@ public class ProgramDaoImpl extends AbstractDaoImpl<Program> implements ProgramD
         @CacheEvict(value = CacheConfig.PROGRAMS, allEntries = true, beforeInvocation = true),
         @CacheEvict(value = CacheConfig.PROGRAM_PROVIDERS, allEntries = true, beforeInvocation = true)
     })
-    @Override public void batchPersist(List<Program> oList) { super.batchPersist(oList); }
+    @Override public void batchPersist(List<Program> oList) {
+        try {
+            super.batchPersist(oList);
+        } finally {
+            DaoCacheSupport.evictAll(cacheManager, CacheConfig.PROGRAMS, CacheConfig.PROGRAM_PROVIDERS);
+        }
+    }
 
     @Caching(evict = {
         @CacheEvict(value = CacheConfig.PROGRAMS, allEntries = true, beforeInvocation = true),
         @CacheEvict(value = CacheConfig.PROGRAM_PROVIDERS, allEntries = true, beforeInvocation = true)
     })
-    @Override public void batchPersist(List<Program> oList, int batchSize) { super.batchPersist(oList, batchSize); }
+    @Override public void batchPersist(List<Program> oList, int batchSize) {
+        try {
+            super.batchPersist(oList, batchSize);
+        } finally {
+            DaoCacheSupport.evictAll(cacheManager, CacheConfig.PROGRAMS, CacheConfig.PROGRAM_PROVIDERS);
+        }
+    }
 
     @Caching(evict = {
         @CacheEvict(value = CacheConfig.PROGRAMS, allEntries = true, beforeInvocation = true),
         @CacheEvict(value = CacheConfig.PROGRAM_PROVIDERS, allEntries = true, beforeInvocation = true)
     })
-    @Override public void batchRemove(List<Program> oList) { super.batchRemove(oList); }
+    @Override public void batchRemove(List<Program> oList) {
+        try {
+            super.batchRemove(oList);
+        } finally {
+            DaoCacheSupport.evictAll(cacheManager, CacheConfig.PROGRAMS, CacheConfig.PROGRAM_PROVIDERS);
+        }
+    }
 
     @Caching(evict = {
         @CacheEvict(value = CacheConfig.PROGRAMS, allEntries = true, beforeInvocation = true),
         @CacheEvict(value = CacheConfig.PROGRAM_PROVIDERS, allEntries = true, beforeInvocation = true)
     })
-    @Override public void batchRemove(List<Program> oList, int batchSize) { super.batchRemove(oList, batchSize); }
+    @Override public void batchRemove(List<Program> oList, int batchSize) {
+        try {
+            super.batchRemove(oList, batchSize);
+        } finally {
+            DaoCacheSupport.evictAll(cacheManager, CacheConfig.PROGRAMS, CacheConfig.PROGRAM_PROVIDERS);
+        }
+    }
 
     @Caching(evict = {
         @CacheEvict(value = CacheConfig.PROGRAMS, allEntries = true),
@@ -1263,23 +1288,47 @@ public class ProgramDaoImpl extends AbstractDaoImpl<Program> implements ProgramD
         @CacheEvict(value = CacheConfig.PROGRAMS, allEntries = true, beforeInvocation = true),
         @CacheEvict(value = CacheConfig.PROGRAM_PROVIDERS, allEntries = true, beforeInvocation = true)
     })
-    @Override public void batchPersistWithIndependentCommits(List<Program> list) { super.batchPersistWithIndependentCommits(list); }
+    @Override public void batchPersistWithIndependentCommits(List<Program> list) {
+        try {
+            super.batchPersistWithIndependentCommits(list);
+        } finally {
+            DaoCacheSupport.evictAll(cacheManager, CacheConfig.PROGRAMS, CacheConfig.PROGRAM_PROVIDERS);
+        }
+    }
 
     @Caching(evict = {
         @CacheEvict(value = CacheConfig.PROGRAMS, allEntries = true, beforeInvocation = true),
         @CacheEvict(value = CacheConfig.PROGRAM_PROVIDERS, allEntries = true, beforeInvocation = true)
     })
-    @Override public void batchPersistWithIndependentCommits(List<Program> list, int size) { super.batchPersistWithIndependentCommits(list, size); }
+    @Override public void batchPersistWithIndependentCommits(List<Program> list, int size) {
+        try {
+            super.batchPersistWithIndependentCommits(list, size);
+        } finally {
+            DaoCacheSupport.evictAll(cacheManager, CacheConfig.PROGRAMS, CacheConfig.PROGRAM_PROVIDERS);
+        }
+    }
 
     @Caching(evict = {
         @CacheEvict(value = CacheConfig.PROGRAMS, allEntries = true, beforeInvocation = true),
         @CacheEvict(value = CacheConfig.PROGRAM_PROVIDERS, allEntries = true, beforeInvocation = true)
     })
-    @Override public void batchRemoveWithIndependentCommits(List<Program> list) { super.batchRemoveWithIndependentCommits(list); }
+    @Override public void batchRemoveWithIndependentCommits(List<Program> list) {
+        try {
+            super.batchRemoveWithIndependentCommits(list);
+        } finally {
+            DaoCacheSupport.evictAll(cacheManager, CacheConfig.PROGRAMS, CacheConfig.PROGRAM_PROVIDERS);
+        }
+    }
 
     @Caching(evict = {
         @CacheEvict(value = CacheConfig.PROGRAMS, allEntries = true, beforeInvocation = true),
         @CacheEvict(value = CacheConfig.PROGRAM_PROVIDERS, allEntries = true, beforeInvocation = true)
     })
-    @Override public void batchRemoveWithIndependentCommits(List<Program> list, int size) { super.batchRemoveWithIndependentCommits(list, size); }
+    @Override public void batchRemoveWithIndependentCommits(List<Program> list, int size) {
+        try {
+            super.batchRemoveWithIndependentCommits(list, size);
+        } finally {
+            DaoCacheSupport.evictAll(cacheManager, CacheConfig.PROGRAMS, CacheConfig.PROGRAM_PROVIDERS);
+        }
+    }
 }

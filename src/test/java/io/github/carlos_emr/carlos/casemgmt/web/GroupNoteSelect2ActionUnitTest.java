@@ -113,7 +113,7 @@ class GroupNoteSelect2ActionUnitTest extends CarlosUnitTestBase {
         when(demographics.getDemographicNosByProvider(login.getLoggedInProviderNo(), true)).thenReturn(List.of(202));
         Demographic client = new Demographic(); client.setDemographicNo(202); client.setLastName("Recipient <患者>");
         when(demographics.getDemographic("202")).thenReturn(client);
-        when(links.findLinksByNoteId(51)).thenReturn(List.of());
+        when(links.findLinksOfEveryRevision(51)).thenReturn(List.of());
         action = new TestAction();
     }
     @AfterEach void closeServlet() { if (servlet != null) servlet.close(); }
@@ -212,7 +212,7 @@ class GroupNoteSelect2ActionUnitTest extends CarlosUnitTestBase {
         // Keep the legacy value unchanged to ensure the second guard rechecks the actual editor.
         form.setNoteId("51"); request.setMethod("POST"); request.setParameter("group_client_id","202");
         var replacement = selectedNote(52L);
-        when(links.findLinksByNoteId(51)).thenAnswer(call -> { form.setCaseNote(replacement); return List.of(); });
+        when(links.findLinksOfEveryRevision(51)).thenAnswer(call -> { form.setCaseNote(replacement); return List.of(); });
         String result = action.save();
         assertThat(response.getStatus()).isEqualTo(409); assertThat(result).isEqualTo("none");
         assertThat(form.getCaseNote()).isSameAs(replacement);
@@ -254,9 +254,9 @@ class GroupNoteSelect2ActionUnitTest extends CarlosUnitTestBase {
     }
     @Test
     void shouldRefuseForgedOrForeignContextBeforeClinicalLookup_whenUsingNativeGroupSelection() {
-        int signature = token.indexOf('.') + 1;
+        int signature = token.lastIndexOf('_') + 1;
         request.setParameter("chartContext", token.substring(0, signature)
-                + (token.charAt(signature) == 'A' ? "B" : "A") + token.substring(signature + 1));
+                + (token.charAt(signature) == '0' ? "1" : "0") + token.substring(signature + 1));
         assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
         verifyNoInteractions(security, notes, demographics, links);
     }
@@ -350,7 +350,7 @@ class GroupNoteSelect2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRefuseClearingAnOldRecipientWithoutWriteAuthority_whenUsingNativeGroupSelection() throws Exception {
         var link=new io.github.carlos_emr.carlos.commn.model.GroupNoteLink();link.setNoteId(51);link.setDemographicNo(202);link.setActive(true);
-        when(links.findLinksByNoteId(51)).thenReturn(List.of(link));
+        when(links.findLinksOfEveryRevision(51)).thenReturn(List.of(link));
         when(security.hasPrivilege(login,"_casemgmt.notes","w","202")).thenReturn(false);
         request.setMethod("POST");
         assertThat(action.save()).isEqualTo("none");assertThat(response.getStatus()).isEqualTo(403);

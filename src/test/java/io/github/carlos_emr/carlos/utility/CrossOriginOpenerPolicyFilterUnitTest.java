@@ -44,7 +44,7 @@ class CrossOriginOpenerPolicyFilterUnitTest {
     @ParameterizedTest
     @ValueSource(ints = {200, 302, 400, 403, 404, 500})
     void shouldSendOneSameOriginPolicy_whenResponseCommitsInsideChain(int status) throws Exception {
-        var request = new MockHttpServletRequest("GET", "/carlos/admin/picker.html");
+        var request = new MockHttpServletRequest("GET", "/carlos/close.html");
         var response = new MockHttpServletResponse();
         filter.doFilter(request, response, (req, res) -> {
             var http = (HttpServletResponse) res;
@@ -166,7 +166,7 @@ class CrossOriginOpenerPolicyFilterUnitTest {
             "/carlos/web/dashboard/OutcomesDashboard",
             "/carlos/web/dashboard/display/sharedOutcomesDashboard/../DisplayDashboard",
             "/carlos/provider/providercontrol",
-            "/carlos/admin/picker.html",
+            "/carlos/close.html",
             "/other/web/dashboard/display/sharedOutcomesDashboard",
             "/carlos/x/carlos/web/dashboard/display/sharedOutcomesDashboard"})
     void shouldKeepSameOrigin_forEveryOtherPathOrSpelling(String uri) throws Exception {

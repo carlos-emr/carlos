@@ -118,11 +118,10 @@ class RxWebServiceUnitTest {
         service.rxManager = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.managers.RxManager.class);
         org.mockito.Mockito.when(service.rxManager.getFavorites("456")).thenReturn(java.util.List.of(original));
         service.favoriteConverter = new FavoriteConverterImpl(mock(FavoriteDao.class));
-        var message = new org.apache.cxf.message.MessageImpl();
-        new org.apache.cxf.message.ExchangeImpl().setInMessage(message);
-        message.put(org.apache.cxf.message.Message.QUERY_STRING, query);
-        try (var chain = org.mockito.Mockito.mockStatic(org.apache.cxf.phase.PhaseInterceptorChain.class)) {
-            chain.when(org.apache.cxf.phase.PhaseInterceptorChain::getCurrentMessage).thenReturn(message);
+        var message = new org.springframework.mock.web.MockHttpServletRequest();
+        message.setQueryString(query);
+        try (var chain = org.mockito.Mockito.mockStatic(RestRequestContext.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
+            chain.when(RestRequestContext::current).thenReturn(message);
             var favorite = service.favourites().getDrugs().getFirst();
             var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
             var json = mapper.readTree(mapper.writeValueAsBytes(favorite));
@@ -155,14 +154,13 @@ class RxWebServiceUnitTest {
         org.mockito.Mockito.when(service.legacyProjection.hasMedicationSourceFields(1)).thenReturn(true);
         var resolution=org.mockito.Mockito.mock(CdsImportedDispenseUnitResolver.class);
         org.mockito.Mockito.when(resolution.state(source)).thenReturn(state);
-        var message=new org.apache.cxf.message.MessageImpl();
-        var exchange=new org.apache.cxf.message.ExchangeImpl(); exchange.setInMessage(message);
-        message.put(org.apache.cxf.message.Message.QUERY_STRING,"includeMedicationDetails=true");
+        var message = new org.springframework.mock.web.MockHttpServletRequest();
+        message.setQueryString("includeMedicationDetails=true");
         try(var resolver=org.mockito.Mockito.mockStatic(CdsImportedDispenseUnitResolver.class);
-            var chain=org.mockito.Mockito.mockStatic(org.apache.cxf.phase.PhaseInterceptorChain.class)) {
+            var chain=org.mockito.Mockito.mockStatic(RestRequestContext.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
             resolver.when(() -> CdsImportedDispenseUnitResolver.resolveWithHistory(
                     org.mockito.Mockito.eq(List.of(source)), org.mockito.Mockito.any())).thenReturn(resolution);
-            chain.when(org.apache.cxf.phase.PhaseInterceptorChain::getCurrentMessage).thenReturn(message);
+            chain.when(RestRequestContext::current).thenReturn(message);
             var listing=service.drugs(1,null);
             assertThat(listing.getCdsSourceFields()).contains("demographicNo=1");
             var details=listing.getContent().get(0).getMedicationDetails();
@@ -220,7 +218,7 @@ class RxWebServiceUnitTest {
             }
             assertThat(source.getUnitName()).isEqualTo("puff");
             for (String preference : java.util.List.of("", "includeMedicationDetails=false")) {
-                message.put(org.apache.cxf.message.Message.QUERY_STRING, preference);
+                message.setQueryString(preference);
                 assertThatThrownBy(() -> service.represcribe(2)).isInstanceOf(
                         io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsMedicationCompatibilityException.class);
             }
@@ -276,15 +274,14 @@ class RxWebServiceUnitTest {
         org.mockito.Mockito.when(service.rxManager.getDrug(clinician, 2)).thenReturn(nativeOrder);
         org.mockito.Mockito.when(service.rxManager.getDrugs(clinician, 1, RxStatus.ALL)).thenReturn(chart);
         org.mockito.Mockito.when(service.rxManager.getDrugs(clinician, 1, RxManager.CURRENT)).thenReturn(List.of(nativeOrder));
-        var message = new org.apache.cxf.message.MessageImpl();
-        new org.apache.cxf.message.ExchangeImpl().setInMessage(message);
-        message.put(org.apache.cxf.message.Message.QUERY_STRING, "includeMedicationDetails=true");
+        var message = new org.springframework.mock.web.MockHttpServletRequest();
+        message.setQueryString("includeMedicationDetails=true");
         try (var beans = org.mockito.Mockito.mockStatic(SpringUtils.class);
-             var chain = org.mockito.Mockito.mockStatic(org.apache.cxf.phase.PhaseInterceptorChain.class)) {
+             var chain = org.mockito.Mockito.mockStatic(RestRequestContext.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
             beans.when(() -> SpringUtils.getBean(DrugDao.class)).thenReturn(dao);
             beans.when(() -> SpringUtils.getBean(CdsImportPreparationDao.class)).thenReturn(receipts);
             beans.when(() -> SpringUtils.getBean(CdsImportConfigurationService.class)).thenReturn(configuration);
-            chain.when(org.apache.cxf.phase.PhaseInterceptorChain::getCurrentMessage).thenReturn(message);
+            chain.when(RestRequestContext::current).thenReturn(message);
             if (path.equals("chart annotation")) {
                 var note = new CaseManagementNote();
                 note.setId(101L);
@@ -307,7 +304,7 @@ class RxWebServiceUnitTest {
                 assertThat(renewal.getRecordedQuantity()).isEqualTo("30");
                 assertThat(renewal.getRecordedUnitName()).isNull();
             } else if (path.equals("legacy renewal")) {
-                message.put(org.apache.cxf.message.Message.QUERY_STRING, "");
+                message.setQueryString("");
                 assertThatThrownBy(() -> service.represcribe(2)).isInstanceOf(
                         io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsMedicationCompatibilityException.class);
             } else {
@@ -348,11 +345,10 @@ class RxWebServiceUnitTest {
         service.drugConverter = new DrugConverterImpl();
         org.mockito.Mockito.when(service.rxManager.getDrugs(clinician, 1, RxManager.ALL)).thenReturn(java.util.List.of(drug));
         org.mockito.Mockito.when(service.legacyProjection.hasMedicationSourceFields(1)).thenReturn(true);
-        var message = new org.apache.cxf.message.MessageImpl();
-        new org.apache.cxf.message.ExchangeImpl().setInMessage(message);
-        message.put(org.apache.cxf.message.Message.QUERY_STRING, "includeMedicationDetails=true");
-        try (var chain = org.mockito.Mockito.mockStatic(org.apache.cxf.phase.PhaseInterceptorChain.class)) {
-            chain.when(org.apache.cxf.phase.PhaseInterceptorChain::getCurrentMessage).thenReturn(message);
+        var message = new org.springframework.mock.web.MockHttpServletRequest();
+        message.setQueryString("includeMedicationDetails=true");
+        try (var chain = org.mockito.Mockito.mockStatic(RestRequestContext.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
+            chain.when(RestRequestContext::current).thenReturn(message);
             var listing = service.drugs(1);
             assertThat(listing.getCdsSourceFields()).contains("demographicNo=1");
             var details = listing.getContent().getFirst().getMedicationDetails();
@@ -377,11 +373,10 @@ class RxWebServiceUnitTest {
         service.rxManager = org.mockito.Mockito.mock(RxManager.class);
         service.drugConverter = new DrugConverterImpl();
         org.mockito.Mockito.when(service.rxManager.getDrugs(clinician, 1, RxManager.ALL)).thenReturn(java.util.List.of(dose));
-        var message = new org.apache.cxf.message.MessageImpl();
-        new org.apache.cxf.message.ExchangeImpl().setInMessage(message);
-        message.put(org.apache.cxf.message.Message.QUERY_STRING, "includeMedicationDetails=true");
-        try (var chain = org.mockito.Mockito.mockStatic(org.apache.cxf.phase.PhaseInterceptorChain.class)) {
-            chain.when(org.apache.cxf.phase.PhaseInterceptorChain::getCurrentMessage).thenReturn(message);
+        var message = new org.springframework.mock.web.MockHttpServletRequest();
+        message.setQueryString("includeMedicationDetails=true");
+        try (var chain = org.mockito.Mockito.mockStatic(RestRequestContext.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
+            chain.when(RestRequestContext::current).thenReturn(message);
             var row = service.drugs(1).getContent().getFirst();
             assertThat(row.getTakeMin()).isZero();
             assertThat(row.getTakeMax()).isZero();
@@ -417,12 +412,11 @@ class RxWebServiceUnitTest {
         var writer = new RxManagerImpl();
         org.springframework.test.util.ReflectionTestUtils.setField(writer, "drugDao", dao);
         org.springframework.test.util.ReflectionTestUtils.setField(writer, "securityInfoManager", service.securityInfoManager);
-        var message = new org.apache.cxf.message.MessageImpl();
-        new org.apache.cxf.message.ExchangeImpl().setInMessage(message);
-        message.put(org.apache.cxf.message.Message.QUERY_STRING, "includeMedicationDetails=true");
-        try (var chain = org.mockito.Mockito.mockStatic(org.apache.cxf.phase.PhaseInterceptorChain.class);
+        var message = new org.springframework.mock.web.MockHttpServletRequest();
+        message.setQueryString("includeMedicationDetails=true");
+        try (var chain = org.mockito.Mockito.mockStatic(RestRequestContext.class, org.mockito.Mockito.CALLS_REAL_METHODS);
              var audit = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.log.LogAction.class)) {
-            chain.when(org.apache.cxf.phase.PhaseInterceptorChain::getCurrentMessage).thenReturn(message);
+            chain.when(RestRequestContext::current).thenReturn(message);
             var detailed = service.drugs(1).getContent().getFirst();
             var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
             mapper.setAnnotationIntrospector(new com.fasterxml.jackson.databind.introspect.AnnotationIntrospectorPair(
@@ -498,12 +492,11 @@ class RxWebServiceUnitTest {
         var writer = new RxManagerImpl();
         org.springframework.test.util.ReflectionTestUtils.setField(writer, "drugDao", dao);
         org.springframework.test.util.ReflectionTestUtils.setField(writer, "securityInfoManager", service.securityInfoManager);
-        var message = new org.apache.cxf.message.MessageImpl();
-        new org.apache.cxf.message.ExchangeImpl().setInMessage(message);
-        message.put(org.apache.cxf.message.Message.QUERY_STRING, "includeMedicationDetails=true");
-        try (var chain = org.mockito.Mockito.mockStatic(org.apache.cxf.phase.PhaseInterceptorChain.class);
+        var message = new org.springframework.mock.web.MockHttpServletRequest();
+        message.setQueryString("includeMedicationDetails=true");
+        try (var chain = org.mockito.Mockito.mockStatic(RestRequestContext.class, org.mockito.Mockito.CALLS_REAL_METHODS);
              var audit = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.log.LogAction.class)) {
-            chain.when(org.apache.cxf.phase.PhaseInterceptorChain::getCurrentMessage).thenReturn(message);
+            chain.when(RestRequestContext::current).thenReturn(message);
             var detailed = service.drugs(1).getContent().getFirst();
             assertThat(detailed.getWrittenDate()).isNull();
             assertThat(detailed.getRxDate()).isNull();
@@ -572,11 +565,10 @@ class RxWebServiceUnitTest {
         service.rxManager = org.mockito.Mockito.mock(RxManager.class);
         service.drugConverter = new DrugConverterImpl();
         org.mockito.Mockito.when(service.rxManager.getDrug(clinician, 2)).thenReturn(source);
-        var message = new org.apache.cxf.message.MessageImpl();
-        new org.apache.cxf.message.ExchangeImpl().setInMessage(message);
-        message.put(org.apache.cxf.message.Message.QUERY_STRING, "includeMedicationDetails=" + detailed);
-        try (var chain = org.mockito.Mockito.mockStatic(org.apache.cxf.phase.PhaseInterceptorChain.class)) {
-            chain.when(org.apache.cxf.phase.PhaseInterceptorChain::getCurrentMessage).thenReturn(message);
+        var message = new org.springframework.mock.web.MockHttpServletRequest();
+        message.setQueryString("includeMedicationDetails=" + detailed);
+        try (var chain = org.mockito.Mockito.mockStatic(RestRequestContext.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
+            chain.when(RestRequestContext::current).thenReturn(message);
             var renewal = service.represcribe(2).getDrug();
             if (detailed) {
                 assertThat(renewal.getRxDate()).isAfter(oldStart);
@@ -650,12 +642,11 @@ class RxWebServiceUnitTest {
         org.springframework.test.util.ReflectionTestUtils.setField(writer, "drugDao", dao);
         org.springframework.test.util.ReflectionTestUtils.setField(writer, "securityInfoManager", service.securityInfoManager);
         configureBatchHeader(writer);
-        var message = new org.apache.cxf.message.MessageImpl();
-        new org.apache.cxf.message.ExchangeImpl().setInMessage(message);
-        message.put(org.apache.cxf.message.Message.QUERY_STRING, "includeMedicationDetails=true");
-        try (var chain = org.mockito.Mockito.mockStatic(org.apache.cxf.phase.PhaseInterceptorChain.class);
+        var message = new org.springframework.mock.web.MockHttpServletRequest();
+        message.setQueryString("includeMedicationDetails=true");
+        try (var chain = org.mockito.Mockito.mockStatic(RestRequestContext.class, org.mockito.Mockito.CALLS_REAL_METHODS);
              var audit = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.log.LogAction.class)) {
-            chain.when(org.apache.cxf.phase.PhaseInterceptorChain::getCurrentMessage).thenReturn(message);
+            chain.when(RestRequestContext::current).thenReturn(message);
             var response = service.represcribe(2);
             var renewal = roundTripRenewal(response.getDrug(), format);
             service.rxManager = writer;
@@ -1245,12 +1236,10 @@ class RxWebServiceUnitTest {
         @Test
         void shouldReturnTheProtectedSourceLink_forDetailedHistoryEvenWhenEmpty() {
             org.mockito.Mockito.when(service.legacyProjection.hasMedicationSourceFields(1)).thenReturn(true);
-            var message = new org.apache.cxf.message.MessageImpl();
-            var exchange = new org.apache.cxf.message.ExchangeImpl();
-            exchange.setInMessage(message);
-            message.put(org.apache.cxf.message.Message.QUERY_STRING, "includeMedicationDetails=true");
-            try (var chain = org.mockito.Mockito.mockStatic(org.apache.cxf.phase.PhaseInterceptorChain.class)) {
-                chain.when(org.apache.cxf.phase.PhaseInterceptorChain::getCurrentMessage).thenReturn(message);
+            var message = new org.springframework.mock.web.MockHttpServletRequest();
+            message.setQueryString("includeMedicationDetails=true");
+            try (var chain = org.mockito.Mockito.mockStatic(RestRequestContext.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
+                chain.when(RestRequestContext::current).thenReturn(message);
                 var history = service.history(6, 1);
                 assertThat(history.getContent()).isEmpty();
                 assertThat(history.getCdsSourceFields()).isEqualTo(

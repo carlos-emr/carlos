@@ -154,7 +154,8 @@ public class AppointmentStatusDaoImpl extends AbstractDaoImpl<AppointmentStatus>
             return null;
         }
 
-        String cacheKey = STATUS_KEY_PREFIX + status;
+        char statusPrefix = status.charAt(0);
+        String cacheKey = STATUS_KEY_PREFIX + statusPrefix;
         AppointmentStatus cached = getCachedStatus(cacheKey);
         if (cached != null) {
             return AppointmentStatus.copyOf(cached);

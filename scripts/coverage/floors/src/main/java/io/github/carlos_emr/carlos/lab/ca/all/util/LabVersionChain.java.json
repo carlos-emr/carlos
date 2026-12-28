@@ -3,11 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/util/LabVersionChain.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 27,
-    "lines": 92.59,
+    "lines": 100.0,
     "instructions": 98.0,
     "branches": 93.75,
-    "sourceBlob": "ffa1f9a67faf85e1dbe6acc0431ea3a1d2980adf"
+    "sourceBlob": "8646bcc50bcc2f5c4d3ffbbcf53014786398f520"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "7dc49764c2d2626db6981c18275dcef3224977245d69bed5755e72bcc1067662"
 }

@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "420c1acb3dd3020bffd7b5215a8360a8d041b16a",
+  "comparisonSha256": "12d7c335bbe2ab129773ed93f0c2dcda9bc252dd6fc38e53535d4e956a0a2adb",
+  "baselineCommit": "ec262114df5c95fcfffac784889478d8cdf339be",
+  "baselineSourceTree": "420c1acb3dd3020bffd7b5215a8360a8d041b16a",
+  "baselineReportSha256": "57839e2e43468a67ccd791db893d371fc7316d9dfac063e06bc9da87108f41b8",
+  "baselineLane": "Focused XML, SOAP guard, archive and immunization unit tests for #7429 (173 passed on JDK 25)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/encounter/immunization/pageUtil/EctImmSaveSchedule2Action.java": {
+      "executableLines": 97,
+      "lines": 84.5360824742268,
+      "instructions": 86.38613861386139,
+      "branches": 87.93103448275862,
+      "sourceBlob": "04377d5893621c8c12aa286a58f2ddb139ebc55b"
+    }
+  }
+}

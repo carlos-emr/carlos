@@ -43,7 +43,7 @@
 	<parameter name="p4_pConcern24m" />
 	<parameter name="p4_pConcern48m" />
 	<parameter name="p4_breastFeeding18mOk" />
-	<parameter name="p4_breastFeeding18mOkkConcerns" />
+	<parameter name="p4_breastFeeding18mOkConcerns" />
 	<parameter name="p4_homoMilk18mOk" />
 	<parameter name="p4_homoMilk18mOkConcerns" />
 	<parameter name="p4_liquids18mOk" />
@@ -55,9 +55,9 @@
 	<parameter name="p4_independentSelfFeed18mOk" />
 	<parameter name="p4_independentSelfFeed18mOkConcerns" />
 	<parameter name="p4_breastFeeding24mOk" />
-	<parameter name="p4_breastFeeding24mOkkConcerns" />
+	<parameter name="p4_breastFeeding24mOkConcerns" />
 	<parameter name="p4_foodguide24mOk" />
-	<parameter name="p4_foodguide24mOkkConcerns" />
+	<parameter name="p4_foodguide24mOkConcerns" />
 	<parameter name="p4_liquids24mOk" />
 	<parameter name="p4_liquids24mOkConcerns" />
 	<parameter name="p4_inquireVegetarian24mOk" />
@@ -321,16 +321,16 @@
 			<element kind="image" uuid="3c989d58-abfc-4ebd-8711-8137041cd7b4" x="0" y="0" width="1700" height="2200">
 				<expression><![CDATA[$P{background_image}]]></expression>
 			</element>
-			<element kind="textField" blankWhenNull="true" uuid="27d3988d-8a57-4ab0-9f2c-fbfaf216574f" x="70" y="170" width="260" height="138">
+			<element kind="textField" blankWhenNull="true" uuid="27d3988d-8a57-4ab0-9f2c-fbfaf216574f" x="70" y="170" width="260" height="138" textAdjust="ScaleFont">
 				<expression><![CDATA[$P{c_birthRemarks}]]></expression>
 			</element>
-			<element kind="textField" blankWhenNull="true" uuid="a6b1e82a-f330-49db-b4fa-6f3ec2ea6468" positionType="FixRelativeToBottom" x="350" y="170" width="259" height="138">
+			<element kind="textField" blankWhenNull="true" uuid="a6b1e82a-f330-49db-b4fa-6f3ec2ea6468" positionType="FixRelativeToBottom" x="350" y="170" width="259" height="138" textAdjust="ScaleFont">
 				<expression><![CDATA[$P{c_famHistory}]]></expression>
 			</element>
-			<element kind="textField" blankWhenNull="true" uuid="1a5f0621-0b2d-46f6-85e6-8bbab3032b8c" x="690" y="218" width="460" height="22">
+			<element kind="textField" blankWhenNull="true" uuid="1a5f0621-0b2d-46f6-85e6-8bbab3032b8c" x="690" y="218" width="460" height="22" textAdjust="ScaleFont">
 				<expression><![CDATA[$P{c_pName}]]></expression>
 			</element>
-			<element kind="textField" blankWhenNull="true" uuid="1b730795-e3e8-47f1-b6b3-72e328201b12" x="1330" y="218" width="190" height="22">
+			<element kind="textField" blankWhenNull="true" uuid="1b730795-e3e8-47f1-b6b3-72e328201b12" x="1330" y="218" width="190" height="22" textAdjust="ScaleFont">
 				<expression><![CDATA[$P{c_birthDate}]]></expression>
 			</element>
 			<element kind="textField" blankWhenNull="true" uuid="9e6f35da-b8df-4e27-ba67-c4092b66a8e8" x="1553" y="223" width="20" height="28" fontSize="18.0">
@@ -339,68 +339,68 @@
 			<element kind="textField" blankWhenNull="true" uuid="2ce9dd20-3fc7-4edc-af0f-80338a2ecbd7" x="1604" y="223" width="20" height="28" fontSize="18.0">
 				<expression><![CDATA[$P{c_female}]]></expression>
 			</element>
-			<element kind="textField" blankWhenNull="true" uuid="1f70f72a-ca04-4496-9e5d-f7d6c76f5da2" x="760" y="270" width="90" height="22">
+			<element kind="textField" blankWhenNull="true" uuid="1f70f72a-ca04-4496-9e5d-f7d6c76f5da2" x="760" y="270" width="119" height="22" textAdjust="ScaleFont">
 				<expression><![CDATA[$P{c_gestationalAge}]]></expression>
 			</element>
-			<element kind="textField" blankWhenNull="true" uuid="53908a6f-540d-46cc-a692-91d91dc7a272" x="990" y="270" width="99" height="22">
+			<element kind="textField" blankWhenNull="true" uuid="53908a6f-540d-46cc-a692-91d91dc7a272" x="990" y="270" width="99" height="22" textAdjust="ScaleFont">
 				<expression><![CDATA[$P{c_length}]]></expression>
 			</element>
-			<element kind="textField" blankWhenNull="true" uuid="850f0585-a475-4f40-8283-c2f5ec157055" x="1231" y="270" width="99" height="22">
+			<element kind="textField" blankWhenNull="true" uuid="850f0585-a475-4f40-8283-c2f5ec157055" x="1231" y="270" width="99" height="22" textAdjust="ScaleFont">
 				<expression><![CDATA[$P{c_birthWeight}]]></expression>
 			</element>
-			<element kind="textField" blankWhenNull="true" uuid="9ae1f822-d881-46f0-8d82-bd55991f2eb2" x="1490" y="270" width="90" height="22">
+			<element kind="textField" blankWhenNull="true" uuid="9ae1f822-d881-46f0-8d82-bd55991f2eb2" x="1490" y="270" width="90" height="22" textAdjust="ScaleFont">
 				<expression><![CDATA[$P{c_headCirc}]]></expression>
 			</element>
-			<element kind="textField" blankWhenNull="true" uuid="ee3ad726-9317-449b-b1be-fc606f3720ce" x="210" y="320" width="160" height="22">
+			<element kind="textField" blankWhenNull="true" uuid="ee3ad726-9317-449b-b1be-fc606f3720ce" x="210" y="320" width="160" height="22" textAdjust="ScaleFont">
 				<expression><![CDATA[$P{p4_date18m}]]></expression>
 			</element>
-			<element kind="textField" blankWhenNull="true" uuid="c3d29a64-8c02-48d7-93c2-0e7b90fbd76f" x="740" y="320" width="160" height="22">
+			<element kind="textField" blankWhenNull="true" uuid="c3d29a64-8c02-48d7-93c2-0e7b90fbd76f" x="740" y="320" width="160" height="22" textAdjust="ScaleFont">
 				<expression><![CDATA[$P{p4_date24m}]]></expression>
 			</element>
-			<element kind="textField" blankWhenNull="true" uuid="649a2451-2f4c-4014-8d4e-f46cf75d3ab1" x="1270" y="320" width="160" height="22">
+			<element kind="textField" blankWhenNull="true" uuid="649a2451-2f4c-4014-8d4e-f46cf75d3ab1" x="1270" y="320" width="160" height="22" textAdjust="ScaleFont">
 				<expression><![CDATA[$P{p4_date48m}]]></expression>
 			</element>
-			<element kind="textField" blankWhenNull="true" uuid="3b612a08-7159-4322-b448-bab50a82e7b6" x="78" y="445" width="100" height="22">
+			<element kind="textField" blankWhenNull="true" uuid="3b612a08-7159-4322-b448-bab50a82e7b6" x="78" y="445" width="100" height="22" textAdjust="ScaleFont">
 				<expression><![CDATA[$P{p4_ht18m}]]></expression>
 			</element>
-			<element kind="textField" blankWhenNull="true" uuid="8b766465-49d5-4af8-8f17-869fafe88954" x="258" y="445" width="100" height="22">
+			<element kind="textField" blankWhenNull="true" uuid="8b766465-49d5-4af8-8f17-869fafe88954" x="258" y="445" width="100" height="22" textAdjust="ScaleFont">
 				<expression><![CDATA[$P{p4_wt18m}]]></expression>
 			</element>
-			<element kind="textField" blankWhenNull="true" uuid="69f33c5b-ee16-4f98-bed0-da6cdcf6aed5" x="438" y="445" width="100" height="22">
+			<element kind="textField" blankWhenNull="true" uuid="69f33c5b-ee16-4f98-bed0-da6cdcf6aed5" x="438" y="445" width="100" height="22" textAdjust="ScaleFont">
 				<expression><![CDATA[$P{p4_hc18m}]]></expression>
 			</element>
-			<element kind="textField" blankWhenNull="true" uuid="6b088f65-c635-4156-b6e6-4bbd267373d4" x="608" y="445" width="100" height="22">
+			<element kind="textField" blankWhenNull="true" uuid="6b088f65-c635-4156-b6e6-4bbd267373d4" x="608" y="445" width="100" height="22" textAdjust="ScaleFont">
 				<expression><![CDATA[$P{p4_ht24m}]]></expression>
 			</element>
-			<element kind="textField" blankWhenNull="true" uuid="0fd2ceb5-5ea3-43e4-b4fc-3e99f828a1b3" x="730" y="445" width="100" height="22">
+			<element kind="textField" blankWhenNull="true" uuid="0fd2ceb5-5ea3-43e4-b4fc-3e99f828a1b3" x="730" y="445" width="100" height="22" textAdjust="ScaleFont">
 				<expression><![CDATA[$P{p4_wt24m}]]></expression>
 			</element>
-			<element kind="textField" blankWhenNull="true" uuid="d9864b20-7446-42af-a52e-e26aa181a826" x="880" y="445" width="100" height="22">
+			<element kind="textField" blankWhenNull="true" uuid="d9864b20-7446-42af-a52e-e26aa181a826" x="880" y="445" width="100" height="22" textAdjust="ScaleFont">
 				<expression><![CDATA[$P{p4_hc24m}]]></expression>
 			</element>
-			<element kind="textField" blankWhenNull="true" uuid="04fc7423-0ffc-4995-abf9-f1be2967dfaa" x="1030" y="445" width="77" height="22">
+			<element kind="textField" blankWhenNull="true" uuid="04fc7423-0ffc-4995-abf9-f1be2967dfaa" x="1030" y="445" width="77" height="22" textAdjust="ScaleFont">
 				<expression><![CDATA[$P{p4_bmi24m}]]></expression>
 			</element>
-			<element kind="textField" blankWhenNull="true" uuid="02ebc11b-2d3b-4fac-9865-675131d2710f" x="1158" y="445" width="100" height="22">
+			<element kind="textField" blankWhenNull="true" uuid="02ebc11b-2d3b-4fac-9865-675131d2710f" x="1158" y="445" width="100" height="22" textAdjust="ScaleFont">
 				<expression><![CDATA[$P{p4_ht48m}]]></expression>
 			</element>
-			<element kind="textField" blankWhenNull="true" uuid="fdad33af-4dde-4ed0-9c89-7e341627d9af" x="1328" y="445" width="100" height="22">
+			<element kind="textField" blankWhenNull="true" uuid="fdad33af-4dde-4ed0-9c89-7e341627d9af" x="1328" y="445" width="100" height="22" textAdjust="ScaleFont">
 				<expression><![CDATA[$P{p4_wt48m}]]></expression>
 			</element>
-			<element kind="textField" blankWhenNull="true" uuid="f240f986-5bdd-42ea-bf8f-92c89102bfd0" x="1498" y="445" width="100" height="22">
+			<element kind="textField" blankWhenNull="true" uuid="f240f986-5bdd-42ea-bf8f-92c89102bfd0" x="1498" y="445" width="100" height="22" textAdjust="ScaleFont">
 				<expression><![CDATA[$P{p4_bmi48m}]]></expression>
 			</element>
-			<element kind="textField" blankWhenNull="true" uuid="3aceee28-836d-4546-8bb8-417cedc92bee" x="64" y="499" width="516" height="112" hTextAlign="Left" vTextAlign="Top" fontSize="14.0">
+			<element kind="textField" blankWhenNull="true" uuid="3aceee28-836d-4546-8bb8-417cedc92bee" x="64" y="499" width="516" height="112" hTextAlign="Left" vTextAlign="Top" fontSize="14.0" textAdjust="ScaleFont">
 				<expression><![CDATA[$P{p4_pConcern18m}]]></expression>
 			</element>
-			<element kind="textField" blankWhenNull="true" uuid="44c61e9d-fc0f-432f-bf49-b0195d603abe" x="596" y="499" width="516" height="112" hTextAlign="Left" vTextAlign="Top" fontSize="14.0">
+			<element kind="textField" blankWhenNull="true" uuid="44c61e9d-fc0f-432f-bf49-b0195d603abe" x="596" y="499" width="516" height="112" hTextAlign="Left" vTextAlign="Top" fontSize="14.0" textAdjust="ScaleFont">
 				<expression><![CDATA[$P{p4_pConcern24m}]]></expression>
 			</element>
-			<element kind="textField" blankWhenNull="true" uuid="9057cca0-be04-43c0-9dd4-010634cbabf7" x="1125" y="499" width="516" height="112" hTextAlign="Left" vTextAlign="Top" fontSize="14.0">
+			<element kind="textField" blankWhenNull="true" uuid="9057cca0-be04-43c0-9dd4-010634cbabf7" x="1125" y="499" width="516" height="112" hTextAlign="Left" vTextAlign="Top" fontSize="14.0" textAdjust="ScaleFont">
 				<expression><![CDATA[$P{p4_pConcern48m}]]></expression>
 			</element>
 			<element kind="image" uuid="d0765abe-d693-4fa1-aa55-6a82eacc78f2" x="72" y="645" width="20" height="24">
-				<expression><![CDATA[$P{p4_breastFeeding18mOk} != null ? $P{check_image} : ($P{p4_breastFeeding18mOkkConcerns} != null ? $P{cross_image} : null)]]></expression>
+				<expression><![CDATA[$P{p4_breastFeeding18mOk} != null ? $P{check_image} : ($P{p4_breastFeeding18mOkConcerns} != null ? $P{cross_image} : null)]]></expression>
 			</element>
 			<element kind="image" uuid="2af4738b-43e8-44cd-a6bf-ee4cce354976" x="72" y="665" width="20" height="24">
 				<expression><![CDATA[$P{p4_homoMilk18mOk} != null ? $P{check_image} : ($P{p4_homoMilk18mOkConcerns} != null ? $P{cross_image} : null)]]></expression>
@@ -418,10 +418,10 @@
 				<expression><![CDATA[$P{p4_independentSelfFeed18mOk} != null ? $P{check_image} : ($P{p4_independentSelfFeed18mOkConcerns} != null ? $P{cross_image} : null)]]></expression>
 			</element>
 			<element kind="image" uuid="2c705b6f-0816-4422-8bbb-3496ff5906f0" x="598" y="645" width="20" height="24">
-				<expression><![CDATA[$P{p4_breastFeeding24mOk} != null ? $P{check_image} : ($P{p4_breastFeeding24mOkkConcerns} != null ? $P{cross_image} : null)]]></expression>
+				<expression><![CDATA[$P{p4_breastFeeding24mOk} != null ? $P{check_image} : ($P{p4_breastFeeding24mOkConcerns} != null ? $P{cross_image} : null)]]></expression>
 			</element>
 			<element kind="image" uuid="d3099a9b-425f-4c8b-9a5b-057e69046bfa" x="913" y="645" width="20" height="24">
-				<expression><![CDATA[$P{p4_foodguide24mOk} != null ? $P{check_image} : ($P{p4_foodguide24mOkkConcerns} != null ? $P{cross_image} : null)]]></expression>
+				<expression><![CDATA[$P{p4_foodguide24mOk} != null ? $P{check_image} : ($P{p4_foodguide24mOkConcerns} != null ? $P{cross_image} : null)]]></expression>
 			</element>
 			<element kind="image" uuid="3e12f5ac-c77f-4b0b-822c-3a3451702286" x="598" y="668" width="20" height="24">
 				<expression><![CDATA[$P{p4_liquids24mOk} != null ? $P{check_image} : ($P{p4_liquids24mOkConcerns} != null ? $P{cross_image} : null)]]></expression>
@@ -591,7 +591,7 @@
 			<element kind="image" uuid="f3240545-8828-4211-babf-bfd9caa0dc65" x="899" y="1138" width="20" height="24">
 				<expression><![CDATA[$P{p4_noCoughMed24mOk} != null ? $P{check_image} : ($P{p4_noCoughMed24mOkConcerns} != null ? $P{cross_image} : null)]]></expression>
 			</element>
-			<element kind="textField" blankWhenNull="true" uuid="39686e2b-de34-4cde-930d-4fe89517227b" x="363" y="1286" width="207" height="22">
+			<element kind="textField" blankWhenNull="true" uuid="39686e2b-de34-4cde-930d-4fe89517227b" x="363" y="1286" width="207" height="22" textAdjust="ScaleFont">
 				<expression><![CDATA[$P{p4_nippisingattained}]]></expression>
 			</element>
 			<element kind="image" uuid="827d7daf-6ce8-407d-99cf-52f1793c5794" x="72" y="1325" width="20" height="24">
@@ -606,13 +606,13 @@
 			<element kind="image" uuid="d9e41909-c825-4fb3-860d-732f84f8f113" x="72" y="1363" width="20" height="24">
 				<expression><![CDATA[$P{p4_comfort18mOk} != null ? $P{check_image} : ($P{p4_comfort18mOkConcerns} != null ? $P{cross_image} : null)]]></expression>
 			</element>
-			<element kind="image" uuid="111d80c7-377c-45d3-b994-09450a55b678" x="72" y="1441" width="20" height="24">
+			<element kind="image" uuid="111d80c7-377c-45d3-b994-09450a55b678" x="72" y="1402" width="20" height="24">
 				<expression><![CDATA[$P{p4_points2body18mOk} != null ? $P{check_image} : ($P{p4_points2body18mOkConcerns} != null ? $P{cross_image} : null)]]></expression>
 			</element>
 			<element kind="image" uuid="67cff848-4ce3-4b8f-8780-c03db0cc7e37" x="72" y="1422" width="20" height="24">
 				<expression><![CDATA[$P{p4_getAttn18mOk} != null ? $P{check_image} : ($P{p4_getAttn18mOkConcerns} != null ? $P{cross_image} : null)]]></expression>
 			</element>
-			<element kind="image" uuid="6416178a-cb9f-4d87-923a-08d2e6600d38" x="72" y="1402" width="20" height="24">
+			<element kind="image" uuid="6416178a-cb9f-4d87-923a-08d2e6600d38" x="72" y="1441" width="20" height="24">
 				<expression><![CDATA[$P{p4_recsName18mOk} != null ? $P{check_image} : ($P{p4_recsName18mOkConcerns} != null ? $P{cross_image} : null)]]></expression>
 			</element>
 			<element kind="image" uuid="fb4528ac-d04d-4d7e-bb39-eebd0f333093" x="72" y="1460" width="20" height="24">
@@ -630,10 +630,10 @@
 			<element kind="image" uuid="5b227fb5-7372-4fce-a4ec-480965cdf096" x="72" y="1538" width="20" height="24">
 				<expression><![CDATA[$P{p4_4consonants18mOk} != null ? $P{check_image} : ($P{p4_4consonants18mOkConcerns} != null ? $P{cross_image} : null)]]></expression>
 			</element>
-			<element kind="image" uuid="8249864f-b8df-4c61-8e55-f1264b5d9b7b" x="72" y="1577" width="20" height="24">
+			<element kind="image" uuid="8249864f-b8df-4c61-8e55-f1264b5d9b7b" x="382" y="1577" width="20" height="24">
 				<expression><![CDATA[$P{p4_walksbackAlone18mOk} != null ? $P{check_image} : ($P{p4_walksbackAlone18mOkConcerns} != null ? $P{cross_image} : null)]]></expression>
 			</element>
-			<element kind="image" uuid="aed011b5-d781-44f0-9a00-c0da1220264f" x="382" y="1577" width="20" height="24">
+			<element kind="image" uuid="aed011b5-d781-44f0-9a00-c0da1220264f" x="72" y="1577" width="20" height="24">
 				<expression><![CDATA[$P{p4_feedsSelf18mOk} != null ? $P{check_image} : ($P{p4_feedsSelf18mOkConcerns} != null ? $P{cross_image} : null)]]></expression>
 			</element>
 			<element kind="image" uuid="7d43e52e-7d7e-4802-a35e-fe9a61484179" x="72" y="1616" width="20" height="24">
@@ -780,10 +780,10 @@
 			<element kind="image" uuid="2b44fcf0-adcf-45b0-ad20-086077905c1f" x="1431" y="1683" width="20" height="24">
 				<expression><![CDATA[$P{p4_teeth48mOk} != null ? $P{check_image} : ($P{p4_teeth48mOkConcerns} != null ? $P{cross_image} : null)]]></expression>
 			</element>
-			<element kind="image" uuid="bcb2d0a6-e038-4290-923a-c3b482c3860d" x="1431" y="1702" width="20" height="24">
+			<element kind="image" uuid="bcb2d0a6-e038-4290-923a-c3b482c3860d" x="1131" y="1702" width="20" height="24">
 				<expression><![CDATA[$P{p4_eyes48mOk} != null ? $P{check_image} : ($P{p4_eyes48mOkConcerns} != null ? $P{cross_image} : null)]]></expression>
 			</element>
-			<element kind="image" uuid="9dad060a-f73e-4052-ad5b-a6c8cc3183af" x="1131" y="1702" width="20" height="24">
+			<element kind="image" uuid="9dad060a-f73e-4052-ad5b-a6c8cc3183af" x="1431" y="1702" width="20" height="24">
 				<expression><![CDATA[$P{p4_hearing48mOk} != null ? $P{check_image} : ($P{p4_hearing48mOkConcerns} != null ? $P{cross_image} : null)]]></expression>
 			</element>
 			<element kind="image" uuid="240c879f-3061-48b0-95bb-ef2d65ab16e7" x="1131" y="1722" width="20" height="24">
@@ -792,13 +792,13 @@
 			<element kind="image" uuid="42629318-e529-4085-a453-6e1b0979f1c0" x="1131" y="1741" width="20" height="24">
 				<expression><![CDATA[$P{p4_tonsilSize48mOk} != null ? $P{check_image} : ($P{p4_tonsilSize48mOkConcerns} != null ? $P{cross_image} : null)]]></expression>
 			</element>
-			<element kind="textField" blankWhenNull="true" uuid="7b5d7e97-ab66-41de-acbe-69e1351a4090" x="64" y="1800" width="517" height="91" hTextAlign="Left" vTextAlign="Top" fontSize="12.0">
+			<element kind="textField" blankWhenNull="true" uuid="7b5d7e97-ab66-41de-acbe-69e1351a4090" x="64" y="1800" width="517" height="91" hTextAlign="Left" vTextAlign="Top" fontSize="12.0" textAdjust="ScaleFont">
 				<expression><![CDATA[$P{p4_problems18m}]]></expression>
 			</element>
-			<element kind="textField" blankWhenNull="true" uuid="e91b4a3d-8498-4126-8120-e5422f7df4eb" x="594" y="1800" width="517" height="91" hTextAlign="Left" vTextAlign="Top" fontSize="12.0">
+			<element kind="textField" blankWhenNull="true" uuid="e91b4a3d-8498-4126-8120-e5422f7df4eb" x="594" y="1800" width="517" height="91" hTextAlign="Left" vTextAlign="Top" fontSize="12.0" textAdjust="ScaleFont">
 				<expression><![CDATA[$P{p4_problems24m}]]></expression>
 			</element>
-			<element kind="textField" blankWhenNull="true" uuid="f7f9b5c5-fa25-49d3-b95f-d5865a4742c3" x="1125" y="1800" width="517" height="91" hTextAlign="Left" vTextAlign="Top" fontSize="12.0">
+			<element kind="textField" blankWhenNull="true" uuid="f7f9b5c5-fa25-49d3-b95f-d5865a4742c3" x="1125" y="1800" width="517" height="91" hTextAlign="Left" vTextAlign="Top" fontSize="12.0" textAdjust="ScaleFont">
 				<expression><![CDATA[$P{p4_problems48m}]]></expression>
 			</element>
 			<element kind="image" uuid="3d3fc2c3-a74c-4f90-a969-a1859cbc41e1" x="72" y="1935" width="20" height="24">
@@ -807,13 +807,13 @@
 			<element kind="image" uuid="5069869e-ab37-4d3a-b9e5-11d490ec7885" x="456" y="1935" width="20" height="24">
 				<expression><![CDATA[$P{p4_BloodLeadOk} != null ? $P{check_image} : ($P{p4_BloodLeadOkConcerns} != null ? $P{cross_image} : null)]]></expression>
 			</element>
-			<element kind="textField" blankWhenNull="true" uuid="68dd7be5-de3a-42dc-b806-672487d1096d" x="70" y="2010" width="501" height="31">
+			<element kind="textField" blankWhenNull="true" uuid="68dd7be5-de3a-42dc-b806-672487d1096d" x="70" y="2010" width="501" height="31" textAdjust="ScaleFont">
 				<expression><![CDATA[$P{p4_signature18m}]]></expression>
 			</element>
-			<element kind="textField" blankWhenNull="true" uuid="390c62a9-1186-45ef-9e98-dbb9b12092b5" x="604" y="2010" width="501" height="31">
+			<element kind="textField" blankWhenNull="true" uuid="390c62a9-1186-45ef-9e98-dbb9b12092b5" x="604" y="2010" width="501" height="31" textAdjust="ScaleFont">
 				<expression><![CDATA[$P{p4_signature24m}]]></expression>
 			</element>
-			<element kind="textField" blankWhenNull="true" uuid="2ac96268-d3da-4771-94bd-65df4e10f5d4" x="1132" y="2010" width="501" height="31">
+			<element kind="textField" blankWhenNull="true" uuid="2ac96268-d3da-4771-94bd-65df4e10f5d4" x="1132" y="2010" width="501" height="31" textAdjust="ScaleFont">
 				<expression><![CDATA[$P{p4_signature48m}]]></expression>
 			</element>
 		</band>

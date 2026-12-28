@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "7c777fed3e3ab077d00d2ecaeb329559a045f0c7",
+  "comparisonSha256": "6c7d7b013152487a2be7833f7f0ba8d012dc6a7d9fd8e6a01565658963ac7b7c",
+  "baselineCommit": "797334c31d9ed622ab288cc7fc13ffb9cdeb8caa",
+  "baselineSourceTree": "7c777fed3e3ab077d00d2ecaeb329559a045f0c7",
+  "baselineReportSha256": "9ad3044c3419cdfeb1b17c7f64f6a3666f2806a393cd6c890911b4cc9de2c1e6",
+  "baselineLane": "Focused Rx medication list: RxUniquePrescriptions unit and integration, RxPrescriptionPatientIsolation and FlowSheetDrug2Action (JDK 25, JaCoCo 0.8.16)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/data/RxInformation.java": {
+      "executableLines": 17,
+      "lines": 47.05882352941177,
+      "instructions": 51.64835164835165,
+      "branches": 50.0,
+      "sourceBlob": "c3e1542802633a949edd8bb711778f290a56606b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": {
+      "executableLines": 1486,
+      "lines": 27.72543741588156,
+      "instructions": 24.609000957548677,
+      "branches": 16.867469879518072,
+      "sourceBlob": "3bdf609307d09a9de3f92290e5c0a913cc45273b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/UniqueMedicationList.java": {
+      "executableLines": 44,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 92.0,
+      "sourceBlob": "bc7328471527c983096420b51b3e75b0a02a50da"
+    }
+  }
+}

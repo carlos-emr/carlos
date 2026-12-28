@@ -54,8 +54,8 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
  * Turns an Ontario MOH EDT response report (ES error summary or OU outside use) into an HTML
  * fragment for the legacy report page, using the bundled {@code ES.xsl} or {@code OU.xsl}.
  *
- * <p>The transform used to run in the browser through {@code XSLTProcessor}, which Chromium 161
- * removed, so the page showed only its error banner (#7425). It now runs here.</p>
+ * <p>The transform runs here because browsers are removing {@code XSLTProcessor}: Chrome turned it
+ * off with version 158 (#7425).</p>
  *
  * <p>The report file comes from the MOH inbox, outside CARLOS, so it is parsed with the
  * document type refused and secure processing on: no entity or DTD is ever read. Its root must
@@ -63,9 +63,9 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
  * only with {@code xsl:value-of}, and the HTML output method escapes every one of them, so
  * markup-like text in a report is shown as text.</p>
  *
- * <p>The result is the content of the stylesheet's {@code <body>}, ready to place inside an
- * element of the page. Any failure gives an empty result and a fixed log line that never
- * carries report content (the report holds patient data).</p>
+ * <p>The result is the content of the stylesheet's {@code <body>}, or its whole root element when it
+ * writes no body, ready to place inside an element of the page. Any failure gives an empty result
+ * and a fixed log line that never carries report content (the report holds patient data).</p>
  *
  * @since 2026-12-21
  */
@@ -97,7 +97,7 @@ public final class BillingMohReportHtmlComposer {
             if (!ROOT_ELEMENT.equals(report.getDocumentElement().getNodeName())) {
                 return refuse("the report's root element is not REPORT");
             }
-            String html = bodyContent(transform(report, stylesheet));
+            String html = fragment(transform(report, stylesheet));
             return html.isBlank() ? refuse("the transform produced no content") : Optional.of(html);
         } catch (Exception e) {
             // The exception text can quote the report, so only its type is logged.
@@ -176,13 +176,15 @@ public final class BillingMohReportHtmlComposer {
         return (Document) result.getNode();
     }
 
-    /** Serializes the children of the result's {@code <body>} (or of its root) as HTML. */
-    private static String bodyContent(Document html) throws TransformerException {
-        Node container = html.getElementsByTagName("body").item(0);
-        if (container == null) {
-            container = html.getDocumentElement();
-        }
-        if (container == null) {
+    /**
+     * Serializes the content of the result's {@code <body>} as HTML, or the root element itself when there is no
+     * body: the root of the bundled stylesheets carries the class of the report's base style. Markup without any
+     * text gives an empty string, so that a report with nothing to show is not displayed as a blank page.
+     */
+    private static String fragment(Document html) throws TransformerException {
+        Node body = html.getElementsByTagName("body").item(0);
+        Node container = body == null ? html.getDocumentElement() : body;
+        if (container == null || container.getTextContent().isBlank()) {
             return "";
         }
         Transformer serializer = transformerFactory().newTransformer();
@@ -190,9 +192,13 @@ public final class BillingMohReportHtmlComposer {
         serializer.setOutputProperty(OutputKeys.INDENT, "no");
         serializer.setOutputProperty(OutputKeys.OMIT_XML_DECLARATION, "yes");
         StringWriter out = new StringWriter();
-        NodeList children = container.getChildNodes();
-        for (int i = 0; i < children.getLength(); i++) {
-            serializer.transform(new DOMSource(children.item(i)), new StreamResult(out));
+        if (body == null) {
+            serializer.transform(new DOMSource(container), new StreamResult(out));
+        } else {
+            NodeList children = body.getChildNodes();
+            for (int i = 0; i < children.getLength(); i++) {
+                serializer.transform(new DOMSource(children.item(i)), new StreamResult(out));
+            }
         }
         return out.toString().trim();
     }

@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.demographic.cdsimport.service;
 
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsImportException;
+import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionState;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsImportStatementWaits;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsImportUnitContext;
 
@@ -84,6 +85,19 @@ public class CdsImportLedgerService {
     /** Run states that end by releasing the maintenance window, and record that release. */
     private static final Set<String> RELEASE_STATES =
             Set.of("COMPLETE", "DRY_RUN_COMPLETE", "ABANDONED");
+
+    /**
+     * Stopped states in which an explicit cancel also releases the maintenance window, once the
+     * run is proven to have written nothing. {@code RECONCILIATION_REQUIRED} never qualifies:
+     * what such a run wrote is unknown.
+     */
+    private static final Set<String> CANCELLED_RELEASE_STATES =
+            Set.of(
+                    "REVIEW_REQUIRED",
+                    "FAILED_BEFORE_WRITE",
+                    "CANCELLED_BEFORE_WRITE",
+                    "DRY_RUN_INCOMPLETE",
+                    "INCOMPLETE");
     static final Set<String> COMPLETE_PATIENT =
             Set.of("COMPLETE", "COMPLETE_WITH_NONLOSSY_WARNINGS", "ALREADY_COMPLETE");
     static final Set<String> FINAL_PATIENT =
@@ -1788,7 +1802,8 @@ public class CdsImportLedgerService {
         value.put("cancelRequested", run.isCancelRequested());
         value.put("lastCheckpoint", run.getUpdatedAt().toString());
         boolean delivered = "DELIVERED".equals(run.getReportState());
-        String releaseState = summaryReleaseState(run, diagnosticSummary);
+        boolean maintenanceActive = maintenanceActive();
+        String releaseState = summaryReleaseState(run, diagnosticSummary, maintenanceActive);
         boolean releasePending = !Set.of("NOT_APPLICABLE", "RELEASED").contains(releaseState);
         boolean cleanupComplete = "COMPLETE".equals(run.getCleanupState()) && !releasePending;
         boolean clinicalComplete = !run.isDryRun() && "COMPLETE".equals(run.getState());
@@ -1807,6 +1822,9 @@ public class CdsImportLedgerService {
                         .contains(run.getState());
         value.put("maintenanceReleasePending", releasePending);
         value.put("maintenanceReleaseState", releaseState);
+        // Whether CARLOS is closed for clinical use now, whichever run closed it: a stopped run
+        // with nothing outstanding of its own must not read as if CARLOS were open.
+        value.put("maintenanceActive", maintenanceActive);
         value.put("reportState", run.getReportState());
         value.put(
                 "cleanupState",
@@ -1842,11 +1860,38 @@ public class CdsImportLedgerService {
     private String summaryReleaseState(
             CdsImportRun run,
             io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsImportDiagnosticSummaryDto
-                    diagnostics) {
-        if (!RELEASE_STATES.contains(run.getState())) return "NOT_APPLICABLE";
+                    diagnostics,
+            boolean maintenanceActive) {
+        if (!releasesMaintenance(run)) return "NOT_APPLICABLE";
         if (diagnostics.releaseFailures() > 0) return "REQUIRES_RECONCILIATION";
         if (diagnostics.releaseDeferred() > 0) return "RELEASE_DEFERRED";
-        return diagnostics.releasePending() > 0 ? "RELEASE_PENDING" : "RELEASED";
+        if (diagnostics.releasePending() > 0) return "RELEASE_PENDING";
+        return RELEASE_STATES.contains(run.getState()) || !maintenanceActive
+                ? "RELEASED"
+                : "NOT_APPLICABLE";
+    }
+
+    private static boolean releasesMaintenance(CdsImportRun run) {
+        return RELEASE_STATES.contains(run.getState())
+                || run.isCancelRequested() && CANCELLED_RELEASE_STATES.contains(run.getState());
+    }
+
+    private boolean maintenanceActive() {
+        CdsImportAdmission window = admission.get(CdsJdbcAdmissionState.ROW);
+        return window != null && window.isMaintenanceActive();
+    }
+
+    /** A resume that arrived during a cancelled run's release takes the run over; it wins. */
+    private static boolean releaseSuperseded(CdsImportRun run) {
+        return run.isResumeRequested() && !releasesMaintenance(run);
+    }
+
+    /** How a release diagnostic names what ended the run. */
+    private static String releaseSubject(CdsImportRun run) {
+        if (ABANDONED.equals(run.getState())) return "The import was abandoned";
+        return RELEASE_STATES.contains(run.getState())
+                ? "Clinical processing completed"
+                : "The import was cancelled before any clinical data was saved";
     }
 
     public void stage(String runId, String stage) {
@@ -2388,7 +2433,8 @@ public class CdsImportLedgerService {
         write(
                 () -> {
                     CdsImportRun run = lockOperational(runId, epoch);
-                    if (!RELEASE_STATES.contains(run.getState()))
+                    if (releaseSuperseded(run)) return null;
+                    if (!releasesMaintenance(run))
                         throw new CdsImportException("CLINICAL_COMPLETION_REQUIRED");
                     if (!maintenanceReleaseFailed(run))
                         addDiagnostic(
@@ -2399,11 +2445,9 @@ public class CdsImportLedgerService {
                                 MAINTENANCE_RELEASE_CODE,
                                 "MAINTENANCE",
                                 null,
-                                (ABANDONED.equals(run.getState())
-                                                ? "The import was abandoned, but reopening"
-                                                : "Clinical processing completed, but reopening")
-                                        + " clinical access requires verified maintenance"
-                                        + " recovery",
+                                releaseSubject(run)
+                                        + ", but reopening clinical access requires verified"
+                                        + " maintenance recovery",
                                 protectedEvidence,
                                 false);
                     run.setCleanupState("FAILED");
@@ -2430,11 +2474,9 @@ public class CdsImportLedgerService {
                     MAINTENANCE_PENDING_CODE,
                     "MAINTENANCE",
                     null,
-                    (ABANDONED.equals(run.getState())
-                                    ? "The import was abandoned; the maintenance owner's durable"
-                                            + " release still requires verification"
-                                    : "Clinical processing completed; the maintenance owner's"
-                                            + " durable release still requires verification"),
+                    releaseSubject(run)
+                            + "; the maintenance owner's durable release still requires"
+                            + " verification",
                     null,
                     false);
         run.setCleanupState("PENDING");
@@ -2482,7 +2524,7 @@ public class CdsImportLedgerService {
     }
 
     private String maintenanceReleaseState(CdsImportRun run) {
-        if (!RELEASE_STATES.contains(run.getState())) return "NOT_APPLICABLE";
+        if (!releasesMaintenance(run)) return "NOT_APPLICABLE";
         if (maintenanceReleaseFailed(run)) return "REQUIRES_RECONCILIATION";
         if (!diagnostics
                 .unresolvedOperationalCode(run.getId(), MAINTENANCE_DEFERRED_CODE, 1)
@@ -2500,6 +2542,7 @@ public class CdsImportLedgerService {
         write(
                 () -> {
                     CdsImportRun run = lockOperational(runId, epoch);
+                    if (releaseSuperseded(run)) return null;
                     if (!maintenanceReleasePending(run))
                         throw new CdsImportException("MAINTENANCE_RELEASE_NOT_PENDING");
                     if (diagnostics
@@ -2513,11 +2556,8 @@ public class CdsImportLedgerService {
                                 MAINTENANCE_DEFERRED_CODE,
                                 "MAINTENANCE",
                                 null,
-                                (ABANDONED.equals(run.getState())
-                                                ? "The import was abandoned; operational release"
-                                                        + " is deferred: "
-                                                : "Clinical processing completed; operational"
-                                                        + " release is deferred: ")
+                                releaseSubject(run)
+                                        + "; operational release is deferred: "
                                         + reason,
                                 null,
                                 false);
@@ -2534,31 +2574,37 @@ public class CdsImportLedgerService {
         while (write(
                 () -> {
                     CdsImportRun run = lockOperational(runId, epoch);
-                    if (!RELEASE_STATES.contains(run.getState()))
+                    if (releaseSuperseded(run)) return false;
+                    if (!releasesMaintenance(run))
                         throw new CdsImportException("CLINICAL_COMPLETION_REQUIRED");
-                    List<CdsImportDiagnostic> page = new ArrayList<>();
-                    for (String code :
-                            List.of(
-                                    MAINTENANCE_RELEASE_CODE,
-                                    MAINTENANCE_PENDING_CODE,
-                                    MAINTENANCE_DEFERRED_CODE,
-                                    MAINTENANCE_RETRY_CODE)) {
-                        if (page.size() < 200)
-                            page.addAll(
-                                    diagnostics.unresolvedOperationalCode(
-                                            runId, code, 200 - page.size()));
-                    }
-                    for (CdsImportDiagnostic diagnostic : page) diagnostic.setResolved(true);
+                    boolean resolved = resolveReleaseDiagnostics(runId);
                     if (MAINTENANCE_RELEASE_CODE.equals(run.getSafeErrorCode()))
                         run.setSafeErrorCode(null);
                     run.setCleanupState("PENDING");
                     run.setReportState("PENDING");
                     touch(run);
                     event(run, null, "MAINTENANCE_RELEASE_VERIFIED");
-                    return !page.isEmpty();
+                    return resolved;
                 })) {
             /* Normally one row; retain bounded recovery even after repeated historical owner failures. */
         }
+    }
+
+    /** One bounded page of the run's outstanding release diagnostics; whether there were any. */
+    private boolean resolveReleaseDiagnostics(String runId) {
+        List<CdsImportDiagnostic> page = new ArrayList<>();
+        for (String code :
+                List.of(
+                        MAINTENANCE_RELEASE_CODE,
+                        MAINTENANCE_PENDING_CODE,
+                        MAINTENANCE_DEFERRED_CODE,
+                        MAINTENANCE_RETRY_CODE)) {
+            if (page.size() < 200)
+                page.addAll(
+                        diagnostics.unresolvedOperationalCode(runId, code, 200 - page.size()));
+        }
+        for (CdsImportDiagnostic diagnostic : page) diagnostic.setResolved(true);
+        return !page.isEmpty();
     }
 
     /** Reporting diagnostics retain exact epoch fencing after clinical admission has been released. */
@@ -2809,6 +2855,8 @@ public class CdsImportLedgerService {
             touch(run);
             return;
         }
+        // The run imports again, so an earlier cancel no longer asks for CARLOS to be reopened.
+        if (!RELEASE_STATES.contains(run.getState())) resolveReleaseDiagnostics(run.getId());
         run.setCancelRequested(false);
         run.setReportState("PENDING");
         run.setCleanupState("PENDING");
@@ -3233,7 +3281,72 @@ public class CdsImportLedgerService {
                         .contains(run.getState()))
             run.setState(
                     run.getExecutionDigest() == null ? "CANCELLED_BEFORE_WRITE" : "INCOMPLETE");
+        requestCancelledRelease(run);
         touch(run);
+    }
+
+    /**
+     * A stopped import keeps CARLOS closed because its operator may still resume it. An explicit
+     * cancel ends that, so for a run that wrote nothing it asks for the same verified release a
+     * finished run gets. A run with a held chart, or any written or already complete record,
+     * keeps CARLOS closed until it completes or is abandoned.
+     */
+    private void requestCancelledRelease(CdsImportRun run) {
+        if (RELEASE_STATES.contains(run.getState()) || !releasesMaintenance(run)) return;
+        if (!maintenanceActive()) {
+            // Another import opened CARLOS since an earlier request was put off. An attempt takes
+            // the window first, so asking again would close CARLOS for everybody.
+            resolveReleaseDiagnostics(run.getId());
+            if (MAINTENANCE_RELEASE_CODE.equals(run.getSafeErrorCode())) run.setSafeErrorCode(null);
+            return;
+        }
+        if (patients.heldForRun(run.getId()) != 0
+                || units.countState(run.getId(), null, "COMMITTED") != 0
+                || units.countState(run.getId(), null, "ALREADY_COMPLETE") != 0) return;
+        awaitMaintenanceRelease(run);
+        if (diagnostics
+                .unresolvedOperationalCode(run.getId(), MAINTENANCE_RETRY_CODE, 1)
+                .isEmpty())
+            addDiagnostic(
+                    run.getId(),
+                    null,
+                    null,
+                    "INFO",
+                    MAINTENANCE_RETRY_CODE,
+                    "MAINTENANCE",
+                    null,
+                    "An authorized operator cancelled the import before any clinical data was"
+                            + " saved and asked for clinical access to be reopened; the request"
+                            + " remains durable across worker restart",
+                    null,
+                    false);
+    }
+
+    /**
+     * Whether a cancelled run still waits for the release attempt its cancel asked for. A cancel
+     * that reached the run while a worker had it is honoured here, once that worker has stopped.
+     * After any attempt, also a verified one, only another cancel asks again: a run that still
+     * delivers its reports must not open CARLOS when a later import has closed it.
+     */
+    boolean cancelledReleaseRequested(String runId) {
+        return write(
+                () -> {
+                    CdsImportRun run = requiredRun(runId, true);
+                    if (RELEASE_STATES.contains(run.getState())) return false;
+                    if (!maintenanceReleasePending(run) && !cancelAnswered(runId))
+                        requestCancelledRelease(run);
+                    return maintenanceReleasePending(run)
+                            && !diagnostics
+                                    .unresolvedOperationalCode(runId, MAINTENANCE_RETRY_CODE, 1)
+                                    .isEmpty();
+                });
+    }
+
+    private boolean cancelAnswered(String runId) {
+        CdsImportEvent released = events.latest(runId, "MAINTENANCE_RELEASE_VERIFIED");
+        if (released == null) return false;
+        CdsImportEvent asked = events.latest(runId, "CANCEL_REQUESTED");
+        return asked == null || released.getId() > asked.getId();
     }
 
     /** Explicit accounted preflight disposition; never turns an unstarted patient into clean completion. */

@@ -60,6 +60,14 @@ public class HCValidationResult {
     public HCValidationResult() {
     }
 
+    /**
+     * Whether the card was checked at all. The Ministry gives every card it checks a response code. A service that
+     * refuses the clinic's login or cannot be reached gives none, and that says nothing about the card.
+     */
+    public boolean isChecked() {
+        return responseCode != null;
+    }
+
     public boolean isValid() {
 
         if (responseCode == null) {
@@ -72,6 +80,8 @@ public class HCValidationResult {
     /**
      * A two character representation of the validation response code for given health number and/or version code
      * Response code is mandatory field and is returned for each validation request submitted.
+     *
+     * @return the code, or null when the card was not checked
      */
     public String getResponseCode() {
         return responseCode;

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/RaImportPaymentDateLocks.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 83,
-    "lines": 72.29,
-    "instructions": 78.88,
-    "branches": 72.22222222222223,
-    "sourceBlob": "a04b1458bd15297e025c94d21fc0fc466e26a708"
+    "executableLines": 89,
+    "lines": 91.01123595505618,
+    "instructions": 91.53605015673982,
+    "branches": 86.84210526315789,
+    "sourceBlob": "35167d04e33b09400c4c582627a32bbc246c27c8"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "16e62c66ea1630d7044d5cbb67bed5a67b408fa3c553edba4c9d76453500bcc6"
 }

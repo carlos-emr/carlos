@@ -495,6 +495,13 @@ EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManage
                                                       data-note-action="client" data-url="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/demographic/DemographicEdit?demographic_no=<%= SafeEncode.forUriComponent(note.getLocation()) %>">client</a>
             </div>
             <%
+                    if (note.hasNewerRevision()) {
+            %>
+            <div class="group-note-newer-version" style="background-color:#33FFCC; text-align:right">
+                <fmt:message key="encounter.groupNote.newerVersion.msg"/>
+            </div>
+            <%
+                    }
                 }
 
                 if (!note.isDocument() && !note.isCpp() && !note.isEformData() && !note.isEncounterForm() && !note.isInvoice() && !note.isEmailNote()) {
@@ -618,13 +625,13 @@ EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManage
                 }
                 String winName = formEntry.getNote().trim() + demographicNo + createdDate;
                 int hash = Math.abs(winName.hashCode());
-                String url = request.getContextPath()
-                        + "/form/forwardshortcutname?formname=" + SafeEncode.forUriComponent(formEntry.getNote())
-                        + "&demographic_no=" + SafeEncode.forUriComponent(demographicNo)
-                        + "&formId=" + SafeEncode.forUriComponent(String.valueOf(formEntry.getNoteId()));
+                String url = request.getContextPath() + formEntry.getLinkInfo();
             %>
             <div class="view-links"
                  style="<%=(note.isDocument()||note.isCpp()||note.isEformData()||note.isEncounterForm()||note.isInvoice())?(bgColour):""%>">
+                <% if (formEntry.getProblem() != null) { %>
+                <i class="fa-solid fa-triangle-exclamation" role="img" aria-label="<carlos:encode value='<%= formEntry.getProblem() %>' context="htmlAttribute"/>" title="<carlos:encode value='<%= formEntry.getProblem() %>' context="htmlAttribute"/>"></i>
+                <% } %>
                 <a class="links" title="<fmt:message key="encounter.view.eformView"/>" id="view<%=globalNoteId%>"
                    href="#" data-note-action="form" data-url="<carlos:encode value='<%= url %>' context="htmlAttribute"/>" data-window="<%=hash%>started"><fmt:message key="encounter.view"/></a>
             </div>

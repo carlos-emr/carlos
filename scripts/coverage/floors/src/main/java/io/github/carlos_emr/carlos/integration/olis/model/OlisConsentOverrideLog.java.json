@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/model/OlisConsentOverrideLog.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 45,
-    "lines": 62.22,
-    "instructions": 50.44,
+    "executableLines": 52,
+    "lines": 94.23076923076923,
+    "instructions": 88.15789473684211,
     "branches": 100.0,
-    "sourceBlob": "71ebf7f7add04483fde5dbc51f6c2454f5daddc7"
+    "sourceBlob": "f873ee58ea8142004f6874d4def17a63c025bf98"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

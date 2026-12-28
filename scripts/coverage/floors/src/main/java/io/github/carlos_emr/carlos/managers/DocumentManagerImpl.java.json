@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/managers/DocumentManagerImpl.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 257,
-    "lines": 88.0952380952381,
+    "executableLines": 96,
+    "lines": 88.54166666666667,
     "instructions": 92.05020920502092,
     "branches": 100.0,
-    "sourceBlob": "05b177100c5becc75473892e10e1f56de7375e58"
+    "sourceBlob": "8174206776e9d560915016003f63156144659493"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

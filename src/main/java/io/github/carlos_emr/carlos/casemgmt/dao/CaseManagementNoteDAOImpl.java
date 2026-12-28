@@ -41,8 +41,10 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.GregorianCalendar;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import java.util.Arrays;
@@ -224,6 +226,19 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
             }
         }
         return result;
+    }
+
+    @Override
+    public Set<Long> getSupersededNoteIds(Collection<Long> noteIds) {
+        Set<Long> superseded = new HashSet<>();
+        List<Long> ids = noteIds.stream().distinct().toList();
+        for (int start = 0; start < ids.size(); start += TIMELINE_BATCH_SIZE) {
+            superseded.addAll(entityManager().createQuery("select n.id from CaseManagementNote n where n.id in :ids"
+                            + " and n.uuid <> '' and exists (select later.id from CaseManagementNote later"
+                            + " where later.uuid = n.uuid and later.demographic_no = n.demographic_no and later.id > n.id)", Long.class)
+                    .setParameter("ids", ids.subList(start, Math.min(start + TIMELINE_BATCH_SIZE, ids.size()))).getResultList());
+        }
+        return superseded;
     }
 
     @SuppressWarnings("unchecked")
@@ -417,19 +432,19 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
         return (List<CaseManagementNote>) q.getResultList();
     }
 
-    // This was created by OSCAR. if all notes' UUID are same like null, it will
-    // only get one note.
+    // A revision can move a note to another patient. Find the latest ID across the entire
+    // UUID chain before filtering by patient, or a superseded note reappears on the old chart.
     @SuppressWarnings("unchecked")
     @Override
     public List<CaseManagementNote> getNotesByDemographic(String demographic_no) {
-        String hql = "select cmn from CaseManagementNote cmn where cmn.demographic_no = ?1 and cmn.id = (select max(cmn2.id) from CaseManagementNote cmn2 where cmn2.demographic_no = cmn.demographic_no and cmn2.uuid = cmn.uuid) order by cmn.observation_date";
+        String hql = "select cmn from CaseManagementNote cmn where cmn.demographic_no = ?1 and cmn.id = (select max(cmn2.id) from CaseManagementNote cmn2 where cmn2.uuid = cmn.uuid) order by cmn.observation_date";
         return (List<CaseManagementNote>) JpqlQueryHelper.find(entityManager(), hql, demographic_no);
     }
 
     @Override
     public List<CaseManagementNote> getNotesByDemographicSince(String demographic_no, Date date) {
         if (demographic_no == null || date == null) return Collections.emptyList();
-        String hql = "select cmn from CaseManagementNote cmn where cmn.demographic_no = ?1 and cmn.update_date > ?2 and cmn.locked = false and cmn.id = (select max(cmn2.id) from CaseManagementNote cmn2 where cmn2.demographic_no = cmn.demographic_no and cmn2.uuid = cmn.uuid) order by cmn.observation_date";
+        String hql = "select cmn from CaseManagementNote cmn where cmn.demographic_no = ?1 and cmn.update_date > ?2 and cmn.locked = false and cmn.id = (select max(cmn2.id) from CaseManagementNote cmn2 where cmn2.uuid = cmn.uuid) order by cmn.observation_date";
         return (List<CaseManagementNote>) JpqlQueryHelper.find(entityManager(), hql, demographic_no, date);
     }
 
@@ -463,7 +478,7 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
                 from CaseManagementNote cmn
                 where cmn.demographic_no = ?1 and cmn.signed = ?2
                   and (cmn.uuid is null or trim(cmn.uuid) = ''
-                    or cmn.id = (select max(revision.id) from CaseManagementNote revision where revision.demographic_no = cmn.demographic_no and revision.uuid = cmn.uuid))
+                    or cmn.id = (select max(revision.id) from CaseManagementNote revision where revision.uuid = cmn.uuid))
                 order by cmn.update_date desc, cmn.id desc
                 """;
         return (List<Map<String, Object>>) JpqlQueryHelper.find(entityManager(), hql, demographic_no, false);
@@ -472,7 +487,7 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
     @SuppressWarnings("unchecked")
     @Override
     public List<CaseManagementNote> getNotesByDemographic(String demographic_no, Integer maxNotes) {
-        String hql = "select cmn from CaseManagementNote cmn where cmn.demographic_no = ?1 and cmn.id = (select max(cmn2.id) from CaseManagementNote cmn2 where cmn2.demographic_no = cmn.demographic_no and cmn2.uuid = cmn.uuid) order by cmn.observation_date desc";
+        String hql = "select cmn from CaseManagementNote cmn where cmn.demographic_no = ?1 and cmn.id = (select max(cmn2.id) from CaseManagementNote cmn2 where cmn2.uuid = cmn.uuid) order by cmn.observation_date desc";
         return (List<CaseManagementNote>) JpqlQueryHelper.findWithLimit(entityManager(), hql, maxNotes, demographic_no);
     }
 
@@ -487,7 +502,7 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
 
         if (issues.length > 1) {
             List<Long> issueIdList = parseIssueIds(issues);
-            String hql = "select cmn from CaseManagementNote cmn join cmn.issues i where i.issue_id in (:issueIds) and cmn.demographic_no = :demoNo and cmn.archived = false and cmn.id = (select max(cmn2.id) from CaseManagementNote cmn2 where cmn2.demographic_no = cmn.demographic_no and cmn.uuid = cmn2.uuid) ORDER BY cmn.position, cmn.observation_date desc";
+            String hql = "select cmn from CaseManagementNote cmn join cmn.issues i where i.issue_id in (:issueIds) and cmn.demographic_no = :demoNo and cmn.archived = false and cmn.id = (select max(cmn2.id) from CaseManagementNote cmn2 where cmn.uuid = cmn2.uuid) ORDER BY cmn.position, cmn.observation_date desc";
             Map<String, Object> params = new HashMap<>();
             params.put("issueIds", issueIdList);
             params.put("demoNo", demographic_no);
@@ -524,7 +539,7 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
         }
 
         List<Long> issueIdList = parseIssueIds(issueIds);
-        String hql = "select cmn from CaseManagementNote cmn join cmn.issues i where i.issue_id in (:issueIds) and cmn.demographic_no = :demoNo and cmn.id = (select max(cmn2.id) from CaseManagementNote cmn2 where cmn2.demographic_no = cmn.demographic_no and cmn.uuid = cmn2.uuid) order by cmn.observation_date desc";
+        String hql = "select cmn from CaseManagementNote cmn join cmn.issues i where i.issue_id in (:issueIds) and cmn.demographic_no = :demoNo and cmn.id = (select max(cmn2.id) from CaseManagementNote cmn2 where cmn.uuid = cmn2.uuid) order by cmn.observation_date desc";
         Map<String, Object> params = new HashMap<>();
         params.put("issueIds", issueIdList);
         params.put("demoNo", demographic_no);
@@ -539,7 +554,7 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
         }
 
         List<Long> issueIdList = parseIssueIds(issueIds);
-        String hql = "select cmn from CaseManagementNote cmn join cmn.issues i where i.issue_id in (:issueIds) and cmn.demographic_no = :demoNo and cmn.id = (select max(cmn2.id) from CaseManagementNote cmn2 where cmn2.demographic_no = cmn.demographic_no and cmn.uuid = cmn2.uuid)";
+        String hql = "select cmn from CaseManagementNote cmn join cmn.issues i where i.issue_id in (:issueIds) and cmn.demographic_no = :demoNo and cmn.id = (select max(cmn2.id) from CaseManagementNote cmn2 where cmn.uuid = cmn2.uuid)";
         Map<String, Object> params = new HashMap<>();
         params.put("issueIds", issueIdList);
         params.put("demoNo", demographic_no);
@@ -927,7 +942,9 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
         }
         List<CaseManagementNote> mostRecents = new ArrayList<CaseManagementNote>(uuids.size());
         for (String uuid : uuids) {
-            mostRecents.add(uuid == null ? null : byUuid.get(uuid));
+            // MariaDB can group differently cased UUIDs under a spelling other than the one
+            // returned by DISTINCT. Resolve only those misses using the database's collation.
+            mostRecents.add(uuid == null ? null : byUuid.computeIfAbsent(uuid, this::getMostRecentNote));
         }
         return mostRecents;
     }
@@ -956,7 +973,7 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
             programIds.add(String.valueOf(p.getId()));
         }
 
-        String hql = "select distinct cmn.demographic_no from CaseManagementNote cmn where cmn.program_no in (:programIds) and cmn.update_date > :updateDate and cmn.locked = false and cmn.id = (select max(cmn2.id) from CaseManagementNote cmn2 where cmn2.demographic_no = cmn.demographic_no and cmn2.uuid = cmn.uuid) order by cmn.observation_date";
+        String hql = "select distinct cmn.demographic_no from CaseManagementNote cmn where cmn.program_no in (:programIds) and cmn.update_date > :updateDate and cmn.locked = false and cmn.id = (select max(cmn2.id) from CaseManagementNote cmn2 where cmn2.uuid = cmn.uuid) order by cmn.observation_date";
         Map<String, Object> params = new HashMap<>();
         params.put("programIds", programIds);
         params.put("updateDate", date);
@@ -1041,8 +1058,8 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
                 // Select the latest revision before date/role/program filtering, so an older
                 // revision cannot reappear after the current note is moved or archived.
                 "and (n.uuid is null or n.uuid = '' or not exists (",
-                "select 1 from casemgmt_note newer where newer.demographic_no = n.demographic_no",
-                "and newer.uuid = n.uuid and newer.note_id > n.note_id))",
+                "select 1 from casemgmt_note newer where newer.uuid = n.uuid",
+                "and newer.note_id > n.note_id))",
                 "and observation_date >= :startDate",
                 "and observation_date < :endDate",
                 (programIdParam == null ? "" : "and program_no = :programId"),
@@ -1072,8 +1089,8 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
                 // Select the latest revision before date/role/program filtering, so an older
                 // revision cannot reappear after the current note is moved or archived.
                 "and (n.uuid is null or n.uuid = '' or not exists (",
-                "select 1 from casemgmt_note newer where newer.demographic_no = n.demographic_no",
-                "and newer.uuid = n.uuid and newer.note_id > n.note_id))",
+                "select 1 from casemgmt_note newer where newer.uuid = n.uuid",
+                "and newer.note_id > n.note_id))",
                 "and observation_date >= :startDate",
                 "and observation_date < :endDate",
                 (programIdParam == null ? "" : "and program_no = :programId"));

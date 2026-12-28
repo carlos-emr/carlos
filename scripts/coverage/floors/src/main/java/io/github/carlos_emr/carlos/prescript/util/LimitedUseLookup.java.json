@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/util/LimitedUseLookup.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 66,
+    "executableLines": 34,
     "lines": 92.42,
     "instructions": 96.05,
     "branches": 100.0,
-    "sourceBlob": "906b770f2ebdaa30e9caffd8f0a291c68e07474b"
+    "sourceBlob": "91d72bd8e97ef312b7bb42f243a1a695abed3f77"
   },
-  "evidenceSha256": "97a9503788d655a5243c02a6b26a6e64d3ef6e01b32e47fc083c4eb79c1ea9b9"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

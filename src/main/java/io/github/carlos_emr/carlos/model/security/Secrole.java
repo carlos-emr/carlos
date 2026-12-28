@@ -141,6 +141,28 @@ public class Secrole implements java.io.Serializable {
         this.roleName = name;
     }
 
+    /**
+     * Returns a detached copy of {@code source} with an independent {@code lastUpdateDate}, or
+     * {@code null} when {@code source} is {@code null}.
+     *
+     * @param source Secrole entity to copy, may be {@code null}
+     * @return Secrole detached copy, or {@code null}
+     */
+    public static Secrole copyOf(Secrole source) {
+        if (source == null) {
+            return null;
+        }
+        Secrole copy = new Secrole();
+        copy.id = source.id;
+        copy.roleName = source.roleName;
+        copy.description = source.description;
+        copy.active = source.active;
+        copy.lastUpdateUser = source.lastUpdateUser;
+        copy.lastUpdateDate = source.lastUpdateDate == null ? null : (Calendar) source.lastUpdateDate.clone();
+        copy.orderByIndex = source.orderByIndex;
+        return copy;
+    }
+
     public boolean equals(Object obj) {
         if (obj == null) return false;
         if (!(obj instanceof Secrole)) return false;

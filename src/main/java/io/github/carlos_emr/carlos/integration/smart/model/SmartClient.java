@@ -31,13 +31,18 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.io.Serializable;
 import java.time.Instant;
+import org.hibernate.annotations.DynamicUpdate;
 
 /**
  * Registered confidential SMART-on-FHIR v2.0 client ({@code fhir_smart_client}).
  *
+ * <p>Only changed columns are written, so that saving an application's entry cannot undo that another
+ * administrator switched it off at the same moment.</p>
+ *
  * @since 2026-12-21
  */
 @Entity
+@DynamicUpdate
 @Table(name = "fhir_smart_client")
 public class SmartClient extends AbstractModel<Long> implements Serializable {
 
@@ -80,7 +85,7 @@ public class SmartClient extends AbstractModel<Long> implements Serializable {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
-    @Column(name = "lastUpdateUser", length = 16)
+    @Column(name = "lastUpdateUser", length = 100, nullable = false)
     private String lastUpdateUser;
 
     @Column(name = "lastUpdateDate", nullable = false)

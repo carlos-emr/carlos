@@ -432,39 +432,30 @@ div#selectNewPrescriber a#editHCTFromPrescriber {
 	display:block;
 }
 
-div#discontinueUI {
-	position:absolute !important;
-	background-color:white;
-	border:grey thin groove;
-	box-shadow: 4px 4px 3px #888888; 
-	width: 400px !important;
-
-}
-div#discontinueUI label {
-	width:100%;
-	font-weight:bold;
-}
-div#discontinueUI label, div#discontinueUI select, div#discontinueUI textarea  {
-	float:left;
-clear:right;
-	margin-left: 5px;
+#discontinueUI {
+	position: fixed;
+	z-index: 1010;
+	box-sizing: border-box;
+	width: min(400px, 100% - 16px);
+	max-height: calc(100% - 16px);
+	overflow: auto;
+	padding: 16px;
+	background-color: white;
+	border: 1px solid grey;
+	box-shadow: 4px 4px 3px #888888;
+	overflow-wrap: anywhere;
 }
 
-div#discontinueUI textarea  {
-	margin-bottom: 5px;
+#discontinueUI label {
+	display: block;
+	font-weight: bold;
 }
 
-div#discontinueUI fieldset  {
-	margin-bottom:5px;
-	margin-left:5px;
-	border:none;
-	padding:0px;
-	float:left;
-	width:100%;
-}
-
-div#discontinueUI input {
-	float:left;
+#discontinueUI select, #discontinueUI textarea {
+	box-sizing: border-box;
+	display: block;
+	width: 100%;
+	margin-bottom: 8px;
 }
 
 div#discontinueUI h3 {
@@ -504,6 +495,11 @@ td#medicationsColumnOneRowTwo div p.PropSheetLevel1CurrentItemRed {
 	border-bottom:none !important;
 	background-color: #E0E0E0 !important;
 
+}
+
+td#medicationsColumnOneRowTwo .PropSheetLevel1CurrentItemRed {
+    color: #8b1717;
+    font-weight: bold;
 }
 
 /*td#medicationsColumnOneRowTwo div p a {*/

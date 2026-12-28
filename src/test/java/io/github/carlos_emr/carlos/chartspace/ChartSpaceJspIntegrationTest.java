@@ -41,7 +41,7 @@ class ChartSpaceJspIntegrationTest {
     @Test
     void shouldKeepChartAndSampleSeparate_whenRenderingTypedPageModel(@TempDir Path directory) throws Exception {
         var layout = new ChartSpaceViewModel.Layout("{\"version\":2}", "{}", "chartspace.layout.eyeCare",
-                "eyeCare", "PROVIDER", true, true, false, false, true);
+                "eyeCare", "PROVIDER", true, true, false, false, true, "FAKE-version", "FAKE-clinic-version");
         var ocean = new ChartSpaceViewModel.Ocean(false, false, false, "");
         var live = new ChartSpaceViewModel.Chart(2, "FAKE-context", "/carlos/legacy?demographicNo=2",
                 "/carlos/notes?demographicNo=2&chartContext=FAKE-context", "{}", "{}", true);
@@ -61,6 +61,8 @@ class ChartSpaceJspIntegrationTest {
             assertThat(html.select("#cs-edit-bar")).isEmpty();
             assertThat(html.select("#cs-config").attr("data-can-write")).isEqualTo("true");
             assertThat(html.select("script:not([src]), script:not([integrity^=sha384-])")).isEmpty();
+            assertThat(html.select("#cs-config [data-label=oceanUnavailable]").text()).startsWith("The Ocean toolbar");
+            assertThat(html.select("#cs-config [data-label=oceanAddressRefused]").text()).contains("ocean_host");
             assertThat(rendered.body()).contains("chartspace-widgets.js?v=abc", "chartspace-init.js?v=abc");
 
             var editor = server.render(JSP, request -> request.setAttribute(ChartSpaceViewModel.ATTRIBUTE, sample))

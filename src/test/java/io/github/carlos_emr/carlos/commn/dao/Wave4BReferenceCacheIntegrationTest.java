@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import java.util.AbstractList;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -43,6 +44,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.CacheManager;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Propagation;
@@ -50,6 +52,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Integration tests covering Track 4B SQL sargability and guarded Caffeine reference caches
@@ -61,6 +64,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("dao")
 @Tag("cache")
 @DisplayName("Wave 4B reference-data caches and SQL sargability")
+@TestPropertySource(properties = "carlos.cache.singleNodeAuthorization=true")
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class Wave4BReferenceCacheIntegrationTest extends CarlosTestBase {
 
@@ -232,8 +236,8 @@ class Wave4BReferenceCacheIntegrationTest extends CarlosTestBase {
             managed.setPaymentType("FAKE_W4B_PAY_RENAMED");
         });
 
-        // Verify dirty-check flushed to DB.
-        clearAllTrackedCaches();
+        // A managed update has no DAO write annotation to clear the old name.
+        assertThat(billingPaymentTypeDao.getPaymentTypeByName("FAKE_W4B_PAY")).isNull();
         assertThat(billingPaymentTypeDao.findIdByName("FAKE_W4B_PAY_RENAMED")).isEqualTo(ptId);
     }
 
@@ -295,6 +299,73 @@ class Wave4BReferenceCacheIntegrationTest extends CarlosTestBase {
         assertThat(cacheSize(CacheConfig.PROGRAMS)).isZero();
         assertThat(cacheSize(CacheConfig.PROGRAM_PROVIDERS)).isZero();
         assertThat(programDao.getProgramName(progId)).isEqualTo("FAKE Program W4B Updated");
+    }
+
+    @Test
+    @DisplayName("should reject an old managed site after a nested writer invalidates the cache")
+    void shouldDiscardStaleSite_whenWriterCommitsBetweenTwoReads() {
+        Integer id = writeTx.execute(status -> {
+            Site site = new Site("FAKE Site Snapshot", "OLD", "#ffffff", (byte) 1);
+            siteDao.persist(site);
+            siteIds.add(site.getSiteId());
+            return site.getSiteId();
+        });
+
+        readOnlyTx.executeWithoutResult(outer -> {
+            assertThat(siteDao.getAllSites()).extracting(Site::getSiteId).contains(id);
+            writeTx.executeWithoutResult(inner -> {
+                Site site = siteDao.find(id);
+                site.setShortName("NEW");
+                siteDao.merge(site);
+            });
+            // find() reuses the older managed entity despite the cache miss.
+            assertThat(siteDao.getById(id).getShortName()).isEqualTo("OLD");
+        });
+
+        assertThat(cacheSize(CacheConfig.SITES)).isZero();
+        assertThat(siteDao.getById(id).getShortName()).isEqualTo("NEW");
+    }
+
+    @Test
+    @DisplayName("should discard a concurrent cache fill even when only the first batch commits")
+    void shouldEvictClinicLocations_whenSecondIndependentBatchFails() {
+        ClinicLocation location = new ClinicLocation();
+        location.setClinicNo(1);
+        location.setClinicLocationNo("W4B2");
+        location.setClinicLocationName("FAKE Independent Batch");
+        List<ClinicLocation> rows = new AbstractList<>() {
+            @Override
+            public ClinicLocation get(int index) {
+                if (index == 0) {
+                    // Simulate a reader between the initial eviction and the first independent commit.
+                    readOnlyTx.executeWithoutResult(reader -> clinicLocationDao.findByClinicNo(1));
+                    assertThat(cacheSize(CacheConfig.CLINIC_LOCATIONS)).isPositive();
+                    return location;
+                }
+                throw new IllegalStateException("Second batch unavailable");
+            }
+
+            @Override
+            public int size() {
+                return 2;
+            }
+        };
+
+        assertThatThrownBy(() -> clinicLocationDao.batchPersistWithIndependentCommits(rows, 1))
+                .hasStackTraceContaining("Second batch unavailable");
+        assertThat(location.getId()).isNotNull();
+        clinicLocationIds.add(location.getId());
+        assertThat(cacheSize(CacheConfig.CLINIC_LOCATIONS)).isZero();
+        assertThat(clinicLocationDao.findByClinicNo(1)).extracting(ClinicLocation::getId)
+                .contains(location.getId());
+    }
+
+    @Test
+    @DisplayName("should keep site and group names distinct when either contains a colon")
+    void shouldUseDistinctSiteCountKeys_whenTheSeparatorAppearsInAName() {
+        siteDao.site_searchmygroupcount("A:B", "C");
+        siteDao.site_searchmygroupcount("A", "B:C");
+        assertThat(cacheSize(CacheConfig.SITES)).isEqualTo(2);
     }
 
     private long cacheSize(String cacheName) {

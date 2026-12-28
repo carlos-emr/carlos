@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/catalog/Generation.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 179,
+    "lines": 96.5034965034965,
+    "instructions": 96.18745035742653,
+    "branches": 92.7536231884058,
+    "sourceBlob": "7c77bf985ccf49c925808b3d27e9f35e0d49f0fe"
+  },
+  "evidenceSha256": "8ebd2ab48861e6e56efc505efcf94ff38cb29a4e9a0fe7e9e4345ac8ddb38960"
+}

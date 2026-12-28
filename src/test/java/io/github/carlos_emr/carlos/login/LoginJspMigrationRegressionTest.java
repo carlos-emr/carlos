@@ -157,6 +157,16 @@ class LoginJspMigrationRegressionTest {
         return sources;
     }
 
+    @Test
+    @DisplayName("the shared sign-in frame should use the device font without a webfont download")
+    void shouldUseSystemFonts_forSignInFrame() throws IOException {
+        String head = Files.readString(WEBAPP.resolve("WEB-INF/jspf/login-shell-head.jspf"));
+        String css = Files.readString(WEBAPP.resolve("share/css/login-shell.css"));
+
+        assertThat(head).contains("/share/css/login-shell.css").containsOnlyOnce("<link ");
+        assertThat(css).contains("font-family: system-ui").doesNotContain("@font-face", "@import");
+    }
+
     /**
      * Pages an anonymous caller can reach must not mint a session: each session pins
      * server memory for its timeout and anchors a CSRF token before anyone has logged in. JSP
@@ -473,6 +483,17 @@ class LoginJspMigrationRegressionTest {
                 .contains("<carlos:encode value=\"${requestScope.errMsg}\" context=\"html\"/>")
                 .doesNotContain("${requestScope.errMsg}</strong>")
                 .doesNotContain("<c:out");
+    }
+
+    @Test
+    @DisplayName("third party login and consent should use the shared CARLOS branding and project link")
+    void shouldShowCarlosBranding_forThirdPartyLogin() throws IOException {
+        assertThat(Files.readString(THIRD_PARTY_LOGIN_JSP, StandardCharsets.UTF_8))
+                .contains("/WEB-INF/jspf/login-shell-head.jspf")
+                .contains("/WEB-INF/jspf/login-brand-panel.jspf")
+                .contains("your CARLOS account")
+                .contains("href=\"https://github.com/carlos-emr/carlos\"")
+                .contains("rel=\"noopener noreferrer\"");
     }
 
     @Test

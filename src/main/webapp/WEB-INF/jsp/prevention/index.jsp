@@ -837,7 +837,7 @@
 
                     <%if (dhirEnabled && !isSSOLoggedIn && !hideSSOWarning) {%>
                     <div class="alert alert-warning d-flex align-items-center" id="ssoWarning" role="alert">
-                        <span class="me-2">Warning: You are not logged into OneId and will not be able to submit data to DHIR</span>
+                        <span class="me-2"><fmt:message key="oscarprevention.addpreventiondata.dhirWarning"/></span>
                         <button type="button" class="btn-close ms-auto" aria-label="Dismiss" onclick="disableSSOWarning()"></button>
                     </div>
                     <% } %>
@@ -1017,15 +1017,19 @@
                                         Map<String, Object> hdata = alist.get(k);
                                         Map<String, String> hExt = PreventionData.getPreventionKeyValues((String) hdata.get("id"));
                                         result = hExt.get("result");
+                                        String vaccineName = StringUtils.trimToEmpty(hExt.get("name"));
 
                                         String onClickCode = "javascript:popup(600,900,'" + request.getContextPath() + "/prevention/ViewAddPreventionData?id=" + SafeEncode.forJavaScriptAttribute(hdata.get("id") != null ? String.valueOf(hdata.get("id")) : "") + "&amp;demographic_no=" + SafeEncode.forJavaScriptAttribute(demographic_no) + "','addPreventionData')";
                                 %>
 
                                 <div class="preventionProcedure" onclick="<%=onClickCode%>"
-                                     data-boxover="fade=[on] header=[<%= SafeEncode.forTooltipText((String)hdata.get("age")) %> -- Date:<%= SafeEncode.forTooltipText((String)hdata.get("prevention_date_no_time")) %>] body=[<%= SafeEncode.forTooltipText((String)hExt.get("comments")) %>&lt;br/&gt;Administered By: <%= SafeEncode.forTooltipText((String)hdata.get("provider_name")) %>]">
+                                     data-carlos-tooltip-header="<%= SafeEncode.forHtmlAttribute((String)hdata.get("age")) %> -- Date:<%= SafeEncode.forHtmlAttribute((String)hdata.get("prevention_date_no_time")) %>"
+                                     data-carlos-tooltip-body="<% if (!vaccineName.isEmpty()) { %><fmt:message key="oscarprevention.addpreventiondata.name"/> <%= SafeEncode.forHtmlAttribute(vaccineName) %>&#10;<% } %><%= SafeEncode.forHtmlAttribute((String)hExt.get("comments")) %>&#10;Administered By: <%= SafeEncode.forHtmlAttribute((String)hdata.get("provider_name")) %>">
 
 
                                     <p <%=r(hdata.get("refused"),result)%> >
+                                        <%-- "OtherA" is the catch-all type: only the name says which vaccine it was. --%>
+                                        <% if ("OtherA".equals(prevName) && !vaccineName.isEmpty()) { %><fmt:message key="oscarprevention.addpreventiondata.name"/> <carlos:encode value='<%= vaccineName %>' context="html"/><br/><% } %>
                                         Age: <carlos:encode value='<%= (String)hdata.get("age") %>' context="html"/> <%if(result!=null && result.equals("abnormal")){out.print("result:"+SafeEncode.forHtml(result));}%>
                                         <br/>
                                         <!--<%=refused(hdata.get("refused"))%>-->
@@ -1119,11 +1123,13 @@
                                                 Map<String, String> hdata = alist.get(k);
                                                 Map<String, String> hExt = PreventionData.getPreventionKeyValues(hdata.get("id"));
                                                 result = hExt.get("result");
+                                                String vaccineName = StringUtils.trimToEmpty(hExt.get("name"));
                                         %>
                                         <div class="preventionProcedure"
                                              onclick="javascript:popup(600,900,'<%=request.getContextPath()%>/prevention/ViewAddPreventionData?id=<carlos:encode value='<%= hdata.get("id") %>' context="javaScriptAttribute"/>&amp;demographic_no=<carlos:encode value='<%= demographic_no %>' context="javaScriptAttribute"/>','addPreventionData')"
-                                             data-boxover="fade=[on] header=[<%= SafeEncode.forTooltipText((String)hdata.get("age")) %> -- Date:<%= SafeEncode.forTooltipText((String)hdata.get("prevention_date_no_time")) %>] body=[<%= SafeEncode.forTooltipText((String)hExt.get("comments")) %>&lt;br/&gt;Administered By: <%= SafeEncode.forTooltipText((String)hdata.get("provider_name")) %>]">
-                                            <p <%=r(hdata.get("refused"), result)%>>Age: <carlos:encode value='<%= hdata.get("age") != null ? String.valueOf(hdata.get("age")) : "" %>' context="html"/> <br/>
+                                             data-carlos-tooltip-header="<%= SafeEncode.forHtmlAttribute((String)hdata.get("age")) %> -- Date:<%= SafeEncode.forHtmlAttribute((String)hdata.get("prevention_date_no_time")) %>"
+                                             data-carlos-tooltip-body="<% if (!vaccineName.isEmpty()) { %><fmt:message key="oscarprevention.addpreventiondata.name"/> <%= SafeEncode.forHtmlAttribute(vaccineName) %>&#10;<% } %><%= SafeEncode.forHtmlAttribute((String)hExt.get("comments")) %>&#10;Administered By: <%= SafeEncode.forHtmlAttribute((String)hdata.get("provider_name")) %>">
+                                            <p <%=r(hdata.get("refused"), result)%>><% if ("OtherA".equals(prevName) && !vaccineName.isEmpty()) { %><fmt:message key="oscarprevention.addpreventiondata.name"/> <carlos:encode value='<%= vaccineName %>' context="html"/><br/><% } %>Age: <carlos:encode value='<%= hdata.get("age") != null ? String.valueOf(hdata.get("age")) : "" %>' context="html"/> <br/>
                                                 <!--<%=refused(hdata.get("refused"))%>-->
                                                 Date: <carlos:encode value='<%= (String)hdata.get("prevention_date_no_time") %>' context="html"/>
                                                         <%if (hExt.get("comments") != null && (hExt.get("comments")).length()>0) {
@@ -1229,11 +1235,12 @@
                                                 Map<String, Object> hdata = alist.get(k);
                                                 Map<String, String> hExt = PreventionData.getPreventionKeyValues((String) hdata.get("id"));
                                                 result = hExt.get("result");
+                                                String vaccineName = StringUtils.trimToEmpty(hExt.get("name"));
 
                                                 String onClickCode = "javascript:popup(600,900,'" + request.getContextPath() + "/prevention/ViewAddPreventionData?id=" + SafeEncode.forJavaScriptAttribute(hdata.get("id") != null ? String.valueOf(hdata.get("id")) : "") + "&amp;demographic_no=" + SafeEncode.forJavaScriptAttribute(demographic_no) + "','addPreventionData')";
                                         %>
                                         <div class="preventionProcedure" onclick="<%=onClickCode%>">
-                                            <p <%=r(hdata.get("refused"), result)%>>Age: <carlos:encode value='<%= hdata.get("age") != null ? String.valueOf(hdata.get("age")) : "" %>' context="html"/> <br/>
+                                            <p <%=r(hdata.get("refused"), result)%>><% if ("OtherA".equals(prevType) && !vaccineName.isEmpty()) { %><fmt:message key="oscarprevention.addpreventiondata.name"/> <carlos:encode value='<%= vaccineName %>' context="html"/><br/><% } %>Age: <carlos:encode value='<%= hdata.get("age") != null ? String.valueOf(hdata.get("age")) : "" %>' context="html"/> <br/>
                                                 <!--<%=refused(hdata.get("refused"))%>-->
                                                 Date: <carlos:encode value='<%= (String) hdata.get("prevention_date_no_time") %>' context="html"/>
                                                                                             </p>
@@ -1268,7 +1275,7 @@
         </tr>
     </table>
 
-    <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/boxover.js"></script>
+    <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/carlos-tooltip.js"></script>
 
     <script type="text/javascript">
 

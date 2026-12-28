@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/CSSStylesDaoImpl.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 6,
+    "executableLines": 55,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "71ef9f20f304c51ef084c6e79d1b74eaa1a2b4a3"
+    "sourceBlob": "4be1e3f119fc314b62733bf04a3ac91e8a4705a6"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "41a12f87db8aca9a8704e778f17fc9bf1bc0d2e049212e381f85c428df5f9ccc"
 }

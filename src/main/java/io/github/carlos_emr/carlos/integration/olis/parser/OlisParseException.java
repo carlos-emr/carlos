@@ -23,7 +23,7 @@
 package io.github.carlos_emr.carlos.integration.olis.parser;
 
 /**
- * Unchecked PHI-free exception raised when an OLIS FHIR R4 or HL7 v2.5.1 payload violates size
+ * Unchecked PHI-free exception raised when an OLIS FHIR R4 or HL7 v2 payload violates size
  * limits, XML security rules, or structural syntax requirements.
  *
  * <p>Messages MUST carry only fixed structural codes and generic descriptions — never raw HL7

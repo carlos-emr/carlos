@@ -28,6 +28,7 @@
 package io.github.carlos_emr.carlos.prescript.data;
 
 import io.github.carlos_emr.carlos.commn.model.Allergy;
+import io.github.carlos_emr.carlos.medication.AllergyAlerts;
 import io.github.carlos_emr.carlos.prescript.util.RxDrugRef;
 import io.github.carlos_emr.carlos.utility.DoseText;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -997,7 +998,9 @@ public class RxDrugData {
         List<Allergy> found = new ArrayList<>();
         for (int i = 0; i < allergies.length; i++) {
             if (warned[i]) found.add(allergies[i]);
-            else if (notChecked[i] && missing != null) missing.add(allergies[i]);
+            else if (notChecked[i] && missing != null && AllergyAlerts.needsDrugReview(allergies[i])) {
+                missing.add(allergies[i]);
+            }
         }
         return found.toArray(new Allergy[0]);
     }

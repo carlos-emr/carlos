@@ -216,6 +216,38 @@ class LogActionReadOnlyTransactionIntegrationTest extends CarlosUnitTestBase {
         assertThat(rows("batch-fallback-good-2")).isEqualTo(1L);
     }
 
+    @Test
+    @DisplayName("should roll back all audit entries when a malformed batch joins a clinical write")
+    void shouldKeepAuditRowsInTheClinicalTransaction_whenAnInsertFails() {
+        OscarLog malformed = entry("batch-write-bad");
+        malformed.setProviderNo("X".repeat(300));
+
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            LogAction.addLogsSynchronous(java.util.List.of(
+                    entry("batch-write-before"), malformed, entry("batch-write-after")));
+            assertThat(status.isRollbackOnly()).isTrue();
+            status.setRollbackOnly();
+        });
+
+        assertThat(rows("batch-write-before")).isZero();
+        assertThat(rows("batch-write-bad")).isZero();
+        assertThat(rows("batch-write-after")).isZero();
+    }
+
+    @Test
+    @DisplayName("should retry valid entries when a standalone batch fails")
+    void shouldPreserveValidAuditRows_whenStandaloneBatchFails() {
+        OscarLog malformed = entry("batch-standalone-bad");
+        malformed.setProviderNo("X".repeat(300));
+
+        LogAction.addLogsSynchronous(java.util.List.of(
+                entry("batch-standalone-before"), malformed, entry("batch-standalone-after")));
+
+        assertThat(rows("batch-standalone-before")).isEqualTo(1L);
+        assertThat(rows("batch-standalone-bad")).isZero();
+        assertThat(rows("batch-standalone-after")).isEqualTo(1L);
+    }
+
     private TransactionTemplate readOnly() {
         TransactionTemplate template = new TransactionTemplate(transactions);
         template.setReadOnly(true);

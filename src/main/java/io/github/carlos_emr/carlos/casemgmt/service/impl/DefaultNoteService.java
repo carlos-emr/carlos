@@ -61,6 +61,7 @@ import io.github.carlos_emr.carlos.commn.dao.GroupNoteDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.services.security.RolesManager;
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
+import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
 import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
 import io.github.carlos_emr.carlos.commn.model.GroupNoteLink;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -71,6 +72,7 @@ import org.springframework.stereotype.Component;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData.PatientForm;
+import io.github.carlos_emr.carlos.form.engine.availability.FormAccess;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -79,6 +81,9 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  */
 @Component
 public class DefaultNoteService implements NoteService {
+
+    /** Says that saved forms could not be read. It passes every range of dates, because one of them could lie in it. */
+    private static final String FORM_GAP = "form_gap";
 
     private static Logger logger = MiscUtils.getLogger();
 
@@ -189,13 +194,13 @@ public class DefaultNoteService implements NoteService {
         logger.debug("FETCHED " + eForms.size() + " EFORMS META IN " + (System.currentTimeMillis() - intTime) + "ms");
         intTime = System.currentTimeMillis();
 
-        ArrayList<PatientForm> allPatientForms = securityInfoManager.hasPrivilege(loggedInInfo, "_form", "r", demoNo)
-                ? EctFormData.getGroupedPatientFormsFromAllTables(demographicId) : new ArrayList<>();
+        ArrayList<PatientForm> allPatientForms = FormAccess.mayOpenSome(securityInfoManager, loggedInInfo, demoNo)
+                ? EctFormData.getGroupedPatientFormsFromAllTables(loggedInInfo, demographicId) : new ArrayList<>();
         for (PatientForm patientForm : allPatientForms) {
             EChartNoteEntry e = new EChartNoteEntry();
             e.setId(new String[]{patientForm.getFormName(), patientForm.getFormId()});
             e.setDate(patientForm.edited != null ? patientForm.edited : patientForm.created);
-            e.setType("encounter_form");
+            e.setType(patientForm.isGap() ? FORM_GAP : "encounter_form");
             entries.add(e);
         }
 
@@ -336,6 +341,8 @@ public class DefaultNoteService implements NoteService {
             List<Long> pageNoteIds = new ArrayList<>(localNoteIds);
             pageNoteIds.addAll(groupNoteIds);
             var pageIssues = caseManagementNoteDao.getTimelineIssues(pageNoteIds);
+            Set<Long> supersededGroupNotes = groupNoteIds.isEmpty() ? Set.of()
+                    : caseManagementNoteDao.getSupersededNoteIds(groupNoteIds);
 
             for (EChartNoteEntry entry : slice) {
                 if (entry.getType().equals("local_note")) {
@@ -344,7 +351,7 @@ public class DefaultNoteService implements NoteService {
                             pageIssues.getOrDefault(noteId, List.of())));
                 } else if (entry.getType().equals("eform")) {
                     notesToDisplay.add(new NoteDisplayNonNote(findEform((String) entry.getId(), eForms)));
-                } else if (entry.getType().equals("encounter_form")) {
+                } else if (entry.getType().equals("encounter_form") || entry.getType().equals(FORM_GAP)) {
                     notesToDisplay
                             .add(new NoteDisplayNonNote(findPatientForm((String[]) entry.getId(), allPatientForms)));
                 } else if (entry.getType().equals("invoice")) {
@@ -355,6 +362,7 @@ public class DefaultNoteService implements NoteService {
                             pageIssues.getOrDefault(note.getId(), List.of()));
                     disp.setReadOnly(true);
                     disp.setGroupNote(true);
+                    disp.setNewerRevision(supersededGroupNotes.contains(note.getId()));
                     disp.setLocation(String.valueOf(note.getDemographic_no()));
                     notesToDisplay.add(disp);
                 }
@@ -474,7 +482,10 @@ public class DefaultNoteService implements NoteService {
                 .toList();
     }
 
-    /** Apply the group reader's live role and facility rules before counting or paging entries. */
+    /**
+     * Apply the group reader's facility rule and, with programs on, live role before counting or paging entries.
+     * While programs are off a note carries no reporter role, so whoever may open the chart reads its group notes.
+     */
     private Map<Long, CaseManagementNote> visibleGroupNotes(LoggedInInfo login, String program, List<GroupNoteLink> links) {
         if (links == null || links.isEmpty()) {
             return Map.of();
@@ -484,8 +495,9 @@ public class DefaultNoteService implements NoteService {
         if (ids.isEmpty()) {
             return Map.of();
         }
-        var activeRoles = secUserRoleDao.getUserRoles(login.getLoggedInProviderNo());
-        if (activeRoles == null || activeRoles.isEmpty()) {
+        boolean roleRequired = CarlosProperties.getInstance().isProgramsEnabled();
+        List<SecUserRole> activeRoles = roleRequired ? secUserRoleDao.getUserRoles(login.getLoggedInProviderNo()) : List.of();
+        if (roleRequired && (activeRoles == null || activeRoles.isEmpty())) {
             return Map.of();
         }
         Map<Long, CaseManagementNote> visible = new HashMap<>();
@@ -501,17 +513,22 @@ public class DefaultNoteService implements NoteService {
                 continue;
             }
             for (CaseManagementNote note : caseManagementManager.filterNotes(login, login.getLoggedInProviderNo(), linked, program)) {
-                if (note.getReporter_caisi_role() == null) {
-                    continue;
-                }
-                var reporter = rolesManager.getRole(note.getReporter_caisi_role());
-                if (reporter != null && reporter.getRoleName() != null && activeRoles.stream()
-                        .anyMatch(role -> role.getActive() && reporter.getRoleName().equals(role.getRoleName()))) {
+                if (!roleRequired || holdsReporterRole(activeRoles, note.getReporter_caisi_role())) {
                     visible.put(note.getId(), note);
                 }
             }
         }
         return visible;
+    }
+
+    private boolean holdsReporterRole(List<SecUserRole> activeRoles, String reporterRole) {
+        // 0 means that no role was recorded. The lookup throws for it, which would lose the whole chart for one link.
+        if (reporterRole == null || !reporterRole.matches("[1-9][0-9]{0,8}")) {
+            return false;
+        }
+        var reporter = rolesManager.getRole(reporterRole);
+        return reporter != null && reporter.getRoleName() != null && activeRoles.stream()
+                .anyMatch(role -> role.getActive() && reporter.getRoleName().equals(role.getRoleName()));
     }
 
     private List<EChartNoteEntry> applyProviderFilter(List<EChartNoteEntry> notes, List<String> providerNo) {
@@ -526,7 +543,7 @@ public class DefaultNoteService implements NoteService {
         for (Iterator<EChartNoteEntry> iter = notes.iterator(); iter.hasNext(); ) {
             EChartNoteEntry note = iter.next();
             if (!note.getType().equals("local_note") && !note.getType().equals("eform")
-                    && !note.getType().equals("encounter_form") && !note.getType().equals("invoice")) {
+                    && !note.getType().equals("encounter_form") && !note.getType().equals(FORM_GAP) && !note.getType().equals("invoice")) {
                 filteredNotes.add(note);
                 continue;
             }
@@ -547,7 +564,9 @@ public class DefaultNoteService implements NoteService {
     }
 
     private List<EChartNoteEntry> applyRoleFilter1(List<EChartNoteEntry> notes, List<String> roleId) {
-        if (roleId.isEmpty() || roleId.contains("a")) {
+        // While programs are off a note is saved without a role (role 0), so any chosen role would
+        // hide the notes written since. The choice can still arrive from an open page or the REST API.
+        if (roleId.isEmpty() || roleId.contains("a") || !CarlosProperties.getInstance().isProgramsEnabled()) {
             return notes;
         }
         Collections.sort(roleId);
@@ -576,7 +595,8 @@ public class DefaultNoteService implements NoteService {
         List<EChartNoteEntry> filteredNotes = new ArrayList<>();
         for (EChartNoteEntry note : notes) {
             Date date = note.getDate();
-            if (date != null && (startDate == null || date.after(startDate)) && (endDate == null || date.before(endDate))) {
+            if (note.getType().equals(FORM_GAP)
+                    || date != null && (startDate == null || date.after(startDate)) && (endDate == null || date.before(endDate))) {
                 filteredNotes.add(note);
             }
         }

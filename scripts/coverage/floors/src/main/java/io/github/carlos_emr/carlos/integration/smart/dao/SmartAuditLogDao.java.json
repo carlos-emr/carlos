@@ -3,11 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/smart/dao/SmartAuditLogDao.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 6,
-    "lines": 0.0,
-    "instructions": 0.0,
+    "lines": 100.0,
+    "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "7e317814d88428aa504a6a39fdd2458f67898c1d"
+    "sourceBlob": "e8b661943a3f64e5a5095bf99090b69face0049a"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "f74f903b53f6190f6e609ff99ce051ff277c89b5e96a9f3986d3a1b1f1fbb206"
 }

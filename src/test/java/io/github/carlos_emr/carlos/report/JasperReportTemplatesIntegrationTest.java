@@ -1,4 +1,7 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (c) 2026 CARLOS Contributors.
+ */
 package io.github.carlos_emr.carlos.report;
 
 import java.io.IOException;
@@ -28,7 +31,7 @@ class JasperReportTemplatesIntegrationTest {
         Path root = Path.of("src/main/resources");
         try (var files = Files.walk(root)) {
             var templates = files.filter(JasperReportTemplatesIntegrationTest::isJasperTemplate).sorted().toList();
-            assertThat(templates).hasSizeGreaterThanOrEqualTo(40);
+            assertThat(templates).hasSizeGreaterThanOrEqualTo(38);
             return templates.stream().map(path -> DynamicTest.dynamicTest(root.relativize(path).toString(), () -> {
                 try (var input = Files.newInputStream(path)) {
                     assertThat(JasperCompileManager.compileReport(input).getName()).isNotBlank();
@@ -38,7 +41,7 @@ class JasperReportTemplatesIntegrationTest {
     }
 
     @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"label.xml", "label-appt.xml",
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
             "oscar/oscarDemographic/label.xml", "oscar/oscarDemographic/Chartlabel.xml"})
     void shouldPrintReadableHomeNumbers_whenTheQueryReturnsStoredText(String template) throws Exception {
         try (var input = Files.newInputStream(Path.of("src/main/resources", template))) {
@@ -58,7 +61,7 @@ class JasperReportTemplatesIntegrationTest {
         }
     }
 
-    private static boolean isJasperTemplate(Path path) {
+    static boolean isJasperTemplate(Path path) {
         String name = path.toString();
         if (name.endsWith(".jrxml")) {
             return true;

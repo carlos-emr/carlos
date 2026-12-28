@@ -115,7 +115,7 @@ public class EReferAttachmentDataDaoImpl
         // entities, which may be detached across transaction boundaries.
         EReferAttachment lockedParent = entityManager.find(
                 EReferAttachment.class, queueId, LockModeType.PESSIMISTIC_WRITE);
-        if (lockedParent == null) {
+        if (lockedParent == null || lockedParent.isArchived()) {
             return;
         }
 
@@ -140,15 +140,7 @@ public class EReferAttachmentDataDaoImpl
         deleteChild.setParameter("labId", labId);
         deleteChild.setParameter("labType", labType);
         deleteChild.executeUpdate();
-
-        Query deleteEmptyParent = entityManager.createQuery(
-                "DELETE FROM EReferAttachment a "
-                        + "WHERE a.id = :queueId "
-                        + "AND NOT EXISTS ("
-                        + "SELECT 1 FROM EReferAttachmentData d WHERE d.eReferAttachment.id = a.id"
-                        + ")");
-        deleteEmptyParent.setParameter("queueId", queueId);
-        deleteEmptyParent.executeUpdate();
+        deleteEmptyBatches(List.of(queueId));
     }
 
     /**
@@ -200,7 +192,27 @@ public class EReferAttachmentDataDaoImpl
         deleteChildren.setParameter("docId", docId);
         deleteChildren.setParameter("type", type);
         deleteChildren.setParameter("queueIds", queueIds);
-        return deleteChildren.executeUpdate();
+        int removed = deleteChildren.executeUpdate();
+        deleteEmptyBatches(queueIds);
+        return removed;
+    }
+
+    /**
+     * Deletes those of the locked batches that hold no item any more: Ocean collects the oldest
+     * waiting batch, so an empty one would be handed to the next referral in place of a filled one.
+     *
+     * <p>The sub-query names the batches by value, never through the alias of the outer delete. The
+     * packaged MySQL dialect wraps it in a derived table, where MariaDB does not know that alias
+     * (error 1054). One statement, not a read and then a delete: a delete sees an item that another
+     * request committed after this transaction's snapshot was taken, a plain read would miss it.</p>
+     */
+    private void deleteEmptyBatches(List<Integer> queueIds) {
+        Query deleteEmpty = entityManager.createQuery(
+                "DELETE FROM EReferAttachment a WHERE a.id IN :queueIds AND a.id NOT IN ("
+                        + "SELECT d.eReferAttachment.id FROM EReferAttachmentData d "
+                        + "WHERE d.eReferAttachment.id IN :queueIds)");
+        deleteEmpty.setParameter("queueIds", queueIds);
+        deleteEmpty.executeUpdate();
     }
 
     private void detachInitializedMatchingChildren(

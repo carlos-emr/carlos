@@ -70,7 +70,7 @@ class RehabStudyFormServiceUnitTest {
         demographics = mock(DemographicManager.class);
         security = mock(SecurityInfoManager.class);
         actor = mock(LoggedInInfo.class);
-        service = new RehabStudyFormService(forms, demographics, security);
+        service = new RehabStudyFormService(forms, demographics, security, mock(OriginalFormTable.class));
         when(security.hasPrivilege(any(), anyString(), anyString(), anyString())).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(actor, PATIENT)).thenReturn(true);
         when(actor.getLoggedInProviderNo()).thenReturn("999998");
@@ -137,6 +137,18 @@ class RehabStudyFormServiceUnitTest {
         var all = new java.util.HashSet<>(fields);
         all.addAll(Set.of(more));
         return all;
+    }
+
+    @Test
+    void shouldLeaveAnImpossibleBirthDateBlankAndAcceptValidLeapDate() {
+        var chart = patient();
+        chart.setDateOfBirth("29");
+        when(demographics.getDemographic(actor, PATIENT)).thenReturn(chart);
+        var type = type("IntakeInfo");
+        var defaults = service.load(actor, type, PATIENT, 0);
+        assertThat(defaults.getProperty("dob")).isEmpty();
+        chart.setYearOfBirth("1952");
+        assertThat(service.load(actor, type, PATIENT, 0).getProperty("dob")).isEqualTo("1952/02/29");
     }
 
     @Test

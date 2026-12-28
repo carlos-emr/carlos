@@ -76,6 +76,17 @@ final class OneIdActionScenario implements AutoCloseable {
                 .thenReturn(loggedInInfo);
     }
 
+    /** Hands the action this request, for example the one a filter passed on. */
+    void serve(HttpServletRequest filtered) {
+        servletContext.when(ServletActionContext::getRequest).thenReturn(filtered);
+    }
+
+    /** Makes the session belong to this user instead of the made-up default one. */
+    void signInAs(Security user) {
+        when(loggedInInfo.getLoggedInSecurity()).thenReturn(user);
+        when(loggedInInfo.getLoggedInProviderNo()).thenReturn(user.getProviderNo());
+    }
+
     /** Makes the session carry no signed-in user at all. */
     void withNoSignedInUser() {
         loggedInInfoStatic.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))

@@ -46,7 +46,7 @@ import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramTeam;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.config.CacheConfig;
-import io.github.carlos_emr.carlos.config.ReferenceDataCacheSupport;
+import io.github.carlos_emr.carlos.config.DaoCacheSupport;
 import io.github.carlos_emr.carlos.dao.AbstractJpaDao;
 import io.github.carlos_emr.carlos.model.security.Secrole;
 import io.github.carlos_emr.carlos.utility.JpqlQueryHelper;
@@ -54,6 +54,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
+import org.springframework.cache.interceptor.SimpleKey;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -175,10 +176,10 @@ public class ProgramProviderDAOImpl extends AbstractJpaDao implements ProgramPro
     }
 
     private Cache cacheForRead() {
-        if (!ReferenceDataCacheSupport.isCacheableReadContext()) {
+        if (!DaoCacheSupport.isCacheableReadContext()) {
             return null;
         }
-        return ReferenceDataCacheSupport.resolveCache(cacheManager, CacheConfig.PROGRAM_PROVIDERS);
+        return DaoCacheSupport.resolveAuthorizationCache(cacheManager, CacheConfig.PROGRAM_PROVIDERS);
     }
 
     private static List<ProgramProviderSnapshot> toSnapshots(List<ProgramProvider> rows) {
@@ -208,17 +209,17 @@ public class ProgramProviderDAOImpl extends AbstractJpaDao implements ProgramPro
     public List<ProgramProvider> getProgramProviderByProviderProgramId(String providerNo, Long programId) {
         Cache cache = cacheForRead();
         if (cache != null) {
-            String key = BY_PROVIDER_PROGRAM_PREFIX + providerNo + ":" + programId;
+            var key = new SimpleKey(BY_PROVIDER_PROGRAM_PREFIX, providerNo, programId);
             Cache.ValueWrapper wrapper = cache.get(key);
             if (wrapper != null && wrapper.get() != null) {
                 return materializeSnapshots((List<ProgramProviderSnapshot>) wrapper.get());
             }
-            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            long gen = DaoCacheSupport.captureGeneration(cache);
             String q = "select pp from ProgramProvider pp where pp.programId=?1 and pp.providerNo=?2";
             List<ProgramProvider> results = (List<ProgramProvider>) JpqlQueryHelper.find(entityManager(), q, programId, providerNo);
             if (results != null) {
                 List<ProgramProviderSnapshot> snapshots = toSnapshots(results);
-                ReferenceDataCacheSupport.putIfUnchanged(cache, key, snapshots, gen);
+                DaoCacheSupport.put(cache, key, snapshots, gen);
                 return materializeSnapshots(snapshots);
             }
             return results;
@@ -369,7 +370,7 @@ public class ProgramProviderDAOImpl extends AbstractJpaDao implements ProgramPro
         }
 
         entityManager().merge(pp);
-        ReferenceDataCacheSupport.clearCaches(cacheManager, CacheConfig.PROGRAM_PROVIDERS);
+        DaoCacheSupport.clearCaches(cacheManager, CacheConfig.PROGRAM_PROVIDERS);
 
         if (log.isDebugEnabled()) {
             log.debug("saveProgramProvider: id=" + pp.getId());
@@ -387,7 +388,7 @@ public class ProgramProviderDAOImpl extends AbstractJpaDao implements ProgramPro
         ProgramProvider pp = getProgramProvider(id);
         if (pp != null) {
             entityManager().remove(pp);
-            ReferenceDataCacheSupport.clearCaches(cacheManager, CacheConfig.PROGRAM_PROVIDERS);
+            DaoCacheSupport.clearCaches(cacheManager, CacheConfig.PROGRAM_PROVIDERS);
         }
 
         if (log.isDebugEnabled()) {
@@ -409,7 +410,7 @@ public class ProgramProviderDAOImpl extends AbstractJpaDao implements ProgramPro
                 ProgramProvider pp = (ProgramProvider) it.next();
                 entityManager().remove(pp);
             }
-            ReferenceDataCacheSupport.clearCaches(cacheManager, CacheConfig.PROGRAM_PROVIDERS);
+            DaoCacheSupport.clearCaches(cacheManager, CacheConfig.PROGRAM_PROVIDERS);
         }
 
         if (log.isDebugEnabled()) {
@@ -453,11 +454,11 @@ public class ProgramProviderDAOImpl extends AbstractJpaDao implements ProgramPro
             if (wrapper != null && wrapper.get() != null) {
                 return materializeSnapshots((List<ProgramProviderSnapshot>) wrapper.get());
             }
-            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            long gen = DaoCacheSupport.captureGeneration(cache);
             String sSQL = "from ProgramProvider pp where pp.providerNo = ?1";
             List<ProgramProvider> results = (List<ProgramProvider>) JpqlQueryHelper.find(entityManager(), sSQL, providerNo);
             List<ProgramProviderSnapshot> snapshots = toSnapshots(results);
-            ReferenceDataCacheSupport.putIfUnchanged(cache, key, snapshots, gen);
+            DaoCacheSupport.put(cache, key, snapshots, gen);
             return materializeSnapshots(snapshots);
         }
 
@@ -485,11 +486,11 @@ public class ProgramProviderDAOImpl extends AbstractJpaDao implements ProgramPro
             if (wrapper != null && wrapper.get() != null) {
                 return materializeSnapshots((List<ProgramProviderSnapshot>) wrapper.get());
             }
-            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            long gen = DaoCacheSupport.captureGeneration(cache);
             String sSQL = "select pp from ProgramProvider pp, Program p where pp.programId=p.id and p.programStatus='active' and pp.providerNo = ?1";
             List<ProgramProvider> results = (List<ProgramProvider>) JpqlQueryHelper.find(entityManager(), sSQL, providerNo);
             List<ProgramProviderSnapshot> snapshots = toSnapshots(results);
-            ReferenceDataCacheSupport.putIfUnchanged(cache, key, snapshots, gen);
+            DaoCacheSupport.put(cache, key, snapshots, gen);
             return materializeSnapshots(snapshots);
         }
 
@@ -512,19 +513,19 @@ public class ProgramProviderDAOImpl extends AbstractJpaDao implements ProgramPro
 
         Cache cache = cacheForRead();
         if (cache != null) {
-            String key = DOMAIN_BY_FACILITY_PREFIX + providerNo + ":" + facilityId;
+            var key = new SimpleKey(DOMAIN_BY_FACILITY_PREFIX, providerNo, facilityId);
             Cache.ValueWrapper wrapper = cache.get(key);
             if (wrapper != null && wrapper.get() != null) {
                 return materializeSnapshots((List<ProgramProviderSnapshot>) wrapper.get());
             }
-            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            long gen = DaoCacheSupport.captureGeneration(cache);
             String hql = "from ProgramProvider pp where pp.providerNo = :providerNo and pp.programId in (select s.id from Program s where s.facilityId = :facilityId or s.facilityId is null)";
             Map<String, Object> params = new HashMap<>();
             params.put("providerNo", providerNo);
             params.put("facilityId", facilityId);
             List<ProgramProvider> results = (List<ProgramProvider>) JpqlQueryHelper.find(entityManager(), hql, params);
             List<ProgramProviderSnapshot> snapshots = toSnapshots(results);
-            ReferenceDataCacheSupport.putIfUnchanged(cache, key, snapshots, gen);
+            DaoCacheSupport.put(cache, key, snapshots, gen);
             return materializeSnapshots(snapshots);
         }
 
@@ -549,17 +550,17 @@ public class ProgramProviderDAOImpl extends AbstractJpaDao implements ProgramPro
 
         Cache cache = cacheForRead();
         if (cache != null && programId != null) {
-            String key = IN_DOMAIN_PREFIX + providerNo + ":" + programId;
+            var key = new SimpleKey(IN_DOMAIN_PREFIX, providerNo, programId);
             Cache.ValueWrapper wrapper = cache.get(key);
             if (wrapper != null && wrapper.get() != null) {
                 return (Boolean) wrapper.get();
             }
-            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            long gen = DaoCacheSupport.captureGeneration(cache);
             String queryStr = "select count(pp.id) from ProgramProvider pp where pp.providerNo = ?1 and pp.programId = ?2";
             List results = JpqlQueryHelper.find(entityManager(), queryStr,
                     providerNo, Long.valueOf(programId.longValue()));
             boolean inDomain = results != null && !results.isEmpty() && ((Number) results.get(0)).longValue() > 0;
-            ReferenceDataCacheSupport.putIfUnchanged(cache, key, Boolean.valueOf(inDomain), gen);
+            DaoCacheSupport.put(cache, key, Boolean.valueOf(inDomain), gen);
             return inDomain;
         }
 
@@ -575,6 +576,6 @@ public class ProgramProviderDAOImpl extends AbstractJpaDao implements ProgramPro
     public void updateProviderRole(ProgramProvider pp, Long roleId) {
         pp.setRoleId(roleId);
         entityManager().merge(pp);
-        ReferenceDataCacheSupport.clearCaches(cacheManager, CacheConfig.PROGRAM_PROVIDERS);
+        DaoCacheSupport.clearCaches(cacheManager, CacheConfig.PROGRAM_PROVIDERS);
     }
 }

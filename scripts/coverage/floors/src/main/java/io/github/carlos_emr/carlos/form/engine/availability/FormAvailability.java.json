@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/availability/FormAvailability.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 77,
+    "lines": 97.40259740259741,
+    "instructions": 96.91056910569105,
+    "branches": 95.94594594594595,
+    "sourceBlob": "65156267a44b4e921075ab756c8c9db42820a55c"
+  },
+  "evidenceSha256": "8ebd2ab48861e6e56efc505efcf94ff38cb29a4e9a0fe7e9e4345ac8ddb38960"
+}

@@ -25,6 +25,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 try:
     import defusedxml.ElementTree as ET
 except ImportError:
@@ -46,9 +47,14 @@ def main():
     if not args.jdbc_properties.is_file() or not args.classpath_file.is_file():
         parser.error('Protected JDBC properties and a prepared dependency classpath file are required')
     output.mkdir(parents=True, exist_ok=True)
-    classes = output / 'classes'
+    # Keep logs across runs without loading removed inner classes or older
+    # JDBC forwarders from an earlier compilation in the same output tree.
+    with tempfile.TemporaryDirectory(dir=output) as classes:
+        return run_tier(repository, output, Path(classes), args)
+
+
+def run_tier(repository, output, classes, args):
     reports = output / 'reports'
-    classes.mkdir(exist_ok=True)
     reports.mkdir(exist_ok=True)
     for previous in reports.glob('TEST-*.xml'):
         previous.unlink()
@@ -56,16 +62,35 @@ def main():
                                  str(repository / 'target/test-classes'), args.classpath_file.read_text().strip()])
     package = 'src/main/java/io/github/carlos_emr/carlos/'
     sources = [package + path for path in [
+        'demographic/cds/jdbc/CdsBinaryReads.java',
+        'demographic/cds/jdbc/CdsMariaDbBinaryRead.java',
+        'demographic/cds/jdbc/CdsStatementTimeouts.java',
+        'demographic/cdsimport/support/CdsImportStatementWaits.java',
         'demographic/cdsimport/support/CdsJdbcAdmissionState.java',
         'demographic/cdsimport/support/CdsJdbcAdmissionGuard.java',
         'demographic/cdsimport/support/CdsJdbcAdmissionInitializer.java',
         'demographic/cdsimport/service/CdsImportMaintenanceService.java',
         'demographic/cdsimport/service/CdsImportTargetSafetyService.java',
         'demographic/cdsimport/service/CdsTargetReceiptService.java',
-        'utility/OscarTrackingBasicDataSource.java', 'report/data/QueryByExampleSqlValidator.java']]
+        'utility/CarlosConnectionCheckout.java',
+        'utility/CarlosConnectionFactory.java',
+        'utility/CarlosDataSource.java',
+        'utility/CarlosDriverConnectionFactory.java',
+        'utility/CarlosHikariPoolBridge.java',
+        'utility/CdsJdbcConnectionTimeouts.java',
+        'utility/MariaDbCompatibilityDriver.java',
+        'utility/MariaDbJdbcCompatibility.java',
+        'report/data/QueryByExampleSqlValidator.java']]
     sources.append('src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/'
                    'CdsImportMaintenanceMariaDbIntegrationTest.java')
-    with (output / 'compile.log').open('w') as log:
+    with (output / 'compile.log').open('w') as log, tempfile.TemporaryDirectory(dir=output) as generated:
+        generation = subprocess.run(['java', 'scripts/build/GenerateJdbcRows.java', generated],
+                                    cwd=repository, stdout=log, stderr=subprocess.STDOUT)
+        forwarders = sorted(Path(generated).rglob('Forwarding*.java'))
+        if generation.returncode or not forwarders:
+            print('JDBC source generation failed. See ' + str(output / 'compile.log'))
+            return generation.returncode or 1
+        sources.extend(str(source) for source in forwarders)
         compiled = subprocess.run(['javac', '-cp', classpath, '-d', str(classes)] + sources,
                                   cwd=repository, stdout=log, stderr=subprocess.STDOUT)
     if compiled.returncode:

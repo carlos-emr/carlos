@@ -42,11 +42,12 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderSite;
 import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.config.CacheConfig;
-import io.github.carlos_emr.carlos.config.ReferenceDataCacheSupport;
+import io.github.carlos_emr.carlos.config.DaoCacheSupport;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
+import org.springframework.cache.interceptor.SimpleKey;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Caching;
 import org.springframework.stereotype.Repository;
@@ -148,7 +149,7 @@ public class SiteDaoImpl extends AbstractDaoImpl<Site> implements SiteDao {
             // merge assigns the new identity to its managed copy.
             s.setSiteId(saved.getSiteId());
         }
-        ReferenceDataCacheSupport.clearCaches(cacheManager, CacheConfig.SITES, CacheConfig.PROVIDER_SITES);
+        DaoCacheSupport.clearCaches(cacheManager, CacheConfig.SITES, CacheConfig.PROVIDER_SITES);
     }
 
     @SuppressWarnings("unchecked")
@@ -161,11 +162,11 @@ public class SiteDaoImpl extends AbstractDaoImpl<Site> implements SiteDao {
             if (wrapper != null && wrapper.get() != null) {
                 return copySiteList((List<Site>) wrapper.get());
             }
-            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            long gen = DaoCacheSupport.captureGeneration(cache);
             Query query = this.entityManager.createQuery("select s from Site s order by s.name");
             List<Site> rs = query.getResultList();
             List<Site> snapshot = copySiteList(rs);
-            ReferenceDataCacheSupport.putIfUnchanged(cache, ALL_KEY, Collections.unmodifiableList(snapshot), gen);
+            DaoCacheSupport.put(cache, ALL_KEY, Collections.unmodifiableList(snapshot), gen);
             return copySiteList(snapshot);
         }
         Query query = this.entityManager.createQuery("select s from Site s order by s.name");
@@ -182,11 +183,11 @@ public class SiteDaoImpl extends AbstractDaoImpl<Site> implements SiteDao {
             if (wrapper != null && wrapper.get() != null) {
                 return copySiteList((List<Site>) wrapper.get());
             }
-            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            long gen = DaoCacheSupport.captureGeneration(cache);
             Query query = this.entityManager.createQuery("select s from Site s where s.status=1 order by s.name");
             List<Site> rs = query.getResultList();
             List<Site> snapshot = copySiteList(rs);
-            ReferenceDataCacheSupport.putIfUnchanged(cache, ALL_ACTIVE_KEY, Collections.unmodifiableList(snapshot), gen);
+            DaoCacheSupport.put(cache, ALL_ACTIVE_KEY, Collections.unmodifiableList(snapshot), gen);
             return copySiteList(snapshot);
         }
         Query query = this.entityManager.createQuery("select s from Site s where s.status=1 order by s.name");
@@ -204,10 +205,10 @@ public class SiteDaoImpl extends AbstractDaoImpl<Site> implements SiteDao {
             if (wrapper != null && wrapper.get() != null) {
                 return copySiteList((List<Site>) wrapper.get());
             }
-            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            long gen = DaoCacheSupport.captureGeneration(cache);
             List<Site> rs = queryActiveSitesByProviderNo(provider_no);
             List<Site> snapshot = copySiteList(rs);
-            ReferenceDataCacheSupport.putIfUnchanged(cache, key, Collections.unmodifiableList(snapshot), gen);
+            DaoCacheSupport.put(cache, key, Collections.unmodifiableList(snapshot), gen);
             return copySiteList(snapshot);
         }
         return queryActiveSitesByProviderNo(provider_no);
@@ -240,11 +241,11 @@ public class SiteDaoImpl extends AbstractDaoImpl<Site> implements SiteDao {
             if (wrapper != null && wrapper.get() != null) {
                 return Site.copyOf((Site) wrapper.get());
             }
-            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            long gen = DaoCacheSupport.captureGeneration(cache);
             Site found = find(id);
             if (found != null) {
                 Site snapshot = Site.copyOf(found);
-                ReferenceDataCacheSupport.putIfUnchanged(cache, key, snapshot, gen);
+                DaoCacheSupport.put(cache, key, snapshot, gen);
                 return Site.copyOf(snapshot);
             }
             return null;
@@ -263,13 +264,13 @@ public class SiteDaoImpl extends AbstractDaoImpl<Site> implements SiteDao {
             if (wrapper != null && wrapper.get() != null) {
                 return Site.copyOf((Site) wrapper.get());
             }
-            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            long gen = DaoCacheSupport.captureGeneration(cache);
             Query query = this.entityManager.createQuery("select s from Site s where s.name=?1");
             query.setParameter(1, location);
             List<Site> rs = query.getResultList();
             if (!rs.isEmpty()) {
                 Site snapshot = Site.copyOf(rs.get(0));
-                ReferenceDataCacheSupport.putIfUnchanged(cache, key, snapshot, gen);
+                DaoCacheSupport.put(cache, key, snapshot, gen);
                 return Site.copyOf(snapshot);
             }
             return null;
@@ -296,9 +297,9 @@ public class SiteDaoImpl extends AbstractDaoImpl<Site> implements SiteDao {
             if (wrapper != null && wrapper.get() != null) {
                 return new ArrayList<>((List<String>) wrapper.get());
             }
-            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            long gen = DaoCacheSupport.captureGeneration(cache);
             List<String> groupList = queryGroupBySiteLocation(location);
-            ReferenceDataCacheSupport.putIfUnchanged(cache, key, List.copyOf(groupList), gen);
+            DaoCacheSupport.put(cache, key, List.copyOf(groupList), gen);
             return new ArrayList<>(groupList);
         }
         return queryGroupBySiteLocation(location);
@@ -327,9 +328,9 @@ public class SiteDaoImpl extends AbstractDaoImpl<Site> implements SiteDao {
             if (wrapper != null && wrapper.get() != null) {
                 return new ArrayList<>((List<String>) wrapper.get());
             }
-            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            long gen = DaoCacheSupport.captureGeneration(cache);
             List<String> pList = queryProviderNoBySiteLocation(location);
-            ReferenceDataCacheSupport.putIfUnchanged(cache, key, List.copyOf(pList), gen);
+            DaoCacheSupport.put(cache, key, List.copyOf(pList), gen);
             return new ArrayList<>(pList);
         }
         return queryProviderNoBySiteLocation(location);
@@ -358,9 +359,9 @@ public class SiteDaoImpl extends AbstractDaoImpl<Site> implements SiteDao {
             if (wrapper != null && wrapper.get() != null) {
                 return new ArrayList<>((List<String>) wrapper.get());
             }
-            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            long gen = DaoCacheSupport.captureGeneration(cache);
             List<String> pList = queryProviderNoBySiteManagerProviderNo(providerNo);
-            ReferenceDataCacheSupport.putIfUnchanged(cache, key, List.copyOf(pList), gen);
+            DaoCacheSupport.put(cache, key, List.copyOf(pList), gen);
             return new ArrayList<>(pList);
         }
         return queryProviderNoBySiteManagerProviderNo(providerNo);
@@ -388,9 +389,9 @@ public class SiteDaoImpl extends AbstractDaoImpl<Site> implements SiteDao {
             if (wrapper != null && wrapper.get() != null) {
                 return new ArrayList<>((List<String>) wrapper.get());
             }
-            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            long gen = DaoCacheSupport.captureGeneration(cache);
             List<String> groupList = queryGroupBySiteManagerProviderNo(providerNo);
-            ReferenceDataCacheSupport.putIfUnchanged(cache, key, List.copyOf(groupList), gen);
+            DaoCacheSupport.put(cache, key, List.copyOf(groupList), gen);
             return new ArrayList<>(groupList);
         }
         return queryGroupBySiteManagerProviderNo(providerNo);
@@ -412,17 +413,17 @@ public class SiteDaoImpl extends AbstractDaoImpl<Site> implements SiteDao {
     public Long site_searchmygroupcount(String myGroupNo, String siteName) {
         Cache cache = cacheForRead();
         if (cache != null && myGroupNo != null && siteName != null) {
-            String key = GROUP_COUNT_PREFIX + myGroupNo + ":" + siteName;
+            var key = new SimpleKey(GROUP_COUNT_PREFIX, myGroupNo, siteName);
             Cache.ValueWrapper wrapper = cache.get(key);
             if (wrapper != null && wrapper.get() != null) {
                 return (Long) wrapper.get();
             }
-            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            long gen = DaoCacheSupport.captureGeneration(cache);
             Query query = entityManager.createNativeQuery("select count(provider_no) from mygroup where mygroup_no=:groupno  and provider_no in (select ps.provider_no from providersite ps inner join site s on ps.site_id = s.site_id where s.name = :sitename)");
             query.setParameter("groupno", myGroupNo);
             query.setParameter("sitename", siteName);
             Long result = ((Number) query.getSingleResult()).longValue();
-            ReferenceDataCacheSupport.putIfUnchanged(cache, key, result, gen);
+            DaoCacheSupport.put(cache, key, result, gen);
             return result;
         }
         Query query = entityManager.createNativeQuery("select count(provider_no) from mygroup where mygroup_no=:groupno  and provider_no in (select ps.provider_no from providersite ps inner join site s on ps.site_id = s.site_id where s.name = :sitename)");
@@ -460,9 +461,9 @@ public class SiteDaoImpl extends AbstractDaoImpl<Site> implements SiteDao {
             if (wrapper != null && wrapper.get() != null) {
                 return new ArrayList<>((List<String>) wrapper.get());
             }
-            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            long gen = DaoCacheSupport.captureGeneration(cache);
             List<String> groupList = queryGroupsBySiteProviderNo(groupNo);
-            ReferenceDataCacheSupport.putIfUnchanged(cache, key, List.copyOf(groupList), gen);
+            DaoCacheSupport.put(cache, key, List.copyOf(groupList), gen);
             return new ArrayList<>(groupList);
         }
         return queryGroupsBySiteProviderNo(groupNo);
@@ -489,9 +490,9 @@ public class SiteDaoImpl extends AbstractDaoImpl<Site> implements SiteDao {
             if (wrapper != null && wrapper.get() != null) {
                 return new ArrayList<>((List<String>) wrapper.get());
             }
-            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            long gen = DaoCacheSupport.captureGeneration(cache);
             List<String> groupList = queryGroupsForAllSites();
-            ReferenceDataCacheSupport.putIfUnchanged(cache, GROUPS_ALL_SITES_KEY, List.copyOf(groupList), gen);
+            DaoCacheSupport.put(cache, GROUPS_ALL_SITES_KEY, List.copyOf(groupList), gen);
             return new ArrayList<>(groupList);
         }
         return queryGroupsForAllSites();
@@ -516,14 +517,14 @@ public class SiteDaoImpl extends AbstractDaoImpl<Site> implements SiteDao {
             if (wrapper != null && wrapper.get() != null) {
                 return Site.copyOf((Site) wrapper.get());
             }
-            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            long gen = DaoCacheSupport.captureGeneration(cache);
             Query query = entityManager.createQuery("select site from Site site where site.name = ?1");
             query.setParameter(1, name);
             try {
                 Site found = (Site) query.getSingleResult();
                 if (found != null) {
                     Site snapshot = Site.copyOf(found);
-                    ReferenceDataCacheSupport.putIfUnchanged(cache, key, snapshot, gen);
+                    DaoCacheSupport.put(cache, key, snapshot, gen);
                     return Site.copyOf(snapshot);
                 }
             } catch (Exception e) {
@@ -541,10 +542,10 @@ public class SiteDaoImpl extends AbstractDaoImpl<Site> implements SiteDao {
     }
 
     private Cache cacheForRead() {
-        if (!ReferenceDataCacheSupport.isCacheableReadContext()) {
+        if (!DaoCacheSupport.isCacheableReadContext()) {
             return null;
         }
-        return ReferenceDataCacheSupport.resolveCache(cacheManager, CacheConfig.SITES);
+        return DaoCacheSupport.resolveAuthorizationCache(cacheManager, CacheConfig.SITES);
     }
 
     private static List<Site> copySiteList(List<Site> source) {
@@ -589,25 +590,49 @@ public class SiteDaoImpl extends AbstractDaoImpl<Site> implements SiteDao {
         @CacheEvict(value = CacheConfig.SITES, allEntries = true, beforeInvocation = true),
         @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true, beforeInvocation = true)
     })
-    @Override public void batchPersist(List<Site> oList) { super.batchPersist(oList); }
+    @Override public void batchPersist(List<Site> oList) {
+        try {
+            super.batchPersist(oList);
+        } finally {
+            DaoCacheSupport.evictAll(cacheManager, CacheConfig.SITES, CacheConfig.PROVIDER_SITES);
+        }
+    }
 
     @Caching(evict = {
         @CacheEvict(value = CacheConfig.SITES, allEntries = true, beforeInvocation = true),
         @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true, beforeInvocation = true)
     })
-    @Override public void batchPersist(List<Site> oList, int batchSize) { super.batchPersist(oList, batchSize); }
+    @Override public void batchPersist(List<Site> oList, int batchSize) {
+        try {
+            super.batchPersist(oList, batchSize);
+        } finally {
+            DaoCacheSupport.evictAll(cacheManager, CacheConfig.SITES, CacheConfig.PROVIDER_SITES);
+        }
+    }
 
     @Caching(evict = {
         @CacheEvict(value = CacheConfig.SITES, allEntries = true, beforeInvocation = true),
         @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true, beforeInvocation = true)
     })
-    @Override public void batchRemove(List<Site> oList) { super.batchRemove(oList); }
+    @Override public void batchRemove(List<Site> oList) {
+        try {
+            super.batchRemove(oList);
+        } finally {
+            DaoCacheSupport.evictAll(cacheManager, CacheConfig.SITES, CacheConfig.PROVIDER_SITES);
+        }
+    }
 
     @Caching(evict = {
         @CacheEvict(value = CacheConfig.SITES, allEntries = true, beforeInvocation = true),
         @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true, beforeInvocation = true)
     })
-    @Override public void batchRemove(List<Site> oList, int batchSize) { super.batchRemove(oList, batchSize); }
+    @Override public void batchRemove(List<Site> oList, int batchSize) {
+        try {
+            super.batchRemove(oList, batchSize);
+        } finally {
+            DaoCacheSupport.evictAll(cacheManager, CacheConfig.SITES, CacheConfig.PROVIDER_SITES);
+        }
+    }
 
     @Caching(evict = {
         @CacheEvict(value = CacheConfig.SITES, allEntries = true),
@@ -637,24 +662,48 @@ public class SiteDaoImpl extends AbstractDaoImpl<Site> implements SiteDao {
         @CacheEvict(value = CacheConfig.SITES, allEntries = true, beforeInvocation = true),
         @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true, beforeInvocation = true)
     })
-    @Override public void batchPersistWithIndependentCommits(List<Site> list) { super.batchPersistWithIndependentCommits(list); }
+    @Override public void batchPersistWithIndependentCommits(List<Site> list) {
+        try {
+            super.batchPersistWithIndependentCommits(list);
+        } finally {
+            DaoCacheSupport.evictAll(cacheManager, CacheConfig.SITES, CacheConfig.PROVIDER_SITES);
+        }
+    }
 
     @Caching(evict = {
         @CacheEvict(value = CacheConfig.SITES, allEntries = true, beforeInvocation = true),
         @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true, beforeInvocation = true)
     })
-    @Override public void batchPersistWithIndependentCommits(List<Site> list, int size) { super.batchPersistWithIndependentCommits(list, size); }
+    @Override public void batchPersistWithIndependentCommits(List<Site> list, int size) {
+        try {
+            super.batchPersistWithIndependentCommits(list, size);
+        } finally {
+            DaoCacheSupport.evictAll(cacheManager, CacheConfig.SITES, CacheConfig.PROVIDER_SITES);
+        }
+    }
 
     @Caching(evict = {
         @CacheEvict(value = CacheConfig.SITES, allEntries = true, beforeInvocation = true),
         @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true, beforeInvocation = true)
     })
-    @Override public void batchRemoveWithIndependentCommits(List<Site> list) { super.batchRemoveWithIndependentCommits(list); }
+    @Override public void batchRemoveWithIndependentCommits(List<Site> list) {
+        try {
+            super.batchRemoveWithIndependentCommits(list);
+        } finally {
+            DaoCacheSupport.evictAll(cacheManager, CacheConfig.SITES, CacheConfig.PROVIDER_SITES);
+        }
+    }
 
     @Caching(evict = {
         @CacheEvict(value = CacheConfig.SITES, allEntries = true, beforeInvocation = true),
         @CacheEvict(value = CacheConfig.PROVIDER_SITES, allEntries = true, beforeInvocation = true)
     })
-    @Override public void batchRemoveWithIndependentCommits(List<Site> list, int size) { super.batchRemoveWithIndependentCommits(list, size); }
+    @Override public void batchRemoveWithIndependentCommits(List<Site> list, int size) {
+        try {
+            super.batchRemoveWithIndependentCommits(list, size);
+        } finally {
+            DaoCacheSupport.evictAll(cacheManager, CacheConfig.SITES, CacheConfig.PROVIDER_SITES);
+        }
+    }
 }
  

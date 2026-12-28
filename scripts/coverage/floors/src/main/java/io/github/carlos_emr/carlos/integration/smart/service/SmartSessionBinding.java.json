@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/smart/service/SmartSessionBinding.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 51,
+    "lines": 98.03921568627452,
+    "instructions": 97.74011299435028,
+    "branches": 94.44444444444444,
+    "sourceBlob": "4830f7094c0b73495914c67564a91bca4ddc2fd3"
+  },
+  "evidenceSha256": "3b836e88052272823ff31da424db831bf27584433841a00b1cff5b9443198439"
+}

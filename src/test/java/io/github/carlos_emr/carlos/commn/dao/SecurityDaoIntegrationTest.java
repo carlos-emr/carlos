@@ -138,6 +138,50 @@ public class SecurityDaoIntegrationTest extends CarlosTestBase {
         }
     }
 
+    @Test
+    @Tag("update")
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void shouldBlockTheAttempt_whenTheLoginWasDeletedMeanwhile() {
+        var transaction = new TransactionTemplate(transactionManager);
+        Security login = transaction.execute(status -> createSecurity("955105", "mfa-deleted", "current"));
+        transaction.executeWithoutResult(status ->
+                entityManager.remove(entityManager.find(Security.class, login.getId())));
+
+        assertThat(securityDao.recordMfaAttempt(login, 42L)).isEqualTo(MfaAttempt.BLOCKED);
+        assertThat(securityDao.recordMfaAttemptBeforeForcedReset(login, 42L)).isEqualTo(MfaAttempt.BLOCKED);
+    }
+
+    @Test
+    @Tag("update")
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void shouldTakeTheCodeOfALoginWithAPendingReset_onlyWhenTheResetIsSavedInTheSameStep() {
+        var transaction = new TransactionTemplate(transactionManager);
+        Security login = transaction.execute(status -> {
+            Security created = createSecurity("955104", "mfa-pending-reset", "current");
+            created.setForcePasswordReset(true);
+            created.setUsingMfa(true);
+            return created;
+        });
+        try {
+            assertThat(securityDao.recordMfaAttempt(login, 42L)).isEqualTo(MfaAttempt.BLOCKED);
+            assertThat(securityDao.recordMfaAttemptBeforeForcedReset(login, null)).isEqualTo(MfaAttempt.INVALID);
+            assertThat(securityDao.recordMfaAttemptBeforeForcedReset(login, 42L)).isEqualTo(MfaAttempt.ACCEPTED);
+            assertThat(securityDao.recordMfaAttemptBeforeForcedReset(login, 42L)).isEqualTo(MfaAttempt.INVALID);
+            login.setPassword("changed-meanwhile");
+            assertThat(securityDao.recordMfaAttemptBeforeForcedReset(login, 43L)).isEqualTo(MfaAttempt.BLOCKED);
+            login.setPassword("current");
+            transaction.executeWithoutResult(status -> {
+                Security expired = entityManager.find(Security.class, login.getId());
+                expired.setBExpireset(1);
+                expired.setDateExpiredate(new Date(1_700_000_000_000L));
+            });
+            assertThat(securityDao.recordMfaAttemptBeforeForcedReset(login, 43L)).isEqualTo(MfaAttempt.BLOCKED);
+        } finally {
+            transaction.executeWithoutResult(status ->
+                    entityManager.remove(entityManager.find(Security.class, login.getId())));
+        }
+    }
+
     private Security createSecurity(String providerNo, String userName, String password) {
         Security sec = new Security();
         sec.setProviderNo(providerNo);

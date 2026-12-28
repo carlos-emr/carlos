@@ -94,11 +94,21 @@ two JSON columns in the database afterwards (plan section 7).
   runs when the window comes back. A user with several organisations chooses in CARLOS.
 - **Results.** Drug dispenses and pharmacy services, each as a summary and a comparative view,
   with filters, sort, the patient identity compared with CARLOS's (differences are marked,
-  CARLOS's record is never changed) and the mandated disclaimer above the results. **Print**
+  CARLOS's record is never changed) and the mandated disclaimer above the results. An event
+  DHDR marks as reversed ("entered in error") or not completed stays in the list, marked and
+  struck out: it is not counted, a group is never shown as it while another of its events
+  counts, and a notice says how many there are. A notice also says how many of the records DHDR
+  returned could not be read; when none could be, the search is reported as failed, not as "no
+  records". Every event's patient is compared with the chart: one that differs, or that came
+  without a patient, stays in the list with the details DHDR sent and the differing ones marked,
+  and a health card number or date of birth that is not this patient's is worded more strongly
+  than the spelling of a name. The product name DHDR sends is shown with the generic name, and in its place, marked
+  as such, when there is none. **Print**
   produces a PDF of what is on screen.
 - **Consent override.** When the patient has blocked access, the page shows the mandated
   message with **Continue**, **Refuse** and **Cancel**, and an optional reason of up to 512
-  characters. Continue opens the provincial consent viewlet in a dialog; when it closes, the
+  characters. Records DHDR returns with the block are listed below it, and a notice says that
+  the list is partial. Continue opens the provincial consent viewlet in a dialog; when it closes, the
   search runs again and its answer decides what is shown. Only one consent session per user
   is open at a time: a second offers to close the first.
 
@@ -106,8 +116,10 @@ two JSON columns in the database afterwards (plan section 7).
 
 - **Consent unblock report** (`_admin.dhdr.audit`): every Continue, Refuse and Cancel, with
   the user, the patient, the reason, the outcome, whether the patient context was closed and
-  the search the decision unblocked. Filter by patient last name or number and by date. A
-  decision whose context was left open and has since lapsed (eight hours) is marked.
+  the search the decision unblocked. Filter by patient last name or number and by date. The
+  last name also finds decisions recorded on a chart that was merged into another since; they
+  stay under the number of the chart they were recorded on. A decision whose context was left
+  open and has since lapsed (eight hours) is marked.
 - **Transaction log** (`_admin.dhdr.audit`): every DHDR search and every Context Management
   event, with status, HTTP status, the gateway, correlation and EHR transaction IDs and the
   support reference to quote to Ontario Health. Filters travel in the page address, as for any
@@ -245,15 +257,19 @@ Page rules the browser check found and now pins:
 
 ## Known limits
 
-- **ONE ID session length.** A session opened with ONE ID ends about ten minutes after
-  sign-in, the access token's life; that is the ONE ID foundation's rule and is not changed
-  here. A password session is not affected.
+- **ONE ID session length.** A session opened with ONE ID follows the CARLOS inactivity limit
+  and ends eight hours after sign-in at the latest. A password session has no such end.
 - **Ten-minute access token.** Searches reconnect, without asking when ONE ID still has the
   user's session. A consent override needs the minimum token life you set; the viewlet window
   shows the time left.
 - **Patient context left open.** If the window crashes or the ONE ID token ends while the
   viewlet is open, `Patient-close` cannot be sent; the context lapses at Ontario Health within
   eight hours, and the user is offered to close it at their next override. Both are recorded.
+- **eConsult and OLIS share the topic.** Ontario Health keeps one patient per ONE ID connection.
+  `ContextManagementService` remembers which patient eConsult, OLIS or DHDR opened last, and each
+  closes another module's patient before it opens its own. A viewlet that was still open for the
+  earlier patient stays on the screen; its late `Patient-close` is not sent, because it would clear
+  the new patient, and is recorded as acknowledged. This memory is lost when CARLOS restarts.
 - **The viewlet's report is a hint.** What the viewlet posts back is recorded, but the search
   that follows decides what the user sees.
 - **Location.** Not sent for a user who works at several sites, as the specifications allow

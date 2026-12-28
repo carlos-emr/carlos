@@ -1163,7 +1163,7 @@ if (!fedb.equals("") && fedb.length()==10 ) {
 
                     <table width="100%" border="0" cellspacing="0" cellpadding="0">
                         <tr>
-                            <th><%=bView ? "<font color='yellow'><fmt:message key='form.bcar.viewPage'/></font>" : ""%>
+                            <th><% if (bView) { %><font color='yellow'><fmt:message key='form.bcar.viewPage'/></font><% } %>
                                 <fmt:message key="form.bcar.recordTitlePart2"/> <font size="-2">BCPHP (HLTH) 1582-2 Rev.
                                     2007/06/05</font></th>
                         </tr>
@@ -1819,7 +1819,7 @@ if (!fedb.equals("") && fedb.length()==10 ) {
                         <table width="100%" border="0" cellspacing="0" cellpadding="0">
                             <tr>
                             <td align="center"
-                                    colspan="2"><%=bSync ? ("<b><a href=\"javascript: function myFunction() {return false; }\" onClick='syncDemo(); return false;'><font size='+1' color='red'><fmt:message key='form.bcar.synchronize'/></font></a></b>") : "" %>
+                                    colspan="2"><% if (bSync) { %><b><a href="javascript: function myFunction() {return false; }" onClick='syncDemo(); return false;'><font size='+1' color='red'><fmt:message key='form.bcar.synchronize'/></font></a></b><% } %>
                                 </td>
                             </tr>
                             <tr>

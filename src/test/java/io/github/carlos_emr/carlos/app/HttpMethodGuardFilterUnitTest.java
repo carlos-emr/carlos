@@ -1,5 +1,6 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
@@ -42,6 +43,7 @@ import java.util.Collections;
 
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 
+import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -173,6 +175,46 @@ class HttpMethodGuardFilterUnitTest {
         }
     }
 
+    @ParameterizedTest(name = "{0} requires POST")
+    @ValueSource(strings = {
+            "/oneId/login", "/oneId/connect", "/oneId/linkStart", "/oneId/disconnect",
+            "/oneId/unlink", "/oneId/backchannelLogout",
+            "/dhdr/search", "/dhdr/print", "/dhdr/searchDefault", "/dhdr/consentDecision",
+            "/dhdr/consentContext", "/dhdr/viewletAttempt", "/dhdr/viewletOutcome", "/dhdr/consentSession",
+            "/admin/dhdr/settings/save", "/admin/TriggerHrmPoll", "/admin/AcknowledgeHrmAlert"
+    })
+    void shouldRequirePost_forIntegrationActions(String path) throws Exception {
+        for (String method : new String[] {"GET", "HEAD"}) {
+            var result = new MockHttpServletResponse();
+            var downstream = new MockFilterChain();
+            filter.doFilter(integrationRequest(method, path), result, downstream);
+
+            assertThat(result.getStatus()).as("%s %s", method, path)
+                    .isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            assertThat(result.getHeader("Allow")).isEqualTo("POST");
+            assertThat(downstream.getRequest()).isNull();
+        }
+
+        var post = integrationRequest("POST", path);
+        filter.doFilter(post, response, chain);
+        verify(chain).doFilter(post, response);
+    }
+
+    @ParameterizedTest(name = "{0} remains readable")
+    @ValueSource(strings = {"/oneId/status", "/dhdr/history", "/admin/dhdr/settings", "/admin/ViewHrmConfig"})
+    void shouldAllowGet_forIntegrationViews(String path) throws Exception {
+        var get = integrationRequest("GET", path);
+        filter.doFilter(get, response, chain);
+        verify(chain).doFilter(get, response);
+    }
+
+    private static MockHttpServletRequest integrationRequest(String method, String path) {
+        var mapped = new MockHttpServletRequest(method, "/carlos" + path);
+        mapped.setContextPath("/carlos");
+        mapped.setServletPath(path);
+        return mapped;
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"GET", "HEAD"})
     void shouldBlockEditorSave_forSafeMethods(String method) throws Exception {
@@ -191,6 +233,30 @@ class HttpMethodGuardFilterUnitTest {
         when(request.getMethod()).thenReturn(method);
         when(request.getRequestURI()).thenReturn("POST".equals(method)
                 ? "/carlos/eform/editForm" : "/carlos/eform/efmformmanageredit");
+
+        filter.doFilter(request, response, chain);
+
+        verify(chain).doFilter(request, response);
+        verify(response, never()).sendError(anyInt(), anyString());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/carlos/smart/launch", "/carlos/admin/smart/saveConfig"})
+    void shouldBlockSmartPostOnlyRoutes_forGet(String uri) throws Exception {
+        when(request.getMethod()).thenReturn("GET");
+        when(request.getRequestURI()).thenReturn(uri);
+
+        filter.doFilter(request, response, chain);
+
+        verify(response).sendError(eq(HttpServletResponse.SC_METHOD_NOT_ALLOWED), anyString());
+        verify(chain, never()).doFilter(request, response);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/carlos/smart/launch", "/carlos/admin/smart/saveConfig"})
+    void shouldAllowSmartPostOnlyRoutes_forPost(String uri) throws Exception {
+        when(request.getMethod()).thenReturn("POST");
+        when(request.getRequestURI()).thenReturn(uri);
 
         filter.doFilter(request, response, chain);
 

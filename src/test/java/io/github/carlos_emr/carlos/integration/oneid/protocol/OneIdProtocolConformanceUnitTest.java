@@ -56,6 +56,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
@@ -427,6 +429,51 @@ class OneIdProtocolConformanceUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should compare the registered issuer with the published one including its realm path")
+    void shouldTellAnIssuerMismatchApart_whenDiscoveryPublishesARealmPath() {
+        OneIdRegistrationProfile profile = simulatorProfile(OneIdJweMode.NONE);
+        String realmIssuer = baseOrigin() + "/sso/oauth2/realms/root/realms/idaaspstoidc";
+        nextDiscoveryBody.set("{"
+                + "\"issuer\":\"" + realmIssuer + "\","
+                + "\"authorization_endpoint\":\"" + baseOrigin() + "/oidc/authorize\","
+                + "\"token_endpoint\":\"" + baseOrigin() + "/oidc/access_token\","
+                + "\"jwks_uri\":\"" + baseOrigin() + "/oidc/connect/jwk_uri\""
+                + "}");
+
+        try (OneIdPinnedHttpsTransport transport = simulatorTransport(Duration.ofSeconds(5), Duration.ofSeconds(8))) {
+            OneIdDiscoveryClient client = new OneIdDiscoveryClient(transport, simulatorTrustRoots());
+
+            // The bare origin is not the issuer.
+            assertThatThrownBy(() -> client.fetchAndValidate(profile, null))
+                    .isInstanceOf(OneIdDiscoveryClient.IssuerMismatchException.class);
+
+            profile.setIssuer(realmIssuer);
+            assertThat(client.fetchAndValidate(profile, null).issuer()).isEqualTo(realmIssuer);
+        }
+    }
+
+    @Test
+    @DisplayName("should read the environment's published metadata when the profile names no discovery address")
+    void shouldUseTheEnvironmentsDiscoveryAddress_whenTheProfileNamesNone() {
+        OneIdPinnedHttpsTransport transport = mock(OneIdPinnedHttpsTransport.class);
+        String published = "https://login.pst.oneidfederation.ehealthontario.ca/oidc/.well-known/openid-configuration";
+        String issuer = "https://login.pst.oneidfederation.ehealthontario.ca/sso/oauth2/realms/root/realms/idaaspstoidc";
+        when(transport.get(published, OneIdPinnedHttpsTransport.Lane.JWKS, null, null)).thenReturn(
+                new OneIdPinnedHttpsTransport.HttpResponseData(200, "application/json;charset=UTF-8", ("{"
+                        + "\"issuer\":\"" + issuer + "\","
+                        + "\"authorization_endpoint\":\"https://login.pst.oneidfederation.ehealthontario.ca/oidc/authorize\","
+                        + "\"token_endpoint\":\"https://login.pst.oneidfederation.ehealthontario.ca/oidc/access_token\","
+                        + "\"jwks_uri\":\"https://login.pst.oneidfederation.ehealthontario.ca/oidc/connect/jwk_uri\"}")
+                        .getBytes(StandardCharsets.UTF_8), Map.of()));
+        OneIdRegistrationProfile profile = OneIdRegistrationProfile.defaultDraft("clinic-on-1", OneIdEnvironment.PST);
+
+        OneIdDiscoveryClient client = new OneIdDiscoveryClient(transport,
+                OneIdDeploymentTrustRoots.fromProperties(new java.util.Properties()));
+
+        assertThat(client.fetchAndValidate(profile, null).issuer()).isEqualTo(profile.getIssuer());
+    }
+
+    @Test
     @DisplayName("should keep the toolbar, authzid, rid and the access token's organisation of a validated token response, and never fail over them")
     void shouldCaptureLaunchParametersAndTokenOrganisation_whenTokenResponseCarriesThem() throws Exception {
         Instant fixedNow = Instant.parse("2026-12-05T12:00:00Z");
@@ -544,6 +591,8 @@ class OneIdProtocolConformanceUnitTest extends CarlosUnitTestBase {
                 OneIdTokenValidator.GatewayAudience.REQUIRED, true);
     }
 
+    private String gatewayNameInToken = "https://provider.pst.ehealthontario.ca";
+
     /**
      * Signs a token pair, serves it from the simulator, exchanges a code for it and validates it.
      *
@@ -570,7 +619,7 @@ class OneIdProtocolConformanceUnitTest extends CarlosUnitTestBase {
                 .issuer(baseOrigin())
                 .subject("sub-" + serial)
                 .audience(tokenNamesGateway
-                        ? List.of("carlos-sim-client", "https://provider.pst.ehealthontario.ca")
+                        ? List.of("carlos-sim-client", gatewayNameInToken)
                         : List.of("carlos-sim-client"))
                 .claim("azp", "carlos-sim-client")
                 .issueTime(Date.from(now.minusSeconds(5)))
@@ -623,7 +672,7 @@ class OneIdProtocolConformanceUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should permit, require or refuse the gateway as an audience by what the request asked for")
+    @DisplayName("should permit or require the gateway as an audience by what the request asked for")
     void shouldApplyGatewayAudienceRule_byWhatTheRequestAskedFor() throws Exception {
         Instant fixedNow = Instant.parse("2026-12-05T12:00:00Z");
         Clock fixedClock = Clock.fixed(fixedNow, ZoneOffset.UTC);
@@ -643,9 +692,9 @@ class OneIdProtocolConformanceUnitTest extends CarlosUnitTestBase {
                     new OneIdJwksCacheService(transport, fixedClock), jtiDao, fixedClock);
             Map<String, RSAPrivateKey> decKeys = Map.of("rp-dec-1", (RSAPrivateKey) rpDecryptionKey.getPrivate());
 
-            // The gateway is on and the request asked for identity only (a sign-in, or the first
-            // trip of a connect). CARLOS sends no aud and the specification makes the gateway
-            // the default audience, so the token is accepted whether it names the gateway or not.
+            // The request asked for identity only (a sign-in, or the first trip of a connect).
+            // CARLOS sends no aud and the specification makes the gateway the default audience,
+            // so the token is accepted whether it names the gateway or not.
             assertThat(exchangeAndValidate(exchangeClient, validator, decKeys, profile, fixedNow,
                     "audience-1", null, null, List.of(), null, "",
                     OneIdTokenValidator.GatewayAudience.PERMITTED, true)).isNotNull();
@@ -661,21 +710,62 @@ class OneIdProtocolConformanceUnitTest extends CarlosUnitTestBase {
                     .extracting("reason")
                     .isEqualTo(OneIdTokenValidationException.Reason.CLAIM_AUDIENCE_INVALID);
 
-            // With the gateway off a token that names it is refused, and one that does not is accepted.
+            // An audience that is neither the client, nor registered, nor the profile's gateway is refused
+            // under every rule.
+            profile.setAllowedCoAudiences(List.of());
+            profile.setGatewayBaseOrigin("https://gateway.fake.example");
             assertThatThrownBy(() -> exchangeAndValidate(exchangeClient, validator, decKeys, profile, fixedNow,
                     "audience-4", null, null, List.of(), null, "",
-                    OneIdTokenValidator.GatewayAudience.REFUSED, true))
+                    OneIdTokenValidator.GatewayAudience.PERMITTED, true))
                     .isInstanceOf(OneIdTokenValidationException.class)
                     .extracting("reason")
                     .isEqualTo(OneIdTokenValidationException.Reason.CLAIM_AUDIENCE_INVALID);
-            assertThat(exchangeAndValidate(exchangeClient, validator, decKeys, profile, fixedNow,
-                    "audience-5", null, null, List.of(), null, "",
-                    OneIdTokenValidator.GatewayAudience.REFUSED, false)).isNotNull();
+        }
+    }
 
-            // An audience that is neither the client nor registered is refused under every rule.
-            profile.setAllowedCoAudiences(List.of());
+    @ParameterizedTest(name = "profile {0}, token {1}")
+    @CsvSource({
+            // Ontario Health renamed the gateway: its specification 1.1.0 lists the first name, the
+            // sample tokens of the ONE ID specification 1.6 hold the second.
+            "https://provider.pst.ontariohealth.ca, https://provider.pst.ontariohealth.ca",
+            "https://provider.pst.ontariohealth.ca, https://provider.pst.ehealthontario.ca",
+            "https://provider.pst.ehealthontario.ca, https://provider.pst.ontariohealth.ca",
+            // Stored by an earlier release as they were typed.
+            "https://provider.pst.ehealthontario.ca/, https://provider.pst.ehealthontario.ca",
+            "https://Provider.PST.ehealthontario.ca:443, https://provider.pst.ehealthontario.ca",
+            "https://gateway.fake.example/, https://gateway.fake.example"})
+    @DisplayName("should know the gateway in a token under both of its names, however its address is written in the profile")
+    void shouldAcceptTheGatewayToken_whenItNamesTheGatewayOfTheProfile(String profileAddress, String tokenAudience)
+            throws Exception {
+        Instant fixedNow = Instant.parse("2026-12-05T12:00:00Z");
+        Clock fixedClock = Clock.fixed(fixedNow, ZoneOffset.UTC);
+        nextJwksStatus.set(200);
+        currentJwksJson.set(jwksJson("broker-k1", (RSAPublicKey) brokerKey1.getPublic()));
+        nextTokenStatus.set(200);
+        nextTokenDelayMillis.set(0);
+        OneIdRegistrationProfile profile = simulatorProfile(OneIdJweMode.REQUIRED);
+        profile.setGatewayBaseOrigin(profileAddress);
+        profile.setAllowedCoAudiences(List.of());
+        gatewayNameInToken = tokenAudience;
+        OneIdConsumedTokenJtiDao jtiDao = mock(OneIdConsumedTokenJtiDao.class);
+        when(jtiDao.tryRecordConsumed(any(), any(), any(), any(), any())).thenReturn(true);
+
+        try (OneIdPinnedHttpsTransport transport = simulatorTransport(Duration.ofSeconds(5), Duration.ofSeconds(8))) {
+            OneIdTokenExchangeClient exchangeClient =
+                    new OneIdTokenExchangeClient(transport, new OneIdClientAssertionSigner(fixedClock));
+            OneIdTokenValidator validator = new OneIdTokenValidator(
+                    new OneIdJwksCacheService(transport, fixedClock), jtiDao, fixedClock);
+            Map<String, RSAPrivateKey> decKeys = Map.of("rp-dec-1", (RSAPrivateKey) rpDecryptionKey.getPrivate());
+
+            for (OneIdTokenValidator.GatewayAudience rule : OneIdTokenValidator.GatewayAudience.values()) {
+                assertThat(exchangeAndValidate(exchangeClient, validator, decKeys, profile, fixedNow,
+                        "name-" + rule, null, null, List.of(), null, "", rule, true)).as(rule.name()).isNotNull();
+            }
+
+            // The production gateway is not the test gateway under another name.
+            gatewayNameInToken = "https://provider.ontariohealth.ca";
             assertThatThrownBy(() -> exchangeAndValidate(exchangeClient, validator, decKeys, profile, fixedNow,
-                    "audience-6", null, null, List.of(), null, "",
+                    "name-other", null, null, List.of(), null, "",
                     OneIdTokenValidator.GatewayAudience.PERMITTED, true))
                     .isInstanceOf(OneIdTokenValidationException.class)
                     .extracting("reason")
@@ -793,12 +883,13 @@ class OneIdProtocolConformanceUnitTest extends CarlosUnitTestBase {
                     .extracting("reason")
                     .isEqualTo(OneIdTokenValidationException.Reason.JWE_POLICY_VIOLATION);
 
-            // Disabled gateway mode MUST reject access tokens carrying gateway audience.
+            // The answer to a request for identity only may name the gateway too, so this token passes
+            // the audience check, and is refused only because it has been used before.
             assertThatThrownBy(() -> validator.validateTokenPair(
                     profile, 1L, exchanged, nonce, authCode, false, decKeys, null))
                     .isInstanceOf(OneIdTokenValidationException.class)
                     .extracting("reason")
-                    .isEqualTo(OneIdTokenValidationException.Reason.CLAIM_AUDIENCE_INVALID);
+                    .isEqualTo(OneIdTokenValidationException.Reason.ACCESS_TOKEN_REPLAY_DETECTED);
 
             // Spoofed upstream IdP containing "oneid" substring MUST be rejected under ONE_ID_ONLY.
             OneIdRegistrationProfile oneIdOnlyProfile = simulatorProfile(OneIdJweMode.REQUIRED);

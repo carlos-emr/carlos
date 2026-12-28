@@ -3,11 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDataSummaryPlanner.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 308,
-    "lines": 96.1038961038961,
+    "lines": 96.23824451410658,
     "instructions": 94.776521270867,
     "branches": 81.22448979591837,
-    "sourceBlob": "c801dd85ec7d2f62fcac4449cbc057e3a085c405"
+    "sourceBlob": "9a38258d958b483ef928cb88b43390ae570a223b"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "0b682d0b7dbcb612fc8a7b6d9c7d529bd13e10581055b49827e1df00d305211b"
 }

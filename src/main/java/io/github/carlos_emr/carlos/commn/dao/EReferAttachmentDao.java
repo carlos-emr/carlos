@@ -55,6 +55,27 @@ public interface EReferAttachmentDao extends AbstractDao<EReferAttachment> {
     EReferAttachment lockRecentByDemographic(Integer demographicNo, Date expiry);
 
     /**
+     * Acquires a pessimistic write lock on the oldest unarchived attachment batch created after
+     * {@code expiry} for the given patient, with child attachments eagerly initialized. Ocean names
+     * only the patient when it fetches attachments, so batches go out in the order of the referrals.
+     *
+     * @param demographicNo patient demographic number
+     * @param expiry lower-bound cutoff timestamp (exclusive)
+     * @return locked {@link EReferAttachment}, or {@code null} if none exists
+     */
+    EReferAttachment lockOldestByDemographic(Integer demographicNo, Date expiry);
+
+    /**
+     * Archives every unarchived attachment batch created after {@code expiry} for the given patient,
+     * so that none of them is handed out any more.
+     *
+     * @param demographicNo patient demographic number
+     * @param expiry lower-bound cutoff timestamp (exclusive)
+     * @return int number of batches archived
+     */
+    int archiveWaiting(Integer demographicNo, Date expiry);
+
+    /**
      * Atomically appends an attachment item to the patient's most recent unarchived batch
      * (creating a new batch when none exists within the expiry window).
      *

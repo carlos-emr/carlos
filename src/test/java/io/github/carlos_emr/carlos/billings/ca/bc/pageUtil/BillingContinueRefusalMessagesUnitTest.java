@@ -57,7 +57,8 @@ class BillingContinueRefusalMessagesUnitTest {
 
     /** Every message Continue formats with getText (BillingCreateBilling2Action). */
     private static final List<String> KEYS = List.of("startTimeNeeded", "startTimeandEndNeeded", "invaliddxcode",
-            "invalidAge", "invalidSex", "invalidsvccode", "noMore00120", "codeLastBilled", "codeNeverBilled", "codeCond");
+            "invalidAge", "invalidSex", "invalidsvccode", "noMore00120", "codeLastBilled", "codeNeverBilled", "codeCond",
+            "codeWithoutPrice");
 
     private static final Object[] VALUES = {"VALUE0", "VALUE1", "VALUE2"};
 

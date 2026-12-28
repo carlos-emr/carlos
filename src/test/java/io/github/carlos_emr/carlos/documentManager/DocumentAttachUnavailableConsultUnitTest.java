@@ -66,6 +66,7 @@ class DocumentAttachUnavailableConsultUnitTest extends CarlosUnitTestBase {
     private DocumentAttach attach;
     private ConsultationRequestDao parents;
     private EFormDataDao forms;
+    private DocumentDao documents;
 
     @BeforeEach
     void setUp() {
@@ -76,8 +77,9 @@ class DocumentAttachUnavailableConsultUnitTest extends CarlosUnitTestBase {
         info = mock(LoggedInInfo.class);
         when(security.hasPrivilege(eq(info), anyString(), eq("r"), eq("1"))).thenReturn(true);
         forms = createAndRegisterMock(EFormDataDao.class);
+        documents = mock(DocumentDao.class);
         registerMock(AttachmentSelectionAccess.class, new AttachmentSelectionAccess(security,
-                mock(DocumentDao.class), forms, mock(HRMDocumentToDemographicDao.class), mock(FormsManager.class)));
+                documents, forms, mock(HRMDocumentToDemographicDao.class), mock(FormsManager.class)));
         var transactions = createAndRegisterMock(PlatformTransactionManager.class);
         when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         var parent = new ConsultationRequest();
@@ -125,6 +127,61 @@ class DocumentAttachUnavailableConsultUnitTest extends CarlosUnitTestBase {
         lenient().when(docs.findByRequestIdDocType(42, type.getType())).thenReturn(List.of(row));
         when(docs.findByRequestIdDocTypeForUpdate(42, type.getType())).thenReturn(List.of(row));
         return row;
+    }
+
+    /** Record 7 is stored and its record is gone: a deleted document, or an eForm that no longer exists. */
+    private ConsultDocs storedWithoutRecord(DocumentType type) {
+        document(7, 1, 'D');
+        when(createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class).findForUpdate(1))
+                .thenReturn(new io.github.carlos_emr.carlos.commn.model.Demographic());
+        return stored(type);
+    }
+
+    private void document(int id, int patient, char status) {
+        var document = new io.github.carlos_emr.carlos.commn.model.Document();
+        document.setStatus(status);
+        var link = new io.github.carlos_emr.carlos.commn.model.CtlDocument();
+        link.setId(new io.github.carlos_emr.carlos.commn.model.CtlDocumentPK("demographic", patient, id));
+        when(documents.findCtlDocsAndDocsByDocNo(id)).thenReturn(java.util.Collections.singletonList(new Object[]{document, link}));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = DocumentType.class, names = {"DOC", "EFORM"})
+    void shouldKeepAMissingRecordAndSaveTheRest_whenTheFormPostsItAgain(DocumentType type) {
+        storedWithoutRecord(type);
+        document(8, 1, 'A');
+        var eform = new io.github.carlos_emr.carlos.commn.model.EFormData();
+        eform.setDemographicId(1);
+        eform.setCurrent(true);
+        when(forms.lockForAttachmentSync(8)).thenReturn(eform);
+
+        attach.verifyConsultAttachments(new String[]{"7", "8"}, type, 42);
+        attach.attachToConsult(new String[]{"7", "8"}, type, "999998", 42);
+
+        verify(docs, never()).merge(any());
+        verify(docs).persist(argThat((ConsultDocs added) -> added.getDocumentNo() == 8));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = DocumentType.class, names = {"DOC", "EFORM"})
+    void shouldDetachAMissingRecord_whenStaffRemoveIt(DocumentType type) {
+        var row = storedWithoutRecord(type);
+        when(docs.findByRequestIdDocNoDocType(42, 7, type.getType())).thenReturn(List.of(row));
+        attach.verifyConsultAttachments(new String[0], type, 42);
+        attach.attachToConsult(new String[0], type, "999998", 42);
+        assertThat(row.getDeleted()).isEqualTo("Y");
+    }
+
+    /** Neither a deleted document nor another patient's can be attached or kept by naming it. */
+    @Test
+    void shouldRefuseRecordsThatAreNotThisPatients_whenTheFormPostsThem() {
+        stored(DocumentType.DOC);
+        document(7, 2, 'D');
+        assertThatThrownBy(() -> attach.verifyConsultAttachments(new String[]{"7"}, DocumentType.DOC, 42))
+                .isInstanceOf(IllegalArgumentException.class);
+        document(8, 1, 'D');
+        assertThatThrownBy(() -> attach.verifyConsultAttachments(new String[]{"8"}, DocumentType.DOC, 42))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @ParameterizedTest

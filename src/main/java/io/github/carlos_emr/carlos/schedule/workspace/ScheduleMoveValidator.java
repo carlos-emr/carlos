@@ -48,6 +48,8 @@ import jakarta.servlet.http.HttpServletRequest;
  *       ({@code Day}) or same-week ({@code Wk}) code refuses a date outside its window (422
  *       {@code templateSameDay} or {@code templateSameWeek}); a {@code Yes} code, or an on-call
  *       ({@code Onc}) code on another day, needs the user's confirmation;</li>
+ *   <li>in a multisite clinic, a move to a day its provider works at another site than the appointment's
+ *       needs the user's confirmation;</li>
  *   <li>an overlap with another active appointment of the target provider needs the user's
  *       confirmation. The day is read as booking reads it: a visit stored ending before it starts
  *       runs past midnight and occupies the next morning too.</li>
@@ -56,7 +58,7 @@ import jakarta.servlet.http.HttpServletRequest;
  * once and sends the move again with {@code acknowledged} set to the codes the user confirmed, comma
  * separated. A move is accepted only when every code it needs is among them: confirming one prompt
  * never covers a different one that has appeared since. {@link ScheduleMovePersister} checks the
- * template rules and the overlap again under the provider lock before storing.</p>
+ * template rules, the day's site and the overlap again under the provider lock before storing.</p>
  *
  * @since 2026-12-21
  */
@@ -78,11 +80,13 @@ public class ScheduleMoveValidator {
     static final String CONFIRM_BOOKING = "confirmBooking";
     /** An on-call ({@code Onc}) template code on a day other than today. */
     static final String CONFIRM_ON_CALL = "confirmOnCall";
+    /** The target provider works at another site than the appointment's on the new day. */
+    static final String OTHER_SITE = "otherSite";
     /** Another active appointment of the target provider meets the new interval. */
     static final String OVERLAP = "overlap";
     /** The status of a deleted appointment, which no schedule draws. */
     private static final String DELETED = "D";
-    private static final Set<String> CONFIRM_CODES = Set.of(CONFIRM_BOOKING, CONFIRM_ON_CALL, OVERLAP);
+    private static final Set<String> CONFIRM_CODES = Set.of(CONFIRM_BOOKING, CONFIRM_ON_CALL, OTHER_SITE, OVERLAP);
 
     private final ScheduleWorkspaceSettingsLoader settingsLoader;
     private final ScheduleResourceResolver resourceResolver;
@@ -183,6 +187,11 @@ public class ScheduleMoveValidator {
         if (refused != null) {
             return Result.refused(UNPROCESSABLE, refused);
         }
+        // Every active site of the clinic, not only those the caller is offered; none in a clinic of one.
+        Set<String> clinicSites = sites.shortNames().keySet();
+        if (atOtherSite(templateComposer, clinicSites, current, providerNo, date)) {
+            confirm.add(OTHER_SITE);
+        }
         // A first look without locks, so one prompt lists everything; the persister reads the slot's
         // rule and the day again under the provider lock and asks again if either has changed since.
         if (overlaps(appointmentDao.findDayForAvailability(providerNo, ScheduleWallClock.date(date)), id,
@@ -193,7 +202,7 @@ public class ScheduleMoveValidator {
             return confirmation(confirm);
         }
         return new Result(new Move(id, version, current.getProviderNo(), current.getLocation(), providerNo,
-                stored.get(), Set.copyOf(acknowledged)), 200, null, null);
+                stored.get(), Set.copyOf(acknowledged), clinicSites), 200, null, null);
     }
 
     /**
@@ -226,6 +235,30 @@ public class ScheduleMoveValidator {
             }
         }
         return null;
+    }
+
+    /**
+     * Whether a move takes an appointment to a day its provider works at another site. A move keeps the
+     * appointment's site ({@code siteMismatch} only asks whether the provider ever works there), so the
+     * patient would be expected where the provider is not. Another time on the same provider's same day
+     * moves nobody between sites.
+     *
+     * @param templates   reads the day's site as stored
+     * @param clinicSites the clinic's active sites by name, empty without multisite scheduling: any other
+     *                    text stored with a day, the setup's {@code NONE} included, names no site
+     * @param current     the appointment as stored
+     * @param providerNo  the target provider
+     * @param date        the new date
+     * @return whether the user must confirm it
+     */
+    static boolean atOtherSite(ScheduleTemplateComposer templates, Set<String> clinicSites, Appointment current,
+                               String providerNo, LocalDate date) {
+        if (clinicSites.isEmpty() || (providerNo.equals(current.getProviderNo())
+                && date.equals(ScheduleWallClock.localDate(current.getAppointmentDate())))) {
+            return false;
+        }
+        String site = templates.siteInForce(providerNo, date);
+        return site != null && clinicSites.contains(site) && !site.equals(trim(current.getLocation()));
     }
 
     /**
@@ -348,9 +381,11 @@ public class ScheduleMoveValidator {
      * @param providerNo       the target provider
      * @param stored           the date and times to store
      * @param acknowledged     the codes the user confirmed
+     * @param sites            the clinic's active sites by name, empty without multisite scheduling
      */
     public record Move(int appointmentNo, String editVersion, String sourceProviderNo, String sourceLocation,
-                       String providerNo, ScheduleWallClock.Stored stored, Set<String> acknowledged) {
+                       String providerNo, ScheduleWallClock.Stored stored, Set<String> acknowledged,
+                       Set<String> sites) {
     }
 
     /**

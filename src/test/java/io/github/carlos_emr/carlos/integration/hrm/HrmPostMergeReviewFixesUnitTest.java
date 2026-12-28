@@ -58,6 +58,7 @@ import io.github.carlos_emr.carlos.integration.hrm.ingest.HrmDocumentStorageHelp
 import io.github.carlos_emr.carlos.integration.hrm.ingest.HrmIngestionPipelineService;
 import io.github.carlos_emr.carlos.integration.hrm.ingest.HrmIngestionResult;
 import io.github.carlos_emr.carlos.integration.hrm.ingest.HrmSchemaValidator;
+import io.github.carlos_emr.carlos.integration.hrm.model.HrmPollItem;
 import io.github.carlos_emr.carlos.integration.hrm.model.HrmPollItem.Outcome;
 import io.github.carlos_emr.carlos.integration.hrm.model.HrmPollRun;
 import io.github.carlos_emr.carlos.integration.hrm.model.HrmSftpConfig;
@@ -108,7 +109,7 @@ class HrmPostMergeReviewFixesUnitTest {
     private static final String TEST_AES_KEY_HEX = "00112233445566778899aabbccddeeff";
 
     @Test
-    void shouldReopenSignedOffRootDocument_whenAmendedChildVersionIsIngested(@TempDir Path docDir) throws Exception {
+    void shouldKeepSignOffOfRootDocument_whenAmendedChildVersionIsIngested(@TempDir Path docDir) throws Exception {
         byte[] amendedXml = Files.readAllBytes(
                 Path.of("src/test/resources/hrm/conformance/fake-hrm-version-amended.xml"));
         byte[] ciphertext = aesEcbEncrypt(amendedXml, TEST_AES_KEY_HEX);
@@ -116,13 +117,16 @@ class HrmPostMergeReviewFixesUnitTest {
         HRMDocument rootDoc = new HRMDocument();
         rootDoc.setId(42);
         rootDoc.setParentReport(null);
+        rootDoc.setFormattedName("FAKE-Patient, FAKE-Alice");
+        rootDoc.setDob("1980-04-15");
 
         HRMDocumentToProvider signedRootRoute = new HRMDocumentToProvider();
         signedRootRoute.setId(7);
         signedRootRoute.setHrmDocumentId(42);
         signedRootRoute.setProviderNo("999998");
         signedRootRoute.setSignedOff(1);
-        signedRootRoute.setSignedOffTimestamp(new Date());
+        Date reviewedAt = new Date();
+        signedRootRoute.setSignedOffTimestamp(reviewedAt);
         signedRootRoute.setViewed(1);
 
         HRMDocumentDao documentDao = mock(HRMDocumentDao.class);
@@ -170,11 +174,12 @@ class HrmPostMergeReviewFixesUnitTest {
                 TEST_AES_KEY_HEX, HrmPayloadDecryptor.DEFAULT_MAX_PAYLOAD_BYTES, true, 1L);
 
         assertThat(result.outcome()).isEqualTo(Outcome.INGESTED);
-        assertThat(signedRootRoute.getSignedOff()).isEqualTo(0);
-        assertThat(signedRootRoute.getSignedOffTimestamp()).isNull();
-        assertThat(signedRootRoute.getViewed()).isEqualTo(0);
-        verify(providerDao).merge(signedRootRoute);
-        verify(routingService).deliverToProviders(eq(42), any());
+        assertThat(signedRootRoute.getSignedOff()).isEqualTo(1);
+        assertThat(signedRootRoute.getSignedOffTimestamp()).isEqualTo(reviewedAt);
+        assertThat(signedRootRoute.getViewed()).isEqualTo(1);
+        verify(providerDao, never()).merge(any());
+        verify(routingService).deliverToProviders(eq(101), any());
+        verify(routingService).deliverToEarlierHolders(101, 42);
     }
 
     @Test
@@ -183,7 +188,7 @@ class HrmPostMergeReviewFixesUnitTest {
         when(sec.hasPrivilege(any(), eq("_hrm.administrator"), eq("w"), any())).thenReturn(true);
 
         HrmCredentialVaultService vault = new HrmCredentialVaultService(
-                mock(HrmSftpConfigDao.class), sec, Clock.systemUTC());
+                mock(HrmSftpConfigDao.class), mock(HrmPollItemDao.class), sec, Clock.systemUTC());
 
         HrmConfigUpdateRequest req = new HrmConfigUpdateRequest();
         req.setSftpPort(22);
@@ -210,9 +215,9 @@ class HrmPostMergeReviewFixesUnitTest {
         when(configDao.saveOrUpdate(any())).thenAnswer(inv -> inv.getArgument(0));
 
         HrmPollLockDao lockDao = mock(HrmPollLockDao.class);
-        when(lockDao.tryAcquireLease(anyString(), anyString(), any(), any(), anyString())).thenReturn(true);
+        when(lockDao.tryAcquireLease(anyString(), anyString(), any(), anyString())).thenReturn(true);
         // Renew succeeds for file 1, then fails for file 2 (another node reclaimed expired lease)
-        when(lockDao.renewLease(anyString(), anyString(), any(), any(), anyString()))
+        when(lockDao.renewLease(anyString(), anyString(), any(), anyString()))
                 .thenReturn(true, false);
         when(lockDao.releaseLease(anyString(), anyString(), any(), anyString())).thenReturn(true);
 
@@ -225,7 +230,7 @@ class HrmPostMergeReviewFixesUnitTest {
         }).when(runDao).persist(any(HrmPollRun.class));
 
         HrmPollItemDao itemDao = mock(HrmPollItemDao.class);
-        when(itemDao.findRetainedProcessedFilenameHashes(anyInt())).thenReturn(List.of());
+        when(itemDao.findRetainedProcessedFiles()).thenReturn(List.of());
 
         HrmDecryptedCredentials creds = new HrmDecryptedCredentials(
                 "sftp.example.invalid", 22, "hrmuser", "Test",
@@ -291,14 +296,14 @@ class HrmPostMergeReviewFixesUnitTest {
     @SuppressWarnings("unchecked")
     void shouldRestrictRetainedSkipQueryToCommittedOutcomes_preservingFailedFileRetries() {
         jakarta.persistence.EntityManager em = mock(jakarta.persistence.EntityManager.class);
-        jakarta.persistence.TypedQuery<String> query = mock(jakarta.persistence.TypedQuery.class);
+        jakarta.persistence.TypedQuery<HrmPollItem> query = mock(jakarta.persistence.TypedQuery.class);
         org.mockito.ArgumentCaptor<String> jpqlCaptor = org.mockito.ArgumentCaptor.forClass(String.class);
         org.mockito.ArgumentCaptor<Object> outcomesCaptor = org.mockito.ArgumentCaptor.forClass(Object.class);
 
-        when(em.createQuery(jpqlCaptor.capture(), eq(String.class))).thenReturn(query);
+        when(em.createQuery(jpqlCaptor.capture(), eq(HrmPollItem.class))).thenReturn(query);
         when(query.setParameter(eq("committedOutcomes"), outcomesCaptor.capture())).thenReturn(query);
-        when(query.setMaxResults(anyInt())).thenReturn(query);
-        when(query.getResultList()).thenReturn(List.of("a".repeat(64)));
+        HrmPollItem retained = new HrmPollItem();
+        when(query.getResultList()).thenReturn(List.of(retained));
 
         HrmPollItemDao dao = new HrmPollItemDao() {
             {
@@ -306,9 +311,7 @@ class HrmPostMergeReviewFixesUnitTest {
             }
         };
 
-        List<String> hashes = dao.findRetainedProcessedFilenameHashes(100);
-
-        assertThat(hashes).containsExactly("a".repeat(64));
+        assertThat(dao.findRetainedProcessedFiles()).containsExactly(retained);
         assertThat(jpqlCaptor.getValue()).contains("i.outcome IN (:committedOutcomes)");
         assertThat((List<String>) outcomesCaptor.getValue())
                 .containsExactlyInAnyOrder(

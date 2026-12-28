@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/data/MedicationActivity.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 13,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "e5a8d4911887db0ae25c5d36b4fb43c0ef7b729e"
+  },
+  "evidenceSha256": "6d993cab6caa209c7d6c12d59bf577aaa06a88829ed7b602ec6c71cf3c208b5e"
+}

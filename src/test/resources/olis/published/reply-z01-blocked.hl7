@@ -1,0 +1,5 @@
+MSH|^~\&|^OLIS^X500||^2.16.840.1.113883.3.239.14:AZ123^ISO||20090821155202-0400||ERP^Z99^ERP_R09|TAG000022|P|2.3.1||||||8859/1
+MSA|AA|TAG000022
+ERR|^^^320& Some or all of the requested laboratory information was not returned due to a patient consent directive. If appropriate, the query may be resubmitted with an override.&HL70357~
+QAK|TAG000022|NF|
+ERQ||R09|@OBR.22^20090506095626-0400~@PID.3.1^0000000002~@PID.3.4.2~@PID.3.4.3~@PID.3.5^JHN~@PID.3.9.1^ON~@PID.3.9.3^HL70347~@PID.8^F~@PID.7^19870218~@ZRP.1.1^900002~@ZRP.1.13^DDSL~@ZRP.1.22.1^ON~@ZRP.1.22.3^HL70347~@ZRP.1.2^FAKE-LU~@ZRP.1.3^FAKE-CHEN~@ZRP.1.4^|

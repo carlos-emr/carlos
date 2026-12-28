@@ -41,7 +41,7 @@ import jakarta.persistence.Query;
 import io.github.carlos_emr.carlos.commn.model.AbstractModel;
 import io.github.carlos_emr.carlos.commn.model.ConsultationServices;
 import io.github.carlos_emr.carlos.config.CacheConfig;
-import io.github.carlos_emr.carlos.config.ReferenceDataCacheSupport;
+import io.github.carlos_emr.carlos.config.DaoCacheSupport;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
@@ -105,7 +105,7 @@ public class ConsultationServiceDaoImpl extends AbstractDaoImpl<ConsultationServ
             if (wrapper != null && wrapper.get() != null) {
                 return (List) materializeActiveNameRows((List<ServiceNameEntry>) wrapper.get());
             }
-            long gen = ReferenceDataCacheSupport.captureGeneration(cache);
+            long gen = DaoCacheSupport.captureGeneration(cache);
             String sql = "select x.serviceId,x.serviceDesc from ConsultationServices x where x.active=?1 order by x.serviceDesc";
             Query query = entityManager.createQuery(sql);
             query.setParameter(1, "1");
@@ -115,7 +115,7 @@ public class ConsultationServiceDaoImpl extends AbstractDaoImpl<ConsultationServ
                 snapshot.add(new ServiceNameEntry(row[0], row[1]));
             }
             List<ServiceNameEntry> immutableSnapshot = List.copyOf(snapshot);
-            ReferenceDataCacheSupport.putIfUnchanged(cache, ACTIVE_NAMES_KEY, immutableSnapshot, gen);
+            DaoCacheSupport.put(cache, ACTIVE_NAMES_KEY, immutableSnapshot, gen);
             return (List) materializeActiveNameRows(immutableSnapshot);
         }
         String sql = "select x.serviceId,x.serviceDesc from ConsultationServices x where x.active=?1 order by x.serviceDesc";
@@ -135,10 +135,10 @@ public class ConsultationServiceDaoImpl extends AbstractDaoImpl<ConsultationServ
     }
 
     private Cache cacheForRead() {
-        if (!ReferenceDataCacheSupport.isCacheableReadContext()) {
+        if (!DaoCacheSupport.isCacheableReadContext()) {
             return null;
         }
-        return ReferenceDataCacheSupport.resolveCache(cacheManager, CacheConfig.CONSULTATION_SERVICE_NAMES);
+        return DaoCacheSupport.resolveCache(cacheManager, CacheConfig.CONSULTATION_SERVICE_NAMES);
     }
 
     public ConsultationServices findByDescription(String description) {
@@ -196,19 +196,43 @@ public class ConsultationServiceDaoImpl extends AbstractDaoImpl<ConsultationServ
 
     @CacheEvict(value = CacheConfig.CONSULTATION_SERVICE_NAMES, allEntries = true, beforeInvocation = true)
     @Override
-    public void batchPersist(List<ConsultationServices> oList) { super.batchPersist(oList); }
+    public void batchPersist(List<ConsultationServices> oList) {
+        try {
+            super.batchPersist(oList);
+        } finally {
+            DaoCacheSupport.evictAll(cacheManager, CacheConfig.CONSULTATION_SERVICE_NAMES);
+        }
+    }
 
     @CacheEvict(value = CacheConfig.CONSULTATION_SERVICE_NAMES, allEntries = true, beforeInvocation = true)
     @Override
-    public void batchPersist(List<ConsultationServices> oList, int batchSize) { super.batchPersist(oList, batchSize); }
+    public void batchPersist(List<ConsultationServices> oList, int batchSize) {
+        try {
+            super.batchPersist(oList, batchSize);
+        } finally {
+            DaoCacheSupport.evictAll(cacheManager, CacheConfig.CONSULTATION_SERVICE_NAMES);
+        }
+    }
 
     @CacheEvict(value = CacheConfig.CONSULTATION_SERVICE_NAMES, allEntries = true, beforeInvocation = true)
     @Override
-    public void batchRemove(List<ConsultationServices> oList) { super.batchRemove(oList); }
+    public void batchRemove(List<ConsultationServices> oList) {
+        try {
+            super.batchRemove(oList);
+        } finally {
+            DaoCacheSupport.evictAll(cacheManager, CacheConfig.CONSULTATION_SERVICE_NAMES);
+        }
+    }
 
     @CacheEvict(value = CacheConfig.CONSULTATION_SERVICE_NAMES, allEntries = true, beforeInvocation = true)
     @Override
-    public void batchRemove(List<ConsultationServices> oList, int batchSize) { super.batchRemove(oList, batchSize); }
+    public void batchRemove(List<ConsultationServices> oList, int batchSize) {
+        try {
+            super.batchRemove(oList, batchSize);
+        } finally {
+            DaoCacheSupport.evictAll(cacheManager, CacheConfig.CONSULTATION_SERVICE_NAMES);
+        }
+    }
 
     @CacheEvict(value = CacheConfig.CONSULTATION_SERVICE_NAMES, allEntries = true)
     @Override public void batchPersistAtomically(List<ConsultationServices> list) { super.batchPersistAtomically(list); }
@@ -219,11 +243,35 @@ public class ConsultationServiceDaoImpl extends AbstractDaoImpl<ConsultationServ
     @CacheEvict(value = CacheConfig.CONSULTATION_SERVICE_NAMES, allEntries = true)
     @Override public void batchRemoveAtomically(List<ConsultationServices> list, int size) { super.batchRemoveAtomically(list, size); }
     @CacheEvict(value = CacheConfig.CONSULTATION_SERVICE_NAMES, allEntries = true, beforeInvocation = true)
-    @Override public void batchPersistWithIndependentCommits(List<ConsultationServices> list) { super.batchPersistWithIndependentCommits(list); }
+    @Override public void batchPersistWithIndependentCommits(List<ConsultationServices> list) {
+        try {
+            super.batchPersistWithIndependentCommits(list);
+        } finally {
+            DaoCacheSupport.evictAll(cacheManager, CacheConfig.CONSULTATION_SERVICE_NAMES);
+        }
+    }
     @CacheEvict(value = CacheConfig.CONSULTATION_SERVICE_NAMES, allEntries = true, beforeInvocation = true)
-    @Override public void batchPersistWithIndependentCommits(List<ConsultationServices> list, int size) { super.batchPersistWithIndependentCommits(list, size); }
+    @Override public void batchPersistWithIndependentCommits(List<ConsultationServices> list, int size) {
+        try {
+            super.batchPersistWithIndependentCommits(list, size);
+        } finally {
+            DaoCacheSupport.evictAll(cacheManager, CacheConfig.CONSULTATION_SERVICE_NAMES);
+        }
+    }
     @CacheEvict(value = CacheConfig.CONSULTATION_SERVICE_NAMES, allEntries = true, beforeInvocation = true)
-    @Override public void batchRemoveWithIndependentCommits(List<ConsultationServices> list) { super.batchRemoveWithIndependentCommits(list); }
+    @Override public void batchRemoveWithIndependentCommits(List<ConsultationServices> list) {
+        try {
+            super.batchRemoveWithIndependentCommits(list);
+        } finally {
+            DaoCacheSupport.evictAll(cacheManager, CacheConfig.CONSULTATION_SERVICE_NAMES);
+        }
+    }
     @CacheEvict(value = CacheConfig.CONSULTATION_SERVICE_NAMES, allEntries = true, beforeInvocation = true)
-    @Override public void batchRemoveWithIndependentCommits(List<ConsultationServices> list, int size) { super.batchRemoveWithIndependentCommits(list, size); }
+    @Override public void batchRemoveWithIndependentCommits(List<ConsultationServices> list, int size) {
+        try {
+            super.batchRemoveWithIndependentCommits(list, size);
+        } finally {
+            DaoCacheSupport.evictAll(cacheManager, CacheConfig.CONSULTATION_SERVICE_NAMES);
+        }
+    }
 }

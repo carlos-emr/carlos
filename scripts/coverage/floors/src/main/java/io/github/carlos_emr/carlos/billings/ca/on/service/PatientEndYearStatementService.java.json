@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/PatientEndYearStatementService.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 125,
-    "lines": 96.55172413793103,
-    "instructions": 96.7741935483871,
+    "executableLines": 30,
+    "lines": 96.66666666666667,
+    "instructions": 96.875,
     "branches": 93.75,
-    "sourceBlob": "b1cb0a0cf03aae24f3db0202b0d00f3de9c0759c"
+    "sourceBlob": "b3d5ea04cd1e48db8f1f4797916237a332c5a793"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

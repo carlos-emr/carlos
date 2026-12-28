@@ -48,13 +48,17 @@
 <%@ page
         import="io.github.carlos_emr.carlos.form.*, io.github.carlos_emr.carlos.form.data.*, io.github.carlos_emr.carlos.utility.*" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<%-- The summary goes to another provider, who calls or faxes the number at its top: this clinic's own, or none. --%>
+<jsp:useBean id="clinic" class="io.github.carlos_emr.carlos.clinic.ClinicData"/>
 
 
 
 
 
-<%@ page import="io.github.carlos_emr.carlos.form.FrmRecord" %>
+<%@ page import="io.github.carlos_emr.carlos.form.FrmDischargeSummaryRecord" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%
@@ -76,9 +80,8 @@
     }
     int demoNo = Integer.parseInt(request.getParameter("demographic_no"));
     int formId = Integer.parseInt(request.getParameter("formId"));
-    int provNo = Integer.parseInt((String) session.getAttribute("user"));
-    FrmRecord rec = (new FrmRecordFactory()).factory(formClass);
-    //java.util.Properties props = rec.getFormRecord(demoNo, formId);
+    String provNo = (String) session.getAttribute("user");
+    FrmDischargeSummaryRecord rec = (FrmDischargeSummaryRecord) new FrmRecordFactory().factory(formClass);
     java.util.Properties props = rec.getCaisiFormRecord(demoNo, formId, provNo, programNo);
     //FrmData fd = new FrmData();    String resource = fd.getResource(); resource = resource + "ob/riskinfo/";
 
@@ -325,14 +328,18 @@
 
     <table border="0" cellspacing="0" cellpadding="0" width="100%">
         <tr>
-            <td align="center"><b><fmt:message key="form.dischargeSummaryPrint.infirmary"/></b></td>
+            <td align="center"><b>${carlos:forHtmlContent(clinic.clinicName)}</b></td>
         </tr>
+        <c:if test="${not empty clinic.clinicPhone}">
         <tr>
-            <td align="center"><b>(ph) 416-324-4108</b></td>
+            <td align="center"><b>(ph) ${carlos:forHtmlContent(clinic.clinicPhone)}</b></td>
         </tr>
+        </c:if>
+        <c:if test="${not empty clinic.clinicFax}">
         <tr>
-            <td align="center"><b>(fax) 416-324-4258</b></td>
+            <td align="center"><b>(fax) ${carlos:forHtmlContent(clinic.clinicFax)}</b></td>
         </tr>
+        </c:if>
         <tr>
             <td>&nbsp;</td>
         </tr>

@@ -234,7 +234,7 @@ async function workflow(s) {
     await go(imm.locator('input[type="button"][value="Configure"]').first(), 'configure');
     await go(imm.locator('input[value="Manage Immu. Template"]'), 'manage template');
     for (const id of [seededId, uiId]) await imm.locator(`input[name="chkSetId"][value="${id}"]`).check();
-    await go(imm.locator('input[type="submit"][name="action"][value="Delete"]'), 'delete templates');
+    await go(imm.locator('button[type="submit"][name="operation"][value="delete"]'), 'delete templates');
     await expectValue(sql, `SELECT GROUP_CONCAT(archived ORDER BY setId) FROM config_Immunization WHERE setId IN (${seededId},${uiId})`,
       '2,2', 'Delete did not archive the owned templates');
     assert(await imm.locator(`input[name="chkSetId"][value="${seededId}"]`).count() === 0, 'Deleted template is still in the active list');

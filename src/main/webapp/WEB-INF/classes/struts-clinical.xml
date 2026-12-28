@@ -129,9 +129,11 @@
         </action>
         <action name="oscarResearch/oscarDxResearch/dxResearchUpdate" class="io.github.carlos_emr.carlos.dxresearch.pageUtil.dxResearchUpdate2Action">
             <result name="success">/oscarResearch/oscarDxResearch/setupDxResearch</result>
+            <result name="failure">/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearch.jsp</result>
         </action>
         <action name="oscarResearch/dxresearch/dxResearchUpdate" class="io.github.carlos_emr.carlos.dxresearch.pageUtil.dxResearchUpdate2Action">
             <result name="success">/oscarResearch/oscarDxResearch/setupDxResearch</result>
+            <result name="failure">/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearch.jsp</result>
         </action>
         <action name="oscarResearch/oscarDxResearch/dxResearchLoadQuickList" class="io.github.carlos_emr.carlos.dxresearch.pageUtil.dxResearchLoadQuickList2Action">
             <result name="success">/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearchSelectQuickList.jsp</result>
@@ -574,6 +576,8 @@
                 <param name="demographicNo">${demographicNo}</param>
                 <param name="programId">${programId}</param>
                 <param name="chartContext">${chartContext}</param>
+                <param name="groupNoteId">${groupNoteId}</param>
+                <param name="groupNoteCharts">${groupNoteCharts}</param>
                 <param name="suppressEmptyParameters">true</param>
             </result>
             <allowed-methods>save</allowed-methods>

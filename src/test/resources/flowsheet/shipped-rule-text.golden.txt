@@ -2159,23 +2159,23 @@ rule "DD1"
     then
         m.setIndicationColor("HIGH");
 end
-## periodicHealthVisit.xml DTaP rec 1
+## periodicHealthVisit.xml Tdap rec 1
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
-rule "DTaP1"
+rule "Tdap1"
     when
         m : MeasurementInfo()
-        eval( m.getLastDateRecordedInMonths("DTaP") > 120.0 )
+        eval( m.getLastDateRecordedInMonths("Tdap") > 120.0 )
     then
-        m.addWarning("DTaP", "DTaP  "+m.getLastDateRecordedInMonthsMsg("DTaP")+" ");
+        m.addWarning("Tdap", "Tdap  "+m.getLastDateRecordedInMonthsMsg("Tdap")+" ");
 end
-## periodicHealthVisit.xml DTaP rec 2
+## periodicHealthVisit.xml Tdap rec 2
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
-rule "DTaP2"
+rule "Tdap2"
     when
         m : MeasurementInfo()
-        eval( m.getLastDateRecordedInMonths("DTaP") == -1.0 )
+        eval( m.getLastDateRecordedInMonths("Tdap") == -1.0 )
     then
-        m.addWarning("DTaP", "DTaP  "+m.getLastDateRecordedInMonthsMsg("DTaP")+" ");
+        m.addWarning("Tdap", "Tdap  "+m.getLastDateRecordedInMonthsMsg("Tdap")+" ");
 end
 ## periodicHealthVisit.xml Flu rec 1
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
@@ -2213,21 +2213,30 @@ rule "Pneumovax2"
     then
         m.addWarning("Pneumovax", "Pneumovax  "+m.getLastDateRecordedInMonthsMsg("Pneumovax")+" ");
 end
-## periodicHealthVisit.xml VZ rec 1
+## periodicHealthVisit.xml RZV rec 1
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
-rule "VZ1"
+rule "RZV1"
     when
         m : MeasurementInfo()
-        eval( m.getAge() <= 60 )
+        eval( m.getAge() <= 59 )
     then
-        m.addHidden("VZ", true);
+        m.addHidden("RZV", true);
+end
+## periodicHealthVisit.xml LZV rec 1
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
+rule "LZV1"
+    when
+        m : MeasurementInfo()
+        eval( m.getAge() <= 59 )
+    then
+        m.addHidden("LZV", true);
 end
 ## periodicHealthVisit.xml HPV Vaccine rec 1
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
 rule "HPV Vaccine1"
     when
         m : MeasurementInfo()
-        eval( m.getGender("M") == true )
+        eval( m.getAge() <= 8 )
     then
         m.addHidden("HPV Vaccine", true);
 end
@@ -2236,22 +2245,13 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
 rule "HPV Vaccine2"
     when
         m : MeasurementInfo()
-        eval( m.getAge() <= 9 )
+        eval( m.getAge() > 26 )
     then
         m.addHidden("HPV Vaccine", true);
 end
 ## periodicHealthVisit.xml HPV Vaccine rec 3
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
 rule "HPV Vaccine3"
-    when
-        m : MeasurementInfo()
-        eval( m.getAge() > 26 )
-    then
-        m.addHidden("HPV Vaccine", true);
-end
-## periodicHealthVisit.xml HPV Vaccine rec 4
-import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
-rule "HPV Vaccine4"
     when
         m : MeasurementInfo()
         eval( m.getLastDateRecordedInMonths("HPV Vaccine") == -1.0 )
@@ -2317,7 +2317,7 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
 rule "MAM2"
     when
         m : MeasurementInfo()
-        eval( m.getAge() <= 50 )
+        eval( m.getAge() <= 49 )
     then
         m.addHidden("MAM", true);
 end
@@ -2353,7 +2353,7 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
 rule "COLONOSCOPY1"
     when
         m : MeasurementInfo()
-        eval( m.getAge() <= 50 )
+        eval( m.getAge() <= 49 )
     then
         m.addHidden("COLONOSCOPY", true);
 end
@@ -2371,7 +2371,7 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
 rule "FOBT1"
     when
         m : MeasurementInfo()
-        eval( m.getAge() <= 50 )
+        eval( m.getAge() <= 49 )
     then
         m.addHidden("FOBT", true);
 end

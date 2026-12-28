@@ -21,14 +21,14 @@ import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
-import org.apache.cxf.message.Message;
+import jakarta.xml.ws.handler.MessageContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 
 /**
- * The three bulk {@link DocumentWs} operations over the real CXF pipeline. A request without the
+ * The three bulk {@link DocumentWs} operations over the real Metro pipeline. A request without the
  * {@code X-Carlos-Document-List-Profile} header is an unmodified client and must receive what it
  * always received: file content inline. The header only adds opt-in behaviour.
  */
@@ -58,12 +58,12 @@ class DocumentListContentEndpointTest extends CarlosSoapTestBase {
     private DocumentWs proxy(String... profile) {
         DocumentWs proxy = createClient(DocumentWs.class);
         if (profile.length > 0) ((BindingProvider) proxy).getRequestContext()
-                .put(Message.PROTOCOL_HEADERS, Map.of(DocumentListProfile.HEADER, List.of(profile)));
+                .put(MessageContext.HTTP_REQUEST_HEADERS, Map.of(DocumentListProfile.HEADER, List.of(profile)));
         return proxy;
     }
     @SuppressWarnings("unchecked")
     private static List<String> responseHeader(DocumentWs proxy, String name) {
-        var headers = (Map<String, List<String>>) ((BindingProvider) proxy).getResponseContext().get(Message.PROTOCOL_HEADERS);
+        var headers = (Map<String, List<String>>) ((BindingProvider) proxy).getResponseContext().get(MessageContext.HTTP_RESPONSE_HEADERS);
         for (var header : headers.entrySet()) if (name.equalsIgnoreCase(header.getKey())) return header.getValue();
         return null;
     }

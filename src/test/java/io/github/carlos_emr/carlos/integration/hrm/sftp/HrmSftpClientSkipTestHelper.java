@@ -27,7 +27,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Package-private test bridge for {@link JschHrmSftpClient#collectListedFiles(Iterable, int, Set)}.
+ * Package-private test bridge for {@link JschHrmSftpClient#collectListedFiles}.
  *
  * @since 2026-12-20
  */
@@ -38,6 +38,7 @@ public final class HrmSftpClientSkipTestHelper {
 
     public static List<HrmRemoteFile> collect(
             Iterable<ChannelSftp.LsEntry> entries, int cap, Set<String> skipHashes) {
-        return JschHrmSftpClient.collectListedFiles(entries, cap, skipHashes);
+        return JschHrmSftpClient.collectListedFiles(
+                entries, cap, file -> skipHashes.contains(HrmRemoteFilenameValidator.sha256Hex(file.filename())));
     }
 }

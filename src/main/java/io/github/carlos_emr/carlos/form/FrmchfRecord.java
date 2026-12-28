@@ -30,23 +30,25 @@
 
 package io.github.carlos_emr.carlos.form;
 
-import java.sql.ResultSet;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.sql.SQLException;
-import java.util.Date;
-import java.util.Properties;
-
 import java.util.Locale;
 
-import io.github.carlos_emr.Misc;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
-import io.github.carlos_emr.carlos.util.UtilDateUtilities;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-
-public class FrmchfRecord extends FrmRecord {
+/**
+ * JPA-backed form record for the Congestive Heart Failure (CHF) clinical form ({@code formchf}),
+ * retaining the static sex-verification helpers referenced directly by {@code formchf.jsp}.
+ */
+public class FrmchfRecord extends ClinicalForm {
     /** Non-persisted property carrying the patient's current chart sex for eGFR verification. */
     public static final String CHART_SEX_PROPERTY = "chartSex";
+
+    public FrmchfRecord() {
+        super(ClinicalForms.CHF);
+    }
+
+    FrmchfRecord(ClinicalFormService service) {
+        super(ClinicalForms.CHF, service);
+    }
 
     /**
      * Normalizes a sex code to {@code "M"}, {@code "F"}, or {@code ""} when unrecognized.
@@ -84,59 +86,9 @@ public class FrmchfRecord extends FrmRecord {
         return !normalizedChart.equals(normalizeSex(recordSex));
     }
 
-    public Properties getFormRecord(LoggedInInfo loggedInInfo, int demographicNo, int existingID) throws SQLException {
-        Properties props = new Properties();
-
-        if (existingID <= 0) {
-            String sql = "SELECT demographic_no, CONCAT(last_name, ', ', first_name) AS pName, "
-                    + "sex, year_of_birth, month_of_birth, date_of_birth "
-                    + "FROM demographic WHERE demographic_no = ?";
-            try (ResultSet rs = LegacyJdbcQuery.getPreparedResultSet(sql, demographicNo)) {
-                if (rs.next()) {
-                    java.util.Date dob = UtilDateUtilities.calcDate(Misc.getString(rs, "year_of_birth"), rs
-                            .getString("month_of_birth"), Misc.getString(rs, "date_of_birth"));
-                    String chartSex = Misc.getString(rs, "sex");
-
-                    props.setProperty("demographic_no", Misc.getString(rs, "demographic_no"));
-                    props.setProperty("pName", Misc.getString(rs, "pName"));
-                    props.setProperty("formCreated", UtilDateUtilities.DateToString(new Date(),
-                            "yyyy/MM/dd"));
-                    props.setProperty("birthDate", UtilDateUtilities.DateToString(dob, "yyyy/MM/dd"));
-                    props.setProperty("sex", chartSex);
-                    props.setProperty(CHART_SEX_PROPERTY, chartSex);
-                }
-            }
-        } else {
-            String sql = "SELECT * FROM formchf WHERE demographic_no = ? AND ID = ?";
-            props = (new FrmRecordHelp()).getFormRecord(sql, demographicNo, existingID);
-            if (!props.isEmpty()) {
-                props.setProperty(CHART_SEX_PROPERTY, loadChartSex(demographicNo));
-            }
-        }
-
-        return props;
-    }
-
-    private static String loadChartSex(int demographicNo) throws SQLException {
-        String sql = "SELECT sex FROM demographic WHERE demographic_no = ?";
-        try (ResultSet rs = LegacyJdbcQuery.getPreparedResultSet(sql, demographicNo)) {
-            if (rs.next()) {
-                return Misc.getString(rs, "sex");
-            }
-        }
-        return "";
-    }
-
-    public int saveFormRecord(Properties props) throws SQLException {
-        String demographic_no = props.getProperty("demographic_no");
-        //
-        String sql = "SELECT * FROM formchf WHERE demographic_no=? AND ID=0";
-
-        return ((new FrmRecordHelp()).saveFormRecord(props, sql, demographic_no));
-    }
-
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    @Override
     public String findActionValue(String submit) throws SQLException {
         if (submit != null && submit.equalsIgnoreCase("print")) {
             return "print";
@@ -151,24 +103,14 @@ public class FrmchfRecord extends FrmRecord {
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    @Override
     public String createActionURL(String where, String action, String demoId, String formId) throws SQLException {
-        String temp = null;
-
         if (action.equalsIgnoreCase("print")) {
-            temp = where + "?demoNo=" + demoId + "&formId=" + formId; // + "&study_no=" + studyId +
-            // "&study_link" + studyLink;
+            return where + "?demoNo=" + demoId + "&formId=" + formId;
         } else if (action.equalsIgnoreCase("save")) {
-            temp = where + "?demographic_no=" + demoId + "&formId=" + formId; // "&study_no=" +
-            // studyId +
-            // "&study_link" +
-            // studyLink; //+
-        } else if (action.equalsIgnoreCase("exit")) {
-            temp = where;
+            return where + "?demographic_no=" + demoId + "&formId=" + formId;
         } else {
-            temp = where;
+            return where;
         }
-
-        return temp;
     }
-
 }

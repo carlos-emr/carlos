@@ -360,6 +360,20 @@ public interface MeasurementDao extends AbstractDao<Measurement>, CdsExportPatie
     }
 
     /**
+     * Returns the single newest {@link Measurement} per measurement {@code type} for a patient,
+     * using the same chart ordering as {@link #findHistoryPage}
+     * ({@code dateObserved DESC, createDate DESC, id DESC}).
+     *
+     * <p>The database matches stored codes to the newest catalogue definition under the
+     * column collation, just as {@link #findMeasurementsTypes} does. Use the returned
+     * catalogue keys verbatim. A patient's uncatalogued readings are not panel items.</p>
+     *
+     * @param demographicId the patient's demographic ID
+     * @return latest reading by catalogue code
+     */
+    Map<String, Measurement> findLatestByDemographicId(Integer demographicId);
+
+    /**
      * Finds measurements of a specific type for a patient after a given date.
      * Combines patient, type, and temporal filtering.
      * 

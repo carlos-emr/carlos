@@ -29,7 +29,6 @@ import java.util.Date;
 
 import io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDao;
 import io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDataDao;
-import io.github.carlos_emr.carlos.commn.model.EReferAttachmentData;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
@@ -60,7 +59,8 @@ public final class OceanEReferralAttachmentUtil {
     }
 
     /**
-     * Removes a matching queued Ocean eReferral attachment strictly scoped to the given patient.
+     * Removes an attachment from every batch of the given patient that still waits for Ocean. The
+     * same record can wait in more than one batch, and Ocean collects them one after the other.
      *
      * @param docId string numeric identifier of the attachment record
      * @param demographicNo patient demographic number
@@ -69,10 +69,11 @@ public final class OceanEReferralAttachmentUtil {
     public static void detachOceanEReferralConsult(String docId, Integer demographicNo, String type) {
         Date expiry = Date.from(Instant.now().minus(QUEUE_EXPIRY_WINDOW));
         int parsedDocId = Integer.parseInt(docId);
-        EReferAttachmentDataDao dataDao = SpringUtils.getBean(EReferAttachmentDataDao.class);
-        EReferAttachmentData matched = dataDao.getRecentByDocumentId(parsedDocId, type, demographicNo, expiry);
-        if (matched != null) {
-            dataDao.removeFromPendingQueue(matched);
+        if (parsedDocId <= 0 || demographicNo == null || demographicNo <= 0) {
+            // Such a relationship can still be taken off a consultation, but it never waited for Ocean.
+            return;
         }
+        SpringUtils.getBean(EReferAttachmentDataDao.class)
+                .removeRecentByDocumentId(parsedDocId, type, demographicNo, expiry);
     }
 }

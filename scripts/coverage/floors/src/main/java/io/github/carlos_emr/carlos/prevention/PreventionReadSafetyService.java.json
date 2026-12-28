@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionReadSafetyService.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 26,
+    "executableLines": 16,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 90.0,
-    "sourceBlob": "2af64b01f18e78ffc33c318618ad41e11137d0f4"
+    "sourceBlob": "027872c331428a948b4f496128c914ff7f194f06"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

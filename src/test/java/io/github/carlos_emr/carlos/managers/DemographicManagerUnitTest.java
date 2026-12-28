@@ -202,13 +202,31 @@ public class DemographicManagerUnitTest extends DemographicUnitTestBase {
         } else {
             manager.addDemographic(mockLoggedInInfo, demographic);
         }
-        @SuppressWarnings("unchecked")
-        org.mockito.ArgumentCaptor<List<String>> data = org.mockito.ArgumentCaptor.forClass(List.class);
+        var data = org.mockito.ArgumentCaptor.forClass(String.class);
         String action = "DemographicManager." + operation + "Demographic ext";
-        logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLogsSynchronous(
+        logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLogSynchronous(
                 eq(mockLoggedInInfo), eq(action), data.capture()));
-        assertThat(data.getValue()).singleElement().asString()
-                .contains("id=65", "key=FAKE_KEY").doesNotContain("PRIVATE_EXTENSION_VALUE", "null");
+        assertThat(data.getValue()).contains("id=65", "key=FAKE_KEY").doesNotContain("PRIVATE_EXTENSION_VALUE", "null");
+    }
+
+    @Test
+    void shouldKeepTheFirstExtensionAudit_whenSavingTheNextExtensionFails() {
+        Demographic demographic = createTestDemographicWithId(TEST_DEMO_NO);
+        DemographicExt first = createTestDemographicExt(TEST_DEMO_NO, "FIRST", "first");
+        DemographicExt next = createTestDemographicExt(TEST_DEMO_NO, "NEXT", "second");
+        first.setId(null);
+        next.setId(null);
+        demographic.setExtras(new DemographicExt[]{first, next});
+        doAnswer(call -> { first.setId(65); return null; }).when(mockDemographicExtDao).saveEntity(same(first));
+        doThrow(new IllegalStateException("save failed")).when(mockDemographicExtDao).saveEntity(same(next));
+
+        assertThatThrownBy(() -> manager.addDemographic(mockLoggedInInfo, demographic))
+                .isInstanceOf(IllegalStateException.class).hasMessage("save failed");
+
+        var data = org.mockito.ArgumentCaptor.forClass(String.class);
+        logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLogSynchronous(
+                eq(mockLoggedInInfo), eq("DemographicManager.addDemographic ext"), data.capture()));
+        assertThat(data.getValue()).isEqualTo("id=65;key=FIRST");
     }
 
     @Test
@@ -219,16 +237,33 @@ public class DemographicManagerUnitTest extends DemographicUnitTestBase {
         when(mockDemographicExtDao.getDemographicExtByDemographicNo(TEST_DEMO_NO)).thenReturn(List.of(ext));
         when(mockDemographicExtDao.find(ext.getId())).thenReturn(ext);
         manager.deleteDemographic(mockLoggedInInfo, demographic);
-        @SuppressWarnings("unchecked")
-        org.mockito.ArgumentCaptor<List<String>> batchData = org.mockito.ArgumentCaptor.forClass(List.class);
-        logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLogsSynchronous(
-                eq(mockLoggedInInfo), eq("DemographicManager.deleteDemographic ext"), batchData.capture()));
-        assertThat(batchData.getValue()).singleElement().asString()
-                .contains("id=77", "key=FAKE_REMOVED_KEY").doesNotContain("PRIVATE_EXTENSION_VALUE");
         var data = org.mockito.ArgumentCaptor.forClass(String.class);
+        logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLogSynchronous(
+                eq(mockLoggedInInfo), eq("DemographicManager.deleteDemographic ext"), data.capture()));
+        assertThat(data.getValue()).contains("id=77", "key=FAKE_REMOVED_KEY").doesNotContain("PRIVATE_EXTENSION_VALUE");
         logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLogSynchronous(
                 eq(mockLoggedInInfo), eq("DemographicManager.removeDemographicExt"), data.capture()));
         assertThat(data.getValue()).contains("id=77", "key=FAKE_REMOVED_KEY").doesNotContain("PRIVATE_EXTENSION_VALUE");
+    }
+
+    @Test
+    void shouldAuditOnlyAttemptedDeletions_whenRemovingTheFirstExtensionFails() {
+        Demographic demographic = createTestDemographicWithId(TEST_DEMO_NO);
+        DemographicExt first = createTestDemographicExt(TEST_DEMO_NO, "FIRST", "first");
+        DemographicExt next = createTestDemographicExt(TEST_DEMO_NO, "NEXT", "second");
+        first.setId(77);
+        next.setId(78);
+        when(mockDemographicExtDao.getDemographicExtByDemographicNo(TEST_DEMO_NO)).thenReturn(List.of(first, next));
+        when(mockDemographicExtDao.find(first.getId())).thenReturn(first);
+        doThrow(new IllegalStateException("delete failed")).when(mockDemographicExtDao).removeDemographicExt(77);
+
+        assertThatThrownBy(() -> manager.deleteDemographic(mockLoggedInInfo, demographic))
+                .isInstanceOf(IllegalStateException.class).hasMessage("delete failed");
+
+        var data = org.mockito.ArgumentCaptor.forClass(String.class);
+        logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLogSynchronous(
+                eq(mockLoggedInInfo), eq("DemographicManager.deleteDemographic ext"), data.capture()));
+        assertThat(data.getValue()).isEqualTo("id=77;key=FIRST");
     }
 
     @AfterEach

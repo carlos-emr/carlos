@@ -38,7 +38,7 @@ import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsImportReportEntr
 import io.github.carlos_emr.carlos.utility.CdsImportKeys;
 import io.github.carlos_emr.carlos.demographic.cdsimport.cli.CdsCliSpringConfiguration;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.OscarTrackingBasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import java.io.InputStream;
@@ -172,7 +172,7 @@ class CdsImportCoordinatorMariaDbIntegrationTest {
         }
     }
 
-    private OscarTrackingBasicDataSource source;
+    private CarlosDataSource source;
     private Connection observer;
     private CdsImportCoordinatorService coordinator;
     private String run;
@@ -692,8 +692,9 @@ class CdsImportCoordinatorMariaDbIntegrationTest {
                 assertBindingResourcesRetired(factory, probe);
             }
             long entryLegacyAfter = questions();
-            assertThat(statistics.getPrepareStatementCount()).isEqualTo(60);
-            assertThat(statistics.getEntityLoadCount()).isEqualTo(24);
+            // The summary also reads the maintenance row, to say whether CARLOS is closed now.
+            assertThat(statistics.getPrepareStatementCount()).isEqualTo(72);
+            assertThat(statistics.getEntityLoadCount()).isEqualTo(36);
             assertThat(statistics.getTransactionCount()).isEqualTo(24);
             assertThat(entryLegacyAfter - entryLegacyBefore - (entryAfter - entryBefore))
                     .as(
@@ -1073,7 +1074,7 @@ class CdsImportCoordinatorMariaDbIntegrationTest {
             // Each test owns the configured pool; closing the small JPA context must not close it.
             context.registerBean(
                     "dataSource",
-                    OscarTrackingBasicDataSource.class,
+                    CarlosDataSource.class,
                     () -> source,
                     definition -> definition.setDestroyMethodName(""));
             context.registerBean(
@@ -1100,6 +1101,9 @@ class CdsImportCoordinatorMariaDbIntegrationTest {
                         factory.setManagedTypes(
                                 PersistenceManagedTypes.of(
                                         CdsImportRun.class.getName(),
+                                        io.github.carlos_emr.carlos.commn.model.CdsImportAdmission
+                                                .class
+                                                .getName(),
                                         io.github.carlos_emr.carlos.commn.model.CdsImportPatient
                                                 .class
                                                 .getName(),

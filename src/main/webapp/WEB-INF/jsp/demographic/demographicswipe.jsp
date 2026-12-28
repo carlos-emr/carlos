@@ -1,5 +1,5 @@
 <%--
-
+    SPDX-License-Identifier: GPL-3.0-or-later
     Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
@@ -58,7 +58,7 @@
         <%@ include file="record-policy.jspf" %>
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js" integrity="sha384-h817gA2qqzZn0X4k+9mCnwEHyMZV1+vd4xYqH1xAfYTWsp7dFcg+RtSTf0wA/aYC"></script>
+    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js" integrity="sha384-fN13EUrYXZkbgbPSDU5hWZG8zBI2EHSoHj5OJGWyMTO+MqbTug8sZw1T1UfHsWAq"></script>
     <title><fmt:message key="demographic.demographicswipe.title"/></title>
     <link rel="stylesheet" href="<%= request.getContextPath() %>/web.css"/>
     <fmt:message key="demographic.demographicswipe.confirmReplace" var="replaceMessage"/>
@@ -154,6 +154,14 @@
     <div><b><fmt:message key="demographic.demographicswipe.validationResult"/> </b></div>
     <div id="card-validation-result">
         <c:choose>
+            <c:when test="${not requestScope.validationResult.checked}">
+                <fmt:message key="demographic.healthCard.notChecked"/>
+                <c:if test="${not empty requestScope.validationResult.ebsFault}">
+                    <br><fmt:message key="demographic.healthCard.notCheckedReason"/>
+                    <carlos:encode value="${requestScope.validationResult.ebsFaultDescription}" context="html"/>
+                    (<carlos:encode value="${requestScope.validationResult.ebsFaultCode}" context="html"/>)
+                </c:if>
+            </c:when>
             <c:when test="${requestScope.localCardCheck and requestScope.validationResult.valid}">
                 <fmt:message key="demographic.demographicswipe.validFormat"/>
             </c:when>
@@ -166,8 +174,10 @@
             <c:otherwise><fmt:message key="demographic.demographicswipe.noDescription"/></c:otherwise>
         </c:choose>
     </div>
+    <c:if test="${requestScope.validationResult.checked}">
     <div><b><fmt:message key="demographic.demographicswipe.responseAction"/> </b></div>
     <div>(<carlos:encode value='<%= responseCode %>' context="html"/>) <carlos:encode value='<%= responseAction %>' context="html"/></div>
+    </c:if>
     <div><b id="card-last_name"><fmt:message key="demographic.demographicswipe.lastName"/> </b></div>
     <div><input type="text" readonly name="last_name" aria-labelledby="card-last_name"
     value="<carlos:encode value='<%= lastName %>' context="htmlAttribute"/>"></div>

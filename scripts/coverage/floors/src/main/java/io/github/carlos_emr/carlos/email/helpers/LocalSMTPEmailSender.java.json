@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/email/helpers/LocalSMTPEmailSender.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 25,
-    "lines": 84.0,
-    "instructions": 75.23,
-    "branches": 33.33,
-    "sourceBlob": "ab2a93633e476075eae29a4b5d04117bdcd55697"
+    "executableLines": 1,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "1dce312dcea2b9a7a1cd02ee0c369dc7417e21fb"
   },
-  "evidenceSha256": "18ce80fd384d94223750e1a263dd2e9cf706fa1de2fe00ff8221073c28b666fa"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

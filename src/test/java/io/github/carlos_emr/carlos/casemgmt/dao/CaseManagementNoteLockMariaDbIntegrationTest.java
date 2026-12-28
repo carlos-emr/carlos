@@ -25,6 +25,26 @@ class CaseManagementNoteLockMariaDbIntegrationTest extends CaseManagementNoteDao
     private static final String TEXT = "FAKE-4703 owned note café 中文";
 
     @Test
+    void shouldLoadTheCurrentLockForBothAppointments_whenUuidSpellingChangesAcrossRevisions() {
+        CaseManagementNote original = caseManagementNoteDAO.getNote(persistWithLock("0"));
+        original.setUuid("7541abcd-0000-4000-8000-000000000000");
+        original.setAppointmentNo(75411);
+        CaseManagementNote revised = original.copyForRevision();
+        revised.setUuid("7541ABCD-0000-4000-8000-000000000000");
+        revised.setAppointmentNo(75412);
+        revised.setLocked(true);
+        caseManagementNoteDAO.saveNote(revised);
+        entityManager.clear();
+
+        // The shipped UUID column is case-insensitive. Each appointment supplies a different
+        // spelling to DISTINCT, but GROUP BY can return the same spelling for both.
+        for (int appointment : List.of(75411, 75412)) {
+            assertThat(caseManagementNoteDAO.getMostRecentNotesByAppointmentNo(appointment))
+                    .singleElement().satisfies(note -> assertNote(note, revised.getId(), true));
+        }
+    }
+
+    @Test
     void shouldUseNullableCharacterLockColumn_onTheShippedSchema() {
         Object[] column = (Object[]) entityManager.createNativeQuery("""
                 SELECT DATA_TYPE, IS_NULLABLE FROM information_schema.COLUMNS

@@ -189,6 +189,9 @@
     + "&viewall=" + strViewAll
     + "&x=" + SafeEncode.forUriComponent(request.getParameter("x"))
     + "&y=" + SafeEncode.forUriComponent(request.getParameter("y"));
+  if ("legacy".equals(request.getParameter("scheduleView"))) {
+    displaypage += "&scheduleView=legacy";
+  }
   if (request.getParameter("viewWeek") != null) {
     displaypage += "&weekView=true&provider_no="
       + SafeEncode.forUriComponent(appointmentProviderNo);

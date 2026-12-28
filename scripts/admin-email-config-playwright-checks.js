@@ -284,7 +284,7 @@ async function workflow(s) {
       });
       await h.assertRefused(s, {response, table: 'emailLog', where, before: '1', alsoRefusedBy: [409], label: method});
       const body = await response.json();
-      h.assert(response.status() === 409 && /delivery is unconfirmed/i.test(body.errorMessage)
+      h.assert(response.status() === 409 && /may still be sending/i.test(body.errorMessage)
         && !body.resolvedLogId, `${method} accepted an unconfirmed row or returned a stale acknowledgement`);
     }
     h.assert(sql.value('SELECT status FROM emailLog WHERE id=?', [id]) === 'UNCONFIRMED',
@@ -365,6 +365,10 @@ async function workflow(s) {
     h.assert((await alert.innerText()).includes(recipient), 'The failure notice does not name the recipient');
     await compose.waitForTimeout(4000);
     h.assert(!compose.isClosed(), 'The composer closed itself after a failed send');
+    h.assert((await compose.locator('#bodyEmail').inputValue()).includes(`${marker} body refused`)
+      && await compose.locator('.attachmentName').count() === 1
+      && await compose.locator('#encryptionSwitch').isChecked(),
+    'The composer did not keep the message, the attachment and the encryption after a failed send');
     const row = sql.rows(`SELECT id,status,errorMessage FROM emailLog WHERE demographicNo=${patient} AND subject=${h.sqlString(failedSubject)}`);
     h.assert(row.length === 1 && row[0][1] === 'FAILED' && row[0][2] && row[0][2] !== 'NULL', 'The refused send is not logged FAILED with a reason');
     failedLog = row[0][0];
@@ -376,7 +380,7 @@ async function workflow(s) {
     h.assert(await manager.locator(`#senderEmailAddress option[value="${sender}"]`).count() === 1, 'Manage Emails does not offer the owned sender');
     await fetchEmails('-1');
     h.assert(await cards().count() === 2, `Expected the 2 owned log rows, Manage Emails listed ${await cards().count()}`);
-    h.assert((await manager.locator(`#emailStatus${sentLog}`).innerText()).trim() === 'SUCCESS'
+    h.assert((await manager.locator(`#emailStatus${sentLog}`).innerText()).trim() === 'ACCEPTED BY THE MAIL SERVER'
       && (await manager.locator(`#emailStatus${failedLog}`).innerText()).trim() === 'FAILED', 'Card statuses differ from the log rows');
     h.assert(await cards().filter({hasText: subject}).count() === 1 && await cards().filter({hasText: failedSubject}).count() === 1,
       'Card subjects differ from the log rows');
@@ -457,6 +461,18 @@ async function workflow(s) {
     await fetchEmails('-1');
     h.assert(await cards().filter({hasText: interruptedSubject}).count() === 1,
       'The all-status view hid the interrupted attempt');
+
+    sql.execute(`UPDATE emailLog SET timestamp=timestamp - INTERVAL 16 MINUTE WHERE id=${id} AND demographicNo=${patient}`);
+    await fetchEmails('UNCONFIRMED');
+    h.assert(await manager.locator(`#btnResend${id}`).count() === 1,
+      'An unconfirmed email that waited long enough cannot be copied');
+    const dialogs = await h.withExpectedDialogs(manager.page(), async () => {
+      await manager.locator(`#btnResolve${id}`).click();
+      await manager.waitForFunction(() => window.jQuery && window.jQuery.active === 0);
+    });
+    h.assert(dialogs.length === 1 && dialogs[0].type === 'confirm', 'Resolve did not ask exactly once');
+    await expectValue(sql, `SELECT status FROM emailLog WHERE id=${id}`, 'RESOLVED',
+      'An unconfirmed email that waited long enough was not resolved');
   });
 }
 

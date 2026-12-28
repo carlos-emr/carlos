@@ -72,7 +72,9 @@ import io.github.carlos_emr.carlos.casemgmt.web.NoteDisplay;
 import io.github.carlos_emr.carlos.casemgmt.web.NoteDisplayLocal;
 import io.github.carlos_emr.carlos.commn.dao.CaseManagementIssueNotesDao;
 import io.github.carlos_emr.carlos.commn.model.CaseManagementTmpSave;
+import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.demographic.pageUtil.Util;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.EncounterUtil;
@@ -1018,7 +1020,20 @@ public class NotesService extends AbstractServiceImpl {
         extension.setNoteId(noteId);
         extension.setKeyVal(key);
         extension.setDateValue(value);
+        extension.setValue(extension.getDateValue() == null ? "" : datePrecision(value));
         caseManagementMgr.saveNoteExt(extension);
+    }
+
+    /**
+     * The marker stored beside a date: without it a year or a month would be read back as its first day.
+     * The lengths are the ones by which {@link CaseManagementNoteExt#setDateValue(String)} reads the text.
+     */
+    private static String datePrecision(String value) {
+        return switch (value.trim().length()) {
+            case 4 -> PartialDate.YEARONLY;
+            case 6, 7 -> PartialDate.YEARMONTH;
+            default -> ""; // full date
+        };
     }
 
     private void saveTextExtension(long noteId, String key, String value) {
@@ -1468,11 +1483,11 @@ public class NotesService extends AbstractServiceImpl {
             }
 
             if (l.getKeyVal().equals(CaseManagementNoteExt.STARTDATE)) {
-                noteExt.setStartDate(l.getDateValueStr());
+                noteExt.setStartDate(Util.readPartialDate(l));
             } else if (l.getKeyVal().equals(CaseManagementNoteExt.RESOLUTIONDATE)) {
-                noteExt.setResolutionDate(l.getDateValueStr());
+                noteExt.setResolutionDate(Util.readPartialDate(l));
             } else if (l.getKeyVal().equals(CaseManagementNoteExt.PROCEDUREDATE)) {
-                noteExt.setProcedureDate(l.getDateValueStr());
+                noteExt.setProcedureDate(Util.readPartialDate(l));
             } else if (l.getKeyVal().equals(CaseManagementNoteExt.AGEATONSET)) {
                 noteExt.setAgeAtOnset(l.getValue());
             } else if (l.getKeyVal().equals(CaseManagementNoteExt.TREATMENT)) {
@@ -1537,11 +1552,11 @@ public class NotesService extends AbstractServiceImpl {
             }
 
             if (l.getKeyVal().equals(CaseManagementNoteExt.STARTDATE)) {
-                noteExt.setStartDate(l.getValue());
+                noteExt.setStartDate(Util.readPartialDate(l));
             } else if (l.getKeyVal().equals(CaseManagementNoteExt.RESOLUTIONDATE)) {
-                noteExt.setResolutionDate(l.getValue());
+                noteExt.setResolutionDate(Util.readPartialDate(l));
             } else if (l.getKeyVal().equals(CaseManagementNoteExt.PROCEDUREDATE)) {
-                noteExt.setProcedureDate(l.getValue());
+                noteExt.setProcedureDate(Util.readPartialDate(l));
             } else if (l.getKeyVal().equals(CaseManagementNoteExt.AGEATONSET)) {
                 noteExt.setAgeAtOnset(l.getValue());
             } else if (l.getKeyVal().equals(CaseManagementNoteExt.TREATMENT)) {

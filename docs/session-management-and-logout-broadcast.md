@@ -7,7 +7,7 @@ CARLOS EMR uses a two-layer approach to ensure all open browser windows and tabs
 | Layer | Detects | Mechanism |
 |-------|---------|-----------|
 | **Logout broadcast** | Manual logout, server-detected timeout | `logoutPage` renders the logout helper page, which sends BroadcastChannel + localStorage messages before continuing to `logout` |
-| **Session heartbeat** | Server restart, session destroyed, inactivity | Client polls `/status/SessionHeartbeat` every 60s; triggers logout on `{"valid":false}` or if no successful response within the inactivity limit |
+| **Session heartbeat** | Server restart, session destroyed, inactivity | Client polls `/status/SessionHeartbeat` every 60s; triggers logout on `{"valid":false}`, when it is sent on to the sign-out page, or if no successful response within the inactivity limit |
 
 Both layers trigger the same response: broadcast "logout" to all windows, then popups close and tabs redirect to login.
 
@@ -31,6 +31,13 @@ INACTIVITY_LIMIT_MINS=60
 CARLOS has three independent session timeout mechanisms:
 
 1. **LoginFilter (application-level)**: Tracks `last_request_time` session attribute, compares against `INACTIVITY_LIMIT_MINS`. This is the primary inactivity timer.
+   A page that refreshes itself loads its files again each time, so style sheets, scripts, pictures and
+   fonts never move the timer, wherever they are. The old schedule's own address
+   (`/provider/providercontrol`) starts the timer of a new session, but its automatic refresh does not
+   move it. What the user asks of it does: what is posted to it (a status click, a change of group), and
+   a click on another day, which the browser marks with `Sec-Fetch-User: ?1`. Browsers send that header
+   over HTTPS and to localhost only, and Safari does not send it at all. There a click on another day
+   looks like a refresh, and somebody who does nothing else for the whole limit is signed out.
 
 2. **Container session timeout**: Configured in `web.xml` via `<session-timeout>`. Currently set to 120 minutes. Acts as a hard upper bound on session lifetime regardless of activity.
 
@@ -45,15 +52,17 @@ session alive. Its rules (issue #5305):
   only. Until #5305 it was mapped after `struts2-execute`, so it never saw a Struts action.
 - `autoRefresh=true` requests, the CSRFGuard script servlet (`/csrfguard`) and every path
   `LoginFilter` exempts from its own timer (`LoginFilter.isExemptFromInactivityTimer`: the
-  heartbeat, the tab-alert and message polls, the schedule's self-refresh, static assets, the
-  login and logout pages) are not user activity, so the two timers agree.
+  heartbeat, the tab-alert and message polls, the schedule's self-refresh, the files pages are
+  drawn with, the login and logout pages) are not user activity, so the two timers agree.
 - The timer starts at the session's first authenticated request of any kind, so a session that
   only ever polls still times out, and it never moves backwards.
 - It never creates a session and ignores anonymous and half-finished login sessions.
 - It never redirects `/logout`, `/logoutPage`, `/index` or `/loginfailed` (the logout page posts
   to `/logout`, so redirecting it would loop).
 - It writes one audit row (`logged out due to inactivity`) per inactive session; later requests
-  from that session, such as the heartbeat, are redirected to `/logoutPage` without another row.
+  from that session are redirected to `/logoutPage` without another row.
+- Both filters answer the heartbeat of an idle session with `{"valid":false,"idle":true}` instead of
+  redirecting it, because a script follows a redirect without noticing.
 - A session whose timeout is zero or negative never expires, so it is never judged inactive.
 
 ## Architecture
@@ -62,7 +71,7 @@ session alive. Its rules (issue #5305):
 
 #### `SessionHeartbeat2Action`
 - Location: `io.github.carlos_emr.carlos.status.action.SessionHeartbeat2Action`
-- Returns `{"valid": true}` or `{"valid": false}`. A valid session awaiting facility selection also returns `"facilitySelectionPending": true`.
+- Returns `{"valid": true}` or `{"valid": false}`; for a session past its inactivity limit the filters answer `{"valid": false, "idle": true}`. A valid session awaiting facility selection also returns `"facilitySelectionPending": true`.
 - Called with `?autoRefresh=true` to bypass `UserActivityFilter` activity tracking
 - Added to LoginFilter's `EXEMPT_URLS` (accessible without auth) and `EXEMPT_URLS_FOR_REQUEST_TIMEOUT` (doesn't reset inactivity timer)
 
@@ -81,6 +90,9 @@ session alive. Its rules (issue #5305):
 - Public Struts action that renders `/WEB-INF/jsp/login/logout.jsp`
 - The JSP broadcasts the logout signal before redirecting to `/logout`
 - Includes `<meta http-equiv="refresh">` as no-JavaScript fallback
+- `/logout` itself forwards to the same JSP, instead of redirecting to the login page, when it ended
+  a session that held a ONE ID grant but could not take the browser through the ONE ID logout. The
+  page then says that the ONE ID session may still be open
 
 ### Injected JavaScript Behavior
 
@@ -94,7 +106,11 @@ The script injected by `LogoutBroadcastFilter` does two things:
 **2. Session Heartbeat**
 - Polls `status/SessionHeartbeat?autoRefresh=true` every 60 seconds
 - On `{"valid": true}`: updates `lastSuccessfulHeartbeat` timestamp
-- On `{"valid": false}`: broadcasts logout to all windows
+- On `{"valid": false}`, 401 or 403: broadcasts logout to all windows
+- On `{"valid": false, "idle": true}` (the session is past its inactivity limit), or when the poll is sent on
+  to `/logoutPage`: covers the page and goes to `/logoutPage` itself, which broadcasts the logout and ends the
+  session. The window is not closed first: until that session has ended, the server turns the next sign-in
+  away too
 - On network error: silently retries next cycle (no false logout)
 - If no successful response for longer than `INACTIVITY_LIMIT_MINS`: triggers logout (safety net)
 
@@ -123,9 +139,14 @@ The script sets `window.__carlosLogoutActive = true` at the start. If the script
 3. Same as manual logout from step 2 onward
 
 ### Inactivity Timeout (Heartbeat-Detected)
-1. User idle. Heartbeat polls every 60s. After server-side timeout fires, session is invalidated.
-2. Next heartbeat poll returns `{"valid": false}`
-3. That window calls `broadcastLogout()` -> all windows notified -> popups close, tabs redirect
+1. User idle. Heartbeat polls every 60s without moving the timer. Once the limit has passed, `LoginFilter`
+   refuses the session but does not end it.
+2. The next heartbeat poll, at most a minute later, returns `{"valid": false, "idle": true}`, and its window
+   goes to `/logoutPage`
+3. Same as manual logout from step 2 onward
+
+A session the container itself has ended answers `{"valid": false}`: that window calls
+`logout(true)` -> all windows notified -> popups close, tabs redirect
 
 ### Server Restart / Session Destroyed
 1. Server restarts. All sessions lost.

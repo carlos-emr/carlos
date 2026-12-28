@@ -519,8 +519,7 @@ class AbstractWsPrivilegeUnitTest extends CarlosUnitTestBase {
             var saved = org.mockito.ArgumentCaptor.forClass(io.github.carlos_emr.carlos.commn.model.Appointment.class);
             verify(offer.schedule).bookIfUnoccupied(eq(offer.caller), any(), saved.capture(), eq('A'), eq(Set.of('A', 'B')), any());
             assertThat(saved.getValue().getProviderNo()).isEqualTo("222");
-            assertThat(saved.getValue().getEndTime())
-                    .isEqualTo(new java.util.GregorianCalendar(2026, 7, 12, 9, 29).getTime());
+            assertThat(saved.getValue().getEndTime()).isEqualTo(java.sql.Time.valueOf("09:29:00"));
             if (reserved) {
                 assertThat(result.getBookingError()).isNull();
                 assertThat(result.getProviderName()).isEqualTo("FAKE Provider");
@@ -790,7 +789,7 @@ class AbstractWsPrivilegeUnitTest extends CarlosUnitTestBase {
         ReflectionTestUtils.setField(service, "measurementManager", measurements);
 
         assertThatThrownBy(() -> service.getMeasurement(5))
-                .isInstanceOf(org.apache.cxf.binding.soap.SoapFault.class)
+                .isInstanceOf(jakarta.xml.ws.soap.SOAPFaultException.class)
                 .hasMessage("Patient access could not be verified");
     }
 

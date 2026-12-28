@@ -69,7 +69,7 @@ public class SmartSigningKey extends AbstractModel<Long> implements Serializable
     @Column(name = "retired_at")
     private Instant retiredAt;
 
-    @Column(name = "lastUpdateUser", length = 16)
+    @Column(name = "lastUpdateUser", length = 100, nullable = false)
     private String lastUpdateUser;
 
     @Column(name = "lastUpdateDate", nullable = false)

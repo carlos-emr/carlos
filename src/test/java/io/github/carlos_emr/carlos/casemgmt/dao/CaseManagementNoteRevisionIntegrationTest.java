@@ -42,6 +42,31 @@ class CaseManagementNoteRevisionIntegrationTest extends CaseManagementNoteDaoBas
     private PlatformTransactionManager transactionManager;
 
     @Test
+    void shouldExcludeTheOldRevisionFromChartQueries_whenANoteMovesToAnotherPatient() {
+        String previousPatient = "75411";
+        String currentPatient = "75412";
+        var issue = createIssue("MOVE7541", "Transferred note");
+        var original = createNoteWithIssue(previousPatient, "Original entry", new Date(2000),
+                createCaseManagementIssue(previousPatient, issue));
+        var moved = original.copyForRevision();
+        moved.setDemographic_no(currentPatient);
+        moved.setUpdate_date(new Date(3000));
+        moved.getIssues().clear();
+        caseManagementNoteDAO.saveNote(moved);
+        entityManager.clear();
+
+        String[] issueIds = {issue.getId().toString()};
+        assertThat(caseManagementNoteDAO.getNotesByDemographic(previousPatient)).isEmpty();
+        assertThat(caseManagementNoteDAO.getNotesByDemographic(previousPatient, 10)).isEmpty();
+        assertThat(caseManagementNoteDAO.getNotesByDemographicSince(previousPatient, new Date(0))).isEmpty();
+        assertThat(caseManagementNoteDAO.getUnsignedRawNoteInfoMapByDemographic(previousPatient)).isEmpty();
+        assertThat(caseManagementNoteDAO.getNotesByDemographic(previousPatient, issueIds)).isEmpty();
+        assertThat(caseManagementNoteDAO.getNotesByDemographic(previousPatient, issueIds, 10)).isEmpty();
+        assertThat(caseManagementNoteDAO.getNotesByDemographic(currentPatient))
+                .extracting(CaseManagementNote::getId).containsExactly(moved.getId());
+    }
+
+    @Test
     void shouldCountRevisions_withinEachIndependentUuidChain() {
         CaseManagementNote first = createNote("1", "Independent chain A original", new Date(2000));
         CaseManagementNote second = first.copyForRevision();

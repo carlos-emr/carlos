@@ -27,6 +27,7 @@ import uuid
 import zipfile
 
 from cds_database_readiness import database_client, run_logged, wait_for_database
+from cds_statement_digests import SERVER_DIGESTS_SIZE
 
 _MANIFEST_SPEC = importlib.util.spec_from_file_location(
     "cds_war_manifest", Path(__file__).with_name("cds_war_manifest.py")
@@ -307,7 +308,7 @@ def main() -> int:
                     "--max-allowed-packet=64M",
                     "--innodb-buffer-pool-size=128M",
                     "--performance-schema=ON",
-                    "--performance-schema-digests-size=10000",
+                    "--performance-schema-digests-size=" + str(SERVER_DIGESTS_SIZE),
                     "--wait-timeout=600",
                 ]
             )
