@@ -6,11 +6,13 @@ package io.github.carlos_emr.carlos.utility.xml;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.Reader;
 import java.io.StringReader;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import javax.xml.stream.XMLInputFactory;
 import javax.xml.stream.XMLStreamException;
+import javax.xml.stream.XMLStreamReader;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -19,8 +21,13 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 @Tag("unit")
 @Tag("security")
@@ -249,6 +256,22 @@ class BoundedXmlInputFactoryUnitTest {
             reader.nextTag();
             assertThat(reader.getElementText()).isEqualTo("a[0]");
         }
+    }
+
+    @Test
+    void shouldCloseBothParserAndInput_whenRejectingTheXmlVersion() throws Exception {
+        var input = new StringReader("<?xml version='1.1'?><r/>");
+        var parser = mock(XMLStreamReader.class);
+        when(parser.getVersion()).thenReturn("1.1");
+        var factory = mock(XMLInputFactory.class, delegatesTo(XMLInputFactory.newDefaultFactory()));
+        doReturn(parser).when(factory).createXMLStreamReader(any(Reader.class));
+        try (var factories = mockStatic(XMLInputFactory.class)) {
+            factories.when(XMLInputFactory::newDefaultFactory).thenReturn(factory);
+            assertThatThrownBy(() -> BoundedXmlInputFactory.createReader(input))
+                    .isExactlyInstanceOf(XMLStreamException.class).hasMessage("Unsupported XML version");
+        }
+        verify(parser).close();
+        assertThatThrownBy(input::read).isInstanceOf(IOException.class);
     }
 
     private static void readDocument(ByteArrayInputStream input) throws XMLStreamException {

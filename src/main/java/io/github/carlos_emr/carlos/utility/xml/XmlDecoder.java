@@ -147,8 +147,8 @@ final class XmlDecoder {
 
         void selectEncoding(String declared) throws XMLStreamException {
             try {
-                Charset encoding = declared != null ? xmlCharset(declared)
-                        : signature == null ? StandardCharsets.UTF_8 : bootstrap;
+                Charset fallback = signature == null ? StandardCharsets.UTF_8 : bootstrap;
+                Charset encoding = declared == null ? fallback : xmlCharset(declared);
                 if (signature != null) {
                     if (!bootstrap.equals(resolveByteOrder(encoding, signature))) {
                         throw new XMLStreamException("Inconsistent XML encoding");
