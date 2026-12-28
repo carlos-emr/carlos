@@ -21,7 +21,6 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
-import io.github.carlos_emr.carlos.commn.model.SecRole;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
@@ -244,12 +243,15 @@ class SingleNodeDaoCacheIntegrationTest extends CarlosTestBase {
             privileges.put("precheck", "old");
             tx.executeWithoutResult(s -> {
                 s.setRollbackOnly();
-                SecRole role = new SecRole();
-                role.setName("cacheRole" + provider);
-                role.setDescription("Synthetic administration lock test");
-                entityManager.persist(role);
+                // Simulate a writer outside Hibernate's role invalidation listener.
+                // The administration lock must still discard the stale precheck.
+                String roleName = "cacheRole" + provider;
+                entityManager.createNativeQuery("insert into secRole (role_name, description) values (?1, ?2)")
+                        .setParameter(1, roleName)
+                        .setParameter(2, "Synthetic administration lock test")
+                        .executeUpdate();
                 Secuserrole assignment = new Secuserrole();
-                assignment.setRoleName(role.getName());
+                assignment.setRoleName(roleName);
                 assignment.setProviderNo(provider);
                 assignment.setActiveyn(1);
                 assignment.setLastUpdateDate(new Date());
@@ -261,7 +263,7 @@ class SingleNodeDaoCacheIntegrationTest extends CarlosTestBase {
                 assertThat(privileges.get("precheck")).isNotNull();
                 secRoleDao.lockRoleAdministration();
                 assertThat(secUserRoleDao.getUserRoles(provider)).extracting(r -> r.getRoleName())
-                        .containsExactly(role.getName());
+                        .containsExactly(roleName);
                 assertThat(privileges.get("precheck")).isNull();
             });
             assertThat(privileges.get("precheck", String.class)).isEqualTo("old");
