@@ -196,6 +196,29 @@ class InboxDocumentResultsDaoIntegrationTest extends CarlosTestBase {
         assertThat(receivedMode.get(0).dateTime).isEqualTo("2026-11-12 09:30:00");
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = {-2, -1, 0, 1, 2})
+    void shouldMatchTheDocumentEntity_whenAbnormalFlagIsALegacyInteger(int flag) {
+        String provider = "720001";
+        Timestamp date = Timestamp.valueOf("2026-11-06 10:00:00");
+        Document doc = persistDoc("Consult Report", "consult", 'A', false, date, date, date);
+        int id = doc.getDocumentNo();
+        entityManager.createNativeQuery("UPDATE document SET abnormal = :flag WHERE document_no = :id")
+                .setParameter("flag", flag).setParameter("id", id).executeUpdate();
+        entityManager.persist(createCtlDocument("demographic", -1, id, "A"));
+        entityManager.persist(new ProviderLabRoutingModel(provider, id, "N", "", date, "DOC"));
+        entityManager.flush();
+        entityManager.clear();
+
+        boolean expected = entityManager.find(Document.class, id).isAbnormal();
+        InboxDocumentResults results = inboxResultsDao.readDocumentResults(
+                provider, null, "", "", "", "", true, 0, 10, true, null, null, null, null);
+        assertThat(results.items()).singleElement().satisfies(item -> {
+            assertThat(item.abn).isEqualTo(expected);
+            assertThat(item.resultStatus).isEqualTo(expected ? "A" : "N");
+        });
+    }
+
     @Test
     void shouldListASharedDocument_forEachOfItsPatients() {
         String provider = "720003";

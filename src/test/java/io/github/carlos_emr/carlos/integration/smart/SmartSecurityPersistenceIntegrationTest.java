@@ -725,6 +725,84 @@ class SmartSecurityPersistenceIntegrationTest {
         assertThat(inTx(em1, () -> signingKeyDao.markRetiredExcept("   ", "999998", T0))).isZero();
     }
 
+    @Test
+    @DisplayName("should enforce exact-case client_id matching, case-insensitive lookup, and enabled redirect URI projection in SmartClientDao")
+    void shouldEnforceExactCaseAndProjectEnabledRedirectUris_inSmartClientDao() {
+        SmartClientDao clientDao = wireDao(new SmartClientDao(), em1);
+        // Mirror the case-insensitive unique client_id index from the MariaDB migration.
+        inTx(em1, () -> em1.createNativeQuery(
+                "ALTER TABLE fhir_smart_client ALTER COLUMN client_id VARCHAR_IGNORECASE(128) NOT NULL").executeUpdate());
+
+        SmartClient enabled = new SmartClient();
+        enabled.setClientId("FAKE-MixedCase-Client");
+        enabled.setDisplayName("FAKE Mixed Case App");
+        enabled.setAuthMethod(SmartClient.AUTH_CLIENT_SECRET_BASIC);
+        enabled.setClientSecretHash("FAKE-secret-hash");
+        enabled.setRedirectUrisJson("[\"https://enabled.example.test/cb\"]");
+        enabled.setAllowedScopes("launch patient/Patient.rs");
+        enabled.setEnabled(true);
+        enabled.setCreatedAt(T0);
+        enabled.setLastUpdateUser("999998");
+        enabled.setLastUpdateDate(T0);
+
+        SmartClient disabled = new SmartClient();
+        disabled.setClientId("FAKE-Disabled-Client");
+        disabled.setDisplayName("FAKE Disabled App");
+        disabled.setAuthMethod(SmartClient.AUTH_CLIENT_SECRET_BASIC);
+        disabled.setClientSecretHash("FAKE-secret-hash-2");
+        disabled.setRedirectUrisJson("[\"https://disabled.example.test/cb\"]");
+        disabled.setAllowedScopes("launch patient/Patient.rs");
+        disabled.setEnabled(false);
+        disabled.setCreatedAt(T0);
+        disabled.setLastUpdateUser("999998");
+        disabled.setLastUpdateDate(T0);
+
+        inTx(em1, () -> {
+            clientDao.persist(enabled);
+            clientDao.persist(disabled);
+            return null;
+        });
+
+        assertThat(clientDao.findByClientId(null)).isEmpty();
+        assertThat(clientDao.findByClientId("   ")).isEmpty();
+        assertThat(clientDao.findByClientIdCaseInsensitive(null, null)).isEmpty();
+        assertThat(clientDao.findByClientIdCaseInsensitive("   ", null)).isEmpty();
+
+        assertThat(clientDao.findByClientId("FAKE-MixedCase-Client")).isPresent();
+        assertThat(clientDao.findByClientId("fake-mixedcase-client")).isEmpty();
+        assertThat(inTx(em1, () -> clientDao.findByClientIdWithLock("FAKE-MixedCase-Client", LockModeType.PESSIMISTIC_WRITE)))
+                .isPresent();
+        assertThat(inTx(em1, () -> clientDao.findByClientIdWithLock("fake-mixedcase-client", LockModeType.PESSIMISTIC_READ)))
+                .isEmpty();
+        assertThat(inTx(em1, () -> clientDao.findByClientIdCaseInsensitive("fake-mixedcase-client", LockModeType.PESSIMISTIC_WRITE)))
+                .isPresent()
+                .get()
+                .extracting(SmartClient::getClientId)
+                .isEqualTo("FAKE-MixedCase-Client");
+        assertThat(clientDao.findByClientIdCaseInsensitive("FAKE-unknown-client", null)).isEmpty();
+
+        assertThat(clientDao.findEnabledRedirectUrisJson())
+                .containsExactly("[\"https://enabled.example.test/cb\"]");
+        assertThat(clientDao.findAllOrdered())
+                .extracting(SmartClient::getClientId)
+                .containsExactly("FAKE-Disabled-Client", "FAKE-MixedCase-Client");
+    }
+
+    @Test
+    void shouldReportNoUpdate_whenTheRegistrationDisappearsAfterLookup() {
+        SmartClient removed = new SmartClient();
+        removed.setId(101L);
+        removed.setClientId("FAKE-removed");
+        SmartClientDao clients = wireDao(new SmartClientDao() {
+            @Override
+            public Optional<SmartClient> findByClientId(String clientId) {
+                // Model another transaction deleting the row between this read and the bulk update.
+                return Optional.of(removed);
+            }
+        }, em1);
+        assertThat(inTx(em1, () -> clients.setEnabled(removed.getClientId(), false, "999998", T0))).isFalse();
+    }
+
     private static <T> T wireDao(T dao, EntityManager em) {
         ReflectionTestUtils.setField(dao, "entityManager", em);
         return dao;

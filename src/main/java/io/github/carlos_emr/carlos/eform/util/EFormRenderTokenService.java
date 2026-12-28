@@ -177,6 +177,9 @@ final class EFormRenderTokenService {
             return null;
         }
         synchronized (grant) {
+            if (grant.invalidated) {
+                return null;
+            }
             if (grant.sessionValue == null) {
                 if (presentedSessionValue != null && !presentedSessionValue.isEmpty()) {
                     return null;
@@ -185,7 +188,9 @@ final class EFormRenderTokenService {
                 sessionCache.put(grant.sessionValue, grant);
                 return new RenderSession(grant.sessionValue);
             }
-            if (!grant.sessionValue.equals(presentedSessionValue)) {
+            if (presentedSessionValue == null || !java.security.MessageDigest.isEqual(
+                    grant.sessionValue.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                    presentedSessionValue.getBytes(java.nio.charset.StandardCharsets.UTF_8))) {
                 return null;
             }
             return new RenderSession(grant.sessionValue);
@@ -247,6 +252,7 @@ final class EFormRenderTokenService {
         cache.invalidate(token.queryValue());
         if (grant != null) {
             synchronized (grant) {
+                grant.invalidated = true;
                 if (grant.sessionValue != null) {
                     sessionCache.invalidate(grant.sessionValue);
                     grant.sessionValue = null;
@@ -295,6 +301,7 @@ final class EFormRenderTokenService {
         private final Set<String> allowedStaticPaths = ConcurrentHashMap.newKeySet();
         private final Set<String> allowedApKeys = ConcurrentHashMap.newKeySet();
         private volatile String sessionValue;
+        private boolean invalidated;
 
         private RenderGrant(int fdid, String providerNo) {
             this.fdid = fdid;

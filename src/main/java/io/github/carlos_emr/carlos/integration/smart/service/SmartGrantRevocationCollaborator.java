@@ -30,6 +30,7 @@ import io.github.carlos_emr.carlos.integration.smart.dao.SmartAuthorizationDao;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartClientDao;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartLaunchContextDao;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
+import io.github.carlos_emr.carlos.integration.smart.model.SmartClient;
 import io.github.carlos_emr.carlos.utility.DatabaseWriteConflict;
 import jakarta.persistence.LockModeType;
 import java.security.SecureRandom;
@@ -217,24 +218,30 @@ public class SmartGrantRevocationCollaborator {
         String trimmed = clientId.trim();
         return executeRevocationWithRetry(() -> {
             Instant now = clock.instant();
-            if (clientDao != null) {
-                clientDao.findByClientIdWithLock(trimmed, LockModeType.PESSIMISTIC_WRITE);
-            }
+            String canonicalClientId = resolveCanonicalClientIdForLock(trimmed);
             if (authorizationService != null) {
-                authorizationService.invalidatePendingConsentsByClientId(trimmed);
+                authorizationService.invalidatePendingConsentsByClientId(canonicalClientId);
             }
-            launchContextDao.invalidateByClientId(trimmed, now);
-            int revoked = authorizationDao.revokeByClientId(trimmed, safeReason(reason), now);
+            launchContextDao.invalidateByClientId(canonicalClientId, now);
+            int revoked = authorizationDao.revokeByClientId(canonicalClientId, safeReason(reason), now);
             runAfterCommitOrNow(() -> {
                 if (authorizationService != null) {
-                    authorizationService.invalidatePendingConsentsByClientId(trimmed);
+                    authorizationService.invalidatePendingConsentsByClientId(canonicalClientId);
                 }
                 if (jwtAssertionVerifier != null) {
-                    jwtAssertionVerifier.invalidateClientJwks(trimmed);
+                    jwtAssertionVerifier.invalidateClientJwks(canonicalClientId);
                 }
             });
             return revoked;
         });
+    }
+
+    private String resolveCanonicalClientIdForLock(String clientId) {
+        if (clientDao == null) {
+            return clientId;
+        }
+        return clientDao.findByClientIdCaseInsensitive(clientId, LockModeType.PESSIMISTIC_WRITE)
+                .map(SmartClient::getClientId).orElse(clientId);
     }
 
     /**

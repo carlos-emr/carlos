@@ -167,7 +167,9 @@ public class SmartJwksCacheService {
      */
     JWKSet newerThan(JWKSet seen, SmartClient client) {
         Slot slot = slotOf(client);
-        slot.download.lock();
+        if (!slot.download.tryLock()) {
+            return null;
+        }
         try {
             if (slot.keys == null || slot.keys.set() == seen) {
                 downloadIfDue(slot, client);
@@ -243,6 +245,9 @@ public class SmartJwksCacheService {
     private static Download fetchFromPartner(String jwksUri) {
         return withinLimit(() -> {
             URI uri = ORIGIN_VALIDATOR.validateHttpsUri(jwksUri, "jwks_uri");
+            if (uri.getRawQuery() != null) {
+                return null;
+            }
             InetAddress[] pinnedAddresses = ORIGIN_VALIDATOR.resolveAndValidatePublicAddresses(uri, "jwks_uri");
             SSLSocketFactory delegate = defaultSslSocketFactory();
             IOException lastFailure = null;
@@ -358,7 +363,7 @@ public class SmartJwksCacheService {
          */
         @Override
         public Socket createSocket() throws IOException {
-            return new Socket() {
+            return new Socket(Proxy.NO_PROXY) {
                 @Override
                 public void connect(SocketAddress endpoint, int timeout) throws IOException {
                     if (!(endpoint instanceof InetSocketAddress isa) || !matchesPinnedHost(isa.getHostString())) {
@@ -450,7 +455,7 @@ public class SmartJwksCacheService {
                 throws IOException {
             IOException lastFailure = null;
             for (InetAddress addr : pinnedAddrs) {
-                Socket plain = new Socket();
+                Socket plain = new Socket(Proxy.NO_PROXY);
                 try {
                     if (localHost != null) {
                         plain.bind(new InetSocketAddress(localHost, localPort));

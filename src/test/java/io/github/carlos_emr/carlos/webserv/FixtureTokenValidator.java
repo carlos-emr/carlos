@@ -13,8 +13,18 @@ import org.apache.wss4j.dom.message.token.UsernameToken;
 
 /** Substitute only the synthetic account lookup used by the CXF control. */
 final class FixtureTokenValidator extends OscarUsernameTokenValidator {
+    private final String expectedPassword;
+
+    FixtureTokenValidator() {
+        this("fixture-only");
+    }
+
+    FixtureTokenValidator(String expectedPassword) {
+        this.expectedPassword = expectedPassword;
+    }
+
     @Override protected void verifyPlaintextPassword(UsernameToken token, RequestData data) throws WSSecurityException {
-        if (!"42".equals(token.getName()) || !"fixture-only".equals(token.getPassword())) {
+        if (!"42".equals(token.getName()) || !expectedPassword.equals(token.getPassword())) {
             throw new WSSecurityException(WSSecurityException.ErrorCode.FAILED_AUTHENTICATION);
         }
         var request = ((SoapRequestContext) data.getMsgContext()).request();

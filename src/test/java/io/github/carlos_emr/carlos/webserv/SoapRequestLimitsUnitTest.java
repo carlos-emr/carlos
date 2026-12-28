@@ -166,8 +166,9 @@ class SoapRequestLimitsUnitTest {
                     }
                 } else {
                     // No dispatcher is initialized, so dispatch would itself fail this test.
-                    var request = new org.springframework.mock.web.MockHttpServletRequest("POST", "/ws/LoginService");
-                    request.setServletPath("/ws/LoginService");
+                    // LabUpload permits these synthetic messages through its transport limit.
+                    var request = new org.springframework.mock.web.MockHttpServletRequest("POST", "/ws/LabUploadService");
+                    request.setServletPath("/ws/LabUploadService");
                     request.setContentType("text/xml");
                     request.setContent(bytes);
                     var response = new org.springframework.mock.web.MockHttpServletResponse();

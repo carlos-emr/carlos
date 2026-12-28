@@ -34,7 +34,12 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+
+import com.google.common.collect.Lists;
 
 import jakarta.persistence.Query;
 
@@ -88,6 +93,33 @@ public class DocumentResultsDaoImpl extends AbstractDaoImpl<Document> implements
                 return false;
             }
         } else return false;
+    }
+
+    @Override
+    public Set<Integer> findSentToProvider(Collection<Integer> documentNos, String providerNo) {
+        if (documentNos.isEmpty() || providerNo == null || providerNo.isBlank()) return Set.of();
+        var delivered = new HashSet<Integer>();
+        for (var ids : Lists.partition(List.copyOf(documentNos), 500)) {
+            delivered.addAll(entityManager.createQuery("""
+                    select distinct p.labNo from ProviderInboxItem p
+                    where p.labType = 'DOC' and p.labNo in :ids and p.providerNo = :provider
+                    """, Integer.class)
+                    .setParameter("ids", ids).setParameter("provider", providerNo.trim()).getResultList());
+        }
+        return delivered;
+    }
+
+    @Override
+    public List<InboxDocument> findInboxAccess(Collection<Integer> documentNos) {
+        // Counting a provider's entire backlog must never materialize the document XML.
+        var documents = new ArrayList<InboxDocument>();
+        for (var ids : Lists.partition(List.copyOf(documentNos), 500)) {
+            documents.addAll(entityManager.createQuery("""
+                    select d.documentNo, d.programId, d.restrictToProgram
+                    from Document d where d.documentNo in :ids and (d.status is null or d.status <> 'D')
+                    """, InboxDocument.class).setParameter("ids", ids).getResultList());
+        }
+        return documents;
     }
 
     public boolean isSentToProvider(String docNo, String providerNo) {

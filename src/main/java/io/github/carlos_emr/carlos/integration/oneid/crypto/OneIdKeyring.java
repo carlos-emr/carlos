@@ -22,12 +22,19 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.crypto;
 
+import javax.crypto.Mac;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
 import java.security.SecureRandom;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.SortedMap;
@@ -55,6 +62,10 @@ public final class OneIdKeyring {
     public static final int KEY_BYTES = 32;
 
     private static final String KEY_ALGORITHM = "AES";
+    private static final String LAUNCH_NONCE_DOMAIN = "ONEID-LAUNCH-NONCE-V1";
+    private static final long MAX_CLOCK_SKEW_SECONDS = 60L;
+    private static final SecureRandom NONCE_RANDOM = new SecureRandom();
+    private static final HexFormat LOWER_HEX = HexFormat.of();
 
     /** The identifier of the key derived from the application secret. */
     private static final int DERIVED_KEY_ID = 1;
@@ -192,6 +203,115 @@ public final class OneIdKeyring {
      */
     public SortedSet<Integer> keyIds() {
         return Collections.unmodifiableSortedSet(new TreeSet<>(keys.keySet()));
+    }
+
+    /**
+     * Mints a stateless, cluster-verifiable HMAC-SHA256 launch nonce for {@code POST /oneId/login}
+     * without creating an {@code HttpSession}.
+     *
+     * @param deploymentId String server-owned ONE ID deployment identifier
+     * @param now          Instant current UTC instant
+     * @return String dot-delimited {@code keyId.epochSeconds.randomHex.hmacHex} token
+     */
+    public String mintLaunchNonce(String deploymentId, Instant now) {
+        if (deploymentId == null || deploymentId.isBlank() || now == null) {
+            throw new IllegalArgumentException("deploymentId and now are required");
+        }
+        byte[] randomBytes = new byte[12];
+        NONCE_RANDOM.nextBytes(randomBytes);
+        String randHex = LOWER_HEX.formatHex(randomBytes);
+        long epochSec = now.getEpochSecond();
+        String payload = currentKeyId + "." + epochSec + "." + randHex;
+        String macHex = computeLaunchNonceMac(currentKey(), deploymentId, payload);
+        return payload + "." + macHex;
+    }
+
+    /**
+     * Verification outcome for a stateless ONE ID launch nonce.
+     */
+    public enum LaunchNonceCheck {
+        /** Format, HMAC signature, deployment binding, and age window all verified. */
+        VALID,
+        /** Format, deployment binding, and HMAC signature verified, but token exceeded maxAge. */
+        EXPIRED,
+        /** Missing, malformed, future-skewed, unknown key, or invalid HMAC signature. */
+        INVALID
+    }
+
+    /**
+     * Verifies a stateless HMAC-SHA256 launch nonce minted by any cluster node sharing this keyring.
+     *
+     * @param deploymentId String server-owned ONE ID deployment identifier
+     * @param token        String submitted launch nonce token
+     * @param now          Instant current UTC instant
+     * @param maxAge       Duration maximum permitted token age
+     * @return boolean {@code true} only when format, key id, age window, and HMAC all verify
+     */
+    public boolean verifyLaunchNonce(String deploymentId, String token, Instant now, Duration maxAge) {
+        return checkLaunchNonce(deploymentId, token, now, maxAge) == LaunchNonceCheck.VALID;
+    }
+
+    /**
+     * Checks a stateless HMAC-SHA256 launch nonce, distinguishing a validly signed but expired
+     * login-page nonce from a malformed or forged token.
+     *
+     * @param deploymentId String server-owned ONE ID deployment identifier
+     * @param token        String submitted launch nonce token
+     * @param now          Instant current UTC instant
+     * @param maxAge       Duration maximum permitted token age
+     * @return LaunchNonceCheck {@code VALID}, {@code EXPIRED}, or {@code INVALID}
+     */
+    public LaunchNonceCheck checkLaunchNonce(String deploymentId, String token, Instant now, Duration maxAge) {
+        if (deploymentId == null || deploymentId.isBlank() || token == null || token.isBlank()
+                || now == null || maxAge == null || token.length() > 256) {
+            return LaunchNonceCheck.INVALID;
+        }
+        String[] parts = token.split("\\.", -1);
+        if (parts.length != 4 || parts[2].length() != 24 || parts[3].length() != 64) {
+            return LaunchNonceCheck.INVALID;
+        }
+        int keyId;
+        long issuedEpochSec;
+        try {
+            keyId = Integer.parseInt(parts[0]);
+            issuedEpochSec = Long.parseLong(parts[1]);
+        } catch (NumberFormatException e) {
+            return LaunchNonceCheck.INVALID;
+        }
+        SecretKey key = keys.get(keyId);
+        if (key == null) {
+            return LaunchNonceCheck.INVALID;
+        }
+        String payload = parts[0] + "." + parts[1] + "." + parts[2];
+        String expectedMac = computeLaunchNonceMac(key, deploymentId, payload);
+        if (!MessageDigest.isEqual(
+                expectedMac.getBytes(StandardCharsets.US_ASCII),
+                parts[3].getBytes(StandardCharsets.US_ASCII))) {
+            return LaunchNonceCheck.INVALID;
+        }
+        long nowSec = now.getEpochSecond();
+        if (issuedEpochSec > nowSec + MAX_CLOCK_SKEW_SECONDS) {
+            return LaunchNonceCheck.INVALID;
+        }
+        if (nowSec - issuedEpochSec > maxAge.toSeconds()) {
+            return LaunchNonceCheck.EXPIRED;
+        }
+        return LaunchNonceCheck.VALID;
+    }
+
+    private static String computeLaunchNonceMac(SecretKey key, String deploymentId, String payload) {
+        byte[] rawKey = key.getEncoded();
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(rawKey, "HmacSHA256"));
+            byte[] input = (LAUNCH_NONCE_DOMAIN + "|" + deploymentId + "|" + payload)
+                    .getBytes(StandardCharsets.UTF_8);
+            return LOWER_HEX.formatHex(mac.doFinal(input));
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException("HmacSHA256 unavailable for ONE ID launch nonce", e);
+        } finally {
+            Arrays.fill(rawKey, (byte) 0);
+        }
     }
 
     /**

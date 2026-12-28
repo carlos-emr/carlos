@@ -184,7 +184,7 @@ public class OAuthInterceptor implements RestRequestFilter {
             // 3) Load client to get consumer secret
             Client client = oauthDataProvider.getClient(consumerKey);
             if (client == null) {
-                throw new OAuth1Exception(401, "invalid_consumer");
+                throw new OAuth1Exception(401, ERROR_INVALID_SIGNATURE);
             }
             knownClient = true;
 

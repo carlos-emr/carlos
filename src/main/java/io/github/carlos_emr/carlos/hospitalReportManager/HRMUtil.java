@@ -226,17 +226,33 @@ public final class HRMUtil {
         Predicate<Collection<HRMDocumentToDemographic>> accessFilter =
                 HRMReportAccess.listFilter(securityInfoManager, loggedInInfo, true);
 
-        Map<Integer, LoadedEntry> loadedByDocId = new LinkedHashMap<>();
+        java.util.LinkedHashSet<Integer> candidateDocIds = new java.util.LinkedHashSet<>();
         for (HRMDocumentToDemographic link : demographicLinks) {
-            if (link == null || link.getHrmDocumentId() == null) {
-                continue;
+            if (link != null && link.getHrmDocumentId() != null) {
+                candidateDocIds.add(link.getHrmDocumentId());
             }
-            Integer docId = link.getHrmDocumentId();
-            if (loadedByDocId.containsKey(docId)) {
-                continue;
-            }
+        }
+        if (candidateDocIds.isEmpty()) {
+            return results;
+        }
 
-            List<HRMDocumentToDemographic> docLinks = toDemoDao.findByHrmDocumentId(docId);
+        Map<Integer, List<HRMDocumentToDemographic>> linksByDocId = new HashMap<>();
+        List<HRMDocumentToDemographic> allDocLinks = toDemoDao.findByHrmDocumentIds(candidateDocIds);
+        // An unavailable link lookup cannot establish that a report is unassigned.
+        if (allDocLinks == null) {
+            logger.error("HRM patient links unavailable, withholding reports");
+            return results;
+        }
+        for (HRMDocumentToDemographic docLink : allDocLinks) {
+            if (docLink != null && docLink.getHrmDocumentId() != null) {
+                linksByDocId.computeIfAbsent(docLink.getHrmDocumentId(), ignored -> new ArrayList<>())
+                        .add(docLink);
+            }
+        }
+
+        Map<Integer, Set<Integer>> authorizedPatients = new LinkedHashMap<>();
+        for (Integer docId : candidateDocIds) {
+            List<HRMDocumentToDemographic> docLinks = linksByDocId.getOrDefault(docId, List.of());
             if (!accessFilter.test(docLinks)) {
                 continue;
             }
@@ -245,8 +261,27 @@ public final class HRMUtil {
                     && !linkedPatients.contains(requestedPatient)) {
                 continue;
             }
+            authorizedPatients.put(docId, linkedPatients);
+        }
+        if (authorizedPatients.isEmpty()) {
+            return results;
+        }
 
-            HRMDocument doc = findDocumentById(documentDao, docId);
+        Map<Integer, HRMDocument> docsById = new HashMap<>();
+        List<HRMDocument> batchDocs = documentDao.findByIds(authorizedPatients.keySet());
+        if (batchDocs == null) {
+            logger.error("HRM document lookup unavailable, withholding reports");
+            return results;
+        }
+        for (HRMDocument doc : batchDocs) {
+            if (doc != null && doc.getId() != null) {
+                docsById.put(doc.getId(), doc);
+            }
+        }
+
+        Map<Integer, LoadedEntry> loadedByDocId = new LinkedHashMap<>();
+        for (Integer docId : authorizedPatients.keySet()) {
+            HRMDocument doc = docsById.get(docId);
             if (doc == null) {
                 continue;
             }
@@ -257,12 +292,33 @@ public final class HRMUtil {
                     continue;
                 }
             }
-
+            Set<Integer> linkedPatients = authorizedPatients.get(docId);
             loadedByDocId.put(docId, new LoadedEntry(docId, doc, report, linkedPatients));
         }
 
         if (loadedByDocId.isEmpty()) {
             return results;
+        }
+
+        java.util.LinkedHashSet<Integer> categoryIds = new java.util.LinkedHashSet<>();
+        for (LoadedEntry entry : loadedByDocId.values()) {
+            Integer categoryId = entry.document().getHrmCategoryId();
+            if (categoryId != null) {
+                categoryIds.add(categoryId);
+            }
+        }
+        Map<Integer, HRMCategory> categoriesById = new HashMap<>();
+        if (!categoryIds.isEmpty() && categoryDao != null) {
+            List<HRMCategory> categories = categoryDao.findByIds(categoryIds);
+            if (categories == null) {
+                logger.warn("HRM category lookup unavailable, displaying reports without category names");
+            } else {
+                for (HRMCategory category : categories) {
+                    if (category != null && category.getId() != null) {
+                        categoriesById.put(category.getId(), category);
+                    }
+                }
+            }
         }
 
         Locale locale = (loggedInInfo != null && loggedInInfo.getLocale() != null)
@@ -287,7 +343,7 @@ public final class HRMUtil {
                         .map(String::valueOf)
                         .collect(Collectors.joining(","));
 
-                HashMap<String, Object> row = buildDocumentRow(winner.document(), winner.report(), categoryDao, locale);
+                HashMap<String, Object> row = buildDocumentRow(winner.document(), winner.report(), categoriesById, locale);
                 row.put("versions", versions);
                 row.put("duplicateLabIds", earlierVersionIds);
                 boolean versionCancelled = HrmVersionOrdering.isCancellationUndecided(
@@ -300,7 +356,7 @@ public final class HRMUtil {
             }
         } else {
             for (LoadedEntry entry : loadedByDocId.values()) {
-                results.add(buildDocumentRow(entry.document(), entry.report(), categoryDao, locale));
+                results.add(buildDocumentRow(entry.document(), entry.report(), categoriesById, locale));
             }
         }
 
@@ -362,9 +418,9 @@ public final class HRMUtil {
     }
 
     private static HashMap<String, Object> buildDocumentRow(
-            HRMDocument doc, HRMReport report, HRMCategoryDao categoryDao, Locale locale) {
+            HRMDocument doc, HRMReport report, Map<Integer, HRMCategory> categoriesById, Locale locale) {
         HrmDisplayNameResolver.ResolvedLabels labels = HrmDisplayNameResolver.resolve(doc, report);
-        String categoryName = resolveCategoryName(doc, categoryDao);
+        String categoryName = resolveCategoryName(doc, categoriesById);
 
         HashMap<String, Object> row = new HashMap<>();
         row.put("id", doc.getId());
@@ -382,12 +438,12 @@ public final class HRMUtil {
         return row;
     }
 
-    private static String resolveCategoryName(HRMDocument doc, HRMCategoryDao categoryDao) {
+    private static String resolveCategoryName(HRMDocument doc, Map<Integer, HRMCategory> categoriesById) {
         Integer categoryId = doc.getHrmCategoryId();
-        if (categoryId == null || categoryDao == null) {
+        if (categoryId == null || categoriesById == null) {
             return "";
         }
-        HRMCategory category = categoryDao.find(categoryId.intValue());
+        HRMCategory category = categoriesById.get(categoryId);
         if (category == null || category.getCategoryName() == null) {
             return "";
         }

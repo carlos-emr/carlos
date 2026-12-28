@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/managers/CanadianVaccineCatalogueManager.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 174,
-    "lines": 4.6,
-    "instructions": 2.61,
+    "executableLines": 69,
+    "lines": 5.797101449275362,
+    "instructions": 4.067796610169491,
     "branches": 0.0,
-    "sourceBlob": "d225786b46b7e8d2cc216b10d12e0815f7b1abeb"
+    "sourceBlob": "db9774e176667c9c1438a639fc1b108adeae2b33"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "ea55bedc06586f8df59b3dfb39c1cdaf102fb90513696868b02d669a75b8bd98"
 }

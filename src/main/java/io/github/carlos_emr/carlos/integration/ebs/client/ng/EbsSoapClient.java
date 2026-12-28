@@ -101,12 +101,24 @@ abstract class EbsSoapClient<F extends Exception> implements java.io.Closeable {
     EbsSoapClient(EdtClientBuilderConfig config, Supplier<Crypto> crypto, SSLSocketFactory tls,
                   BiFunction<String, EbsFault, F> fault) {
         this.security = new Security(crypto, new EdtClientBuilderConfig(config));
-        this.endpoint = SoapHttpsTransport.requireHttps(URI.create(security.config().getServiceUrl()));
+        this.endpoint = serviceEndpoint(security.config().getServiceUrl());
         this.fault = fault;
         options.put(BindingProvider.ENDPOINT_ADDRESS_PROPERTY, endpoint.toString());
         options.put(CONNECT_TIMEOUT, 100_000);
         options.put(REQUEST_TIMEOUT, 240_000);
         options.put(SSL_SOCKET_FACTORY, tls);
+    }
+
+    private static URI serviceEndpoint(String configured) {
+        if (configured != null) {
+            try {
+                URI endpoint = SoapHttpsTransport.requireHttps(URI.create(configured));
+                if (endpoint.getHost() != null) return endpoint;
+            } catch (IllegalArgumentException ignored) {
+                // URI syntax exceptions include the configured value. Report the requirement only.
+            }
+        }
+        throw new WebServiceException("Configure an absolute HTTPS URL for the Ontario service");
     }
 
     final Map<String, Object> getRequestContext() { return options; }

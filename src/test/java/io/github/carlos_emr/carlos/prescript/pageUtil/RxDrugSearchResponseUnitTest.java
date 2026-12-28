@@ -162,6 +162,29 @@ class RxDrugSearchResponseUnitTest extends CarlosWebTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"searchBrandName", "searchGenericName"})
+    void shouldReturnUnavailableJsonAndAllowRetryWhenCategoryLookupFails(String method) throws Exception {
+        mockRequest.setParameter("method", method);
+        mockRequest.setParameter("wildcard", "false");
+        int category = "searchBrandName".equals(method) ? RxDrugRef.CAT_BRAND : RxDrugRef.CAT_AI_COMPOSITE_GENERIC;
+        when(catalogue.list_search_element_select_categories(
+                eq("SYNTH + &"), eq(new Vector<>(List.of(category))), eq(false)))
+                .thenReturn(null).thenReturn(new Vector<>());
+
+        assertThat(action.execute()).isEqualTo("none");
+        assertThat(mockResponse.getStatus()).isEqualTo(503);
+        assertThat(mockResponse.getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(mockResponse.getContentType()).startsWith("application/json");
+        assertThat(json.readTree(mockResponse.getContentAsString()))
+                .isEqualTo(json.readTree("{\"error\":\"search_unavailable\"}"));
+
+        startRequest();
+        assertThat(action.execute()).isNull();
+        assertThat(mockResponse.getStatus()).isEqualTo(200);
+        assertThat(json.readTree(mockResponse.getContentAsString())).isEqualTo(json.readTree("{\"results\":[]}"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"searchBrandName", "searchGenericName"})
     void shouldReturnTheLegacyErrorResult_whenTheCategoryResponseCannotBeWritten(String method) throws Exception {
         mockRequest.setParameter("method", method);
         mockRequest.setParameter("wildcard", "false");

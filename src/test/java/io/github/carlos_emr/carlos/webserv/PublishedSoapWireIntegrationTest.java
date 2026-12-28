@@ -5,6 +5,8 @@
 package io.github.carlos_emr.carlos.webserv;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.commn.model.OscarLog;
+import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.utility.NotAuthorisedException;
 import io.github.carlos_emr.carlos.utility.ResponseSanitizationFilter;
 import io.github.carlos_emr.carlos.utility.xml.XmlWireProfile;
@@ -15,6 +17,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import javax.xml.namespace.QName;
 import org.aopalliance.intercept.MethodInterceptor;
 import org.junit.jupiter.api.Tag;
@@ -137,28 +140,34 @@ class PublishedSoapWireIntegrationTest {
 
     @Test
     void shouldCanonicalizeOnlyTheSoapCharsetWhenItIsAnAlias() throws Exception {
-        var mime = new MimeType(SoapServlet.soapContentType(
-                "Text/Xml; action=\"\"; CHARSET=\"ISO_8859-1:1987\"; note=\"urn:test;charset=819\"; version=1"));
+        var mime = new MimeType(SoapServlet.parseContentType(
+                "Text/Xml; action=\"\"; CHARSET=\"ISO_8859-1:1987\"; note=\"urn:test;charset=819\"; version=1").canonical());
         assertThat(mime.getBaseType()).isEqualTo("text/xml");
         assertThat(mime.getParameter("charset")).isEqualToIgnoringCase("ISO-8859-1");
         assertThat(mime.getParameter("action")).isEmpty();
         assertThat(mime.getParameter("note")).isEqualTo("urn:test;charset=819");
         assertThat(mime.getParameter("version")).isEqualTo("1");
-        assertThat(new MimeType(SoapServlet.soapContentType("text/xml; charset=latin1")).getParameter("charset"))
+        assertThat(new MimeType(SoapServlet.parseContentType("text/xml; charset=latin1").canonical()).getParameter("charset"))
                 .isEqualToIgnoringCase("ISO-8859-1");
-        for (String value : List.of("text/xml", "text/xml; charset=\"UTF-8\"",
-                "text/xml; charset=999999", "text/xml; charset=\"unterminated", "text/xml; charset=819; charset=UTF-8",
-                "application/xml; charset=819")) {
-            assertThat(SoapServlet.soapContentType(value)).isEqualTo(value);
+        for (String value : List.of("text/xml", "text/xml; charset=\"UTF-8\"")) {
+            assertThat(SoapServlet.parseContentType(value).canonical()).isEqualTo(value);
         }
-        assertThat(SoapServlet.soapContentType(null)).isNull();
+        for (String value : List.of("text/xml; charset=999999", "text/xml; charset=\"unterminated", "text/xml; charset=819; charset=UTF-8",
+                "application/xml; charset=819")) {
+            assertThat(SoapServlet.parseContentType(value)).isNull();
+        }
+        assertThat(SoapServlet.parseContentType(null)).isNull();
     }
 
     @Test
     void shouldIgnoreEmptySoapParametersOutsideQuotedValues() {
-        assertThat(SoapServlet.soapContentType("Text/XML; ;\t; charset=UTF-8;; note=\"a\\\";;b\";"))
+        assertThat(SoapServlet.parseContentType("Text/XML; ;\t; charset=UTF-8;; note=\"a\\\";;b\";").canonical())
                 .isEqualTo("text/xml; charset=UTF-8; note=\"a\\\";;b\"");
-        assertThat(SoapServlet.soapContentType("text/xml;;")).isEqualTo("text/xml");
+        assertThat(SoapServlet.parseContentType("text/xml;;").canonical()).isEqualTo("text/xml");
+        assertThat(SoapServlet.parseContentType("text/xml; charset=UTF-8 ;").canonical())
+                .isEqualTo("text/xml; charset=UTF-8");
+        assertThat(SoapServlet.parseContentType("text/xml; note=\"a; \"\t; ;").canonical())
+                .isEqualTo("text/xml; note=\"a; \"");
     }
 
     @Test
@@ -186,9 +195,11 @@ class PublishedSoapWireIntegrationTest {
         var request = new MockHttpServletRequest("POST", "/carlos/ws/LoginService");
         request.setContextPath("/carlos");
         request.setServletPath("/ws/LoginService");
-        request.setContentType("text/xml");
+        request.setContentType("text/xml; charset=utf8");
+        request.addHeader("X-Other", "first");
+        request.addHeader("X-Other", "second");
+        byte[] body = "<request><label>café</label></request>".getBytes(StandardCharsets.UTF_8);
         request.addHeader("SOAPAction", "urn:fixture");
-        byte[] body = "<request>café</request>".getBytes(StandardCharsets.UTF_8);
         request.setContent(body);
         var beans = new DefaultListableBeanFactory();
         SoapEndpoints.services().forEach((name, type) -> beans.registerSingleton(name, mock(type)));
@@ -196,6 +207,12 @@ class PublishedSoapWireIntegrationTest {
         var servlet = new SoapServlet(beans, new FixtureTokenValidator(),
                 new SoapRequestGuardInInterceptor(), (replayed, response) -> {
             dispatched.set(true);
+            assertThat(replayed.getCharacterEncoding()).isEqualTo("UTF-8");
+            assertThat(replayed.getContentType()).isEqualToIgnoringCase("text/xml; charset=UTF-8");
+            assertThat(replayed.getHeader("content-type")).isEqualTo(replayed.getContentType());
+            assertThat(java.util.Collections.list(replayed.getHeaders("Content-Type"))).containsExactly(replayed.getContentType());
+            assertThat(replayed.getHeader("X-Other")).isEqualTo("first");
+            assertThat(java.util.Collections.list(replayed.getHeaders("X-Other"))).containsExactly("first", "second");
             assertThat(replayed.getHeader("SOAPAction")).isEqualTo("urn:fixture");
             assertThat(replayed.getHeader("X-Absent")).isNull();
             var input = replayed.getInputStream();
@@ -213,6 +230,39 @@ class PublishedSoapWireIntegrationTest {
         } finally {
             servlet.destroy();
         }
+    }
+
+    @Test
+    void shouldLeaveConnectionHeadersAlone_whenAResponseWasCommittedBeforeRejection() throws Exception {
+        var beans = new DefaultListableBeanFactory();
+        SoapEndpoints.services().forEach((name, type) -> beans.registerSingleton(name, mock(type)));
+        var dispatcher = mock(SoapServlet.EndpointDispatcher.class);
+        var servlet = new SoapServlet(beans, new FixtureTokenValidator(), new SoapRequestGuardInInterceptor(), dispatcher);
+        servlet.init(new MockServletConfig());
+        try (var ignored = mockStatic(LogAction.class)) {
+            for (String type : List.of("text/plain", "text/xml")) {
+                var request = new MockHttpServletRequest("POST", "/ws/ScheduleService");
+                request.setServletPath("/ws/ScheduleService");
+                request.setContentType(type);
+                request.setContent(WireProbe.envelope("", "wrong").getBytes(StandardCharsets.UTF_8));
+                var response = new MockHttpServletResponse();
+                response.setCommitted(true);
+                servlet.doPost(request, response);
+                assertThat(response.getHeader("Connection")).isNull();
+            }
+            verifyNoInteractions(dispatcher);
+        } finally {
+            servlet.destroy();
+        }
+    }
+
+    @Test
+    void shouldPreserveTheCauseForTheErrorFilter_whenDispatchFailsUnexpectedly() {
+        var failure = new IllegalStateException("synthetic dispatch failure");
+        var servlet = new SoapServlet(new DefaultListableBeanFactory(), new FixtureTokenValidator(),
+                new SoapRequestGuardInInterceptor(), (request, response) -> { throw failure; });
+        assertThatThrownBy(() -> postRaw(servlet, "/ws/LoginService", WireProbe.envelope("", "")))
+                .isInstanceOf(jakarta.servlet.ServletException.class).hasCause(failure);
     }
 
     @Test
@@ -240,6 +290,17 @@ class PublishedSoapWireIntegrationTest {
     @Test
     void shouldPreserveProfileConversionsAndPagingHeaders() throws Exception {
         SoapProfileChecks.verify();
+    }
+
+    @Test
+    void shouldOmitNextCursor_whenTheSchedulePageIsComplete() {
+        var response = new MockHttpServletResponse();
+        var input = new SoapRequestContext(new MockHttpServletRequest(), response);
+        input.attributes().put(ScheduleSyncHeaders.KEY, new ScheduleSyncHeaders.Selection(true, 0, 0, 1, new byte[0], null));
+        input.attributes().put(ScheduleSyncHeaders.RESULT, new ScheduleSyncHeaders.Result(false, null));
+        SoapServlet.responseHeaders(input);
+        assertThat(response.getHeader(ScheduleSyncHeaders.MORE)).isEqualTo("false");
+        assertThat(response.getHeader(ScheduleSyncHeaders.NEXT)).isNull();
     }
 
     @Test
@@ -304,6 +365,212 @@ class PublishedSoapWireIntegrationTest {
         } finally {
             servlet.destroy();
         }
+    }
+
+    @Test
+    void shouldRejectNonWsdlGet_withHttp405() throws Exception {
+        var servlet = new SoapServlet();
+        for (String query : List.of("", "xsd=1", "info=true")) {
+            var request = new MockHttpServletRequest("GET", "/carlos/ws/LoginService");
+            request.setContextPath("/carlos");
+            request.setServletPath("/ws/LoginService");
+            if (!query.isEmpty()) request.setQueryString(query);
+            var response = new MockHttpServletResponse();
+            servlet.doGet(request, response);
+            assertThat(response.getStatus()).isEqualTo(405);
+            assertThat(response.getHeader("Allow")).isEqualTo("POST");
+        }
+    }
+
+    @Test
+    void shouldRejectMalformedContentTypeAndDuplicateHeader_andDecodeUtf32Preflight() throws Exception {
+        var servlet = new SoapServlet();
+        for (String badType : List.of("", " ", "text/xml; x", "application/xml",
+                "text/xml; charset=999999", "text/xml; charset=ISO-2022-CN", "text/xml; charset=utf_8",
+                "text/xml; charset=UTF-8; charset=ISO-8859-1")) {
+            var request = new MockHttpServletRequest("POST", "/carlos/ws/LoginService");
+            request.setContextPath("/carlos");
+            request.setServletPath("/ws/LoginService");
+            if (!badType.isEmpty()) request.setContentType(badType);
+            request.setContent("<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\"><soap:Body/></soap:Envelope>"
+                    .getBytes(StandardCharsets.UTF_8));
+            var response = new MockHttpServletResponse();
+            servlet.doPost(request, response);
+            assertThat(response.getStatus()).as(badType).isEqualTo(415);
+        }
+
+        String dupHeader = "<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\">"
+                + "<soap:Header/><soap:Header/><soap:Body/></soap:Envelope>";
+        assertThatThrownBy(() -> SoapServlet.checkEnvelope(
+                new java.io.ByteArrayInputStream(dupHeader.getBytes(StandardCharsets.UTF_8)), StandardCharsets.UTF_8.name()))
+                .isInstanceOfSatisfying(SoapRequestRejection.class, r -> assertThat(r.getStatusCode()).isEqualTo(400));
+
+        String utf32Xml = "<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\"><soap:Body/></soap:Envelope>";
+        for (java.nio.charset.Charset order : List.of(java.nio.charset.Charset.forName("UTF-32BE"),
+                java.nio.charset.Charset.forName("UTF-32LE"))) {
+            SoapServlet.checkEnvelope(
+                    new java.io.ByteArrayInputStream(utf32Xml.getBytes(order)), StandardCharsets.UTF_32.name());
+        }
+    }
+
+    @Test
+    void shouldPreserveVersionMismatch_whenCheckingAnAuthenticatedServiceHeader() throws Exception {
+        var beans = new DefaultListableBeanFactory();
+        SoapEndpoints.services().forEach((name, type) -> beans.registerSingleton(name, mock(type)));
+        var servlet = new SoapServlet(beans, new FixtureTokenValidator());
+        servlet.init(new MockServletConfig());
+        try {
+            for (String namespace : List.of("http://www.w3.org/2003/05/soap-envelope", "urn:unknown")) {
+                String xml = "<Envelope xmlns='" + namespace + "'><Header/><Body/></Envelope>";
+                var response = postRaw(servlet, "/ws/ScheduleService", xml);
+                assertThat(response.getStatus()).isEqualTo(500);
+                assertThat(response.getContentAsString()).contains(">soap:VersionMismatch</faultcode>");
+            }
+        } finally {
+            servlet.destroy();
+        }
+    }
+
+    @Test
+    void shouldIgnoreCommentsAndKeepCharacterData_whenReadingTheSoapHeader() throws Exception {
+        var beans = new DefaultListableBeanFactory();
+        SoapEndpoints.services().forEach((name, type) -> beans.registerSingleton(name, mock(type)));
+        String xml = WireProbe.envelope(WireProbe.operation("getAppointment", "<arg0>1</arg0>"),
+                "fixture-<!--note-->&#13;<![CDATA[only]]>").replace(">42</w:Username>", "><!--account-->42</w:Username>");
+        var servlet = new SoapServlet(beans, new FixtureTokenValidator("fixture-\ronly"),
+                new SoapRequestGuardInInterceptor(), (request, response) -> {
+            assertThat(SoapRequestContext.current().isAuthenticated()).isTrue();
+            assertThat(request.getInputStream().readAllBytes()).isEqualTo(xml.getBytes(StandardCharsets.UTF_8));
+            response.setStatus(204);
+        });
+        servlet.init(new MockServletConfig());
+        try (var ignored = mockStatic(LogAction.class)) {
+            assertThat(postRaw(servlet, "/ws/ScheduleService", xml).getStatus()).isEqualTo(204);
+        } finally {
+            servlet.destroy();
+        }
+    }
+
+    @Test
+    void shouldStopTimingReceiptOnlyWhenTheSoapPrefixReachedEof() throws Exception {
+        var beans = new DefaultListableBeanFactory();
+        SoapEndpoints.services().forEach((name, type) -> beans.registerSingleton(name, mock(type)));
+        var clock = new AtomicLong();
+        var guard = new SoapRequestGuardInInterceptor(SoapRequestGuardInInterceptor.MAX_INBOUND_BODY_BYTES, clock::get);
+        String xml = WireProbe.envelope(WireProbe.operation("getAppointment", "<arg0>1</arg0>"), "fixture-only");
+        byte[] expected = xml.getBytes(StandardCharsets.UTF_8);
+        var servlet = new SoapServlet(beans, new FixtureTokenValidator(), guard, (request, response) -> {
+            assertThat(request.getInputStream().readAllBytes()).isEqualTo(expected);
+            response.setStatus(204);
+        });
+        servlet.init(new MockServletConfig());
+        try (var audit = mockStatic(LogAction.class)) {
+            audit.when(() -> LogAction.addLogSynchronous(any(OscarLog.class))).thenAnswer(call -> {
+                clock.addAndGet(SoapRequestGuardInInterceptor.DEFAULT_RECEIVE_TIMEOUT.toNanos());
+                return null;
+            });
+            assertThat(postRaw(servlet, "/ws/ScheduleService", xml).getStatus()).isEqualTo(204);
+
+            // A full prefix still requires a timed read to distinguish EOF from more bytes.
+            String full = xml + " ".repeat(SoapServlet.MAX_PREAUTH_HEADER_BYTES - expected.length);
+            assertThat(postRaw(servlet, "/ws/ScheduleService", full).getStatus()).isEqualTo(408);
+            assertThat(postRaw(servlet, "/ws/ScheduleService", full + " ").getStatus()).isEqualTo(408);
+        } finally {
+            servlet.destroy();
+        }
+    }
+
+    @Test
+    void shouldRejectUnauthenticatedOversizedLabUploadPreSaaj_withoutReadingBodyOrSpilling() throws Exception {
+        var beans = new DefaultListableBeanFactory();
+        SoapEndpoints.services().forEach((name, type) -> beans.registerSingleton(name, mock(type)));
+        var servlet = new SoapServlet(beans, new FixtureTokenValidator());
+        servlet.init(new MockServletConfig());
+        try {
+            var closed = new java.util.concurrent.atomic.AtomicBoolean();
+            var bytesRead = new java.util.concurrent.atomic.AtomicInteger();
+            byte[] header = WireProbe.envelope("", "wrong").replace("</s:Body></s:Envelope>", "").getBytes(StandardCharsets.UTF_8);
+            int totalBodyBytes = 2 * 1024 * 1024;
+            var request = new MockHttpServletRequest("POST", "/carlos/ws/LabUploadService") {
+                @Override public long getContentLengthLong() { return -1; }
+                @Override public jakarta.servlet.ServletInputStream getInputStream() {
+                    return new org.springframework.mock.web.DelegatingServletInputStream(new java.io.InputStream() {
+                        private int pos;
+                        @Override public void close() {
+                            closed.set(true);
+                        }
+                        @Override public int read() {
+                            if (pos < header.length) {
+                                bytesRead.incrementAndGet();
+                                return header[pos++] & 0xFF;
+                            }
+                            if (pos < totalBodyBytes) {
+                                bytesRead.incrementAndGet();
+                                pos++;
+                                return 'A';
+                            }
+                            return -1;
+                        }
+                    });
+                }
+            };
+            request.setContextPath("/carlos");
+            request.setServletPath("/ws/LabUploadService");
+            request.setContentType("text/xml; charset=UTF-8");
+            var response = new MockHttpServletResponse();
+
+            servlet.doPost(request, response);
+
+            assertThat(response.getStatus()).isEqualTo(401);
+            assertThat(response.getHeader("Connection")).isEqualTo("close");
+            assertThat(closed).isTrue();
+            assertThat(bytesRead.get()).isLessThanOrEqualTo(SoapServlet.MAX_PREAUTH_HEADER_BYTES);
+            assertThat(response.getContentAsString()).contains("ns1:SecurityError");
+
+            // Oversized >32 KiB header fails fast with 400 ns1:SecurityError.
+            String hugeHeader = "<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\"><soap:Header>"
+                    + "<x>" + "A".repeat(SoapServlet.MAX_PREAUTH_HEADER_BYTES + 1024) + "</x></soap:Header><soap:Body/></soap:Envelope>";
+            assertThat(postRaw(servlet, "/ws/ScheduleService", hugeHeader).getStatus()).isEqualTo(400);
+            String soap = "http://schemas.xmlsoap.org/soap/envelope/";
+            for (String message : List.of(
+                    "<Body xmlns=\"" + soap + "\"/>",
+                    "<Envelope xmlns=\"" + soap + "\">\n<Body/></Envelope>",
+                    "<Envelope xmlns=\"" + soap + "\"><Header xmlns=\"urn:other\"/><Body/></Envelope>")) {
+                assertThat(postRaw(servlet, "/ws/ScheduleService", message).getStatus()).isEqualTo(400);
+            }
+            // Non-Envelope root, empty Envelope, and malformed XML before header.
+            assertThat(postRaw(servlet, "/ws/ScheduleService", "<other/>").getStatus()).isEqualTo(400);
+            assertThat(postRaw(servlet, "/ws/ScheduleService",
+                    "<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\"/>").getStatus()).isEqualTo(400);
+            assertThat(postRaw(servlet, "/ws/ScheduleService", "<unterminated").getStatus()).isEqualTo(500);
+            assertThat(postRaw(servlet, "/ws/ScheduleService",
+                    "<!DOCTYPE foo><soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\"/>").getStatus()).isEqualTo(500);
+            assertThat(postRaw(servlet, "/ws/ScheduleService", "<!DOCTYPE foo><foo/>"
+                    + " ".repeat(SoapServlet.MAX_PREAUTH_HEADER_BYTES)).getStatus()).isEqualTo(500);
+            // Default namespace + unprefixed element + namespaced attribute inside Header.
+            String defaultNs = "<Envelope xmlns=\"http://schemas.xmlsoap.org/soap/envelope/\">"
+                    + "<Header><?note test?><w:Security xmlns:w=\"" + org.apache.wss4j.common.WSS4JConstants.WSSE_NS + "\" "
+                    + "xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:mustUnderstand=\"1\">"
+                    + "<extra/><w:UsernameToken><w:Username>42</w:Username>"
+                    + "<w:Password Type=\"" + org.apache.wss4j.common.WSS4JConstants.PASSWORD_TEXT + "\">wrong</w:Password>"
+                    + "</w:UsernameToken></w:Security></Header><Body/></Envelope>";
+            assertThat(postRaw(servlet, "/ws/ScheduleService", defaultNs).getStatus()).isEqualTo(401);
+            assertThat(SoapEndpoints.requiresAuthentication((String) null)).isFalse();
+            assertThat(SoapEndpoints.requiresAuthentication("LoginService")).isFalse();
+        } finally {
+            servlet.destroy();
+        }
+    }
+
+    private static MockHttpServletResponse postRaw(SoapServlet servlet, String servletPath, String xml) throws Exception {
+        var req = new MockHttpServletRequest("POST", "/carlos" + servletPath);
+        req.setContextPath("/carlos");
+        req.setServletPath(servletPath);
+        req.setContentType("text/xml; charset=UTF-8");
+        req.setContent(xml.getBytes(StandardCharsets.UTF_8));
+        var res = new MockHttpServletResponse();
+        servlet.doPost(req, res);
+        return res;
     }
 
     private static jakarta.xml.soap.SOAPFault loginFault(SoapServlet servlet, String header) throws Exception {
