@@ -94,8 +94,32 @@ public final class CdsExportInstalledFixture {
         }
     }
 
+    /** Check the actual Debian webapp and Tomcat libraries used by both carlos-ctl CDS commands. */
+    private static void verifyTransactionClasses() throws Exception {
+        Path classes = Path.of("/usr/share/carlos-emr/webapp/carlos/WEB-INF/classes").toRealPath();
+        ClassLoader loader = CarlosProperties.class.getClassLoader();
+        try (var files = Files.list(classes.resolve("jakarta/transaction"))) {
+            var names = files.filter(file -> file.toString().endsWith(".class")).toList();
+            if (names.size() != 15) throw new IllegalStateException("Incomplete Tomcat transaction subset");
+            for (Path file : names) {
+                String resource = "jakarta/transaction/" + file.getFileName();
+                String name = resource.substring(0, resource.length() - ".class".length()).replace('/', '.');
+                Class<?> type = Class.forName(name, false, loader);
+                if (type.getClassLoader() != loader
+                        || !Path.of(type.getProtectionDomain().getCodeSource().getLocation().toURI())
+                                .toRealPath().equals(classes)
+                        || Collections.list(loader.getResources(resource)).size() != 1) {
+                    throw new IllegalStateException("Unexpected installed provider for " + name);
+                }
+            }
+        }
+        if (loader.getResource("jakarta/transaction/Transactional.class") != null)
+            throw new IllegalStateException("Unexpected Jakarta transaction annotation");
+    }
+
     private static void prepare(Connection db, Properties jdbc, String url, String publicBase)
             throws Exception {
+        verifyTransactionClasses();
         if (!publicBase.matches("https://127\\.0\\.0\\.1:[0-9]+/carlos"))
             throw new IllegalStateException("Owned loopback front door required");
         if (Files.exists(CONFIG, LinkOption.NOFOLLOW_LINKS)

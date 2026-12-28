@@ -629,6 +629,10 @@
       "priority": "P0",
       "area": "Dependency removals and shared utility compatibility",
       "sources": [
+        "scripts/check-war-container-apis.test.js",
+        "src/test/java/io/github/carlos_emr/carlos/app/TransactionApiPackagingUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cds/cli/CdsProcessPersistenceIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/TeleplanRemittanceLocksDaoIntegrationTest.java",
         "scripts/dependency-security.test.js",
         "src/test/java/io/github/carlos_emr/carlos/login/LegacyDependencyCompatibilityUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/utility/JdkCollectionCompatibilityUnitTest.java",
@@ -1511,6 +1515,8 @@
         "test_release_plan_5700.RequiredExecutionsTest.test_locked_chromium_rejects_missing_and_wrong_browser_metadata",
         "test_release_plan_5700.RequiredExecutionsTest.test_native_selections_and_family_floors_cover_authoritative_schema_contract",
         "test_release_plan_5700.RequiredExecutionsTest.test_removing_one_manual_province_is_rejected",
+        "test_release_publication_workflow.ReleaseWorkflowTest.test_transaction_inventory_rejects_an_unlinked_or_competing_provider",
+        "test_release_publication_workflow.ReleaseWorkflowTest.test_war_is_stamped_and_hashed_in_writable_release_staging",
         "test_run_cds_disk_failures.DiskFailureEvidenceTest.test_enospc_trace_requires_actual_errno_and_raw_registers_instead_of_payload_bytes",
         "test_run_cds_disk_failures.DiskFailureEvidenceTest.test_errno_proof_aggregates_only_attributed_jvm_threads_including_nonleader_main",
         "test_run_cds_disk_failures.DiskFailureEvidenceTest.test_journal_source_uri_matches_only_the_same_local_file_or_directory",
@@ -1760,6 +1766,8 @@
       "minimumCases": 10000,
       "timeoutSeconds": 2400,
       "requiredFamilies": {
+        "TransactionApiPackagingUnitTest": 2,
+        "CdsProcessPersistenceIntegrationTest": 1,
         "RxCorrectionSaveRollbackIntegrationTest": 2,
         "BCAR2020FormSaveTransactionIntegrationTest": 15,
         "ConsultationListProjectionIntegrationTest": 17,
@@ -1794,6 +1802,26 @@
       },
       "requireCoverage": true,
       "routedSkips": {
+        "io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanRemittanceLocksDaoIntegrationTest": {
+          "check": "java-native-generated",
+          "cases": [
+            {
+              "name": "shouldAllowAnotherSessionToReacquireTheFolio_afterTransactionCompletion(Outcome)",
+              "container": "",
+              "destinations": [
+                {
+                  "name": "shouldAllowAnotherSessionToReacquireTheFolio_afterTransactionCompletion(Outcome)[1]"
+                },
+                {
+                  "name": "shouldAllowAnotherSessionToReacquireTheFolio_afterTransactionCompletion(Outcome)[2]"
+                },
+                {
+                  "name": "shouldAllowAnotherSessionToReacquireTheFolio_afterTransactionCompletion(Outcome)[3]"
+                }
+              ]
+            }
+          ]
+        },
         "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportLedgerMariaDbIntegrationTest": {
           "check": "java-cds-native",
           "cases": [
@@ -9762,6 +9790,8 @@
       ],
       "minimumCases": 2706,
       "requiredFamilies": {
+        "TeleplanRemittanceLocksDaoIntegrationTest": 3,
+        "LegacyJdbcJpaDaoIntegrationTest": 4,
         "MobilePersistenceIntegrationTest": 7,
         "UserPropertyDAOIntegrationTest": 2,
         "BCAR2020FormSaveTransactionIntegrationTest": 15,
@@ -13345,6 +13375,7 @@
         "CdsNativeRowDigestUnitTest": 2,
         "CdsNeurologicalExamUnitTest": 12,
         "CdsPreparationSealUnitTest": 1,
+        "CdsProcessPersistenceIntegrationTest": 1,
         "CdsProcessProtocolUnitTest": 9,
         "CdsProviderCharsetCacheUnitTest": 2,
         "CdsReportFormJspRegressionTest": 3,
@@ -13735,6 +13766,325 @@
   "knownOutcomeLedger": "docs/testing/release-2026.08-known-outcomes.json",
   "requireManualBrowserCoverage": true,
   "pathBindings": {
+    "debian/copyright": {
+      "reason": "Require the separate Apache Tomcat source attribution in the Debian copyright file.",
+      "tests": [
+        "scripts/ci/test_release_publication_workflow.py"
+      ],
+      "checks": [
+        "evidence-self-tests"
+      ],
+      "workstreams": [
+        "T21"
+      ]
+    },
+    "third-party/tomcat-transaction/README.md": {
+      "reason": "Match the documented source origin to the release SBOM.",
+      "tests": [
+        "scripts/ci/test_release_publication_workflow.py"
+      ],
+      "checks": [
+        "evidence-self-tests"
+      ],
+      "workstreams": [
+        "T21"
+      ]
+    },
+    "scripts/ci/transaction_sbom.py": {
+      "reason": "Verify the source component and dependency edge before hashing the release SBOM.",
+      "tests": [
+        "scripts/ci/test_release_publication_workflow.py"
+      ],
+      "checks": [
+        "evidence-self-tests"
+      ],
+      "workstreams": [
+        "T21"
+      ]
+    },
+    ".mvn/checksums/checksums.sha512": {
+      "reason": "Verify trusted checksums for the WAR build without the removed transaction API.",
+      "tests": [
+        "scripts/ci/test_maven_trusted_checksums.py"
+      ],
+      "checks": [
+        "evidence-self-tests",
+        "build"
+      ],
+      "workstreams": [
+        "T21"
+      ]
+    },
+    "scripts/check-war-container-apis.py": {
+      "reason": "Refuse missing and duplicate definitions or changed transaction attribution in the WAR and exploded webapp.",
+      "tests": [
+        "scripts/check-war-container-apis.test.js"
+      ],
+      "checks": [
+        "node-all"
+      ],
+      "workstreams": [
+        "T21"
+      ]
+    },
+    "third-party/tomcat-transaction/LICENSE": {
+      "reason": "Require the same LICENSE in source and binary distributions.",
+      "tests": [
+        "scripts/check-war-container-apis.test.js"
+      ],
+      "checks": [
+        "node-all"
+      ],
+      "workstreams": [
+        "T21"
+      ]
+    },
+    "third-party/tomcat-transaction/NOTICE": {
+      "reason": "Require the same NOTICE in source and binary distributions.",
+      "tests": [
+        "scripts/check-war-container-apis.test.js"
+      ],
+      "checks": [
+        "node-all"
+      ],
+      "workstreams": [
+        "T21"
+      ]
+    },
+    "third-party/tomcat-transaction/SHA256SUMS": {
+      "reason": "Require the same SHA256SUMS in source and binary distributions.",
+      "tests": [
+        "scripts/check-war-container-apis.test.js"
+      ],
+      "checks": [
+        "node-all"
+      ],
+      "workstreams": [
+        "T21"
+      ]
+    },
+    "third-party/tomcat-transaction/component.json": {
+      "reason": "Verify Tomcat version, Apache licence and component identity in the staged CycloneDX graph.",
+      "tests": [
+        "scripts/ci/test_release_publication_workflow.py"
+      ],
+      "checks": [
+        "evidence-self-tests"
+      ],
+      "workstreams": [
+        "T21"
+      ]
+    },
+    "third-party/tomcat-transaction/src/main/java/jakarta/transaction/HeuristicCommitException.java": {
+      "reason": "Verify the pinned source, sole application definition and framework linkage of HeuristicCommitException.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/app/TransactionApiPackagingUnitTest.java",
+        "scripts/check-war-container-apis.test.js"
+      ],
+      "checks": [
+        "java-all",
+        "node-all"
+      ],
+      "workstreams": [
+        "T21"
+      ]
+    },
+    "third-party/tomcat-transaction/src/main/java/jakarta/transaction/HeuristicMixedException.java": {
+      "reason": "Verify the pinned source, sole application definition and framework linkage of HeuristicMixedException.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/app/TransactionApiPackagingUnitTest.java",
+        "scripts/check-war-container-apis.test.js"
+      ],
+      "checks": [
+        "java-all",
+        "node-all"
+      ],
+      "workstreams": [
+        "T21"
+      ]
+    },
+    "third-party/tomcat-transaction/src/main/java/jakarta/transaction/HeuristicRollbackException.java": {
+      "reason": "Verify the pinned source, sole application definition and framework linkage of HeuristicRollbackException.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/app/TransactionApiPackagingUnitTest.java",
+        "scripts/check-war-container-apis.test.js"
+      ],
+      "checks": [
+        "java-all",
+        "node-all"
+      ],
+      "workstreams": [
+        "T21"
+      ]
+    },
+    "third-party/tomcat-transaction/src/main/java/jakarta/transaction/InvalidTransactionException.java": {
+      "reason": "Verify the pinned source, sole application definition and framework linkage of InvalidTransactionException.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/app/TransactionApiPackagingUnitTest.java",
+        "scripts/check-war-container-apis.test.js"
+      ],
+      "checks": [
+        "java-all",
+        "node-all"
+      ],
+      "workstreams": [
+        "T21"
+      ]
+    },
+    "third-party/tomcat-transaction/src/main/java/jakarta/transaction/NotSupportedException.java": {
+      "reason": "Verify the pinned source, sole application definition and framework linkage of NotSupportedException.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/app/TransactionApiPackagingUnitTest.java",
+        "scripts/check-war-container-apis.test.js"
+      ],
+      "checks": [
+        "java-all",
+        "node-all"
+      ],
+      "workstreams": [
+        "T21"
+      ]
+    },
+    "third-party/tomcat-transaction/src/main/java/jakarta/transaction/RollbackException.java": {
+      "reason": "Verify the pinned source, sole application definition and framework linkage of RollbackException.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/app/TransactionApiPackagingUnitTest.java",
+        "scripts/check-war-container-apis.test.js"
+      ],
+      "checks": [
+        "java-all",
+        "node-all"
+      ],
+      "workstreams": [
+        "T21"
+      ]
+    },
+    "third-party/tomcat-transaction/src/main/java/jakarta/transaction/Status.java": {
+      "reason": "Verify the pinned source, sole application definition and framework linkage of Status.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/app/TransactionApiPackagingUnitTest.java",
+        "scripts/check-war-container-apis.test.js"
+      ],
+      "checks": [
+        "java-all",
+        "node-all"
+      ],
+      "workstreams": [
+        "T21"
+      ]
+    },
+    "third-party/tomcat-transaction/src/main/java/jakarta/transaction/Synchronization.java": {
+      "reason": "Verify the pinned source, sole application definition and framework linkage of Synchronization.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/app/TransactionApiPackagingUnitTest.java",
+        "scripts/check-war-container-apis.test.js"
+      ],
+      "checks": [
+        "java-all",
+        "node-all"
+      ],
+      "workstreams": [
+        "T21"
+      ]
+    },
+    "third-party/tomcat-transaction/src/main/java/jakarta/transaction/SystemException.java": {
+      "reason": "Verify the pinned source, sole application definition and framework linkage of SystemException.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/app/TransactionApiPackagingUnitTest.java",
+        "scripts/check-war-container-apis.test.js"
+      ],
+      "checks": [
+        "java-all",
+        "node-all"
+      ],
+      "workstreams": [
+        "T21"
+      ]
+    },
+    "third-party/tomcat-transaction/src/main/java/jakarta/transaction/Transaction.java": {
+      "reason": "Verify the pinned source, sole application definition and framework linkage of Transaction.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/app/TransactionApiPackagingUnitTest.java",
+        "scripts/check-war-container-apis.test.js"
+      ],
+      "checks": [
+        "java-all",
+        "node-all"
+      ],
+      "workstreams": [
+        "T21"
+      ]
+    },
+    "third-party/tomcat-transaction/src/main/java/jakarta/transaction/TransactionManager.java": {
+      "reason": "Verify the pinned source, sole application definition and framework linkage of TransactionManager.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/app/TransactionApiPackagingUnitTest.java",
+        "scripts/check-war-container-apis.test.js"
+      ],
+      "checks": [
+        "java-all",
+        "node-all"
+      ],
+      "workstreams": [
+        "T21"
+      ]
+    },
+    "third-party/tomcat-transaction/src/main/java/jakarta/transaction/TransactionRequiredException.java": {
+      "reason": "Verify the pinned source, sole application definition and framework linkage of TransactionRequiredException.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/app/TransactionApiPackagingUnitTest.java",
+        "scripts/check-war-container-apis.test.js"
+      ],
+      "checks": [
+        "java-all",
+        "node-all"
+      ],
+      "workstreams": [
+        "T21"
+      ]
+    },
+    "third-party/tomcat-transaction/src/main/java/jakarta/transaction/TransactionRolledbackException.java": {
+      "reason": "Verify the pinned source, sole application definition and framework linkage of TransactionRolledbackException.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/app/TransactionApiPackagingUnitTest.java",
+        "scripts/check-war-container-apis.test.js"
+      ],
+      "checks": [
+        "java-all",
+        "node-all"
+      ],
+      "workstreams": [
+        "T21"
+      ]
+    },
+    "third-party/tomcat-transaction/src/main/java/jakarta/transaction/TransactionSynchronizationRegistry.java": {
+      "reason": "Verify the pinned source, sole application definition and framework linkage of TransactionSynchronizationRegistry.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/app/TransactionApiPackagingUnitTest.java",
+        "scripts/check-war-container-apis.test.js"
+      ],
+      "checks": [
+        "java-all",
+        "node-all"
+      ],
+      "workstreams": [
+        "T21"
+      ]
+    },
+    "third-party/tomcat-transaction/src/main/java/jakarta/transaction/UserTransaction.java": {
+      "reason": "Verify the pinned source, sole application definition and framework linkage of UserTransaction.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/app/TransactionApiPackagingUnitTest.java",
+        "scripts/check-war-container-apis.test.js"
+      ],
+      "checks": [
+        "java-all",
+        "node-all"
+      ],
+      "workstreams": [
+        "T21"
+      ]
+    },
     "database/mysql/migration/common/V1.0.59.102__preserve_optional_invoice_history.sql": {
       "reason": "Both provincial Flyway lanes install the optional Invoice table. The importer checks all 21 source columns and the CDS export test verifies ownership, NULL, blank and formatted amount values.",
       "tests": [
@@ -15521,10 +15871,12 @@
     "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/TeleplanRemittanceLocks.java": {
       "reason": "Check C12 and payment contention on two MariaDB connections, transaction completion and cleanup of uncertain lock ownership.",
       "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/TeleplanRemittanceLocksDaoIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/TeleplanRemittanceLocksUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BcBillingNativeMariaDbIntegrationTest.java"
       ],
       "checks": [
+        "java-native-generated",
         "java-all",
         "java-native-bc-flyway"
       ],
@@ -17995,6 +18347,7 @@
     ".github/workflows/publish-release.yml": {
       "reason": "The release workflow fetches the attested companion package and checks it against the qualified bytes before attaching it. Publication tests cover a mismatched artifact and replay of a draft.",
       "tests": [
+        "scripts/ci/test_release_publication_workflow.py",
         "scripts/ci/test_candidate_cli_package.py",
         "scripts/ci/test_release_publication.py"
       ],
@@ -18831,6 +19184,8 @@
     "pom.xml": {
       "reason": "The project version and SCM tag agree (an exact release version equal to its scm tag, or a -SNAPSHOT version on scm tag HEAD), the version's YYYY.MM line is the plan's target release branch, and the declared dependencies keep org.owasp.encoder:encoder without encoder-jakarta-jsp (evidence-self-tests); the version reads as release line 2026.08, and every migration new on that line stays below the line's Flyway floor (node-all); DisplayWaitingList.jsp, the last page that called the removed OWASP encoder JSP taglib, builds the same Master Record link through the CARLOS encoder functions, and the dependency lock resolved from this pom keeps the encoder core but not encoder-jakarta-jsp (java-all); jsp-compile packages the WAR with the jspc profile, translating and compiling the JSPs and the dispatched fragments with Tomcat 11's Jasper against this pom's dependency set.",
       "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/app/TransactionApiPackagingUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cds/cli/CdsProcessPersistenceIntegrationTest.java",
         "scripts/ci/test_release_publication.py",
         "src/test/java/io/github/carlos_emr/carlos/waitinglist/WaitingListMasterRecordLinkEncodingUnitTest.java",
         "scripts/flyway-upgrade-check.test.js"

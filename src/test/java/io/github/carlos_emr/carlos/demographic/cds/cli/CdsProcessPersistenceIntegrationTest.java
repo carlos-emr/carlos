@@ -12,7 +12,7 @@ import java.util.UUID;
 import org.hibernate.Session;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.springframework.orm.jpa.SharedEntityManagerCreator;
+import org.springframework.orm.jpa.EntityManagerFactoryUtils;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -35,7 +35,6 @@ class CdsProcessPersistenceIntegrationTest {
                 statement.execute("CREATE TABLE property (id INT AUTO_INCREMENT PRIMARY KEY, "
                         + "name VARCHAR(100), value VARCHAR(100), provider_no VARCHAR(10))");
                 var factory = bean.getObject();
-                var manager = SharedEntityManagerCreator.createSharedEntityManager(factory);
                 var transactions = new TransactionTemplate(CdsProcessPersistence.transactionManager(factory));
                 List<String> events = new ArrayList<>();
                 var callback = new Synchronization() {
@@ -48,6 +47,8 @@ class CdsProcessPersistenceIntegrationTest {
                 };
                 for (boolean rollback : List.of(false, true)) {
                     transactions.executeWithoutResult(status -> {
+                        var manager = EntityManagerFactoryUtils.getTransactionalEntityManager(factory);
+                        assertThat(manager).isNotNull();
                         manager.unwrap(Session.class).getTransaction().registerSynchronization(callback);
                         manager.persist(new Property(rollback ? "discard" : "keep"));
                         manager.flush();
@@ -57,7 +58,8 @@ class CdsProcessPersistenceIntegrationTest {
                 assertThat(events).containsExactly("before", "after " + Status.STATUS_COMMITTED,
                         "after " + Status.STATUS_ROLLEDBACK);
                 List<String> names = transactions.execute(status ->
-                        manager.createQuery("select p.name from Property p", String.class).getResultList());
+                        EntityManagerFactoryUtils.getTransactionalEntityManager(factory)
+                                .createQuery("select p.name from Property p", String.class).getResultList());
                 assertThat(names).containsExactly("keep");
             } finally {
                 bean.destroy();
