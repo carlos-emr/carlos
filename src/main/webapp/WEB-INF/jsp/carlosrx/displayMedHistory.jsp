@@ -83,7 +83,7 @@
                 // the card. Snapshot under the edit lock, then query outside that lock.
                 RxPrescriptionData.Prescription rx;
                 synchronized (bean) {
-                    var current = bean.getStashItem2(Integer.parseInt(randomId));
+                    RxPrescriptionData.Prescription current = bean.getStashItem2(Integer.parseInt(randomId));
                     rx = current == null ? null : current.copyForCalculation();
                 }
                 String revision = request.getParameter("draftRevision");

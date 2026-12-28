@@ -266,6 +266,38 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         assertThat(submitted.getValue().getObservation_date()).isNull();
     }
 
+    @ParameterizedTest
+    @CsvSource({
+            "501, 99, 101, 42",
+            "501,  0, 101, 42",
+            "0,   99, 101, 99",
+            "0,   99, 102,  0"
+    })
+    void shouldUseTheChartVisitOnlyForNewNotesOfTheSamePatient_whenSavingCppNotes(
+            String noteId, String chartVisit, int appointmentPatient, int expectedVisit) throws Exception {
+        prepareCppSave();
+        request.setParameter("noteId", noteId);
+        request.setParameter("appointmentNo", chartVisit);
+        request.setParameter("forward", "none");
+        OscarAppointmentDao appointments = createAndRegisterMock(OscarAppointmentDao.class);
+        Appointment appointment = new Appointment();
+        appointment.setDemographicNo(appointmentPatient);
+        when(appointments.find(99)).thenReturn(appointment);
+        when(manager.saveCppNoteRevision(any(), any(), any(), any(), any())).thenAnswer(call -> {
+            CaseManagementNote draft = call.getArgument(0);
+            CaseManagementNote saved = draft.copyForRevision();
+            saved.setId(600L);
+            return new CaseManagementNoteSaveResult(saved, "Committed chart text");
+        });
+
+        assertThat(action.issueNoteSave()).isNull();
+
+        ArgumentCaptor<CaseManagementNote> submitted = ArgumentCaptor.forClass(CaseManagementNote.class);
+        verify(manager).saveCppNoteRevision(submitted.capture(), any(), any(), any(), any());
+        assertThat(submitted.getValue().getAppointmentNo()).isEqualTo(expectedVisit);
+        assertThat(note.getAppointmentNo()).isEqualTo(42);
+    }
+
     @Test
     void shouldAuditTheCompactSaveWithoutTheNoteText_whenAjaxSaveSucceeds() throws Exception {
         when(manager.saveCompactNoteRevision(any(), any(), anyList(), any())).thenAnswer(call -> {

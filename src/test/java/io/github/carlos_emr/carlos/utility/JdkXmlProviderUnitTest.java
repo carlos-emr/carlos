@@ -31,13 +31,16 @@ import javax.xml.stream.XMLEventFactory;
 import javax.xml.validation.SchemaFactory;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.w3c.dom.bootstrap.DOMImplementationRegistry;
 import org.w3c.dom.ls.DOMImplementationLS;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
-/** Verify JDK XML discovery and absence of standalone Xerces on the application classpath. */
+/** Verify JDK XML discovery and absence of standalone Xerces and Xalan serializer classes. */
 @Tag("unit")
 class JdkXmlProviderUnitTest {
     @Test
@@ -59,11 +62,25 @@ class JdkXmlProviderUnitTest {
                 .isInstanceOf(com.ctc.wstx.stax.WstxEventFactory.class);
     }
 
-    @Test
-    void shouldUseJdkDomImplementation_whenDiscoveringLoadSaveSupport() throws Exception {
-        var implementation = DOMImplementationRegistry.newInstance().getDOMImplementation("LS 3.0");
-        assertThat(implementation).isInstanceOf(DOMImplementationLS.class);
+    @ParameterizedTest
+    @ValueSource(strings = {"LS", "LS 3.0"})
+    void shouldUseJdkDomAndSerializer_whenDiscoveringLoadSaveSupport(String feature) throws Exception {
+        var implementation = assertInstanceOf(DOMImplementationLS.class,
+                DOMImplementationRegistry.newInstance().getDOMImplementation(feature));
         assertThat(implementation.getClass().getModule().getName()).isEqualTo("java.xml");
+        assertThat(implementation.createLSSerializer().getClass().getModule().getName()).isEqualTo("java.xml");
+    }
+
+    @Test
+    void shouldUseJdkSerializer_whenHapiWritesHl7Xml() {
+        DOMImplementationLS implementation = ca.uhn.hl7v2.util.XMLUtils.getDOMImpl();
+        assertThat(implementation.createLSSerializer().getClass().getModule().getName()).isEqualTo("java.xml");
+    }
+
+    @Test
+    void shouldExcludeStandaloneSerializer_fromTheApplicationClasspath() {
+        assertThat(JdkXmlProviderUnitTest.class.getResource("/org/apache/xml/serializer/dom3/LSSerializerImpl.class"))
+                .isNull();
     }
 
     @Test

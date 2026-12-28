@@ -9849,7 +9849,7 @@
         "OscarAppointmentDaoStatusFilterIntegrationTest": 9,
         "AppointmentFieldAuditTransactionIntegrationTest": 3,
         "ReportingPatientListAuditMariaDbIntegrationTest": 4,
-        "ReportConnectionLeaseIntegrationTest": 11,
+        "ReportConnectionLeaseIntegrationTest": 14,
         "RxSaveReceiptCommitIntegrationTest": 19,
         "RxConcurrencyIntegrationTest": 6,
         "RxFavoriteGroupIntegrationTest": 6,

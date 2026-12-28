@@ -55,18 +55,18 @@ class PreventionLegacySqlIntegrationTest extends CarlosTestBase {
     @Autowired private PartialDateDao dates;
     @PersistenceContext(unitName = "entityManagerFactory") private EntityManager entityManager;
     private Object originalPreventions;
-    private final Prevention record = new Prevention();
+    private final Prevention prevention = new Prevention();
     private PartialDate date;
 
     @BeforeEach
     void populateNativeYearOnlyHistory() {
-        record.setDemographicId(PATIENT);
-        record.setPreventionType("Flu");
-        record.setPreventionDate(Date.valueOf("2019-01-01"));
-        record.setProviderNo("999998");
-        record.setCreatorProviderNo("999998");
-        preventions.persist(record);
-        date = new PartialDate(4, record.getId(), 7, "YYYY");
+        prevention.setDemographicId(PATIENT);
+        prevention.setPreventionType("Flu");
+        prevention.setPreventionDate(Date.valueOf("2019-01-01"));
+        prevention.setProviderNo("999998");
+        prevention.setCreatorProviderNo("999998");
+        preventions.persist(prevention);
+        date = new PartialDate(4, prevention.getId(), 7, "YYYY");
         dates.persist(date);
         entityManager.flush();
         originalPreventions = ReflectionTestUtils.getField(PreventionData.class, "preventionDao");
@@ -88,7 +88,7 @@ class PreventionLegacySqlIntegrationTest extends CarlosTestBase {
 
     @Test
     void shouldEvaluateClinicalNumeratorAndDenominator_withNativeYearOnlyHistory() {
-        CommittedReportFixtures.verify(entityManager, this::verifyClinicalReport, date, record);
+        CommittedReportFixtures.verify(entityManager, this::verifyClinicalReport, date, prevention);
     }
 
     private void verifyClinicalReport() {

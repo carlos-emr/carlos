@@ -143,6 +143,9 @@ REQUIRED_CASES = {
     "ReportConnectionLeaseIntegrationTest": {
         "shouldUseConfiguredStatementLimit_whenOpeningTemplateReportingConnection",
         "shouldRollBackStreamingWrites_whenLeaseClosesWithUnreadRows",
+        "shouldInitializeEachReportLikeClinicalSessions_whenSetupIsConfigured",
+        "shouldRejectClinicalLeaseBeforeAdmission_whenReportCapacityIsAvailable",
+        "shouldCommitClinicalWorkAndRejectOverflow_whileReportSlotsAreFull",
         "shouldRetainActiveReportConnection_untilItsQueryDeadline",
         "shouldRetainTheOwnersTransaction_whenThePoolIsExhausted",
         "shouldReleaseOnlyRequestOwnedLeases_whenACursorHasTransferredToAsyncCleanup",

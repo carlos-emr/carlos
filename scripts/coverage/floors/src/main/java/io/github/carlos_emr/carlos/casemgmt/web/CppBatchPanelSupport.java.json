@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CppBatchPanelSupport.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 100,
+    "lines": 54.0,
+    "instructions": 66.98564593301435,
+    "branches": 51.785714285714285,
+    "sourceBlob": "397ab27889ea516c3d651263edc934764418fcb5"
+  },
+  "evidenceSha256": "97af91ebce2d6b18a1faf3789627a127ccf7c942c38d71ba1bf1329e1b8a9546"
+}

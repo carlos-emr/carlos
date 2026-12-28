@@ -97,16 +97,10 @@ public class HtmlPdfRenderService {
 
     private static final Logger logger = MiscUtils.getLogger();
 
-    /**
-     * How many renders may hold a slot at once. {@code ConvertToEdoc} is already serialised, so one slot
-     * serves a form render and the other a Messenger render.
-     */
+    /** How many concurrent renders can share the image memory budget. */
     static final int RENDER_SLOTS = 2;
 
-    /**
-     * How long a render waits for a slot. It is the module's only wait: a fax with several attachments
-     * queued behind {@code ConvertToEdoc}'s lock stays far inside the reverse proxy's 300 s read timeout.
-     */
+    /** How long a render waits for shared image memory before using placeholders. */
     static final Duration SLOT_WAIT = Duration.ofSeconds(10);
 
     /** The heap is divided by this to give the memory set aside for images, shared by all slots. */
@@ -153,6 +147,9 @@ public class HtmlPdfRenderService {
     /** Fair, so a render that has waited longest gets the next free slot. */
     private final Semaphore slots = new Semaphore(RENDER_SLOTS, true);
 
+    // A burst of attachments must leave room for Messenger, letters and native forms.
+    private final Semaphore conversions = new Semaphore(RENDER_SLOTS - 1, true);
+
     /**
      * Production wiring: two slots, a 10 s wait, a quarter of the heap for images shared between the
      * slots, the JVM's temporary directory.
@@ -191,6 +188,29 @@ public class HtmlPdfRenderService {
         this.slotImageMemoryBytes = slotImageMemoryBytes;
         this.textOnlyHtmlChars = textOnlyHtmlChars;
         this.tempRoot = Objects.requireNonNull(tempRoot, "tempRoot");
+    }
+
+    /**
+     * Queue only the rendering step of ConvertToEdoc. Preparation and saving proceed
+     * concurrently. Limit admissions before joining the shared slot queue so pending
+     * conversions cannot consume all image memory or crowd out other workflows.
+     *
+     * @param request document to convert
+     * @return rendered document and its degradations
+     * @throws PDFGenerationException if interrupted or the conversion fails
+     */
+    public HtmlPdfRenderResult renderConversion(HtmlPdfRenderRequest request) throws PDFGenerationException {
+        try {
+            conversions.acquire();
+        } catch (InterruptedException _) {
+            Thread.currentThread().interrupt();
+            throw new PDFGenerationException("Interrupted while waiting to convert HTML to PDF", true);
+        }
+        try {
+            return render(request);
+        } finally {
+            conversions.release();
+        }
     }
 
     /**
@@ -396,6 +416,11 @@ public class HtmlPdfRenderService {
     /** How many render slots are free right now. */
     int availableSlots() {
         return slots.availablePermits();
+    }
+
+    /** How many conversions are waiting for admission to the shared render queue. */
+    int conversionsWaiting() {
+        return conversions.getQueueLength();
     }
 
     /** How many renders are waiting for a slot right now. */

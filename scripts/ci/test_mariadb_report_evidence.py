@@ -420,6 +420,9 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
         self.assertEqual(route['cases'], [{'name': case, 'container': ''} for case in cases])
         self.assertEqual(MODULE.REQUIRED_CASES[family], {
             *cases,
+            'shouldInitializeEachReportLikeClinicalSessions_whenSetupIsConfigured',
+            'shouldRejectClinicalLeaseBeforeAdmission_whenReportCapacityIsAvailable',
+            'shouldCommitClinicalWorkAndRejectOverflow_whileReportSlotsAreFull',
             'shouldRetainActiveReportConnection_untilItsQueryDeadline',
             'shouldRetainTheOwnersTransaction_whenThePoolIsExhausted',
             'shouldReleaseOnlyRequestOwnedLeases_whenACursorHasTransferredToAsyncCleanup',

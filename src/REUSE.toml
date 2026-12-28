@@ -856,9 +856,7 @@ SPDX-License-Identifier = "GPL-3.0-or-later"
 
 # ---------------------------------------------------------------------------
 # Third-party vendored web libraries, fonts, and vendor provenance notes.
-# Deliberately excludes main/webapp/library/oscar-modal-dialog.js (pre-fork
-# OSCAR/OpenO application wrapper without a verified header yet) and
-# main/webapp/library/eforms/pdf/ (handled separately).
+# main/webapp/library/eforms/pdf/ is handled separately.
 # ---------------------------------------------------------------------------
 
 # CARLOS 2026 provenance note for vendored Chart.js; quotes MIT and GPL-3.0-or-later in prose.

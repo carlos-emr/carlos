@@ -53,9 +53,11 @@ Required Parameters to plug-in:
                 <div class="card-body">
                     <fmt:message key="oscarResearch.oscarDxResearch.quickList"/>
                     <small class="float-end">
-                        <a class="oscar-dialog-link" href="${pageContext.request.contextPath}/oscarResearch/oscarDxResearch/ViewDxResearchCustomization">
-                            add/edit
-                        </a>
+                        <button type="button" class="btn btn-link p-0 align-baseline" id="dxQuickListOpen"
+                                aria-haspopup="dialog" aria-controls="dxQuickListDialog"
+                                data-url="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/oscarResearch/oscarDxResearch/ViewDxResearchCustomization">
+                            <fmt:message key="global.btnAdd"/>/<fmt:message key="global.btnEdit"/>
+                        </button>
                     </small>
                 </div>
             </div>
@@ -89,7 +91,55 @@ Required Parameters to plug-in:
     </tr>
 </table>
 
+<fmt:message key="oscarResearch.oscarDxResearch.dxCustomization.title" var="customizationTitle"/>
+<dialog id="dxQuickListDialog" aria-label="${carlos:forHtmlAttribute(customizationTitle)}"
+        class="border-0 rounded shadow p-3">
+    <iframe class="d-block w-100" title="${carlos:forHtmlAttribute(customizationTitle)}"></iframe>
+    <div class="text-end mt-3">
+        <button type="button" class="btn btn-secondary" autofocus>
+            <fmt:message key="global.btnClose"/>
+        </button>
+    </div>
+</dialog>
+
 <script type="text/javascript">
+    (function () {
+        const trigger = document.getElementById('dxQuickListOpen');
+        const dialog = document.getElementById('dxQuickListDialog');
+        const frame = dialog.querySelector('iframe');
+
+        // Key events inside the menu do not bubble to the parent dialog.
+        function handleMenuKey(event) {
+            if (event.key === 'Escape' && !event.defaultPrevented && dialog.open) {
+                event.preventDefault();
+                dialog.close();
+            }
+        }
+
+        frame.addEventListener('load', function () {
+            if (frame.contentDocument) {
+                frame.contentDocument.addEventListener('keydown', handleMenuKey);
+            }
+        });
+        trigger.addEventListener('click', function () {
+            if (typeof dialog.showModal !== 'function') {
+                window.open(trigger.dataset.url, '_blank', 'noopener');
+                return;
+            }
+            // Load the permission-checked standalone page only when requested.
+            if (!frame.hasAttribute('src')) {
+                frame.src = trigger.dataset.url;
+            }
+            dialog.showModal();
+        });
+        dialog.querySelector('button').addEventListener('click', function () {
+            dialog.close();
+        });
+        dialog.addEventListener('close', function () {
+            trigger.focus();
+        });
+    })();
+
     function changeList(quickList, demographicNo, providerNo) {
         location.href = 'setupDxResearch?demographicNo='
             + encodeURIComponent(demographicNo)

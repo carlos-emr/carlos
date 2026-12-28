@@ -75,6 +75,9 @@ public class FlowSheetCustom2Action extends ActionSupport {
 
     private static final Logger logger = MiscUtils.getLogger();
 
+    /** Database identity of the flowsheet committed by this action instance. */
+    private Integer createdFlowSheetId;
+
     private FlowSheetCustomizationDao flowSheetCustomizationDao = SpringUtils.getBean(FlowSheetCustomizationDao.class);
     private FlowSheetUserCreatedDao flowSheetUserCreatedDao = SpringUtils.getBean(FlowSheetUserCreatedDao.class);
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
@@ -826,6 +829,7 @@ public class FlowSheetCustom2Action extends ActionSupport {
                 flowSheetUserCreatedDao.persist(fsuc);
             });
 
+            createdFlowSheetId = fsuc.getId();
             registerFlowSheetInTemplateConfig(
                 name, dxcodeTriggers, displayName, warningColour, recommendationColour);
             if (claim != null) {
@@ -874,7 +878,7 @@ public class FlowSheetCustom2Action extends ActionSupport {
 
         MeasurementTemplateFlowSheetConfig templateConfig = MeasurementTemplateFlowSheetConfig.getInstance();
         templateConfig.addIndicatorsInCustomFlowsheet(m);
-        templateConfig.addFlowsheet(m);
         m.loadRuleBase();
+        templateConfig.addFlowsheet(m, createdFlowSheetId);
     }
 }
