@@ -571,6 +571,8 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
     @CsvSource(delimiter = '|', value = {
             "QAM | Take 1 tablet QAM | 28 | 84",
             "QHS | Take 1 tablet QHS | 28 | 84",
+            "QHS | Take 1 tablet QHS PRN | 28 | 84",
+            "QAM | Take 1 tablet QAM PRN | 28 | 84",
             "OD | Take 1 tablet at 8 am | 28 | 84",
             "Q1Week | Take 1 tablet on Mondays | 4 | 12",
             "BID | Instill 1 drop in the left ear BID | 56 | 168"
@@ -585,6 +587,7 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
             row.setMethod(directions.startsWith("Instill") ? "Instill" : "Take");
             row.setRoute(null);
             row.setFreqCode(frequency);
+            row.setPrn(directions.endsWith("PRN"));
             row.setDuration(days);
             row.setDurUnit("D");
             row.setQuantity(quantity);

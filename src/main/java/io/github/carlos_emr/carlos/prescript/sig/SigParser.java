@@ -171,8 +171,14 @@ public final class SigParser {
             return null;
         }
         return reading.doubts().isEmpty() && parsed.skipped().isEmpty()
-                && parsed.phrases().stream().allMatch(phrase -> SIMPLE_REGIMEN.contains(phrase.getClass()))
+                && parsed.phrases().stream().allMatch(SigParser::isSimpleRegimenPhrase)
                 ? new ChartRegimen(null, step.doses()) : new ChartRegimen(written);
+    }
+
+    // PRN is already a chart field. A separate allowance for additional doses is not.
+    private static boolean isSimpleRegimenPhrase(SigPhrase phrase) {
+        return SIMPLE_REGIMEN.contains(phrase.getClass())
+                || phrase instanceof SigPhrase.AsNeeded asNeeded && !asNeeded.besides();
     }
 
     // The chart records an eye route and one amount. It cannot distinguish unequal doses by eye,
@@ -197,7 +203,8 @@ public final class SigParser {
             return doubt.why().reason() == NoQuantityReason.MAY_CHANGE
                     || doubt.why().reason() == NoQuantityReason.DAYS_OFF;
         }
-        return phrase instanceof SigPhrase.DaysOff || phrase instanceof SigPhrase.Again;
+        return phrase instanceof SigPhrase.DaysOff || phrase instanceof SigPhrase.Again
+                || phrase instanceof SigPhrase.AsNeeded asNeeded && asNeeded.besides();
     }
 
     // Holds and conditional stops can be read as notes without producing a second dosing step.
