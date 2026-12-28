@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "897274faf4a5bfbd7bed273af4f685da5e690742",
+  "comparisonSha256": "2b9e05b25d81dd7ddfc96b0c32b7aedd37767634f3d8dc6badd2377b94fe3b9e",
+  "baselineCommit": "d731e9c4ffdae9d0819ecc57f9304671d46f1188",
+  "baselineSourceTree": "897274faf4a5bfbd7bed273af4f685da5e690742",
+  "baselineReportSha256": "4c03caf2f7c24deadf4ecdc50b1898f4e0d5b5ebe33318ea3945fe581ed6a294",
+  "baselineLane": "Focused PR 7604 regression tests on JDK 25.0.3 with JaCoCo 0.8.16 (44 selected classes). Tests run: 482, Failures: 0, Errors: 0, Skipped: 0",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/webserv/MetroEndpoints.java": {
+      "executableLines": 109,
+      "lines": 96.3302752293578,
+      "instructions": 95.7841483979764,
+      "branches": 88.46153846153847,
+      "sourceBlob": "a63e08cf4ce55eceb869831c146f2639befad4e3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/MetroSoapServlet.java": {
+      "executableLines": 306,
+      "lines": 96.73202614379085,
+      "instructions": 97.55134281200633,
+      "branches": 96.75324675324676,
+      "sourceBlob": "8ec875d2ef8f49f5c072e67d2ddf640c82e28d85"
+    }
+  }
+}
