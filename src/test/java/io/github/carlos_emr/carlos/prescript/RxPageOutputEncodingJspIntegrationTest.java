@@ -356,6 +356,17 @@ class RxPageOutputEncodingJspIntegrationTest {
         assertThat(empty.body().text()).isEmpty();
     }
 
+    @Test
+    void shouldShowAtcCodesAndUnknownGrades_whenInteractionDetailsAreMissing() throws Exception {
+        var interaction = mock(RxDrugData.Interaction.class);
+        interaction.affectingatc = "J01MA02";
+        interaction.affectedatc = "R03DA04";
+        Document page = renderInteractions(new RxSessionBean.InteractionCheck(List.of(interaction), true));
+        assertThat(page.select("[role=alert]")).hasSize(1);
+        assertThat(page.body().text()).contains("J01MA02 unknown effect on R03DA04",
+                "SIGNIFICANCE = unknown", "EVIDENCE = unknown");
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldShowDrugRefTextsAsText_evenWhenTheInteractionCheckIsIncomplete(boolean incomplete) throws Exception {

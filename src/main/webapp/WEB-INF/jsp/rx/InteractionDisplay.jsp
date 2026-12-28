@@ -65,7 +65,7 @@
     for (RxDrugData.Interaction interaction : check.warnings()) { %>
 <div
         style="background-color:<%=sigColor(interaction.significance)%>;margin-right:100px;margin-left:20px;margin-top:10px;padding-left:10px;padding-top:10px;padding-bottom:5px;border-bottom: 2px solid gray;border-right: 2px solid #999;border-top: 1px solid #CCC;border-left: 1px solid #CCC;width:300px;">
-    <%= SafeEncode.forHtmlContent(interaction.affectingdrug) %> <%=effect(interaction.effect)%> <%= SafeEncode.forHtmlContent(interaction.affecteddrug) %>
+    <%= SafeEncode.forHtmlContent(interaction.affectingdrug != null ? interaction.affectingdrug : interaction.affectingatc) %> <%=effect(interaction.effect)%> <%= SafeEncode.forHtmlContent(interaction.affecteddrug != null ? interaction.affecteddrug : interaction.affectedatc) %>
     &nbsp;&nbsp;&nbsp;&nbsp;SIGNIFICANCE = <%=significance(interaction.significance)%>
     &nbsp;&nbsp;&nbsp;EVIDENCE = <%=evidence(interaction.evidence)%><br/>
     <%= SafeEncode.forHtmlContent(interaction.comment) %>
@@ -73,63 +73,27 @@
 <% } %>
 <%!
 
-    String effect(String s) {
-        Hashtable h = new Hashtable();
-        h.put("a", "augments (no clinical effect)");
-        h.put("A", "augments");
-        h.put("i", "inhibits  (no clinical effect)");
-        h.put("I", "inhibits");
-        h.put("n", "has no effect on");
-        h.put("N", "has no effect on");
-        h.put(" ", "unknown effect on");
+    private static final Map<String, String> EFFECTS = Map.of(
+            "a", "augments (no clinical effect)", "A", "augments",
+            "i", "inhibits  (no clinical effect)", "I", "inhibits",
+            "n", "has no effect on", "N", "has no effect on");
+    private static final Map<String, String> SIGNIFICANCE = Map.of("1", "minor", "2", "moderate", "3", "major");
+    private static final Map<String, String> EVIDENCE = Map.of("P", "poor", "F", "fair", "G", "good");
+    private static final Map<String, String> COLORS = Map.of("1", "yellow", "2", "orange", "3", "red");
 
-        String retval = (String) h.get(s);
-        if (retval == null) {
-            retval = "unknown effect on";
-        }
-        return retval;
+    String effect(String code) {
+        return EFFECTS.getOrDefault(Objects.toString(code, ""), "unknown effect on");
     }
 
-    String significance(String s) {
-        Hashtable h = new Hashtable();
-        h.put("1", "minor");
-        h.put("2", "moderate");
-        h.put("3", "major");
-        h.put(" ", "unknown");
-
-        String retval = (String) h.get(s);
-        if (retval == null) {
-            retval = "unknown";
-        }
-        return retval;
+    String significance(String code) {
+        return SIGNIFICANCE.getOrDefault(Objects.toString(code, ""), "unknown");
     }
 
-    String evidence(String s) {
-        Hashtable h = new Hashtable();
-        h.put("P", "poor");
-        h.put("F", "fair");
-        h.put("G", "good");
-        h.put(" ", "unknown");
-
-        String retval = (String) h.get(s);
-        if (retval == null) {
-            retval = "unknown";
-        }
-        return retval;
+    String evidence(String code) {
+        return EVIDENCE.getOrDefault(Objects.toString(code, ""), "unknown");
     }
 
-
-    String sigColor(String s) {
-        Hashtable h = new Hashtable();
-        h.put("1", "yellow");
-        h.put("2", "orange");
-        h.put("3", "red");
-        h.put(" ", "greenyellow");
-
-        String retval = (String) h.get(s);
-        if (retval == null) {
-            retval = "greenyellow";
-        }
-        return retval;
+    String sigColor(String code) {
+        return COLORS.getOrDefault(Objects.toString(code, ""), "greenyellow");
     }
 %>
