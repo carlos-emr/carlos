@@ -2564,18 +2564,27 @@ public class RxPrescriptionData {
         public String getRxDisplay() {
             try {
                 StringBuilder ret = new StringBuilder(getDrugName());
-                ret.append(DoseText.range(this.getTakeMin(), this.getTakeMax()));
-
-                String freq = StringUtils.trimToNull(this.getFrequencyCode());
-                if (freq != null && !"null".equalsIgnoreCase(freq)) {
-                    ret.append(' ').append(freq);
+                // The saved dose can describe only the first step, while duration covers the entire taper.
+                String directions = issuedCardDirections;
+                if (directions == null && StringUtils.isNotBlank(special)) {
+                    directions = RxUtil.trimSpecial(this);
                 }
-
-                if (this.getPrn()) {
-                    ret.append(" PRN ");
+                if (StringUtils.isNotBlank(directions) && RxUtil.needsWrittenRegimen(directions)) {
+                    ret.append(directions);
+                    if (getPrn() && !RxUtil.directionsSpecifyPrn(directions)) {
+                        ret.append(" PRN ");
+                    }
+                } else {
+                    ret.append(DoseText.range(getTakeMin(), getTakeMax()));
+                    String freq = StringUtils.trimToNull(getFrequencyCode());
+                    if (freq != null && !"null".equalsIgnoreCase(freq)) {
+                        ret.append(' ').append(freq);
+                    }
+                    if (getPrn()) {
+                        ret.append(" PRN ");
+                    }
+                    appendDurationDisplay(ret);
                 }
-
-                appendDurationDisplay(ret);
 
                 String rawQuantity = StringUtils.trimToNull(this.getQuantity());
                 if (rawQuantity != null && !"null".equalsIgnoreCase(rawQuantity) && !isZeroQuantityText(rawQuantity)) {

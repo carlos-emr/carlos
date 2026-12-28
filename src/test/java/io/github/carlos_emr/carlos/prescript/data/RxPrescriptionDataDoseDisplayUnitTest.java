@@ -16,6 +16,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import io.github.carlos_emr.carlos.commn.model.Drug;
+import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
 /**
@@ -69,6 +70,35 @@ class RxPrescriptionDataDoseDisplayUnitTest extends CarlosUnitTestBase {
         assertThat(rx.getDosageDisplay()).isEqualTo(expected);
         assertThat(rx.getFullFrequency()).isEqualTo(expected + " BID");
         assertThat(rx.getRxDisplay()).startsWith("FAKE BRAND " + expected + " BID");
+    }
+
+    @Test
+    void shouldShowTheWrittenTaper_whenOnlyTheOpeningDoseIsStored() {
+        var rx = prescription(0, 0);
+        rx.setDrugForm("TABLET");
+        rx.setDosage("5 MG");
+        String taper = "40 mg daily x 3d, 30 mg daily x 3d, 20 mg daily x 3d, 10 mg daily x 3d, stop";
+        rx.setSpecial(taper);
+        RxUtil.instrucParser(rx);
+
+        assertThat(rx.getTakeMax()).isEqualTo(8);
+        assertThat(rx.getDuration()).isEqualTo("12");
+        assertThat(rx.getRxDisplay()).contains(taper, "60 Qty").doesNotContain("8 OD 12 Days");
+
+        rx.setRepeat(1);
+        rx.setSpecial("FAKE BRAND\n" + taper + "\nQty:60 Repeats:1");
+        assertThat(rx.getRxDisplay()).isEqualTo("FAKE BRAND " + taper + "  60 Qty  Repeats: 1");
+    }
+
+    @Test
+    void shouldPreserveWrittenDivisions_whenTheFrequencyRepresentsADailyTotal() {
+        var rx = prescription(3, 3);
+        rx.setSpecial("Take 300 mg/day in 3 divided doses x 10 days");
+        rx.setFrequencyCode("OD");
+        rx.setDuration("10");
+        rx.setDurationUnit("D");
+        rx.setPrn(true);
+        assertThat(rx.getRxDisplay()).contains("in 3 divided doses x 10 days PRN").doesNotContain("3 OD");
     }
 
     @ParameterizedTest
