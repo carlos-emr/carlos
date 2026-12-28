@@ -76,6 +76,7 @@ public class DemographicWs extends AbstractWs {
 
     public DemographicTransfer[] searchDemographicByName(String searchString, int startIndex, int itemsToReturn) {
         requirePrivilege(DEMOGRAPHIC_OBJECT, "r");
+        checkSearchPage(startIndex, itemsToReturn);
         List<Demographic> demographics = demographicManager.searchDemographicByName(getLoggedInInfo(), searchString, startIndex, itemsToReturn);
         return (DemographicTransfer.toTransfers(filterReadableDemographics(demographics)));
     }
@@ -87,8 +88,15 @@ public class DemographicWs extends AbstractWs {
      */
     public DemographicTransfer[] searchDemographicsByAttributes(String hin, String firstName, String lastName, Gender gender, Calendar dateOfBirth, String city, String province, String phone, String email, String alias, int startIndex, int itemsToReturn) {
         requirePrivilege(DEMOGRAPHIC_OBJECT, "r");
+        checkSearchPage(startIndex, itemsToReturn);
         List<Demographic> demographics = demographicManager.searchDemographicsByAttributes(getLoggedInInfo(), hin, firstName, lastName, gender, dateOfBirth, city, province, phone, email, alias, startIndex, itemsToReturn);
         return (DemographicTransfer.toTransfers(filterReadableDemographics(demographics)));
+    }
+
+    private static void checkSearchPage(int startIndex, int itemsToReturn) {
+        if (startIndex < 0 || itemsToReturn < 0) {
+            throw SoapServiceFaults.server("Invalid demographic search pagination");
+        }
     }
 
     /** Keeps the SOAP operation available to existing clients so it can report retirement. */

@@ -61,15 +61,23 @@ final class SoapOperations {
             if (fields.isEmpty()) return type == boolean.class ? false : null;
             if (type == Integer[].class) {
                 var ids = new Integer[fields.size()];
-                for (int i = 0; i < ids.length; i++) ids[i] = reader.unmarshal(fields.get(i), Integer.class).getValue();
+                for (int i = 0; i < ids.length; i++) ids[i] = readInteger(reader, fields.get(i));
                 return ids;
             }
             var field = fields.getFirst();
             // Legacy login accepts a nil-marked empty string as "". Missing strings stay null.
             if (type == String.class) return field.getTextContent();
+            if (type == Integer.class || type == int.class) return readInteger(reader, field);
             Object value = reader.unmarshal(field, elementType(type)).getValue();
             // Blank and capitalized primitive flags retain the legacy default.
             return type == boolean.class ? Boolean.TRUE.equals(value) : value;
+        }
+
+        private static Integer readInteger(Unmarshaller reader, Element field) throws JAXBException {
+            // After schema validation an xsd:int can still carry xsi:type="xs:short" or
+            // "xs:byte". JAXB honors that narrower type, but the service takes an Integer.
+            Number value = reader.unmarshal(field, Integer.class).getValue();
+            return value == null ? null : value.intValue();
         }
     }
 

@@ -11,6 +11,7 @@ import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.commn.model.PreventionExt;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService;
 import io.github.carlos_emr.carlos.managers.AppointmentUpdateException;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.PatientConsentManager;
 import io.github.carlos_emr.carlos.managers.PreventionManager;
 import io.github.carlos_emr.carlos.managers.ScheduleManager;
@@ -36,6 +37,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -149,6 +151,40 @@ class SoapEndpointUnitTest {
     }
 
     @Test
+    void shouldBindNarrowerIntegerTypes_toScalarAndRepeatedArguments() throws Exception {
+        var schedule = mock(ScheduleWs.class);
+        var single = invoke(ScheduleWs.class, schedule, """
+                <ws:getAppointment2><arg0 xsi:type="xs:short">42</arg0><arg1>true</arg1></ws:getAppointment2>
+                """);
+        assertThat(single.getStatus()).isEqualTo(200);
+        verify(schedule).getAppointment2(42, true);
+
+        var demographics = mock(DemographicWs.class);
+        var repeated = invoke(DemographicWs.class, demographics, """
+                <ws:getDemographics><arg0 xsi:type="xs:byte">42</arg0><arg0>43</arg0></ws:getDemographics>
+                """);
+        assertThat(repeated.getStatus()).isEqualTo(200);
+        verify(demographics).getDemographics(new Integer[]{42, 43});
+    }
+
+    @Test
+    void shouldExplainNegativePagination_forBothDemographicSearches() throws Exception {
+        var service = new DemographicWs();
+        grant(service, "_demographic", "r");
+        var manager = mock(DemographicManager.class);
+        ReflectionTestUtils.setField(service, "demographicManager", manager);
+        assertFault(DemographicWs.class, service, """
+                <ws:searchDemographicByName><arg1>-1</arg1><arg2>10</arg2></ws:searchDemographicByName>
+                """, "Server", "Invalid demographic search pagination");
+        assertFault(DemographicWs.class, service, """
+                <ws:searchDemographicsByAttributes>
+                    <arg10>0</arg10><arg11 xsi:type="xs:short">-1</arg11>
+                </ws:searchDemographicsByAttributes>
+                """, "Server", "Invalid demographic search pagination");
+        verifyNoInteractions(manager);
+    }
+
+    @Test
     void shouldKeepTheReasonsForRefusedDemographicQueries() throws Exception {
         var service = new DemographicWs();
         grant(service, "_demographic", "r");
@@ -195,14 +231,15 @@ class SoapEndpointUnitTest {
         return policy;
     }
 
-    private void assertFault(Class<?> type, Object bean, String payload, String code, String message) throws Exception {
+    private MockHttpServletResponse invoke(Class<?> type, Object bean, String payload) throws Exception {
         String service = SoapEndpoints.serviceName(type);
         var endpoint = new SoapEndpoint(service, type, bean, null);
         var request = new MockHttpServletRequest("POST", "/ws/" + service);
         LoggedInInfo.setLoggedInInfoIntoRequest(request, caller);
         request.setContentType("text/xml");
         request.setContent("""
-                <s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" xmlns:ws="http://ws.oscarehr.org/">
+                <s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" xmlns:ws="http://ws.oscarehr.org/"
+                            xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xs="http://www.w3.org/2001/XMLSchema">
                     <s:Body>%s</s:Body>
                 </s:Envelope>""".formatted(payload).getBytes(StandardCharsets.UTF_8));
         var response = new MockHttpServletResponse();
@@ -210,6 +247,11 @@ class SoapEndpointUnitTest {
             endpoint.handleRequest(request, response);
             return null;
         });
+        return response;
+    }
+
+    private void assertFault(Class<?> type, Object bean, String payload, String code, String message) throws Exception {
+        var response = invoke(type, bean, payload);
         assertThat(response.getStatus()).isEqualTo(500);
         var reply = MessageFactory.newInstance().createMessage(null,
                 new ByteArrayInputStream(response.getContentAsByteArray()));
