@@ -1699,6 +1699,24 @@ class SigParserUnitTest {
         assertThat(unscheduledPartial.noQuantityReason()).isEqualTo(NoQuantityReason.NO_FREQUENCY);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "Take 1-2 tablets every other day as needed for 14 days. Max 7 tablets weekly",
+        "Take 1-2 tabs q48h PRN max 7 tabs/week x 14 days",
+        "Take 1-3 tabs q48h PRN max 7 tabs/week, max 2 tabs/day x 14 days"})
+    void shouldNotAssumeAFourthDoseFitsEveryWeek_whenIntervalsCrossWeeklyBoundaries(String text) {
+        // Seven full doses would put four of them in a seven-day window. 2,2,2,1,2,2,2 fits.
+        assertThat(tablets(text).suggestedQuantity()).isZero();
+        assertThat(tablets(text + ". Dispense 13 tablets").saveBlocker()).isNull();
+    }
+
+    @Test
+    void shouldKeepProvableTotals_whenAnIntervalCrossesWeeklyBoundaries() {
+        assertThat(tablets("Take 1-2 tabs q48h PRN max 6 tabs/week x 14 days").suggestedQuantity()).isEqualTo(12);
+        assertThat(tablets("Take 1-2 tabs q48h PRN max 8 tabs/week x 14 days").suggestedQuantity()).isEqualTo(14);
+        assertThat(tablets("Take 1-2 tabs every 10 days PRN max 1 tab/week x 70 days").suggestedQuantity()).isEqualTo(7);
+    }
+
     @Test
     void shouldCheckDispensingAgainstAttainableWholeDoses_whenWeeklyWindowsOverlap() {
         String text = "Take 2-3 tabs daily PRN max 4 tabs in any 7 days x 8 days";

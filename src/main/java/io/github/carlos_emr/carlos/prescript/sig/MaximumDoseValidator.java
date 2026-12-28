@@ -829,12 +829,23 @@ final class MaximumDoseValidator {
                 }
             }
         }
-        // With a ranged dose, meeting a cap may need one more administration than can
-        // recur in every window. A separate count for each day would restart the interval.
-        if (schedule != null && schedule.isHourly() && !resolved.isFixed()
-                && schedule.days() > 1 && schedule.times() > schedule.days()
-                && caps.stream().anyMatch(cap -> cap.requiresPartialInterval(schedule, length, resolved.max()))) {
-            return null;
+        ExactAmount largest = resolved.max();
+        if (schedule != null && schedule.days() > 1 && !resolved.isFixed()
+                && (schedule.isHourly() || schedule.isEveryFewDays())) {
+            // An interval can be longer than a limit's window. Every administration must still
+            // fit inside even the tightest limit, including one expressed per week.
+            for (PeriodCap cap : caps) {
+                if (largest.isAbove(cap.amount())) {
+                    largest = cap.amount();
+                }
+            }
+            // A partially filled extra slot in one window need not recur in the next. Treating
+            // two small doses on different days as one full dose loses the spacing requirement.
+            for (PeriodCap cap : caps) {
+                if (cap.requiresPartialInterval(schedule, length, largest)) {
+                    return null;
+                }
+            }
         }
         if (caps.size() == 1 && (schedule == null || schedule.days() == 1
                 || schedule.isHourly() && schedule.times() > schedule.days())) {
@@ -847,7 +858,7 @@ final class MaximumDoseValidator {
         if (schedule.days() > 1 && (schedule.parts() != null || !schedule.isRate() && !schedule.isEveryFewDays())) {
             return cappedTimetable(schedule, days, first, resolved.max(), caps);
         }
-        return cappedRate(schedule, days, resolved.max(), caps);
+        return cappedRate(schedule, days, largest, caps);
     }
 
     /**
@@ -963,7 +974,11 @@ final class MaximumDoseValidator {
 
         /** At q5h, four full intervals fit per day. A fifth dose can fit once, not every day. */
         boolean requiresPartialInterval(Schedule schedule, ExactAmount course, ExactAmount dose) {
-            long whole = (long) schedule.times() * days / schedule.days();
+            long intervals = (long) schedule.times() * days;
+            if (intervals % schedule.days() == 0) {
+                return false;
+            }
+            long whole = intervals / schedule.days();
             ExactAmount full = dose.times(ExactAmount.of(whole));
             return course.isAbove(ExactAmount.of(days)) && amount.isAbove(full) && full.plus(dose).isAbove(amount);
         }
