@@ -17,8 +17,9 @@ import java.time.format.ResolverStyle;
  * {@link Comparable}, strings through a collator. A JSP cell renders that value as text (a date in
  * its display format), so the cell carries the raw key in {@code data-sort-value} and its kind in
  * {@code data-sort-type}, and {@code carlos-tables.js} compares them the same way without
- * changing what the cell shows. Strings stay {@code text} even when they look numeric, so codes
- * such as {@code 00123} keep displaytag's textual order.
+ * changing what the cell shows. The EL functions keep strings as {@code text} so codes such as
+ * {@code 00123} retain their textual order. Reports can opt into {@link #reportKey(Object)}
+ * when the query returns numbers and dates as strings.
  *
  * @since 2026-11-02
  */
@@ -31,8 +32,8 @@ public final class TableSortValues {
     /**
      * Returns the browser comparison kind for a property value.
      *
-     * @param value the bean property shown in the cell, possibly {@code null}
-     * @return {@code number} for a {@link Number}, {@code date} for a {@link java.util.Date}
+     * @param value Object the bean property shown in the cell, possibly {@code null}
+     * @return String {@code number} for a {@link Number}, {@code date} for a {@link java.util.Date}
      *     (including SQL dates and timestamps), otherwise {@code text}
      */
     public static String type(Object value) {
@@ -44,8 +45,8 @@ public final class TableSortValues {
     /**
      * Returns the sort key for a property value.
      *
-     * @param value the bean property shown in the cell, possibly {@code null}
-     * @return an empty string for {@code null} (sorted first, as displaytag sorted nulls), epoch
+     * @param value Object the bean property shown in the cell, possibly {@code null}
+     * @return String empty for {@code null} (sorted first, as displaytag sorted nulls), epoch
      *     milliseconds for a date, otherwise {@link Object#toString()}
      */
     public static String value(Object value) {
@@ -54,12 +55,21 @@ public final class TableSortValues {
         return value.toString();
     }
 
-    /** A comparison key for a report cell whose JDBC type may have been lost. */
+    /**
+     * A comparison key for a report cell whose JDBC type may have been lost.
+     *
+     * @param type String the browser comparison kind, one of {@code number}, {@code date} or {@code text}
+     * @param value String the raw comparison value, empty for a missing cell
+     */
     public record Key(String type, String value) { }
 
     /**
-     * Only infer types for report values. In particular, keep zero-padded identifiers as text
-     * and never parse a numeric prefix of a name or measurement. Display and export use the original.
+     * Infers a type only for complete numbers and supported dates. Zero-padded identifiers and
+     * measurements with units stay textual. Display and export retain the original value.
+     *
+     * @param value Object the report cell value, possibly {@code null}
+     * @return TableSortValues.Key the comparison type and value, with an empty value for
+     *     {@code null}, blank strings and the ASCII label {@code Unknown} in any case
      */
     public static Key reportKey(Object value) {
         if (!(value instanceof String text)) {
@@ -105,8 +115,12 @@ public final class TableSortValues {
     }
 
     /**
-     * Convert calendar dates and local SQL timestamps to milliseconds on a common UTC scale.
-     * A missing or invalid date has no chronological key. Free text in reports stays text.
+     * Converts a calendar date or local timestamp to a common UTC scale for comparison.
+     * Date-only values use midnight so the sort order is independent of the server time zone.
+     *
+     * @param text String an ISO date, a local ISO or SQL timestamp, a {@code dd/MM/uuuu} or
+     *     {@code dd-MM-uuuu} date, or {@code null}
+     * @return String UTC epoch milliseconds, or an empty string for missing, invalid or unsupported input
      */
     public static String dateValue(String text) {
         if (text == null || text.length() < 10) return "";
