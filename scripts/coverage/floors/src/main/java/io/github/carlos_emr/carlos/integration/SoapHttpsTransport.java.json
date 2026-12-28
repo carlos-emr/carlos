@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/SoapHttpsTransport.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 67,
-    "lines": 98.50746268656717,
-    "instructions": 96.1218836565097,
+    "lines": 98.52941176470588,
+    "instructions": 96.15384615384616,
     "branches": 86.84210526315789,
-    "sourceBlob": "bea5338caafcf210be8c4708cf73d16b67809973"
+    "executableLines": 68,
+    "sourceBlob": "e914c66857c6e8bea0854f2e2719882fc1b5b88b"
   },
-  "evidenceSha256": "71c45330de5ec5720286f2e4e8c0a97f1579730889d585d67bf2a0cd440ddb0d"
+  "evidenceSha256": "2debd640937d55f6bf602ec7d5dcbf10f9efd222cbcd9350e7d7046f06456110"
 }
