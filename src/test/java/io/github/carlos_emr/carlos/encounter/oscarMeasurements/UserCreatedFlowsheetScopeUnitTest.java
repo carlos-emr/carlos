@@ -315,6 +315,24 @@ class UserCreatedFlowsheetScopeUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldUseUploadedXml_whenAnUnscopedPlaceholderHasTheSameName() {
+        add("U2", null, null, null);
+        var upload = new Flowsheet();
+        upload.setName("U2");
+        upload.setEnabled(true);
+        upload.setContent("<flowsheet name='U2' display_name='Uploaded' program_triggers='31'>"
+                + "<item measurement_type='WT'/></flowsheet>");
+        when(settings.findAll()).thenReturn(List.of(upload));
+
+        configuration.loadFlowsheets();
+
+        assertThat(configuration.getFlowSheet("U2", PROVIDER, PATIENT).getMeasurementList()).containsExactly("WT");
+        assertThat(configuration.getDisplayName("U2")).isEqualTo("Uploaded");
+        assertThat(configuration.getFlowsheetsFromDxCodes(List.of(DIABETES))).doesNotContain("U2");
+        assertThat(configuration.getFlowsheetsFromPrograms(List.of("31"))).containsExactly("U2");
+    }
+
+    @Test
     void shouldKeepProgramTrigger_whenReimportingExportWithEmptyDiagnoses() throws Exception {
         Files.writeString(builtIn, "<flowsheet name='builtin' display_name='Program' program_triggers='31,32'/>");
         configuration.loadFlowsheets();

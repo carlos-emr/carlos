@@ -172,6 +172,22 @@ class EctMeasurementsDataBeanHandlerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldShowPreviewFromStoredType_whenTheValidationCatalogIsUnavailable() {
+        MeasurementTypes catalog = mock(MeasurementTypes.class);
+        when(catalog.getByType("ECGT")).thenThrow(new IllegalStateException("FAKE validation lookup failed"));
+        when(measurementTypeDao.findByType("ECGT")).thenReturn(List.of(textType(41, "11")));
+        when(measurementDao.findHistoryPage(3, "ECGT", 0, 1))
+                .thenReturn(List.of(ecgReading(5, new Date(0), new Date(0))));
+        try (var access = mockStatic(MeasurementTypes.class)) {
+            access.when(MeasurementTypes::getInstance).thenReturn(catalog);
+            var preview = new EctMeasurementsDataBeanHandler(3, "ECGT", 0, true);
+            assertThat(preview.getMeasurementsDataVector()).extracting(EctMeasurementsDataBean::getTypeDisplayName)
+                    .containsExactly("ECG Report");
+            verify(measurementTypeDao).findByType("ECGT");
+        }
+    }
+
+    @Test
     @DisplayName("should find a type added since the catalog was cached")
     void shouldFindType_whenMissingFromCachedCatalog() {
         MeasurementTypes catalog = mock(MeasurementTypes.class);

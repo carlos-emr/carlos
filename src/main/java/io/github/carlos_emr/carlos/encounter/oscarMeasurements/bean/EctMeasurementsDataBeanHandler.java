@@ -49,6 +49,7 @@ import io.github.carlos_emr.carlos.commn.model.MeasurementsExt;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Validations;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.lab.service.LabPatientAccess;
 
@@ -212,11 +213,17 @@ public class EctMeasurementsDataBeanHandler {
     }
 
     /**
-     * The type from the cached catalog, or from the database when the catalog has not been
-     * reloaded since the type was added (for example by SQL). Null when no such type exists.
+     * Read a type directly if the catalog is unavailable or predates its insertion.
+     * A chart preview can still show the reading without loading validation rules.
      */
     private static TypeLabels typeLabels(String type) {
-        EctMeasurementTypesBean cached = MeasurementTypes.getInstance().getByType(type);
+        EctMeasurementTypesBean cached = null;
+        try {
+            cached = MeasurementTypes.getInstance().getByType(type);
+        } catch (RuntimeException unavailable) {
+            MiscUtils.getLogger().warn("Measurement catalog unavailable, reading stored type ({})",
+                    unavailable.getClass().getSimpleName());
+        }
         if (cached != null) {
             return new TypeLabels(cached.getTypeDisplayName(), cached.getTypeDesc(), cached.getValidation());
         }

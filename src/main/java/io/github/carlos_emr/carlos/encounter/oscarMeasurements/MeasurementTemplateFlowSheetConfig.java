@@ -508,24 +508,14 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
     /**
      * Loads all flowsheet definitions from the three configuration sources.
      *
-     * <p>This method performs the complete flowsheet initialization in three phases:</p>
-     * <ol>
-     *   <li><strong>Phase 1 -- File-based flowsheets:</strong> Reads each XML file from the
-     *       Spring-injected {@code flowSheets} list, parses it into a {@link MeasurementFlowSheet},
-     *       and categorizes it as universal, diagnosis-triggered, or program-triggered.</li>
-     *   <li><strong>Phase 2 -- Database-stored flowsheets:</strong> Loads full XML flowsheet
-     *       content stored in the {@link Flowsheet} entity. External flowsheets (those whose
-     *       definitions come from files, not the database) are skipped.</li>
-     *   <li><strong>Phase 3 -- User-created flowsheets:</strong> Loads the clinic's own
-     *       flowsheets from the database via {@link FlowSheetUserCreatedDao}. One made for a
-     *       single patient or provider is not registered here, where every chart would offer it;
-     *       {@link #getFlowSheet(String, String, Integer)} and {@link #getScopedFlowsheets} find
-     *       it for the charts it was made for.</li>
-     * </ol>
+     * <p>In increasing order of priority, register files, unscoped rows from Create New
+     * Flowsheet, uploaded XML, and explicit clinic definitions. This matches chart lookup:
+     * {@link FlowSheetUserCreatedDao#findByClinicScopeName} selects only clinic-scoped rows
+     * before falling back to the registry. Patient and provider definitions remain local
+     * to the charts that {@link #getScopedFlowsheets} serves.</p>
      *
-     * <p>Database {@link Flowsheet} records are preloaded once via {@link FlowsheetDao#findAll()}
-     * and indexed by name before Phases 1--3 so each file-based and user-created flowsheet resolves
-     * its settings record in memory instead of issuing N+1 {@code findByName} queries.</p>
+     * <p>Preload settings with {@link FlowsheetDao#findAll()} so each definition resolves
+     * its settings in memory without a separate database lookup.</p>
      *
      * @see #parseFlowsheet(InputStream)
      */
@@ -536,7 +526,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
 
             FlowsheetSnapshot built = new FlowsheetSnapshot();
 
-            // Preload all Flowsheet settings records once to avoid N+1 findByName lookups across Phases 1-3.
+            // Preload all Flowsheet settings records once to avoid N+1 findByName lookups.
             List<Flowsheet> allFlowsheets = flowsheetDao.findAll();
             Map<String, Flowsheet> flowsheetByName = new HashMap<>();
             Map<Integer, Flowsheet> rows = new HashMap<>();
@@ -549,12 +539,23 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
                 }
             }
 
-            loadFiles(built, flowsheetByName);
-            loadDatabaseDefinitions(built, allFlowsheets);
-            // Charts resolve a clinic-created sheet by name before falling back to
-            // uploaded or bundled XML. Give its label and triggers the same priority.
             List<FlowSheetUserCreated> custom = flowSheetUserCreatedDao.getAllUserCreatedFlowSheets();
-            loadCustomFlowsheets(built, flowsheetByName, custom);
+            List<FlowSheetUserCreated> clinic = new ArrayList<>();
+            List<FlowSheetUserCreated> other = new ArrayList<>();
+            if (custom != null) {
+                for (FlowSheetUserCreated row : custom) {
+                    if (FlowSheetUserCreated.SCOPE_CLINIC.equals(row.getScope())) {
+                        clinic.add(row);
+                    } else {
+                        other.add(row);
+                    }
+                }
+            }
+
+            loadFiles(built, flowsheetByName);
+            loadCustomFlowsheets(built, flowsheetByName, other);
+            loadDatabaseDefinitions(built, allFlowsheets);
+            loadCustomFlowsheets(built, flowsheetByName, clinic);
             if (!flowsheetByName.isEmpty()) {
                 resolveSettings(built, flowsheetDao, custom, rows);
             }
@@ -633,9 +634,6 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
 
     private void loadCustomFlowsheets(FlowsheetSnapshot built, Map<String, Flowsheet> settings,
             List<FlowSheetUserCreated> records) {
-        if (records == null) {
-            return;
-        }
         for (FlowSheetUserCreated row : records) {
             try {
                 String name = row.getName();
