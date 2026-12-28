@@ -226,18 +226,24 @@ final class ImpliedPartResolver {
      * schedules or parallel courses leave it unclear which part is to change.
      */
     private void resolveRepeatedSites() {
+        Site selectedFromUnequalPair = null;
         for (int i = 1; i < steps.size(); i++) {
             StepDraft step = steps.get(i);
             StepDraft prior = steps.get(i - 1);
             if (!step.hasSameDose || prior.doses.stream().noneMatch(dose ->
                     dose.site != null && dose.site.isDropOrSpraySite())) {
+                selectedFromUnequalPair = null;
                 continue;
             }
             StepDraft.TimedDose next = step.onlyDose();
             if (i > 1 && prior.runsBeside(steps.get(i - 2))) {
                 doubts.accept(SigDoubt.SITES_DIFFER);
+            } else if (selectedFromUnequalPair != null && (next == null || !selectedFromUnequalPair.equals(next.site))) {
+                // After narrowing to one side, another change of site needs a stated dose.
+                // Neither the last written amount nor the selected side defines the new dose.
+                doubts.accept(SigDoubt.SITES_DIFFER);
             } else if (prior.doses.size() > 1) {
-                repeatPair(prior, step);
+                selectedFromUnequalPair = repeatPair(prior, step);
             } else if (next != null && next.site != null && next.site.equals(prior.onlyDose().site)) {
                 // A side selected from a pair may itself continue at a third frequency.
                 next.dose = prior.onlyDose().dose;
@@ -245,7 +251,8 @@ final class ImpliedPartResolver {
         }
     }
 
-    private void repeatPair(StepDraft prior, StepDraft step) {
+    /** Returns the selected site when only one of two different doses continues. */
+    private Site repeatPair(StepDraft prior, StepDraft step) {
         StepDraft.TimedDose next = step.onlyDose();
         StepDraft.TimedDose first = prior.doses.getFirst();
         StepDraft.TimedDose second = prior.doses.getLast();
@@ -253,15 +260,15 @@ final class ImpliedPartResolver {
                 || !first.site.isOtherSideOf(second.site) || first.schedule == null
                 || !first.schedule.equals(second.schedule) || first.dose == null || second.dose == null) {
             doubts.accept(SigDoubt.SITES_DIFFER);
-            return;
+            return null;
         }
         if (first.site.equals(next.site) || second.site.equals(next.site)) {
             next.dose = first.site.equals(next.site) ? first.dose : second.dose;
-            return;
+            return first.dose.equals(second.dose) ? null : next.site;
         }
         if (next.site != null && !first.site.and(second.site).isSamePlaces(next.site)) {
             doubts.accept(SigDoubt.SITES_DIFFER);
-            return;
+            return null;
         }
         StepDraft.TimedDose other = new StepDraft.TimedDose();
         other.dose = first.dose;
@@ -271,6 +278,7 @@ final class ImpliedPartResolver {
         next.dose = second.dose;
         next.site = second.site;
         next.link = SigPhrase.Link.AND;
+        return null;
     }
 
     /** The place of a dose that names none: the one its step names, or else the one named last before it. */

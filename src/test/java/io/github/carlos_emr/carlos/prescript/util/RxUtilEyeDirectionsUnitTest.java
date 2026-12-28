@@ -203,6 +203,21 @@ class RxUtilEyeDirectionsUnitTest extends CarlosUnitTestBase {
         assertThat(RxUtil.eyeDirectionClarification(text, rx)).isNotBlank();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"1 drop in right eye and 2 drops in left eye",
+            "2 drops in left eye and 1 drop in right eye"})
+    void shouldRequireANewDose_whenChangingSitesAfterSelectingOneOfTwoUnequalDoses(String initial) {
+        String course = initial + " BID x 7 days then right eye daily x 7 days";
+        for (String change : new String[]{"then both eyes daily", "then left eye daily", "then BID x 7 days then left eye daily"}) {
+            String text = course + " " + change + " x 7 days";
+            Prescription rx = parse(text);
+            assertThat(rx.getQuantity()).as(text).isEqualTo("0");
+            assertThat(RxUtil.eyeDirectionClarification(text, rx)).as(text).isNotBlank();
+        }
+        assertThat(parse(course + " then BID x 7 days").getQuantity()).isEqualTo("63");
+        assertThat(parse(course + " then 2 drops in left eye daily x 7 days").getQuantity()).isEqualTo("63");
+    }
+
     @Test
     void shouldNeverEstimateFromTheSavedWeeklyAverage_whenTheStartAffectsTheCount() {
         String directions = "1 drop OU BID on Mondays and Tuesdays for 10 days";
