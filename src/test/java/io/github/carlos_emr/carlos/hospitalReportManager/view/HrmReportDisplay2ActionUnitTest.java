@@ -111,7 +111,7 @@ class HrmReportDisplay2ActionUnitTest {
         when(report.getSendingFacilityId()).thenReturn("FAKE-CHRIS-001");
         HrmReportDisplayViewModel view = mock(HrmReportDisplayViewModel.class);
         when(view.patientLinked()).thenReturn(true);
-        when(view.reportStatus()).thenReturn("C");
+        when(view.reportStatus()).thenReturn("A");
         when(assembler.assemble(user, HrmReportDisplayRequest.from(request), document, report, List.of(link),
                 request.getLocale())).thenReturn(view);
         HRMDocumentToProvider unread = providerLink(21, 0);
