@@ -515,9 +515,10 @@ public class InboxViewModelAssembler {
             }
             return ids;
         } catch (IncompleteCmlVersionChainException unavailable) {
+            logger.warn("CML acknowledgement history is incomplete, aggregate count withheld");
             row.markMultipleAckCountUnavailable();
-        } catch (RuntimeException ignored) {
-            // Leave the count unset for the existing per-row fallback.
+        } catch (RuntimeException failure) {
+            logger.warn("Unable to preload inbox versions, retrying per item: {}", LogSafe.exceptionTrace(failure));
         }
         return List.of();
     }
