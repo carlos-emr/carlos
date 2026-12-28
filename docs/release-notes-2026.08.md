@@ -1474,9 +1474,9 @@ After the upgrade, every clinic:
   `src/main/resources/indicatorXMLTemplates/`. Until then the earlier counts stay.
 - **College Type.** Choose the College Type in each physician's provider record. Without it, letters no longer print
   "MD". See [Rich Text Letter](rich-text-letter-eform.md).
-- **eForms.** Generate forms made with "Strict User Signatures" again. A clinic that installed the Ontario lab
-  requisition or the Rourke eForms loads `release/ontarioLab.sql`, `release/RourkeEform.sql` and
-  `release/RourkeEformNational.sql` again.
+- **eForms.** Generate forms made with "Strict User Signatures" again. For the Ontario lab requisition, reload
+  `release/ontarioLab.sql`. For the Rourke eForm, reload `release/RourkeEform.sql` once, including for clinics
+  that previously used the national loader.
 - **Automatic eForm follow-ups.** The visual editor now marks the attachments it creates for follow-up reminders.
   Earlier attachments do not distinguish automatic reminders from manual ones. The first resave of an older form may create
   another reminder for the same order. Check for an existing follow-up before acting on both.

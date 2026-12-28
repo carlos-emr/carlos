@@ -168,8 +168,7 @@ def main():
             command += [str(source)]
             environment = {**os.environ, 'CARLOS_FIXTURE_SOURCE': str(source), 'CARLOS_FIXTURE_ROOT': str(gate.ROOT),
                 'CARLOS_FIXTURE_PROOFS': str(proofs), 'TZ': 'UTC',
-                'RELEASE_JS_COVERAGE': str(directory / 'javascript-coverage.json'), **{key: str(browser) for key in
-                    ('CHROME_PATH', 'CHROMIUM_PATH', 'CHROMIUM_EXECUTABLE', 'CHROME_BIN')}}
+                **{key: str(browser) for key in ('CHROME_PATH', 'CHROMIUM_PATH', 'CHROMIUM_EXECUTABLE', 'CHROME_BIN')}}
             with (directory / 'private.log').open('xb') as log:
                 result = run_process_group(command, cwd=gate.ROOT, env=environment, stdout=log, stderr=log,
                     timeout=fixture.get('timeoutSeconds', 180), grace=10, track_descendants=True)

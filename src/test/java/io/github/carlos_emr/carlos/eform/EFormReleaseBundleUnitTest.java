@@ -126,7 +126,7 @@ class EFormReleaseBundleUnitTest {
      * explicit NULL is refused whatever the server's SQL mode, which made these files unloadable.
      */
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {"RourkeEform.sql", "RourkeEformNational.sql", "ndss.sql"})
+    @ValueSource(strings = {"RourkeEform.sql", "ndss.sql"})
     @DisplayName("should give every eForm row a restrictToProgram value in the release SQL")
     void shouldGiveRestrictToProgramValue_inReleaseEformSql(String fileName) throws Exception {
         String sql = Files.readString(Path.of("release", fileName), StandardCharsets.UTF_8);
