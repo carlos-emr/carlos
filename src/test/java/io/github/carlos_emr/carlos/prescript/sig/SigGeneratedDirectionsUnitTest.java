@@ -227,6 +227,20 @@ class SigGeneratedDirectionsUnitTest {
         assertThat(SigAnswerTable.Answer.of(result).reasonCode()).isEqualTo(reason);
     }
 
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            x 10 days. Dispense 100 tablets | none | DISPENSED_DIFFERS
+            x 10 days. Dispense 20 tablets  | none | DISPENSED_DIFFERS
+            x 10 days. Dispense 30 tablets  | 30   | ''
+            Dispense 100 tablets            | 100  | ''
+            """)
+    void shouldCompareAWrittenCountWithABoundedPrnMaximum(String suffix, String quantity, String reason) {
+        ParsedSig result = SigParser.parse("Take 1 tab prn, max 3 per day, " + suffix, ProductContext.ofForm("TABLET"));
+        assertThat(SigAnswerTable.quantityText(result)).isEqualTo(quantity);
+        assertThat(SigAnswerTable.Answer.of(result).reasonCode()).isEqualTo(reason);
+        assertThat(result.saveBlocker() != null).isEqualTo(!reason.isEmpty());
+    }
+
     @Test
     void shouldWithholdForAConflictingFraction_beforeAParentheticalRemark() {
         ParsedSig result = SigParser.parse("Take 1 tab BID x 7 days. Disp 0.5 tab (take with food)",

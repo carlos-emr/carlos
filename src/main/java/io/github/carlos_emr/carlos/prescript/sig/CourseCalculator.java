@@ -438,20 +438,15 @@ final class CourseCalculator {
         UnitCount firstUnit = units.isEmpty() ? null : units.getFirst();
         ExactAmount most = !step.doses().isEmpty() && limited && firstUnit != null
                 ? maximums.most(step, firstUnit, reading.maxima(), first) : null;
-        ExactAmount sum;
-        if (most != null) {
-            // a written count is what the prescriber wants handed out, so nothing is worked out from the maximum
-            sum = reading.dispensed() != null ? null : most;
-        } else {
-            sum = sumStepDoses(step, units, counts);
-        }
         if (step.doseCount() > 0 && step.doses().size() > 1) {
             doubts.accept(SigDoubt.TWO_DOSES);
         }
-        if (most == null) {
-            return applyStepMaxima(step, units, first, firstUnit, sum);
+        if (most != null) {
+            // Keep a bounded PRN total so the pharmacy count is checked just as for a written schedule.
+            return most;
         }
-        return sum;
+        ExactAmount sum = sumStepDoses(step, units, counts);
+        return applyStepMaxima(step, units, first, firstUnit, sum);
     }
 
     private List<ExactAmount> collectStepDoseCounts(SigReading.Step step, DayOfWeek first, List<UnitCount> units) {
