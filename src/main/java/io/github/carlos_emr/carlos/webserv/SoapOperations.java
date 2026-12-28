@@ -150,7 +150,13 @@ final class SoapOperations {
         } finally {
             SoapServlet.responseHeaders(SoapRequestContext.current());
         }
-        writeResponse(operation.method(), result, response);
+        try {
+            writeResponse(operation.method(), result, response);
+        } catch (XMLStreamException | JAXBException failure) {
+            // The service has run and part of the reply may already be on the wire.
+            // Let the servlet handle the failed write without appending a SOAP fault.
+            throw new IOException("Unable to write SOAP response", failure);
+        }
     }
 
     // Bind by name, since the accepted login and Gamma Dynacare requests can have reordered fields.

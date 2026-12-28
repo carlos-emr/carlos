@@ -68,16 +68,13 @@ final class SoapEndpoint implements HttpRequestHandler {
                 response.setStatus(HttpServletResponse.SC_UNSUPPORTED_MEDIA_TYPE);
                 return;
             }
-            // SAAJ's byte-stream reader probes the first tag with a 4 KiB pushback buffer.
-            // A StAX source also handles byte-order marks exactly as the servlet preflight does.
-            var reader = SoapServlet.envelopeReader(request.getInputStream(), request.getCharacterEncoding());
+            Element payload;
             try {
-                var message = MessageFactory.newInstance().createMessage();
-                message.getSOAPPart().setContent(new StAXSource(reader));
-                binding.invoke(policy.payload(message), response);
-            } finally {
-                reader.close();
+                payload = readPayload(request);
+            } catch (SOAPException | XMLStreamException malformed) {
+                throw SoapServiceFaults.client("Problems creating SAAJ object model");
             }
+            binding.invoke(payload, response);
         } catch (SOAPFaultException fault) {
             var detail = fault.getFault();
             int status = response.getStatus() >= 400 ? response.getStatus() : 500;
@@ -89,8 +86,6 @@ final class SoapEndpoint implements HttpRequestHandler {
         } catch (SoapRequestRejection rejected) {
             SoapServlet.fault(response, rejected.getStatusCode(), SoapServlet.faultCode(rejected.getFaultCode()),
                     rejected.getMessage(), null);
-        } catch (SOAPException | XMLStreamException malformed) {
-            SoapServlet.fault(response, 500, SoapServlet.faultCode("Client"), "Problems creating SAAJ object model", null);
         } catch (IOException failure) {
             throw failure;
         } catch (Exception failure) {
@@ -98,6 +93,19 @@ final class SoapEndpoint implements HttpRequestHandler {
             if (response.isCommitted()) throw new ServletException(failure);
             response.resetBuffer();
             SoapServlet.fault(response, 500, SoapServlet.faultCode("Server"), "SOAP service failed", null);
+        }
+    }
+
+    private Element readPayload(HttpServletRequest request) throws IOException, XMLStreamException, SOAPException {
+        // SAAJ's byte-stream reader probes the first tag with a 4 KiB pushback buffer.
+        // A StAX source also handles byte-order marks exactly as the servlet preflight does.
+        var reader = SoapServlet.envelopeReader(request.getInputStream(), request.getCharacterEncoding());
+        try {
+            var message = MessageFactory.newInstance().createMessage();
+            message.getSOAPPart().setContent(new StAXSource(reader));
+            return policy.payload(message);
+        } finally {
+            reader.close();
         }
     }
 

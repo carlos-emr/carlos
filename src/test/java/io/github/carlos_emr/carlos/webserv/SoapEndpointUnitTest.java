@@ -25,6 +25,7 @@ import io.github.carlos_emr.carlos.prevention.PreventionDateService;
 import io.github.carlos_emr.carlos.prevention.dto.PreventionDatePrecisionException;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import jakarta.servlet.ServletOutputStream;
 import jakarta.xml.soap.MessageFactory;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -32,11 +33,13 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.mock.web.DelegatingServletOutputStream;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
@@ -145,6 +148,28 @@ class SoapEndpointUnitTest {
         var login = mock(LoginWs.class);
         assertFault(LoginWs.class, login, "<ws:login>", "Client", "Problems creating SAAJ object model");
         verifyNoInteractions(login);
+    }
+
+    @Test
+    void shouldPropagateWriteFailure_withoutAppendingASecondEnvelope() throws Exception {
+        var response = new MockHttpServletResponse() {
+            private boolean failFlush = true;
+
+            @Override public ServletOutputStream getOutputStream() {
+                return new DelegatingServletOutputStream(super.getOutputStream()) {
+                    @Override public void flush() throws IOException {
+                        if (failFlush) {
+                            failFlush = false;
+                            throw new IOException("synthetic flush failure");
+                        }
+                        super.flush();
+                    }
+                };
+            }
+        };
+        assertThatThrownBy(() -> invoke(SystemInfoWs.class, new SystemInfoWs(), "<ws:isAlive/>", response))
+                .isInstanceOf(IOException.class).hasRootCauseMessage("synthetic flush failure");
+        assertThat(response.getContentAsString()).contains("<return>alive</return>").doesNotContain("Fault");
     }
 
     @ParameterizedTest
@@ -417,6 +442,11 @@ class SoapEndpointUnitTest {
     }
 
     private MockHttpServletResponse invoke(Class<?> type, Object bean, String payload) throws Exception {
+        return invoke(type, bean, payload, new MockHttpServletResponse());
+    }
+
+    private MockHttpServletResponse invoke(Class<?> type, Object bean, String payload,
+                                          MockHttpServletResponse response) throws Exception {
         String service = SoapEndpoints.serviceName(type);
         var endpoint = new SoapEndpoint(service, type, bean, null);
         var request = new MockHttpServletRequest("POST", "/ws/" + service);
@@ -427,7 +457,6 @@ class SoapEndpointUnitTest {
                             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xs="http://www.w3.org/2001/XMLSchema">
                     <s:Body>%s</s:Body>
                 </s:Envelope>""".formatted(payload).getBytes(StandardCharsets.UTF_8));
-        var response = new MockHttpServletResponse();
         SoapRequestContext.bind(new SoapRequestContext(request, response)).call(() -> {
             endpoint.handleRequest(request, response);
             return null;
