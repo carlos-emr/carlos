@@ -88,8 +88,10 @@ public final class ClientProbe {
     }
 
     public static void main(String[] args) throws Exception {
-        if (args.length != 2 || !args[0].matches("http://127[.]0[.]0[.]1:[1-9][0-9]{0,4}")) throw new IllegalArgumentException("Loopback only");
-        boolean live = switch (args[1]) {
+        int serverPort = Integer.parseInt(System.getenv("METRO_CLIENT_PORT"));
+        if (serverPort < 1 || serverPort > 65535) throw new IllegalArgumentException("Invalid loopback port");
+        String authority = "http://127.0.0.1:" + serverPort;
+        boolean live = switch (System.getenv().getOrDefault("METRO_CLIENT_MODE", "")) {
             case "frozen" -> false;
             case "live" -> true;
             default -> throw new IllegalArgumentException("Expected frozen or live client mode");
@@ -98,7 +100,7 @@ public final class ClientProbe {
         LoginWs login = null;
         for (Contract contract : CONTRACTS) {
             String name = contract.type().getSimpleName().replaceFirst("Ws$", "");
-            String endpoint = args[0] + "/carlos/ws/" + name + "Service";
+            String endpoint = authority + "/carlos/ws/" + name + "Service";
             Object port = contract.open().apply(live ? URI.create(endpoint + "?wsdl").toURL() : null);
             var binding = (BindingProvider) port;
             if (live) {

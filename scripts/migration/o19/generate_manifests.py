@@ -3329,7 +3329,7 @@ def bundle_key_renames(o19_bundle, carlos_bundle, ov):
 
 
 def props_manifest_data(o19_defaults, ov, carlos_defaults=None,
-                        bundle_renames=None) -> Dict:
+                        bundle_renames=None, *, map_base: str) -> Dict:
     """The properties manifest (`o19map_props.json`) as data.
 
     Refuses outright if any stock OSCAR 19 property key has no
@@ -3373,8 +3373,7 @@ def props_manifest_data(o19_defaults, ov, carlos_defaults=None,
             del defaults[key]
     data: Dict = {}
     data["PROPS_MAP_VERSION"] = content_version(
-        ov.PROPS_MAP_VERSION,
-        (sorted(ov.KEYS.items()), list(ov.PREFIX_RULES)))
+        map_base, (sorted(ov.KEYS.items()), list(ov.PREFIX_RULES)))
     data["O19_DEFAULTS"] = dict(sorted(defaults.items()))
     data["SECRET_DEFAULT_KEYS"] = list(secret_keys)
     data["CARLOS_DEFAULTS"] = dict(sorted(divergent_carlos_defaults(
@@ -4064,7 +4063,8 @@ def main() -> int:
     outputs = {
         "o19map-schema": schema,
         "o19map-props": props_manifest_data(
-            o19_defaults, ov_props, carlos_defaults, bundle_renames),
+            o19_defaults, ov_props, carlos_defaults, bundle_renames,
+            map_base=ov_schema.SCHEMA_MAP_VERSION),
         "o19-preflight": preflight_manifest_data(schema, ov_props, extras["prevention_type_map"]),
     }
     targets = [(MANIFEST_DIR / MANIFEST_FILES[kind], emit_json(kind, data))
