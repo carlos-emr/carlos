@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/report/ReportRequest.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 7,
+    "executableLines": 9,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "f4bf5e4c331f01fb1c8374a7f911cfa79fe4cd6b"
+    "sourceBlob": "39e8e85137ed55ed2df48f11fd937fd20b1b7b94"
   },
-  "evidenceSha256": "8ebd2ab48861e6e56efc505efcf94ff38cb29a4e9a0fe7e9e4345ac8ddb38960"
+  "evidenceSha256": "05633396ad3181dab90f6b9468f24059b3d7e4a8535a85e2906c3dfce438c455"
 }

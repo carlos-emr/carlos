@@ -3,53 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportRourkeChartComposer.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 146,
     "lines": 91.78082191780823,
-    "instructions": 92.01430274135876,
-    "branches": 81.64556962025317,
-    "missedLines": [
-      128,
-      138,
-      139,
-      140,
-      141,
-      162,
-      220,
-      263,
-      270,
-      271,
-      288,
-      295,
-      296
-    ],
-    "missedBranchLines": [
-      92,
-      94,
-      95,
-      126,
-      127,
-      148,
-      158,
-      159,
-      160,
-      161,
-      173,
-      176,
-      190,
-      191,
-      218,
-      219,
-      240,
-      256,
-      258,
-      262,
-      280,
-      284,
-      285,
-      286,
-      287
-    ],
-    "executableLines": 132,
-    "sourceBlob": "94704f2c1eb2d49a2faf500cc409a404214e0354"
+    "instructions": 92.51781472684085,
+    "branches": 82.43243243243244,
+    "sourceBlob": "b05018ce7e7d17efb9812e26e3481e6872b2b329"
   },
-  "evidenceSha256": "9cf9bf51de3898806e80fee102e7acdde4d30bbe1c9b3ec7f7b4a0915d495235"
+  "evidenceSha256": "05633396ad3181dab90f6b9468f24059b3d7e4a8535a85e2906c3dfce438c455"
 }
