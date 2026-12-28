@@ -108,6 +108,17 @@ class ManualLabRoundTripUnitTest extends CarlosUnitTestBase {
         assertThat(report.getHeaders()).contains(report.getObservationHeader(0, 0));
     }
 
+    @Test
+    void shouldDistinguishCmlFormattingFromLiteralEscapesInRepeatedNotes() throws Exception {
+        Lab lab = lab("CML", labTest("Potassium", "6.9", "mmol/L", "A", "literal \\.br\\"),
+                labTest("Sodium", "140", "mmol/L", "N", null));
+        String message = CMLLabHL7Generator.generate(lab)
+                .replace("NOTE: literal", "first\\.br\\second~NULL~NOTE: literal");
+        CMLHandler report = new CMLHandler();
+        report.init(message);
+        assertThat(report.getOBXComment(0, 0, 0)).isEqualTo("first<br />second\nNULL\nNOTE: literal \\.br\\");
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"\n", "\r\n", "\r"})
     void shouldKeepResultAndEveryNoteLine_whenCmlNoteHasSeveralLines(String lineBreak) throws Exception {
