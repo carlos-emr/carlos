@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/SoapHandler.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 102,
+    "lines": 97.05882352941177,
+    "instructions": 91.24513618677042,
+    "branches": 66.66666666666667,
+    "sourceBlob": "22e6bde1292a3eabb6fcbad7496e97216b5c01f3"
+  },
+  "evidenceSha256": "71c45330de5ec5720286f2e4e8c0a97f1579730889d585d67bf2a0cd440ddb0d"
+}
