@@ -32,6 +32,16 @@ Existing non-loopback DrugRef URLs using HTTP, including
 an explicit `drugref.allow.insecure.http=true` on a trusted internal network.
 An existing deployment does not automatically inherit the devcontainer setting.
 
+For SOAP clients, send uncompressed SOAP 1.1 requests as `text/xml`. Use
+`GET ?wsdl` for the service description and POST for operations. Check the
+encoded size of the entire request, including the envelope and any credentials.
+`LoginService` accepts up to 16 KiB, `LabUploadService` up to 64 MiB, and the
+other services up to 256 KiB. For services that require WS-Security, the
+complete SOAP header must fit in the first 32 KiB. Allow for the XML encoding
+when sizing batches. The receive deadline is five minutes for lab uploads and
+30 seconds for other services. Test representative requests through the
+deployed proxy before switching clients.
+
 For SMART Basic authentication, check the byte length of the value the client
 sends, including the six bytes of `Basic ` and the Base64 text. The limit is
 512 bytes. Form-encode the ID and secret individually before joining them with

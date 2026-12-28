@@ -376,6 +376,24 @@ class PublishedSoapWireIntegrationTest {
     }
 
     @Test
+    void shouldPreserveVersionMismatch_whenCheckingAnAuthenticatedServiceHeader() throws Exception {
+        var beans = new DefaultListableBeanFactory();
+        SoapEndpoints.services().forEach((name, type) -> beans.registerSingleton(name, mock(type)));
+        var servlet = new SoapServlet(beans, new FixtureTokenValidator());
+        servlet.init(new MockServletConfig());
+        try {
+            for (String namespace : List.of("http://www.w3.org/2003/05/soap-envelope", "urn:unknown")) {
+                String xml = "<Envelope xmlns='" + namespace + "'><Header/><Body/></Envelope>";
+                var response = postRaw(servlet, "/ws/ScheduleService", xml);
+                assertThat(response.getStatus()).isEqualTo(500);
+                assertThat(response.getContentAsString()).contains(">soap:VersionMismatch</faultcode>");
+            }
+        } finally {
+            servlet.destroy();
+        }
+    }
+
+    @Test
     void shouldIgnoreCommentsAndKeepCharacterData_whenReadingTheSoapHeader() throws Exception {
         var beans = new DefaultListableBeanFactory();
         SoapEndpoints.services().forEach((name, type) -> beans.registerSingleton(name, mock(type)));

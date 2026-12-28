@@ -215,11 +215,7 @@ public final class SoapServlet extends HttpServlet {
         try (var fullStream = new SequenceInputStream(new ByteArrayInputStream(prefix), remaining);
              var body = SoapRequestBody.capture(fullStream, spillDirectory)) {
             try (var preflight = body.open()) {
-                QName root = checkEnvelope(preflight, contentType.charset());
-                // SAAJ would turn a different SOAP version into a generic parse error.
-                if ("Envelope".equals(root.getLocalPart()) && !SOAP_11_NS.equals(root.getNamespaceURI())) {
-                    throw new SoapRequestRejection(500, "VersionMismatch", "Expected a SOAP 1.1 Envelope");
-                }
+                checkEnvelopeVersion(checkEnvelope(preflight, contentType.charset()));
             }
             responseHeaders(input);
             try (var replay = body.open()) {
@@ -362,7 +358,8 @@ public final class SoapServlet extends HttpServlet {
                     if (event == XMLStreamConstants.START_ELEMENT) {
                         depth++;
                         if (depth == 1) {
-                            if (!SOAP_11_NS.equals(reader.getNamespaceURI()) || !"Envelope".equals(reader.getLocalName())) {
+                            checkEnvelopeVersion(reader.getName());
+                            if (!"Envelope".equals(reader.getLocalName())) {
                                 return null;
                             }
                             envPrefix = Objects.toString(reader.getPrefix(), "");
@@ -408,6 +405,14 @@ public final class SoapServlet extends HttpServlet {
             throw failure;
         } finally {
             reader.close();
+        }
+    }
+
+    // Preserve the same version fault whether the root is read during header authentication
+    // or during the full preflight on a service without WS-Security.
+    private static void checkEnvelopeVersion(QName root) {
+        if ("Envelope".equals(root.getLocalPart()) && !SOAP_11_NS.equals(root.getNamespaceURI())) {
+            throw new SoapRequestRejection(500, "VersionMismatch", "Expected a SOAP 1.1 Envelope");
         }
     }
 
