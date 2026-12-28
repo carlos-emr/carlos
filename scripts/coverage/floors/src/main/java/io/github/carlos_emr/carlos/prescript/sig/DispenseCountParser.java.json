@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/DispenseCountParser.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 55,
+    "lines": 100.0,
+    "instructions": 99.66329966329967,
+    "branches": 96.15384615384616,
+    "sourceBlob": "5331d5f0952ef88831547d4d7fe994cad1d8563b"
+  },
+  "evidenceSha256": "a67e96f22fa0a2c89cd16acbc44664b56dfea46faae00c8aae08c43cefe31076"
+}

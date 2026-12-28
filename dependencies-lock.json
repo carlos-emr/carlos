@@ -760,14 +760,6 @@
     "optional" : false,
     "integrity" : "sha512:hlH8FLeeKE/inf9bLK2/Z0hhXs7N55jEJodHL09v0fgO4F7FN5QCHGKhGr7QwBcLsIso0/nNf1YusyC8mHDd7A=="
   }, {
-    "groupId" : "jakarta.transaction",
-    "artifactId" : "jakarta.transaction-api",
-    "version" : "2.0.1",
-    "scope" : "compile",
-    "type" : "jar",
-    "optional" : false,
-    "integrity" : "sha512:E8GiGvPIAweUFVpitM3HC6HZUfv8CurZ6J8/Up57tEc6BwvUpsWTzhwM+3gTMr1i0hzws043UfmbDeRj9WbsYQ=="
-  }, {
     "groupId" : "jakarta.xml.bind",
     "artifactId" : "jakarta.xml.bind-api",
     "version" : "4.0.5",
@@ -2384,14 +2376,6 @@
     "type" : "jar",
     "optional" : false,
     "integrity" : "sha512:QApQkuO0a5toOe+E0xhFuINg+YBTy356usoUdy3R5vZWFxvBfey1gO1n+4xDXfNMBJsWfkMYdyWdTjpUaIgNPA=="
-  }, {
-    "groupId" : "xalan",
-    "artifactId" : "serializer",
-    "version" : "2.7.3",
-    "scope" : "compile",
-    "type" : "jar",
-    "optional" : false,
-    "integrity" : "sha512:VID3izwPdi3AJZRFfUUUA4Z4Hxs9UzhFdAT4WKgK4gmI2/xDafGoN/ZohCStX488kQ/6sE/b9wuY46WOH/tzLg=="
   }, {
     "groupId" : "xml-apis",
     "artifactId" : "xml-apis-ext",

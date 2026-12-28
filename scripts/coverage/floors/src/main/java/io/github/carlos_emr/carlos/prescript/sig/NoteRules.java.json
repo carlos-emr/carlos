@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/NoteRules.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 448,
+    "lines": 99.10714285714286,
+    "instructions": 98.8538681948424,
+    "branches": 95.23255813953489,
+    "sourceBlob": "fbab4174a88b54690e8c74b81e0bf33affe69f27"
+  },
+  "evidenceSha256": "a67e96f22fa0a2c89cd16acbc44664b56dfea46faae00c8aae08c43cefe31076"
+}

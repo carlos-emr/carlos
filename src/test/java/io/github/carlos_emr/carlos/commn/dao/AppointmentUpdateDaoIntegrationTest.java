@@ -29,6 +29,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import org.h2.util.DateTimeUtils;
 import org.hibernate.SessionFactory;
 import org.hibernate.cfg.Configuration;
 import org.junit.jupiter.api.AfterAll;
@@ -79,11 +80,14 @@ class AppointmentUpdateDaoIntegrationTest {
     static void setTorontoTimeZone() {
         previousTimeZone = TimeZone.getDefault();
         TimeZone.setDefault(TimeZone.getTimeZone(TORONTO));
+        // H2 caches the JVM zone across databases in the same test fork.
+        DateTimeUtils.resetCalendar();
     }
 
     @AfterAll
     static void restoreTimeZone() {
         TimeZone.setDefault(previousTimeZone);
+        DateTimeUtils.resetCalendar();
     }
 
     @BeforeEach

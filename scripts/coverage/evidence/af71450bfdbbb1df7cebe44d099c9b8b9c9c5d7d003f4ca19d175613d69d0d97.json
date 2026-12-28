@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "93bcd649cac80e5ceb34287605f1258daff00050",
+  "comparisonSha256": "b28216910964d43fa7871f4390c8c5d258b99f958cd2b5bf3a7f960d8c5afefe",
+  "baselineCommit": "9cfa41a93b170164095f139022410967290b750d",
+  "baselineSourceTree": "93bcd649cac80e5ceb34287605f1258daff00050",
+  "baselineReportSha256": "f3125430af0675951527986909de68d8326c112fde207cff5894d893709ab741",
+  "baselineLane": "PR #7327 CI blocker remediation (focused prescript + downstream H2 Surefire suite with JaCoCo 0.8.16: 6,437 tests + full 8,274 prescript suite, 0 failures, 0 errors, 0 skipped)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": {
+      "executableLines": 1637,
+      "lines": 91.8142944410507,
+      "instructions": 92.50605499358883,
+      "branches": 75.86206896551724,
+      "sourceBlob": "8e3092a1dfa1c3f9d942e96d61b017e41d69e34c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/StagedSig.java": {
+      "executableLines": 233,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 98.07692307692308,
+      "sourceBlob": "9543443403ce11a9a8379a9427c491add089008c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java": {
+      "executableLines": 2196,
+      "lines": 89.38979963570128,
+      "instructions": 90.85866885784716,
+      "branches": 80.13651877133105,
+      "sourceBlob": "7330984b9dc60fc39f0db8dd9af3d448a6024b99"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/StagedSigCalculator.java": {
+      "executableLines": 197,
+      "lines": 99.49238578680203,
+      "instructions": 98.8110964332893,
+      "branches": 92.27272727272727,
+      "sourceBlob": "a5939243d7ba98b033d589245de3245f452c8e84"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": {
+      "executableLines": 1025,
+      "lines": 90.63414634146342,
+      "instructions": 91.94067190850608,
+      "branches": 83.16651501364878,
+      "sourceBlob": "e32db4ba2542047a258ca5755ab257826b0a4594"
+    }
+  }
+}

@@ -534,19 +534,6 @@
                 <artifactId>jakarta.persistence-api</artifactId>
                 <version>3.2.0</version>
             </dependency>
-            <!-- JTA API (jakarta namespace) - required by Hibernate 7 at runtime -->
-            <dependency>
-                <groupId>jakarta.transaction</groupId>
-                <artifactId>jakarta.transaction-api</artifactId>
-                <version>2.0.1</version>
-            </dependency>
-            <!-- Keep the standalone DOM3 serializer's resolved version pinned;
-                 Glassfish JSTL's Xalan implementation is separately shaded. -->
-            <dependency>
-                <groupId>xalan</groupId>
-                <artifactId>serializer</artifactId>
-                <version>2.7.3</version>
-            </dependency>
             <!-- Match HAPI's managed core for the direct application API dependencies. -->
             <dependency>
                 <groupId>ca.uhn.hapi.fhir</groupId>
@@ -1057,11 +1044,13 @@
         <dependency>
             <groupId>org.hibernate.orm</groupId>
             <artifactId>hibernate-core</artifactId>
-        </dependency>
-        <!-- JTA API - required by Hibernate 7 at runtime for transaction management -->
-        <dependency>
-            <groupId>jakarta.transaction</groupId>
-            <artifactId>jakarta.transaction-api</artifactId>
+            <!-- CARLOS supplies the Apache Tomcat source subset under WEB-INF/classes (#7627). -->
+            <exclusions>
+                <exclusion>
+                    <groupId>jakarta.transaction</groupId>
+                    <artifactId>jakarta.transaction-api</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
 
         <!-- ==================== PDF & Document Generation ==================== -->
@@ -1115,13 +1104,6 @@
             <groupId>org.glassfish.web</groupId>
             <artifactId>jakarta.servlet.jsp.jstl</artifactId>
             <version>3.0.1</version>
-        </dependency>
-        <!-- Standalone DOM3 serializer (org.apache.xml.serializer.dom3.LSSerializerImpl),
-             retained at the baseline version for compatibility. This is separate
-             from Glassfish JSTL's shaded Xalan implementation. -->
-        <dependency>
-            <groupId>xalan</groupId>
-            <artifactId>serializer</artifactId>
         </dependency>
 
         <!-- OpenPDF (LGPL), shared by all PDF producers. Keep upstream's Brotli
@@ -1940,6 +1922,17 @@
     <build>
         <resources>
             <resource>
+                <directory>third-party/tomcat-transaction</directory>
+                <targetPath>META-INF/tomcat-transaction</targetPath>
+                <filtering>false</filtering>
+                <includes>
+                    <include>LICENSE</include>
+                    <include>NOTICE</include>
+                    <include>SHA256SUMS</include>
+                    <include>component.json</include>
+                </includes>
+            </resource>
+            <resource>
                 <directory>${basedir}/archive/config/MCEDT-WSDL-SNAPSHOT</directory>
                 <targetPath>META-INF/ontario</targetPath>
                 <filtering>false</filtering>
@@ -2484,6 +2477,14 @@
                 <version>3.6.2</version>
                 <executions>
                     <execution>
+                        <id>add-tomcat-transaction-sources</id>
+                        <phase>generate-sources</phase>
+                        <goals><goal>add-source</goal></goals>
+                        <configuration>
+                            <sources><source>${project.basedir}/third-party/tomcat-transaction/src/main/java</source></sources>
+                        </configuration>
+                    </execution>
+                    <execution>
                         <id>add-jdbc-sources</id>
                         <phase>generate-sources</phase>
                         <goals><goal>add-source</goal></goals>
@@ -2539,6 +2540,22 @@
                 <artifactId>maven-enforcer-plugin</artifactId>
                 <version>3.6.3</version>
                 <executions>
+                    <execution>
+                        <id>ban-duplicate-transaction-apis</id>
+                        <goals><goal>enforce</goal></goals>
+                        <configuration>
+                            <rules>
+                                <bannedDependencies>
+                                    <searchTransitive>true</searchTransitive>
+                                    <excludes>
+                                        <exclude>jakarta.transaction:jakarta.transaction-api</exclude>
+                                        <exclude>com.manorrock.sardine:sardine-api</exclude>
+                                    </excludes>
+                                    <message>CARLOS compiles the Tomcat transaction types. Remove competing APIs (#7627).</message>
+                                </bannedDependencies>
+                            </rules>
+                        </configuration>
+                    </execution>
                     <execution>
                         <id>ban-saxon-and-xmlresolver</id>
                         <goals><goal>enforce</goal></goals>
@@ -2718,8 +2735,9 @@
                                         <exclude>io.github.carlos-emr.thirdparty:xercesImpl-cds</exclude>
                                         <exclude>xerces:xmlParserAPIs</exclude>
                                         <exclude>xml-apis:xml-apis</exclude>
+                                        <exclude>xalan:serializer</exclude>
                                     </excludes>
-                                    <message>CDS and ordinary DOM/SAX/schema parsing use JDK XML providers. Standalone Xerces and duplicate XML APIs must remain absent. See docs/cds-xml-providers.md (#5464).</message>
+                                    <message>Use JDK XML providers for DOM/SAX/schema parsing and DOM Load and Save. Keep standalone Xerces, the Xalan serializer and duplicate XML APIs out of the dependency graph. See docs/cds-xml-providers.md (#5464, #7635).</message>
                                 </bannedDependencies>
                             </rules>
                         </configuration>

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/DoseMerger.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 145,
+    "lines": 99.3103448275862,
+    "instructions": 98.09725158562368,
+    "branches": 92.96296296296296,
+    "sourceBlob": "a63280ef3d78ed2b7091d1628deacb86996f0531"
+  },
+  "evidenceSha256": "a67e96f22fa0a2c89cd16acbc44664b56dfea46faae00c8aae08c43cefe31076"
+}

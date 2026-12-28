@@ -245,6 +245,8 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
         <script type="text/javascript" src="${ctx}/share/javascript/Oscar.js"></script>
         <script type="text/javascript" src="${ctx}/js/checkDate.js"></script>
         <script type="text/javascript" src="${ctx}/share/javascript/rx-input-validation.js"></script>
+        <script type="text/javascript" src="${ctx}/share/javascript/rx-sig-card.js"
+                data-rx-action-path="${carlos:forHtmlAttribute(rxActionPath)}" integrity="sha384-qe1bxp2s2AS6f9vaxYXLZRWsV3zWdpmQn3Pn0DIqTXTA99QLEpFeVsk6PlRLxd4G"></script>
         <script type="text/javascript" src="${ctx}/share/javascript/rx-hide-cpp.js"></script>
 
 
@@ -1703,12 +1705,23 @@ function renderRxStage() {
 
     function calculateRxData(randomId, initialPriceQuantity, carriedDirections){
 	    if (carriedDirections) {
+            const policy = document.getElementById('rxCalculationStatus_' + randomId)?.dataset?.policy;
+            if (policy) {
+                const card = document.getElementById('set_' + randomId);
+                card._rxPolicy = [policy];
+                showRxCalculationState(card, randomId);
+            }
             refreshDrugPrice(randomId, initialPriceQuantity);
 		    return false;
 	    }
         // The staging update will quote the acknowledged quantity after parsing the directions.
         if (parseIntr(document.getElementById('instructions_'+randomId), true)) {
-            updateQty(document.getElementById('quantity_'+randomId));
+            var qtyEl = document.getElementById('quantity_'+randomId);
+            if (qtyEl && typeof qtyEl.value === 'string' && qtyEl.value.trim()) {
+                updateQty(qtyEl);
+            } else if (typeof clearDrugPrice === 'function') {
+                clearDrugPrice('cost_' + randomId);
+            }
         }
     }
    function Delete2(element){
@@ -2579,8 +2592,6 @@ function getReRxCheckboxByUiRefId(uiRefId) {
     return document.getElementById('reRxCheckBox_' + uiRefId);
 }
 
-// Quantity blur displays a calculation status above the buttons. Keep the pressed
-// button under the pointer until a real click (including touch) has completed.
     <%@ include file="/WEB-INF/jspf/rx-card-calculation.jspf" %>
 
     /**
@@ -2612,12 +2623,18 @@ function getReRxCheckboxByUiRefId(uiRefId) {
             alert(jsMsg.pleaseAddDrugFirst);
             return false;
         }
+        if (typeof validateCardProperties === 'function' && !validateCardProperties()) {
+            return false;
+        }
         afterRxChecks(updateSaveAllDrugsPrintContinue, showUnstagedReRxConfirmation);
     }
 
     function updateSaveAllDrugsCheckContinue() {
         if (countStagedMedications() === 0) {
             alert(jsMsg.pleaseAddDrugFirst);
+            return false;
+        }
+        if (typeof validateCardProperties === 'function' && !validateCardProperties()) {
             return false;
         }
         afterRxChecks(updateSaveAllDrugsContinue, showUnstagedReRxConfirmation);

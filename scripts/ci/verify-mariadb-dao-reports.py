@@ -16,6 +16,9 @@ TIMELINE_CLASS = "io.github.carlos_emr.carlos.casemgmt.dao.TimelineNoteDaoIntegr
 SCHEDULE_TEMPLATE_FAMILY = "ScheduleTemplateLoaderIntegrationTest"
 STORED_UPLOAD_FAMILY = "StoredLabUploadIntegrationTest"
 BOUND_FAMILIES = {
+    "TeleplanRemittanceLocksDaoIntegrationTest":
+        "io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanRemittanceLocksDaoIntegrationTest",
+    "LegacyJdbcJpaDaoIntegrationTest": "io.github.carlos_emr.carlos.db.LegacyJdbcJpaDaoIntegrationTest",
     "MeasurementServiceWriteReadIntegrationTest":
         "io.github.carlos_emr.carlos.webserv.rest.MeasurementServiceWriteReadIntegrationTest",
     "EFormInstanceServiceIntegrationTest":
@@ -76,6 +79,17 @@ CRITICAL = {
 # Surefire's default JUnit 5 names distinguish both boolean invocations. Counts
 # alone cannot prove archive-failure or demographic-audit regressions executed.
 REQUIRED_CASES = {
+    "TeleplanRemittanceLocksDaoIntegrationTest": {
+        "shouldAllowAnotherSessionToReacquireTheFolio_afterTransactionCompletion(Outcome)[1]",
+        "shouldAllowAnotherSessionToReacquireTheFolio_afterTransactionCompletion(Outcome)[2]",
+        "shouldAllowAnotherSessionToReacquireTheFolio_afterTransactionCompletion(Outcome)[3]",
+    },
+    "LegacyJdbcJpaDaoIntegrationTest": {
+        "shouldCommitBothWrites_whenLegacyConnectionWrapperCloses",
+        "shouldRollBackBothWrites_whenFailureFollowsEarlierWrites",
+        "shouldReleaseTheTrackedLeaseOnlyAtJpaCompletion_whenLegacyJdbcCloses(boolean)[1]",
+        "shouldReleaseTheTrackedLeaseOnlyAtJpaCompletion_whenLegacyJdbcCloses(boolean)[2]",
+    },
     "MeasurementServiceWriteReadIntegrationTest": {
         "shouldStoreOneReading_whenDatedRequestsOverlap",
         "shouldArchiveAndAuditOriginal_whenCorrected",
@@ -494,6 +508,8 @@ REQUIRED = {"generated": {TIMELINE_FAMILY: len(REQUIRED_CASES[TIMELINE_FAMILY]),
                           "ReportConnectionLeaseIntegrationTest": len(REQUIRED_CASES["ReportConnectionLeaseIntegrationTest"]),
                           "AppointmentUpdateDaoIntegrationTest": 19,**CRITICAL, "FixedJasperReportDaoIntegrationTest": 2, "PatientEndYearStatementIntegrationTest": 5, "PatientEndYearStatementTransactionIntegrationTest": 2, "LegacyLabUploadDaoIntegrationTest": 8, "LabRoutingLookupDaoIntegrationTest": 6, "MeasurementPatientMatchMariaDbIntegrationTest": 10,
                           "JdbcConnectorMariaDbIntegrationTest": 49,
+                          "TeleplanRemittanceLocksDaoIntegrationTest": 3,
+                          "LegacyJdbcJpaDaoIntegrationTest": 4,
                           "BillingHistoryDaoIntegrationTest": 1, "LookupDaoIntegrationTest": 1,
                           "AbstractDaoFindAllOrderingIntegrationTest": 6,
                           "CaseManagementIssueDAOIntegrationTest": 21,
