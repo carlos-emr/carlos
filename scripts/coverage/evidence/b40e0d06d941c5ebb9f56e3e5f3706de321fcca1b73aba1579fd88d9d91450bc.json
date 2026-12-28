@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "9fb466e7f05c7d327a8b1ac90771aeb1db59457a",
+  "comparisonSha256": "48a6bcd1357f9373e6ecd4b195f8c65dd4bbf821d7de991500dd6e58d1f1ad65",
+  "baselineCommit": "302514e9abae2cb85b878fc0181beee73dd18e9e",
+  "baselineSourceTree": "9fb466e7f05c7d327a8b1ac90771aeb1db59457a",
+  "baselineReportSha256": "aa5db421dea5b0493d01bfa1c32e5a4002a3f0aee54ef3c09ee3e9065f464d45",
+  "baselineLane": "PR #7541 merged with release d17865879: affected H2, unit, REST and policy tests on JDK 25, 35675 run, 0 failed, 693 skipped",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementNoteDAOImpl.java": {
+      "executableLines": 404,
+      "lines": 78.21782178217822,
+      "instructions": 80.6574559313959,
+      "branches": 77.27272727272727,
+      "sourceBlob": "d3feedf1257cc4cda84c0ad31987a8bfdcbdcdf2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/service/CaseManagementManagerImpl.java": {
+      "executableLines": 1417,
+      "lines": 59.06845448129852,
+      "instructions": 61.93893129770992,
+      "branches": 56.7926455566905,
+      "sourceBlob": "1559c8593976ec663c69fa7fa644ecf9c7683acb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ProviderLabRoutingDao.java": {
+      "executableLines": 5,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "56d6b168fec3a9e8ced2a8c1f6569bfb4210810b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ProviderLabRoutingJpaDao.java": {
+      "executableLines": 166,
+      "lines": 84.93975903614458,
+      "instructions": 84.91547464239272,
+      "branches": 76.19047619047619,
+      "sourceBlob": "288fc8665f73b4dee6dcfe2799864b867dcd4270"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/TicklerManagerImpl.java": {
+      "executableLines": 345,
+      "lines": 55.94202898550725,
+      "instructions": 53.66161616161616,
+      "branches": 49.51923076923077,
+      "sourceBlob": "361ec8cd455daa279633c2ec85f89934493d0024"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/NotesService.java": {
+      "executableLines": 957,
+      "lines": 74.29467084639498,
+      "instructions": 72.15668818161585,
+      "branches": 55.90277777777778,
+      "sourceBlob": "84a94f37bdf3cf6b106d93047dad507625f3d27b"
+    }
+  }
+}

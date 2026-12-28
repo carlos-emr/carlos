@@ -2,6 +2,7 @@
 package io.github.carlos_emr.carlos.casemgmt.print;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
@@ -71,6 +72,27 @@ class OscarChartPrinterBlankFieldsUnitTest extends CarlosUnitTestBase {
         try (var pdf = Loader.loadPDF(output.toByteArray())) {
             return new PDFTextStripper().getText(pdf);
         }
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "true, Unknown date:, 2026-03-04:",
+            "false, Impression/Plan: (Unknown date), Impression/Plan: (2026-03-04)"
+    })
+    void shouldPrintUnknownDateAndKeepDatedNotes_whenObservationDateIsMissing(
+            boolean compact, String unknownLabel, String knownLabel) throws Exception {
+        CaseManagementNote undated = new CaseManagementNote();
+        undated.setNote("FAKE legacy note");
+        CaseManagementNote dated = new CaseManagementNote();
+        dated.setObservation_date(java.sql.Date.valueOf("2026-03-04"));
+        dated.setNote("FAKE dated note");
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+
+        try (OscarChartPrinter printer = new OscarChartPrinter(new MockHttpServletRequest(), output)) {
+            printer.printNotes(List.of(undated, dated), compact);
+        }
+
+        assertThat(text(output)).containsSubsequence(unknownLabel, undated.getNote(), knownLabel, dated.getNote());
     }
 
     @Test
