@@ -132,17 +132,17 @@ class JasperTemplateFontPolicyUnitTest {
     @DisplayName("should find every shipped template, so the policy checks below are never vacuous")
     void shouldDiscoverShippedTemplates_forTheWholeApplication() {
         // The two obsolete Java-source statement copies and the two sample root label templates
-        // (label-appt.xml, label.xml) were removed; all 38 runtime templates remain under
-        // resources and must still compile and satisfy the font policy.
-        assertThat(templates).hasSizeGreaterThanOrEqualTo(38);
+        // (label-appt.xml, label.xml) were removed, and the Rourke templates left with their form
+        // packages; the 30 runtime templates under resources must still compile and satisfy the font policy.
+        assertThat(templates).hasSizeGreaterThanOrEqualTo(30);
         assertThat(templates).extracting(Template::path)
                 .allMatch(path -> path.startsWith(Path.of("src/main/resources")))
                 .contains(Path.of("src/main/resources/oscar/oscarBilling/ca/on/reports/end_year_statement_report.jrxml"),
                         Path.of("src/main/resources/oscar/oscarBilling/ca/on/reports/end_year_statement_subreport.jrxml"));
         assertThat(templates).extracting(t -> t.path().getFileName().toString())
-                .contains("end_year_statement_report.jrxml", "page1.jrxml", "BCAR2020_pg1.jrxml",
+                .contains("end_year_statement_report.jrxml", "BCAR2020_pg1.jrxml",
                         "label.xml", "reflabel.xml", "pdf_rep_wo.jrxml", "billDaySheet.xml");
-        assertThat(textBoxes()).as("text elements across the shipped templates").hasSizeGreaterThan(1500);
+        assertThat(textBoxes()).as("text elements across the shipped templates").hasSizeGreaterThan(1200);
     }
 
     @Test

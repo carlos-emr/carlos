@@ -425,23 +425,6 @@ class FrmPDFServletWholeAnswersUnitTest {
         assertThat(words).filteredOn(word -> word.text().equals("See (a)")).hasSize(page - 1);
     }
 
-    /** The first three boxes are narrower than the others of the form, and the paper lost the end of a name in them. */
-    @ParameterizedTest
-    @CsvSource({"Pg1,p1_signature1w", "Pg1,p1_signature1m", "Pg2,p2_signature6m", "Pg4,p4_signature48m"})
-    void shouldPrintTheWholeSignature_onTheRourke2006(String page, String name) throws Exception {
-        form("rourke2006p" + page.substring(2), "rourke2006printCfg" + page);
-        request.setParameter(name, "Dr. J. FAKE-Smith");
-        var signature = word(print(), "FAKE");
-        assertThat(signature.page()).isEqualTo(1);
-        assertThat(signature.text()).isEqualTo("Dr. J. FAKE-Smith");
-
-        String longer = "FAKE-Smith-Montgomery, Jonathan Alexander";
-        request.setParameter(name, longer);
-        var last = print().stream().filter(word -> word.text().contains("FAKE")).toList().getLast();
-        assertThat(last.text()).isEqualTo(longer);
-        assertThat(last.page()).as("the sheet when it fits there, or the added page").isBetween(1, 2);
-    }
-
     @Test
     void shouldReferToAnAddedPageWithTheWholeAnswer_whenABoxIsTooSmall() throws Exception {
         String answer = numbered(300);

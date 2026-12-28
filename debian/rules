@@ -212,8 +212,7 @@ endif
 
 # dh_clean deletes every *.bak, *.orig, *.rej and *~ it finds ANYWHERE in the
 # source tree, on the assumption that they are editor and patch droppings. This
-# tree has a tracked one — src/main/webapp/form/graphics/boyLength36m.jpg.bak,
-# an asset of a growth-chart form — so an unguarded package build silently
+# tree has had tracked ones, and an unguarded package build then silently
 # deletes a file from the working copy and leaves the repository dirty.
 # -X.bak stops dh_clean from touching any of them; this packaging creates none,
 # so nothing is left behind by the exclusion.

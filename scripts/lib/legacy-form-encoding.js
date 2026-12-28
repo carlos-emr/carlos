@@ -46,12 +46,7 @@ const BC_LEGACY_FORM_PAGES = [
   'formbchppg1.jsp', 'formbchppg2.jsp',
 ];
 
-/** The pages of the Rourke records 2006 and 2009, corrected in the same way afterwards. */
-const ROURKE_FORM_PAGES = [
-  ...[1, 2, 3, 4].flatMap(guide => [`formrourke2006p${guide}.jsp`, `formrourke2009p${guide}.jsp`]), 'formrourke2009complete.jsp',
-];
-
-/** Every other form page that printed typed text without an encoder (#3050): 46 pages and prints. */
+/** Every other form page that printed typed text without an encoder (#3050): 38 pages and prints. */
 const REMAINING_FORM_PAGES = [
   'form2minwalk.jsp', 'formadfv2.jsp', 'formannualfemale.jsp', 'formannualfemaleV2.jsp', 'formannualmale.jsp',
   'formannualmaleV2.jsp', 'formBCAR2020Attachments.jsp', 'formBCAR2020pg1.jsp', 'formBCAR2020pg2.jsp', 'formBCAR2020pg3.jsp',
@@ -60,10 +55,9 @@ const REMAINING_FORM_PAGES = [
   'formgripstrength.jsp', 'formhomefalls.jsp', 'formimmunallergy.jsp', 'formintakeinfo.jsp', 'formInternetAccess.jsp',
   'formlabreqprint.jsp',
   'formlatelifeFDIdisability.jsp', 'formlatelifeFDIfunction.jsp', 'formmmse.jsp', 'formperimenopausal.jsp',
-  'formPositionHazard.jsp', 'formreceptionassessment.jsp', 'formrourke2017complete.jsp', 'formrourke2017p3.jsp',
-  'formrourke2017p4.jsp', 'formrourke2020complete.jsp', 'formRourke2020p3.jsp', 'formRourke2020p4.jsp',
+  'formPositionHazard.jsp', 'formreceptionassessment.jsp',
   'formSatisfactionScale.jsp', 'formselfadministered.jsp', 'formSelfAssessment.jsp', 'formselfefficacy.jsp',
-  'formselfmanagement.jsp', 'formtreatmentpref.jsp', 'graphHeadCirc.jsp', 'graphLengthWeight.jsp',
+  'formselfmanagement.jsp', 'formtreatmentpref.jsp',
 ];
 
 const ENCODER_FOR = {
@@ -244,7 +238,7 @@ function readsSavedValue(expr) {
   return /\bprops\s*\.\s*getProperty\s*\(/.test(expr);
 }
 
-/** True when an expression is already encoded. The date boxes of the older Rourke pages do it with UtilMisc.htmlEscape. */
+/** True when an expression is already encoded. Some older pages do it with UtilMisc.htmlEscape. */
 function isEncoded(expr) {
   return /^SafeEncode\.for[A-Za-z]+\(/.test(expr) || /\bEncode\.for[A-Za-z]+\(/.test(expr) || /^UtilMisc\.htmlEscape\(/.test(expr);
 }
@@ -425,6 +419,6 @@ function lineOf(src, index) {
 }
 
 module.exports = {
-  BC_LEGACY_FORM_PAGES, FORM_DIR, REMAINING_FORM_PAGES, ROURKE_FORM_PAGES, SAFE_ENCODE_IMPORT,
+  BC_LEGACY_FORM_PAGES, FORM_DIR, REMAINING_FORM_PAGES, SAFE_ENCODE_IMPORT,
   classify, ensureImport, isConstantTernary, lineOf, rewrite, scanOutputs,
 };

@@ -56,7 +56,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 @DisplayName("eForm template of the Rourke Baby Record")
 class EFormUtilTemplateRourkeUnitTest extends CarlosUnitTestBase {
 
-    /** The template block at the foot of Rourke-Baby-Record_April15_2016.html (release/rbr2014.zip). */
+    /** The template block at the foot of Rourke-Baby-Record_April15_2016.html (rbr2014.zip in the carlos-forms-rourke repository). */
     private static final String ROURKE_TEMPLATE = """
             <!--
             <template>

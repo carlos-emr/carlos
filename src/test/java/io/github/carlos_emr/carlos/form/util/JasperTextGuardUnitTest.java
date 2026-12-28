@@ -121,7 +121,7 @@ class JasperTextGuardUnitTest {
 
     /** A long text is replaced by its sign through the identifier of the box. A box that shares it would lose its own answer. */
     @ParameterizedTest
-    @CsvSource({"bcar2020/BCAR2020_pg, 6", "rourke2017/page, 4", "rourke2020/page, 4"})
+    @CsvSource({"bcar2020/BCAR2020_pg, 6"})
     void shouldGiveEveryTextBox_anIdentifierOfItsOwn(String form, int pages) throws Exception {
         for (int page = 1; page <= pages; page++) {
             var boxes = new ArrayList<UUID>();

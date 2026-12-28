@@ -56,15 +56,6 @@ Text files containing coordinate mappings for overlaying form data onto PDF temp
 - `bchp*.pdf`, `bchpPrintCfg*.txt` - BC Health Passport forms
 - `bclb*.pdf`, `bclbPrintCfg*.txt` - BC Lab forms
 
-#### Rourke Baby Records
-Multiple versions supporting evolving pediatric standards:
-- **2006 Version**: `rourke2006*.pdf`, `rourke2006printCfg*.txt`
-- **2009 Version**: `rourke2009.pdf`, `rourke2009printCfg*.txt`
-- **Growth Charts**: `GrowthChartRourke[Year][Gender]*.pdf/txt`
-  - Separate configurations for Boys/Girls
-  - Graphic configurations for chart rendering
-  - Multiple pages for different age ranges
-
 #### Growth Charts
 Standard CDC/WHO growth charts:
 - `growthChart[Boy|Girl]*.pdf` - Stature/weight charts
@@ -93,7 +84,7 @@ Standard CDC/WHO growth charts:
 - `fundal_graph.png` - Fundal height graph image
 
 ### Continuation sheets
-BC-AR 2020 and Rourke 2017 and 2020 use `/oscar/form/added-text.jrxml` for entries too long to fit at a readable size.
+BC-AR 2020 uses `/oscar/form/added-text.jrxml` for entries too long to fit at a readable size.
 A letter in the original box points to the complete entry on a sheet after the form. The sheet identifies the patient,
 the date of birth, the page and the matching letter.
 
@@ -101,17 +92,6 @@ the date of birth, the page and the matching letter.
 Modern form using Jasper Reports for PDF generation instead of text-based configurations.
 - `BCAR2020_pg[1-6].jrxml` - Jasper Reports XML templates
 - `BCAR2020_pg[1-6].png` - Form background images
-
-### `/rourke2017/` - Rourke Baby Record 2017 Version
-- `page[1-4].jrxml` - Jasper Reports templates for each page
-- `page[1-4].png` - Form preview images
-- `check.png`, `cross.png` - UI elements for form checkboxes
-
-### `/rourke2020/` - Rourke Baby Record 2020 Version
-Latest Rourke implementation with same structure as 2017:
-- `page[1-4].jrxml` - Jasper Reports templates
-- `page[1-4].png` - Form preview images
-- `check.png`, `cross.png` - Checkbox graphics
 
 ### `/dataFiles/` - Mental Health Form Data
 Mental health forms load dropdown options and standardized responses from
@@ -166,7 +146,8 @@ Forms maintain multiple versions because:
 1. **DO NOT DELETE** old form versions - they're needed to print historical patient records
 2. **Dynamic Loading**: Files are loaded by name at runtime, not compile time
 3. **Province-Specific**: Many forms are specific to BC (British Columbia) or ON (Ontario)
-4. **Medical Standards**: Forms follow specific medical standards (Rourke, WHO growth charts)
+4. **Licensed forms**: The Rourke Baby Record, its charts and its notes are licensed work. They come only with the
+   packages of [carlos-forms-rourke](https://github.com/carlos-emr/carlos-forms-rourke) and must not be added to CARLOS
 5. **Coordinate Precision**: Print configuration files contain precise pixel coordinates
 6. **Template Matching**: Each `.txt` file must match its corresponding `.pdf` template
 

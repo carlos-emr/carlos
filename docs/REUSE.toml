@@ -90,7 +90,6 @@ path = [
   "response-filter-lifecycle.md",
   "rest-*.md",
   "rich-text-letter-eform.md",
-  "rourke2020-pdf-fonts.md",
   "rx-*.md",
   "rx/**",
   "security-object-diagnostics.md",

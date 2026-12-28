@@ -4,11 +4,11 @@
 // Search ▸ Master Record ▸ E-Chart ▸ Forms menu ▸ <form> ▸ type ▸ Save (form/formname) ▸ the saved
 // record redisplayed in the same window ▸ a fresh E-Chart's saved-form entry ▸ Print.
 //
-// Table-driven over 25 forms (Rourke 2006 and the original Rourke, Letterhead, the 2003 Lab Req, ADFv2,
+// Table-driven over 25 forms (Growth 0-36m, the Growth Chart, Letterhead, the 2003 Lab Req, ADFv2,
 // ALPHA, CESD, CHF, Caregiver and its SF36, SF36, Cost Questionnaire, Falls History, HOME FAST, Grip
 // Strength, ImmunAllergies, Intake Information, both Late Life FDI forms, Position Hazard, Risk
 // Assessment, Self Efficacy, Self Management, Treatment Preference, Health Passport). The Patient Encounter
-// Worksheet, which only printed, was retired in #5089. Rourke 2020 and the growth charts are form-rourke2020-*.
+// Worksheet, which only printed, was retired in #5089. The Rourke records come only as form packages, with checks of their own.
 // British Columbia: the same flow over seven BC forms (BC-AR, BC-AR 2007, the Labour and Birth Summary and the
 // Birth Summary 2008, BC-INR, Chart Checklist, BC-NewBorn), claimed only by the form-catalog-smoke-bc* entries,
 // which run on a BC install. BC-AR 2012/2020 are form-bc-antenatal-record, BC-NewBorn 2008 form-bc-newborn.
@@ -76,13 +76,12 @@ const typed = (name, value) => ({ name, value });
  *          'popup' opens another; carries: the typed text must be in what is printed
  */
 const FORMS = [
-  { key: 'rourke2006', code: 'R06', title: 'Rourke Baby Record 2006', view: 'formrourke2006', table: 'formRourke2006',
-    prose: { name: 'p1_signature1w' }, fields: [check('p1_breastFeeding1w'), typed('c_length', '51.5')],
-    print: { kind: 'pdf', button: 'Print', where: 'popup' },
-    known: { keys: claims.ASSERTION_ONLY } },
-  { key: 'rourke', code: 'ROU', title: 'Rourke Baby Record', view: 'formrourke', table: 'formRourke',
-    prose: { name: 'c_birthRemarks' }, fields: [check('p1_breastFeeding1w'), typed('c_length', '51.5')],
-    print: { kind: 'window', button: 'Print' } },
+  { key: 'growth036', code: 'G36', title: 'Growth 0-36m', view: 'formGrowth0_36', table: 'formGrowth0_36',
+    prose: { name: 'comment_1', limit: 25 }, fields: [typed('length_1', '50.5'), typed('weight_1', '3.4')],
+    print: { kind: 'pdf', button: 'Print Growth', where: 'popup' } },
+  { key: 'growthchart', code: 'GRC', title: 'Growth Chart', view: 'formGrowthChart', table: 'formGrowthChart',
+    prose: { name: 'comment_1', limit: 25 }, fields: [typed('stature_1', '103.5'), typed('weight_1', '16.5')],
+    print: { kind: 'pdf', button: 'Print Growth', where: 'popup' } },
   { key: 'letterhead', code: 'LTR', title: 'Letterhead', view: 'formConsultant', table: 'formConsult',
     prose: { name: 'comments' }, fields: [typed('t_name', 'FAKE Referral Doc')],
     print: { kind: 'window', button: 'Print', confirm: false, carries: true },
@@ -192,8 +191,7 @@ function validatePin(env = process.env) {
  * cannot be found there. scripts/form-claims.test.js proves each literal equals the generated label, so the
  * table cannot drift from the wording below.
  */
-// Empty: findings 230 (ALPHA, #4590) and 232 (CESD, #4591) are fixed, as is 236 (Rourke 2006 and Mental Health
-// reopen, #4595).
+// Empty: findings 230 (ALPHA, #4590) and 232 (CESD, #4591) are fixed, as is 236 (Mental Health reopen, #4595).
 const PINNED = Object.freeze({});
 const CONCERN_STEP = Object.freeze({
   bare: 'opens for a patient whose address, phone and health-card columns are NULL',

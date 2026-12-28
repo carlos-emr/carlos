@@ -35,16 +35,13 @@ import org.junit.jupiter.params.provider.MethodSource;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Renders the Rourke 2017 and BCAR 2020 templates the way {@link FrmRourke2017Record#PrintJasperPdf}
- * and {@link FrmBCAR20202Action} do (default JasperReports context, record values as parameters,
- * an empty data source, the plain PDF exporter) and checks that patient identifiers print in
- * their own boxes with embedded bundled fonts.
+ * Renders the BCAR 2020 template the way {@link FrmBCAR20202Action} does (default JasperReports context,
+ * record values as parameters, an empty data source, the plain PDF exporter) and checks that patient
+ * identifiers print in their own boxes with embedded bundled fonts.
  *
- * <p>Both form families named no font, so before the CARLOS report font policy (issue #5046) they
- * measured text with the host's sans-serif face: on a host whose face has a tall line, Rourke 2017's
- * 16pt fields fitted nothing in their 22pt boxes, and on every host the PDF dropped characters
- * outside Cp1252. {@code scripts/check-report-fonts.sh} runs this class under such hosts. All values
- * are synthetic.
+ * <p>The form named no font, so before the CARLOS report font policy (issue #5046) it measured text with
+ * the host's sans-serif face, and the PDF dropped characters outside Cp1252.
+ * {@code scripts/check-report-fonts.sh} runs this class under hosts with other fonts. All values are synthetic.
  */
 @Tag("unit")
 @Tag("report")
@@ -53,14 +50,7 @@ class ClinicalFormJasperRenderingUnitTest {
     private static final String NAME = "FAKE-Nguyễn Łucja";
 
     static Stream<Arguments> forms() {
-        Map<String, String> rourke = Map.of("c_pName", NAME, "c_birthDate", "01/01/2026");
-        Map<String, String> rourkePage1 = new HashMap<>(rourke);
-        rourkePage1.putAll(Map.of("p1_date1w", "08/01/2026", "p1_ht1w", "51.2", "p1_wt1w", "3.5"));
         return Stream.of(
-                Arguments.of("/oscar/form/rourke2017/", "page1", rourkePage1),
-                Arguments.of("/oscar/form/rourke2017/", "page2", rourke),
-                Arguments.of("/oscar/form/rourke2017/", "page3", rourke),
-                Arguments.of("/oscar/form/rourke2017/", "page4", rourke),
                 Arguments.of("/oscar/form/bcar2020/", "BCAR2020_pg1", Map.of(
                         "t_patientSurname", "FAKE-Nguyễn", "t_patientGivenName", "Łucja",
                         "t_patientDOB", "2000/01/01", "t_patientHIN", "9876543210",

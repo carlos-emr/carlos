@@ -68,7 +68,6 @@ Files: .github/workflows/secret-scan.yml
        scripts/form-choice-history.test.js
        scripts/migration/o19/tests/test_rourke_2009.py
        scripts/native-chf-egfr.test.js
-       scripts/native-form-age.test.js
        scripts/native-form-browser/*
        scripts/native-form-expression.test.js
        scripts/native-form-integrity.test.js
@@ -81,22 +80,17 @@ Files: .github/workflows/secret-scan.yml
        scripts/native-forms-check/README.md
        scripts/native-forms-check/StoredForms.java
        scripts/native-forms/*
-       scripts/rourke-head-chart.test.js
        scripts/test-native-form-history-migrations.py
        src/main/java/io/github/carlos_emr/carlos/commn/dao/FormImportChecks.java
-       src/main/java/io/github/carlos_emr/carlos/commn/dao/forms/RourkeGrowthDao.java
        src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportEngineFormComposer.java
        src/main/java/io/github/carlos_emr/carlos/form/FormStorageUnavailableException.java
        src/main/java/io/github/carlos_emr/carlos/form/LegacyFormColumns.java
        src/main/java/io/github/carlos_emr/carlos/form/LegacyFormRefusal.java
        src/main/java/io/github/carlos_emr/carlos/form/LegacyPregnancyWeeks.java
-       src/main/java/io/github/carlos_emr/carlos/form/LegacyRourkeAge.java
        src/main/java/io/github/carlos_emr/carlos/form/LegacyRourkeRevision.java
        src/main/java/io/github/carlos_emr/carlos/form/NativeFormArchive.java
        src/main/java/io/github/carlos_emr/carlos/form/OriginalFormTable.java
        src/main/java/io/github/carlos_emr/carlos/form/Rourke2009ChoiceHistory.java
-       src/main/java/io/github/carlos_emr/carlos/form/RourkeDemographics.java
-       src/main/java/io/github/carlos_emr/carlos/form/RourkeLegacyDisplay.java
        src/main/java/io/github/carlos_emr/carlos/form/StaleFormRevisionException.java
        src/main/java/io/github/carlos_emr/carlos/form/engine/*
        src/main/java/io/github/carlos_emr/carlos/form/model/nativeforms/*
@@ -107,8 +101,6 @@ Files: .github/workflows/secret-scan.yml
        src/main/resources/native-forms/*
        src/main/resources/oscar/form/added-text.jrxml
        src/main/webapp/WEB-INF/jsp/form/engine/*
-       src/main/webapp/WEB-INF/tags/legacyGrowthGraphs.tag
-       src/main/webapp/WEB-INF/tags/legacyRourkeAge.tag
        src/main/webapp/css/native-form/*
        src/main/webapp/js/native-form/*
        src/main/webapp/share/javascript/forms/form-choice-history.js
@@ -123,16 +115,9 @@ Files: .github/workflows/secret-scan.yml
        src/test/java/io/github/carlos_emr/carlos/encounter/data/EctFormDataHistoryUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/BCAR2020FormSaveMariaDbIntegrationTest.java
        src/test/java/io/github/carlos_emr/carlos/form/BcNewbornSignaturesUnitTest.java
-       src/test/java/io/github/carlos_emr/carlos/form/Frm2ActionManualSaveUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/FrmConsultantSaveUnitTest.java
-       src/test/java/io/github/carlos_emr/carlos/form/FrmRourke2009EditorUnitTest.java
-       src/test/java/io/github/carlos_emr/carlos/form/FrmRourke2009GraphUnitTest.java
-       src/test/java/io/github/carlos_emr/carlos/form/FrmRourke2017EditorUnitTest.java
-       src/test/java/io/github/carlos_emr/carlos/form/FrmRourkeGrowthJourneyUnitTest.java
-       src/test/java/io/github/carlos_emr/carlos/form/FrmRourkePdfDelegationUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/LegacyFormRefusalUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/LegacyPregnancyWeeksUnitTest.java
-       src/test/java/io/github/carlos_emr/carlos/form/LegacyRourkeAgeUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/LegacyRourkeRevisionUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/NativeGraphAssetUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/NativeQuestionnaireJspRegressionUnitTest.java
@@ -141,20 +126,14 @@ Files: .github/workflows/secret-scan.yml
        src/test/java/io/github/carlos_emr/carlos/form/OriginalWritersMariaDbIntegrationTest.java
        src/test/java/io/github/carlos_emr/carlos/form/OriginalWritersPolicyUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/Rourke2009ChoiceHistoryIntegrationTest.java
-       src/test/java/io/github/carlos_emr/carlos/form/RourkeDemographicsUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/engine/*
        src/test/java/io/github/carlos_emr/carlos/form/model/LegacyRourkeRevisionIntegrationTest.java
        src/test/java/io/github/carlos_emr/carlos/form/model/Rourke2017ChoicesIntegrationTest.java
        src/test/java/io/github/carlos_emr/carlos/form/model/Rourke2017ChoicesUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmPDFServletNewbornUnitTest.java
-       src/test/java/io/github/carlos_emr/carlos/form/pdfservlet/GrowthChartWithheldUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/util/BcarPdfTest.java
        src/test/java/io/github/carlos_emr/carlos/form/util/BcarPdfTextFitUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/util/JasperTextGuardUnitTest.java
-       src/test/java/io/github/carlos_emr/carlos/form/util/Rourke2017PdfReportIntegrationTest.java
-       src/test/java/io/github/carlos_emr/carlos/form/util/RourkeJasperChoicesIntegrationTest.java
-       src/test/java/io/github/carlos_emr/carlos/form/util/RourkeTextSizeUnitTest.java
-       src/test/java/io/github/carlos_emr/carlos/form/util/RourkeVisitNotesIntegrationTest.java
        src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/view/HrmReportDisplay2ActionUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/integration/hrm/dao/HrmPollingDaoUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/integration/hrm/sftp/JschHrmSftpClientFactoryUnitTest.java
@@ -194,15 +173,11 @@ Comment:
  See scripts/migration/o19/fixtures/PROVENANCE.md for both fixtures.
 
 Files: src/main/java/io/github/carlos_emr/carlos/form/LegacyLabOrder.java
-       src/main/java/io/github/carlos_emr/carlos/form/RourkeGrowthHistory.java
-       src/main/java/io/github/carlos_emr/carlos/form/RourkeGrowthPages.java
        src/test/java/io/github/carlos_emr/carlos/commn/dao/FrmLabReqPreSetDaoIntegrationTest.java
-       src/test/java/io/github/carlos_emr/carlos/form/Frm2ActionJasperPageSelectionUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/Frm2ActionLabCoverageUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/FrmLabReqHistoryIntegrationTest.java
        src/test/java/io/github/carlos_emr/carlos/form/LabRequisitionPagesJspIntegrationTest.java
        src/test/java/io/github/carlos_emr/carlos/form/LegacyLabOrderUnitTest.java
-       src/test/java/io/github/carlos_emr/carlos/form/RourkeGrowthPagesUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmPDFServletLabCoverageUnitTest.java
 Copyright: 2026 CARLOS Contributors
 License: GPL-3+

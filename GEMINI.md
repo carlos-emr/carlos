@@ -440,7 +440,7 @@ private SomeManager someManager = SpringUtils.getBean(SomeManager.class);
 - **DrugRef**: Drug reference database integration
 
 **Medical Forms Integration**:
-- **Rourke Growth Charts**: Multiple versions (2006, 2009, 2017, 2020) for pediatric care
+- **Rourke Baby Record**: Editions 2000 to 2020, only as packages of the `carlos-forms-rourke` repository. The record is licensed work: never add its pages, charts, notes or wording here
 - **BCAR Forms**: British Columbia Antenatal Record for pregnancy care
 - **Mental Health Assessments**: Standardized clinical assessment forms
 - **Laboratory Requisitions**: Province-specific lab ordering forms
@@ -769,7 +769,7 @@ build-demo.sh           # filters the dev demo dataset to the live (pruned) sche
 **Development Database**:
 - Container: `db-connect` alias → MariaDB as root user
 - Port 3306 with health checks, 2G memory limit
-- Seeded with medical forms (Rourke charts, BCAR) and reference data
+- Seeded with medical forms (BCAR, growth charts) and reference data
 - **Default login**: username `carlosdoc`, password `carlos2026`, PIN `2026`
 
 ---

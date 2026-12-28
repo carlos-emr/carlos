@@ -520,9 +520,9 @@ const PROVINCE_DIFFERENCES = {
 
 /**
  * Objects compared although no check names them: finding 193 found the devcontainer granting doctor both Episodes objects
- * where the seeds deny them, and this keeps them aligned.
+ * where the seeds deny them, and this keeps them aligned. `_form` guards every chart form.
  */
-const PINNED_EXTRAS = ['_newCasemgmt.episode', '_episode'];
+const PINNED_EXTRAS = ['_newCasemgmt.episode', '_episode', '_form'];
 
 // ---------------------------------------------------------------------------------------------
 // Tests: replay machinery

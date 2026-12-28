@@ -24,11 +24,9 @@ import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.ClinicalFormDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormGrowth0To36Dao;
-import io.github.carlos_emr.carlos.commn.dao.forms.Rourke2017Dao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.form.engine.history.FormHistory;
-import io.github.carlos_emr.carlos.form.model.FormRourke2017;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
@@ -37,7 +35,6 @@ import jakarta.persistence.EntityManager;
 import jakarta.servlet.http.HttpServletRequest;
 import java.nio.file.Path;
 import java.sql.ResultSet;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
@@ -90,7 +87,7 @@ class OriginalFormSavedTextRoundTripJspIntegrationTest {
                      .managedClasses(type.entity()).property("hibernate.connection.datasource", database.source)
                      .createEntityManagerFactory()).orElse(null);
              var manager = factory == null ? null : factory.createEntityManager();
-             var server = server(database, mock(Rourke2017Dao.class), manager)) {
+             var server = server(database, manager)) {
             var record = new FrmRecordFactory().factory(form);
             var typed = typed(open(server, page, 0), textColumns(database, table));
             assertThat(typed).as("the text boxes of %s", page).containsKeys(boxes.split(" "));
@@ -106,39 +103,7 @@ class OriginalFormSavedTextRoundTripJspIntegrationTest {
         }
     }
 
-    /** The one original form that every new installation offers. */
-    @ParameterizedTest
-    @CsvSource({"formrourke2017p1.jsp, p1_signature1w", "formrourke2017p2.jsp, p2_signature2m", "formrourke2017p3.jsp, p3_signature9m",
-            "formrourke2017p4.jsp, p4_signature48m"})
-    void shouldKeepTheWholeText_whenAReopenedRourkePageIsSavedAgain(String page, String box) throws Exception {
-        var saved = new HashMap<Integer, FormRourke2017>();
-        var records = mock(Rourke2017Dao.class);
-        when(records.appendRevision(any(), any())).thenAnswer(call -> {
-            Properties posted = call.getArgument(1);
-            assertThat(LegacyRourkeRevision.identifier(posted.getProperty("formId"))).isEqualTo(saved.size());
-            FormRourke2017 revision = call.getArgument(0);
-            int id = saved.size() + 1;
-            revision.setId(id);
-            saved.put(id, revision);
-            return id;
-        });
-        when(records.find(anyInt())).thenAnswer(call -> saved.get(call.getArgument(0)));
-        try (var database = new BcFormTables("formRourke2017"); var server = server(database, records, null)) {
-            var record = new FrmRourke2017Record();
-            var typed = typed(openPart(server, page, record, 0), textColumns(database, "formRourke2017"));
-            assertThat(typed).as("the text boxes of %s", page).containsKey(box);
-
-            int first = record.saveFormRecord(answers(typed, 0));
-            var shown = shown(openPart(server, page, record, first), typed);
-            assertThat(shown).as("the boxes of the reopened page").isEqualTo(typed);
-
-            int second = record.saveFormRecord(answers(shown, first));
-            assertThat(second).isNotEqualTo(first);
-            assertThat(shown(openPart(server, page, record, second), typed)).as("the boxes after the second save").isEqualTo(typed);
-        }
-    }
-
-    private static JspRenderServer server(BcFormTables database, Rourke2017Dao rourke, EntityManager manager) throws Exception {
+    private static JspRenderServer server(BcFormTables database, EntityManager manager) throws Exception {
         var demographics = mock(DemographicManager.class);
         when(demographics.getDemographic(any(), anyInt())).thenReturn(patient());
         when(demographics.getDemographic(any(), any(Integer.class))).thenReturn(patient());
@@ -169,8 +134,7 @@ class OriginalFormSavedTextRoundTripJspIntegrationTest {
                 .bean(AllergyDao.class, allergies)
                 .bean(EncounterFormDao.class, mock(EncounterFormDao.class))
                 .bean(FormGrowth0To36Dao.class, mock(FormGrowth0To36Dao.class))
-                .bean(PropertyDao.class, settings)
-                .bean(Rourke2017Dao.class, rourke);
+                .bean(PropertyDao.class, settings);
         if (manager != null) {
             var dao = new ClinicalFormDao();
             ReflectionTestUtils.setField(dao, "entityManager", manager);
@@ -209,17 +173,6 @@ class OriginalFormSavedTextRoundTripJspIntegrationTest {
     private static Document open(JspRenderServer server, String page, int record) throws Exception {
         return server.request(PAGES + page).parameter("demographic_no", Integer.toString(PATIENT)).parameter("formId", Integer.toString(record))
                 .parameter("provider_no", "999998").render(OriginalFormSavedTextRoundTripJspIntegrationTest::signIn).assertOk().document();
-    }
-
-    /** The complete form opens the record and includes its four pages in one HTML form. */
-    private static Document openPart(JspRenderServer server, String page, FrmRourke2017Record record, int number) throws Exception {
-        var answers = record.getFormRecord(null, PATIENT, number);
-        return server.request(PAGES + page).parameter("demographic_no", Integer.toString(PATIENT)).parameter("formId", Integer.toString(number))
-                .render(request -> {
-                    signIn(request);
-                    request.setAttribute("frmProperties", answers);
-                    request.setAttribute("frmRecord", record);
-                }).assertOk().document();
     }
 
     /** @return the length of every text column by its name */
