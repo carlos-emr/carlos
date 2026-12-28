@@ -1158,7 +1158,9 @@ function renderRxStage() {
             onFailure(transport) {
                 checkboxRevertStatus(element);
                 if (transport?.status === 409) {
-                    refreshAfterProfileChange(drugId);
+                    // A version conflict may be an in-place change. Keep the pending
+                    // renewal and its Save warning until replacement is confirmed.
+                    refreshAfterProfileChange();
                     alert(jsMsg.longTermConflict);
                 } else reportRefusedRequest(transport);
             }

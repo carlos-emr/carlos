@@ -441,7 +441,7 @@ test('bulk staging removes only rendered renewals from the skip prompt and resto
     assert.match(page, /if \(!loading\) syncRenewals\(\)/);
 });
 
-test('long-term changes block a pending Save, refresh interactions and keep pending renewals only for successful in-place edits', () => {
+test('long-term changes block a pending Save, refresh interactions and retire a pending renewal only on confirmed replacement', () => {
     for (const [conflict, imported] of [[false, false], [false, true], [true, false], [true, true]]) {
         const state = startSave();
         const selectedReRxIDs = new Set([40, 50]);
@@ -463,7 +463,7 @@ test('long-term changes block a pending Save, refresh interactions and keep pend
         if (conflict) request.onFailure({status: 409});
         else request.onSuccess({responseText: '{"success":true}'});
         request.onComplete();
-        assert.deepEqual([...selectedReRxIDs], imported && !conflict ? [40, 50] : [50]);
+        assert.deepEqual([...selectedReRxIDs], conflict || imported ? [40, 50] : [50]);
         assert.equal(checks, 1);
         state.save();
         assert.equal(state.notice.dataset.state, 'waiting');
