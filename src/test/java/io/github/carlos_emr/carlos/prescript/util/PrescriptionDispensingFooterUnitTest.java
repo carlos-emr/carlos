@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.prescript.util;
 
+import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -55,6 +56,22 @@ class PrescriptionDispensingFooterUnitTest extends CarlosUnitTestBase {
         assertThat(PrescriptionDispensingFooter.isDispensingLine("  " + footer)).isTrue();
         assertThat(PrescriptionDispensingFooter.isDispensingLine("Take daily " + footer)).isFalse();
         assertThat(PrescriptionDispensingFooter.stripSummaryFooter("Take daily  " + footer)).isEqualTo("Take daily");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Qty:30 Repeats:0", "Repeats:0", "Qté/Mitte:30 Répétitions:1"})
+    void shouldKeepTheSubstitutionRestriction_whenRemovingDispensingFieldsFromAChartOutline(String footer) {
+        var rx = new RxPrescriptionData.Prescription(1, "999998", 1001);
+        rx.setNosubs(true);
+        rx.setSpecial("Synthetic X\nTake one daily\n" + footer);
+        String expected = "Synthetic X  Take one daily  SUBSTITUTION NOT ALLOWED";
+        assertThat(PrescriptionDispensingFooter.stripSummaryFooter(rx.getFullOutLine().replace(';', ' ')))
+                .isEqualTo(expected);
+
+        rx.setRefillQuantity(15);
+        rx.setRefillDuration(15);
+        assertThat(PrescriptionDispensingFooter.stripSummaryFooter(rx.getFullOutLine().replace(';', ' ')))
+                .isEqualTo(expected);
     }
 
     @Test

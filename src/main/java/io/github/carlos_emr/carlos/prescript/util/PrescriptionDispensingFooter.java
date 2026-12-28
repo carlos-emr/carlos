@@ -66,6 +66,8 @@ public final class PrescriptionDispensingFooter {
             WRITTEN_LABEL_FLAGS);
     private static final Pattern SUMMARY_REFILL = Pattern.compile(
             "(?:\\p{Nd}++|Unknown)(?:\\h++Duration\\h*+:\\h*+(?:\\p{Nd}++\\h++Days|Unknown))?+", WRITTEN_LABEL_FLAGS);
+    // Both chart views flatten the "; " line separator from Prescription.getFullOutLine() to two spaces.
+    private static final String SUMMARY_NO_SUBSTITUTION = "  SUBSTITUTION NOT ALLOWED";
 
     private PrescriptionDispensingFooter() {
     }
@@ -81,6 +83,17 @@ public final class PrescriptionDispensingFooter {
         if (text == null) {
             return "";
         }
+        String summary = withoutSummaryFooter(text);
+        // The generated substitution restriction follows the quantity and precedes any refill line.
+        // Keep it visible, and leave the same words in an authored line alone.
+        if (summary.endsWith(SUMMARY_NO_SUBSTITUTION)) {
+            String prescription = summary.substring(0, summary.length() - SUMMARY_NO_SUBSTITUTION.length());
+            return (withoutSummaryFooter(prescription) + SUMMARY_NO_SUBSTITUTION).trim();
+        }
+        return summary;
+    }
+
+    private static String withoutSummaryFooter(String text) {
         int start = summaryFooterStart(text);
         return (start < 0 ? text : text.substring(0, start)).trim();
     }
