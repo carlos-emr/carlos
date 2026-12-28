@@ -14,7 +14,7 @@ not require invented production credentials.
 | FHIR sender identity | `ws_endpoint_url_base` | Replace `https://127.0.0.1:8081/oscar` with the externally reachable, correctly named deployment URL/context. `SenderFactory` puts this value in sender metadata; it does not select an outbound FHIR destination. Validate recipient/destination configuration independently. |
 | DrugRef | `drugref_url`, `drugref.allow.insecure.http` | The default loopback URL continues to work. Use HTTPS for a remote instance. For a trusted internal HTTP service such as an isolated development bridge, see the [DrugRef configuration](drugref-service.md). Verify both a synthetic lookup and an interaction check. |
 | Ontario HCV | `hcv.type`, `hcv.service.url`, `hcv.service.user`, `hcv.service.pass`, `hcv.service.conformanceKey`, `hcv.service.id` | Online validation requires an explicit endpoint and the operator's enrollment settings. Check a sanctioned synthetic validation in the intended environment. |
-| Ontario MCEDT | `mcedt.enabled`, `mcedt.service.url`, `mcedt.service.user`, `mcedt.service.pass`, `mcedt.service.conformanceKey`, `mcedt.service.id`, `mcedt.service.designated.ids` | Use the enrolled service IDs and the correct HTTPS endpoint. Confirm mailbox settings before enabling automated downloads. |
+| Ontario MCEDT | `mcedt.mailbox.enabled`, `mcedt.service.url`, `mcedt.service.user`, `mcedt.service.pass`, `mcedt.service.conformanceKey`, `mcedt.service.id`, `mcedt.service.designated.ids` | Use the enrolled service IDs and the correct HTTPS endpoint. The mailbox setting selects the manual interface (`false`) or automated mailbox (`true`) in the admin menu. Neither value disables MCEDT service calls. The legacy `mcedt.enabled` setting is unused. |
 | HCV and MCEDT signing | `hcv.service.clientKeystore.properties`, `hcv.keystore.user`, `hcv.keystore.pass`, `mcedt.service.clientKeystore.properties`, `mcedt.keystore.user`, `mcedt.keystore.pass` | Set each enabled service's absolute path to its readable keystore properties file. Check the corresponding keystore user, password, alias, certificate chain and expiry. Verify each service independently with an approved synthetic request. |
 | SMART clients | Registered client ID and authentication method | Match the stored client ID exactly, including case. For `client_secret_basic`, check the full encoded Authorization value as described below. |
 
@@ -26,6 +26,14 @@ inherit the old `/var/lib/hcv/clientKeystore.properties` or
 property explicitly. The bundled HCV conformance URL and example credentials
 have been cleared. Signing keys are loaded on first use, so a successful startup
 does not confirm that either integration works.
+
+Review `login_local_ip` after carrying forward clinic settings. Addresses now
+match exactly, by CIDR, or by whole address groups. For example, a clinic
+that intends to include the IPv6 network `fd12:3456::/32` should specify that
+CIDR or the prefix `fd12:3456:`. The old text fragment `fd12:3456` no longer
+matches, and `fd12:3456::` matches one address. Confirm the intended network
+with the clinic and test both browser and SOAP sign-in. This setting affects
+which PIN policy applies and whether failed logins count toward lockout.
 
 Existing non-loopback DrugRef URLs using HTTP, including
 `http://drugref:8080/drugref2/DrugrefService`, require migration to HTTPS or
