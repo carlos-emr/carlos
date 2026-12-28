@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/PMmodule/model/SecUserRole.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 60,
+    "executableLines": 67,
     "lines": 55.0,
     "instructions": 43.27,
     "branches": 14.29,
-    "sourceBlob": "31a67d184d0bf7aee66bf2d01e7bca1455657ca9"
+    "sourceBlob": "122ee2f3eec6296c3cc1f1b0314851004693fb0a"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "41a12f87db8aca9a8704e778f17fc9bf1bc0d2e049212e381f85c428df5f9ccc"
 }

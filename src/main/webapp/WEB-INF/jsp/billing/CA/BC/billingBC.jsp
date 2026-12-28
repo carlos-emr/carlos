@@ -397,7 +397,7 @@
             src="${pageContext.servletContext.contextPath}/share/calendar/calendar-setup.js"></script>
     <script type="text/javascript" src="${pageContext.servletContext.contextPath}/share/javascript/carlos-ajax.js"></script>
     <script type="text/javascript" src="${pageContext.servletContext.contextPath}/share/javascript/Oscar.js"></script>
-    <script type="text/javascript" src="${pageContext.servletContext.contextPath}/share/javascript/boxover.js"></script>
+    <script type="text/javascript" src="${pageContext.servletContext.contextPath}/share/javascript/carlos-tooltip.js"></script>
     <script type="text/javascript" src="${pageContext.servletContext.contextPath}/js/dxJSONCodeSearch.js"></script>
     <script type="text/javascript"
             src="${pageContext.servletContext.contextPath}/library/jquery/jquery.validate-1.21.0.min.js"></script>

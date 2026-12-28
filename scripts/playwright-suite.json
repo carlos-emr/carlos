@@ -9195,7 +9195,7 @@
       ],
       "timeoutSec": 180,
       "env": [],
-      "notes": "Regression #4141: the static colour picker retains its opener, renders the palette and returns the selected colour to Manage Code Styles.",
+      "notes": "Manage Code Styles uses native HTML5 <input type=\"color\"> swatches (#colorSwatch, #backgroundColorSwatch) instead of the retired admin/picker.html popup and updates #color, #background-color, and #styleText.",
       "fixtures": "Read-only (opens Administration \u25b8 Billing \u25b8 Manage Code Styles; saves nothing)."
     },
     {

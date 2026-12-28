@@ -60,6 +60,8 @@ src/*/java/*/util/UtilDateUtilities.java
 src/*/java/*/utility/*
 
 # Wiring, schemas, dependencies and the installed runtime exercised by CDS.
+# The CDS fresh-authorization advisor bypasses the DAO caches for live access checks.
+src/*/java/*/config/*Cache*.java
 src/*/java/*/config/ServiceBoundaryAdvisor*.java
 src/main/resources/spring*
 src/main/resources/struts*

@@ -94,6 +94,18 @@ Request-time enforcement:
 
 Out-of-band database modifications (direct SQL updates or `carlos-ctl`) take effect on already-issued sessions and tokens within at most **30 seconds** as cache entries expire.
 
+## Authorization lookups
+
+HTTP requests reuse role assignments, role definitions, object privileges and provider
+summaries only within the request. A subsequent request reads the database again.
+CDS fresh authorization checks bypass these caches even within a request.
+
+Background authorization lookups have zero shared lifetime by default. Only a clinic
+running one application JVM against its database may enable reuse for up to 30 seconds
+with the JVM option `-Dcarlos.cache.singleNodeAuthorization=true`. Invalidation is local
+to that JVM. Remove the option and restart before adding another node or starting an
+overlapping deployment. This setting does not provide session replication.
+
 ## Single-Node Session Registry & Persistence
 
 `UserSessionManagerImpl` tracks active `HttpSession` references in an in-process `ConcurrentHashMap`. CARLOS is deployed as a single JVM per clinic with Tomcat session persistence disabled (`<Manager pathname=""/>` in `context.xml`). Multi-node deployments would require a shared session store. `OscarSessionListener#sessionDestroyed` isolates each cleanup step so database errors releasing note locks cannot prevent in-process registry removal, and `UserSessionManagerImpl#purgeInvalidSessions` probes `HttpSession#getCreationTime()` (per the Jakarta Servlet specification) rather than `getId()`.

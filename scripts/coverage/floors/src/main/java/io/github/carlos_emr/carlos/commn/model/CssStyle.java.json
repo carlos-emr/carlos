@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/CssStyle.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 13,
+    "executableLines": 21,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "dc47f42d02fa0f4ed3dbda75142143e10b8c7fe9"
+    "sourceBlob": "015e4f57262262dce938125c32dfcd57f0f74101"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "41a12f87db8aca9a8704e778f17fc9bf1bc0d2e049212e381f85c428df5f9ccc"
 }

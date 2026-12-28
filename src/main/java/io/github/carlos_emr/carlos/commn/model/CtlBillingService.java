@@ -134,5 +134,26 @@ public class CtlBillingService extends AbstractModel<Integer> {
         this.serviceOrder = serviceOrder;
     }
 
+    /**
+     * Returns a detached copy of {@code source}, or {@code null} when {@code source} is {@code null}.
+     *
+     * @param source CtlBillingService entity to copy, may be {@code null}
+     * @return CtlBillingService detached copy, or {@code null}
+     */
+    public static CtlBillingService copyOf(CtlBillingService source) {
+        if (source == null) {
+            return null;
+        }
+        CtlBillingService copy = new CtlBillingService();
+        copy.id = source.id;
+        copy.serviceTypeName = source.serviceTypeName;
+        copy.serviceType = source.serviceType;
+        copy.serviceCode = source.serviceCode;
+        copy.serviceGroupName = source.serviceGroupName;
+        copy.serviceGroup = source.serviceGroup;
+        copy.status = source.status;
+        copy.serviceOrder = source.serviceOrder;
+        return copy;
+    }
 
 }

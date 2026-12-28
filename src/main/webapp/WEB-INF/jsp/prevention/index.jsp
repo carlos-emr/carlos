@@ -1023,7 +1023,8 @@
                                 %>
 
                                 <div class="preventionProcedure" onclick="<%=onClickCode%>"
-                                     data-boxover="fade=[on] header=[<%= SafeEncode.forTooltipText((String)hdata.get("age")) %> -- Date:<%= SafeEncode.forTooltipText((String)hdata.get("prevention_date_no_time")) %>] body=[<% if (!vaccineName.isEmpty()) { %><fmt:message key="oscarprevention.addpreventiondata.name"/> <%= SafeEncode.forTooltipText(vaccineName) %>&lt;br/&gt;<% } %><%= SafeEncode.forTooltipText((String)hExt.get("comments")) %>&lt;br/&gt;Administered By: <%= SafeEncode.forTooltipText((String)hdata.get("provider_name")) %>]">
+                                     data-carlos-tooltip-header="<%= SafeEncode.forHtmlAttribute((String)hdata.get("age")) %> -- Date:<%= SafeEncode.forHtmlAttribute((String)hdata.get("prevention_date_no_time")) %>"
+                                     data-carlos-tooltip-body="<% if (!vaccineName.isEmpty()) { %><fmt:message key="oscarprevention.addpreventiondata.name"/> <%= SafeEncode.forHtmlAttribute(vaccineName) %>&#10;<% } %><%= SafeEncode.forHtmlAttribute((String)hExt.get("comments")) %>&#10;Administered By: <%= SafeEncode.forHtmlAttribute((String)hdata.get("provider_name")) %>">
 
 
                                     <p <%=r(hdata.get("refused"),result)%> >
@@ -1126,7 +1127,8 @@
                                         %>
                                         <div class="preventionProcedure"
                                              onclick="javascript:popup(600,900,'<%=request.getContextPath()%>/prevention/ViewAddPreventionData?id=<carlos:encode value='<%= hdata.get("id") %>' context="javaScriptAttribute"/>&amp;demographic_no=<carlos:encode value='<%= demographic_no %>' context="javaScriptAttribute"/>','addPreventionData')"
-                                             data-boxover="fade=[on] header=[<%= SafeEncode.forTooltipText((String)hdata.get("age")) %> -- Date:<%= SafeEncode.forTooltipText((String)hdata.get("prevention_date_no_time")) %>] body=[<% if (!vaccineName.isEmpty()) { %><fmt:message key="oscarprevention.addpreventiondata.name"/> <%= SafeEncode.forTooltipText(vaccineName) %>&lt;br/&gt;<% } %><%= SafeEncode.forTooltipText((String)hExt.get("comments")) %>&lt;br/&gt;Administered By: <%= SafeEncode.forTooltipText((String)hdata.get("provider_name")) %>]">
+                                             data-carlos-tooltip-header="<%= SafeEncode.forHtmlAttribute((String)hdata.get("age")) %> -- Date:<%= SafeEncode.forHtmlAttribute((String)hdata.get("prevention_date_no_time")) %>"
+                                             data-carlos-tooltip-body="<% if (!vaccineName.isEmpty()) { %><fmt:message key="oscarprevention.addpreventiondata.name"/> <%= SafeEncode.forHtmlAttribute(vaccineName) %>&#10;<% } %><%= SafeEncode.forHtmlAttribute((String)hExt.get("comments")) %>&#10;Administered By: <%= SafeEncode.forHtmlAttribute((String)hdata.get("provider_name")) %>">
                                             <p <%=r(hdata.get("refused"), result)%>><% if ("OtherA".equals(prevName) && !vaccineName.isEmpty()) { %><fmt:message key="oscarprevention.addpreventiondata.name"/> <carlos:encode value='<%= vaccineName %>' context="html"/><br/><% } %>Age: <carlos:encode value='<%= hdata.get("age") != null ? String.valueOf(hdata.get("age")) : "" %>' context="html"/> <br/>
                                                 <!--<%=refused(hdata.get("refused"))%>-->
                                                 Date: <carlos:encode value='<%= (String)hdata.get("prevention_date_no_time") %>' context="html"/>
@@ -1273,7 +1275,7 @@
         </tr>
     </table>
 
-    <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/boxover.js"></script>
+    <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/carlos-tooltip.js"></script>
 
     <script type="text/javascript">
 

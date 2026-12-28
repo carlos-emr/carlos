@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/DiagnosticCodeDaoImpl.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 62,
-    "lines": 46.77,
-    "instructions": 44.4,
-    "branches": 33.33,
-    "sourceBlob": "5b7e9cd55bdb778aa5064e9acd4308ffb0060db4"
+    "executableLines": 117,
+    "lines": 55.55555555555556,
+    "instructions": 47.504621072088725,
+    "branches": 50.0,
+    "sourceBlob": "20d6dff7ad6363106560a00d9e55031807de6e6f"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "41a12f87db8aca9a8704e778f17fc9bf1bc0d2e049212e381f85c428df5f9ccc"
 }
