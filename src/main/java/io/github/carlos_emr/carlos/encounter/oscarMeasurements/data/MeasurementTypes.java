@@ -32,7 +32,10 @@ package io.github.carlos_emr.carlos.encounter.oscarMeasurements.data;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.ReentrantLock;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
@@ -53,20 +56,17 @@ public class MeasurementTypes {
 
     private static Logger log = MiscUtils.getLogger();
 
-    // Creation and refresh use separate monitors, as the former class and instance monitors did:
-    // once the first catalog is published, getInstance() never waits for a refresh's database reads.
-    private static final Object INSTANCE_LOCK = new Object();
-    private static MeasurementTypes measurementTypes;
+    private static final MeasurementTypes INSTANCE = new MeasurementTypes();
 
     private record Catalog(Map<String, EctMeasurementTypesBean> byId,
-                           Map<String, EctMeasurementTypesBean> byType) { }
+                           Map<String, EctMeasurementTypesBean> byType, boolean stale) { }
 
     // Readers see one complete catalog while a reload builds its replacement.
-    private final AtomicReference<Catalog> catalog = new AtomicReference<>(
-            new Catalog(Collections.emptyMap(), Collections.emptyMap()));
+    private final AtomicReference<Catalog> catalog = new AtomicReference<>();
 
     // Serializes refreshes of this catalog only.
-    private final Object reloadLock = new Object();
+    private final ReentrantLock reloadLock = new ReentrantLock();
+    private Long retryAfterNanos; // Guarded by reloadLock.
 
     /**
      * Creates a new instance of MeasurementTypes
@@ -74,28 +74,66 @@ public class MeasurementTypes {
     private MeasurementTypes() {
     }
 
+    /**
+     * Prepare the catalog for a handler that can read a single row instead.
+     * Once published, the catalog stays available even during a failed refresh.
+     */
+    public boolean shouldUseDirectLookup() {
+        return currentCatalog(true) == null;
+    }
+
     public EctMeasurementTypesBean getByType(String type) {
-        return catalog.get().byType().get(type);
+        return currentCatalog(false).byType().get(type);
+    }
+
+    /** A missed lookup may be a newly saved type if the last refresh failed. */
+    public boolean isStale() {
+        return currentCatalog(false).stale();
     }
 
     public EctMeasurementTypesBean getById(String type) {
-        return catalog.get().byId().get(type);
+        return currentCatalog(false).byId().get(type);
+    }
+
+    /** Returns the shared registry. Post-write refreshes need no preliminary database read. */
+    public static MeasurementTypes getInstance() {
+        return INSTANCE;
     }
 
     /**
-     * Returns the shared catalog, loading it on first use. Callers that arrive during that first
-     * load wait for the complete catalog; later callers never wait for a {@link #reInit()} in
-     * progress and read the last complete catalog until its replacement is published.
-     *
-     * @return MeasurementTypes the shared catalog
+     * Load on the first lookup. Explicit catalog reads may retry immediately.
+     * Once initialized, readers never queue behind a refresh.
      */
-    public static MeasurementTypes getInstance() {
-        synchronized (INSTANCE_LOCK) {
-            if (measurementTypes == null) {
-                measurementTypes = new MeasurementTypes();
-                measurementTypes.reInit();
+    private Catalog currentCatalog(boolean allowDirectLookup) {
+        Catalog current = catalog.get();
+        if (current != null) {
+            // A failed post-write refresh must not leave every entry on per-row
+            // database reads forever. Only one reader retries, and none queue.
+            if (current.stale() && reloadLock.tryLock()) {
+                try {
+                    if (catalog.get() == current && !retryPending()) {
+                        refresh();
+                    }
+                    return catalog.get();
+                } finally {
+                    reloadLock.unlock();
+                }
             }
-            return measurementTypes;
+            return current;
+        }
+        reloadLock.lock();
+        try {
+            current = catalog.get();
+            if (current == null) {
+                // A waiting chart must observe a failed load by the preceding reader.
+                if (allowDirectLookup && retryPending()) {
+                    return null;
+                }
+                current = reload();
+            }
+            return current;
+        } finally {
+            reloadLock.unlock();
         }
     }
 
@@ -104,28 +142,68 @@ public class MeasurementTypes {
      * time; if one fails, readers keep the previous complete catalog.
      */
     public void reInit() {
-        synchronized (reloadLock) {
-            try {
-                Map<String, EctMeasurementTypesBean> byId = new HashMap<>();
-                Map<String, EctMeasurementTypesBean> byType = new HashMap<>();
-                MeasurementTypeDao mtDao = SpringUtils.getBean(MeasurementTypeDao.class);
-                ValidationsDao vDao = SpringUtils.getBean(ValidationsDao.class);
+        reloadLock.lock();
+        try {
+            refresh();
+        } finally {
+            reloadLock.unlock();
+        }
+    }
 
-                for (MeasurementType t : mtDao.findAll()) {
-                    EctMeasurementTypesBean ret = new EctMeasurementTypesBean(t.getId(), t.getType(), t.getTypeDisplayName(), t.getTypeDescription(), t.getMeasuringInstruction(), t.getValidation());
+    private void refresh() {
+        try {
+            reload();
+        } catch (RuntimeException failure) {
+            Catalog previous = catalog.get();
+            if (previous != null && !previous.stale()) {
+                catalog.set(new Catalog(previous.byId(), previous.byType(), true));
+            }
+            log.warn("Unable to refresh measurement types ({})", failure.getClass().getSimpleName());
+        }
+    }
 
-                    Validations v = vDao.find(ConversionUtils.fromIntString(t.getValidation()));
-                    if (v != null) {
-                        ret.setValidationName(v.getName());
-                    }
-                    byId.put(t.getId().toString(), ret);
-                    byType.put(t.getType(), ret);
+    private Catalog reload() {
+        try {
+            Catalog replacement = loadCatalog();
+            catalog.set(replacement);
+            retryAfterNanos = null;
+            return replacement;
+        } catch (RuntimeException failure) {
+            retryAfterNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            throw failure;
+        }
+    }
 
-                }
-                catalog.set(new Catalog(Collections.unmodifiableMap(byId), Collections.unmodifiableMap(byType)));
-            } catch (Exception e) {
-                log.warn("Unable to refresh measurement types ({})", e.getClass().getSimpleName());
+    private boolean retryPending() {
+        return retryAfterNanos != null && System.nanoTime() - retryAfterNanos < 0;
+    }
+
+    private static Catalog loadCatalog() {
+        Map<String, EctMeasurementTypesBean> byId = new HashMap<>();
+        Map<String, EctMeasurementTypesBean> byType = new HashMap<>();
+        MeasurementTypeDao mtDao = SpringUtils.getBean(MeasurementTypeDao.class);
+        ValidationsDao vDao = SpringUtils.getBean(ValidationsDao.class);
+
+        List<MeasurementType> allTypes = mtDao.findAll();
+        Map<Integer, String> validationNamesById = new HashMap<>();
+        for (Validations validation : vDao.findAll()) {
+            if (validation != null && validation.getId() != null) {
+                validationNamesById.put(validation.getId(), validation.getName());
             }
         }
+
+        for (MeasurementType t : allTypes) {
+            EctMeasurementTypesBean ret = new EctMeasurementTypesBean(t.getId(), t.getType(), t.getTypeDisplayName(), t.getTypeDescription(), t.getMeasuringInstruction(), t.getValidation());
+
+            String validationName = validationNamesById.get(ConversionUtils.fromIntString(t.getValidation()));
+            if (validationName != null) {
+                ret.setValidationName(validationName);
+            }
+            byId.put(t.getId().toString(), ret);
+            // The DAO sorts by type only. Match the single-type lookup for
+            // codes with multiple instructions, regardless of the order of ties.
+            byType.merge(t.getType(), ret, (first, next) -> first.getId() > next.getId() ? first : next);
+        }
+        return new Catalog(Collections.unmodifiableMap(byId), Collections.unmodifiableMap(byType), false);
     }
 }

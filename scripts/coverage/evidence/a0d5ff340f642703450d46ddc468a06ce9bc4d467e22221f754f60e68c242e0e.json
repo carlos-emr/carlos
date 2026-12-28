@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "fd0c6d2ba666186b3e935f532e1195ebf74f4bd0",
+  "comparisonSha256": "5574a050c043e047ff9d0864d084e136b60180bbf53e0bd34e976d8fa69e0156",
+  "baselineCommit": "0f5f161046e98f93fbe79358f7bfb9a2064dda2d",
+  "baselineSourceTree": "fd0c6d2ba666186b3e935f532e1195ebf74f4bd0",
+  "baselineReportSha256": "9307b1170836a85ec3856fe4b1ef72e6e79ce7df6a5c9a26b0d0ef26019e0a17",
+  "baselineLane": "JDK 25 focused Maven unit and integration tests for PR 7535 review fixes",
+  "baselineTests": {
+    "tests": 301,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/Hl7textResultsData.java": {
+      "lines": 63.68286445012788,
+      "instructions": 56.81341719077568,
+      "branches": 49.76525821596244,
+      "executableLines": 391,
+      "sourceBlob": "30c06e97f482e5921325a45e706eaef3a91785be"
+    }
+  }
+}

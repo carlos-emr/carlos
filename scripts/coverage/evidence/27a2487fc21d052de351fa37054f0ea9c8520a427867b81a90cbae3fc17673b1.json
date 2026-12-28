@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "fca34e8758ec64bbb12ead7a6b011b5c3c53df15",
+  "comparisonSha256": "25d325178687a283dde919ec7020e1c10e1acea21ccd982d58cef90bb9c3adba",
+  "baselineCommit": "97529359aad6dbdae1168c644969014f70ee46e1",
+  "baselineSourceTree": "fca34e8758ec64bbb12ead7a6b011b5c3c53df15",
+  "baselineReportSha256": "a9a65049929a2af03b43d46ddd62563c116e6ed1c35e7d734b364759ffc51537",
+  "baselineLane": "JDK 25 focused Maven unit and integration tests for PR 7535 review fixes",
+  "baselineTests": {
+    "tests": 319,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/ManageFlowsheetsUpload2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 14,
+      "sourceBlob": "97b7a850e730caced4fc7636f258d34534efb4fa"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/MeasurementTemplateFlowSheetConfig.java": {
+      "lines": 97.03947368421052,
+      "instructions": 97.64263751281175,
+      "branches": 85.75129533678756,
+      "executableLines": 608,
+      "sourceBlob": "f3b228a02c325e5d3f72ff53a33fa41769bfbd2a"
+    }
+  }
+}

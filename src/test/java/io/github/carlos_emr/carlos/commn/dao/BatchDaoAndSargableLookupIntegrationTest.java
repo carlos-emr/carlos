@@ -228,6 +228,7 @@ class BatchDaoAndSargableLookupIntegrationTest extends CarlosTestBase {
         saveFlowsheet(storedName, false);
         saveFlowsheet("FakeA", true);
         saveFlowsheet("FakeB", true);
+        saveFlowsheet("FakeB", false);
         saveFlowsheet("FakeC", false);
         flowsheetDao.flush();
         entityManager.clear();
@@ -238,6 +239,12 @@ class BatchDaoAndSargableLookupIntegrationTest extends CarlosTestBase {
         }
         names.add("FakeC");
         assertThat(flowsheetDao.findDisabledNames(names)).containsExactlyInAnyOrder("FakeA", "FakeC");
+        assertThat(flowsheetDao.findSettingIds(names)).containsExactlyInAnyOrderEntriesOf(Map.of(
+                "FakeA", flowsheetDao.findByName("FakeA").getId(),
+                "FakeB", flowsheetDao.findByName("FakeB").getId(),
+                "FakeC", flowsheetDao.findByName("FakeC").getId()));
+        assertThat(flowsheetDao.findByName("FakeA").isEnabled()).isFalse();
+        assertThat(flowsheetDao.findByName("FakeB").isEnabled()).isTrue();
     }
 
     private void saveFlowsheet(String name, boolean enabled) {

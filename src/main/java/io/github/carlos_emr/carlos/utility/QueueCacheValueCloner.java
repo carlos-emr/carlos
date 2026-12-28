@@ -27,6 +27,13 @@
 
 package io.github.carlos_emr.carlos.utility;
 
+/**
+ * Clones values stored in or retrieved from a {@link QueueCache}.
+ *
+ * <p>Each cache serializes calls to its cloner under its reentrant write lock.</p>
+ *
+ * @param <V> the cached value type
+ */
 public interface QueueCacheValueCloner<V> {
     V cloneBean(V var1);
 }

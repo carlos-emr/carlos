@@ -24,6 +24,8 @@ package io.github.carlos_emr.carlos.app.security;
 
 import io.github.carlos_emr.carlos.admin.web.ManageFlowsheetsUpload2Action;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementCSSLocationDao;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.UploadResult;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctAddMeasurementStyleSheet2Action;
 import io.github.carlos_emr.carlos.form.pageUtil.FrmXmlUpload2Action;
@@ -40,6 +42,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -54,6 +58,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @DisplayName("upload action callback validation")
@@ -182,6 +187,43 @@ class UploadActionCallbackValidationUnitTest extends CarlosUnitTestBase {
         assertThat(request.getSession().getAttribute("flashError"))
                 .isEqualTo(PathValidationUtils.INVALID_FILENAME_MESSAGE);
         assertThat(response.getRedirectedUrl()).isEqualTo("ManageFlowsheets");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"invalid", "save failed", "refresh failed", "unverified", "success"})
+    void shouldDistinguishACommittedUploadFromARejectedWrite_whenRefreshingFlowsheets(String outcome) throws Exception {
+        String xml = "<flowsheet name='FAKE'/>";
+        Path upload = Files.writeString(tempDir.resolve("test.xml"), xml);
+        var request = (MockHttpServletRequest) ServletActionContext.getRequest();
+        request.setMethod("POST");
+        when(securityInfoManager.hasPrivilege(any(), eq("_admin.flowsheet"), eq("w"), isNull())).thenReturn(true);
+        var config = mock(MeasurementTemplateFlowSheetConfig.class);
+        if ("save failed".equals(outcome)) {
+            when(config.saveUpload(xml)).thenThrow(new org.springframework.dao.QueryTimeoutException("FAKE timeout"));
+        } else {
+            when(config.saveUpload(xml)).thenReturn(switch (outcome) {
+                case "invalid" -> UploadResult.INVALID;
+                case "unverified" -> UploadResult.STORAGE_MISMATCH;
+                case "refresh failed" -> UploadResult.REFRESH_PENDING;
+                default -> UploadResult.SAVED;
+            });
+        }
+        try (var registry = mockStatic(MeasurementTemplateFlowSheetConfig.class)) {
+            registry.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(config);
+            var action = new ManageFlowsheetsUpload2Action();
+            action.withUploadedFiles(List.of(uploadedFile(upload.toFile(), "test.xml", "application/xml")));
+            assertThat(action.execute()).isEqualTo("none");
+        }
+
+        verify(config).saveUpload(xml);
+        var message = (String) request.getSession().getAttribute("flashError");
+        switch (outcome) {
+            case "invalid" -> assertThat(message).contains("invalid flowsheet definition");
+            case "save failed" -> assertThat(message).startsWith("Flowsheet upload failed");
+            case "unverified" -> assertThat(message).contains("could not be verified").doesNotContain("retry");
+            case "refresh failed" -> assertThat(message).contains("saved", "retry").doesNotContain("FAKE");
+            default -> assertThat(message).isNull();
+        }
     }
 
     private static UploadedFile uploadedFile(Object content, String originalName, String contentType) {

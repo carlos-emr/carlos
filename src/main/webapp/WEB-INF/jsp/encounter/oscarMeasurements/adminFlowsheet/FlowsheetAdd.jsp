@@ -144,7 +144,8 @@
                 jQuery.post('<%=request.getContextPath()%>/admin/Flowsheet?method=addNewFlowsheet',
                     jQuery('#theForm').serialize(),
                     function (data) {
-                        location.href = '<%=request.getContextPath()%>/encounter/oscarMeasurements/adminFlowsheet/ViewFlowsheetManager';
+                        const pending = data.refreshPending ? '?refreshPending=1' : '';
+                        location.href = '<%=request.getContextPath()%>/encounter/oscarMeasurements/adminFlowsheet/ViewFlowsheetManager' + pending;
                     }).fail(function () {
                         document.getElementById('save-error').hidden = false;
                     });

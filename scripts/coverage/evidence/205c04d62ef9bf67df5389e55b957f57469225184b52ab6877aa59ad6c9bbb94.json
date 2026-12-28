@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "40509ed4e21c283db52504984f9019fbc985c10f",
+  "comparisonSha256": "ddeedc2ff72a65b9b71058cd82b20e37bafe44c6a70ac86856565e359b70660f",
+  "baselineCommit": "373eceae38c5bd4ce0c72f3d5e9ad45ed11e10ad",
+  "baselineSourceTree": "40509ed4e21c283db52504984f9019fbc985c10f",
+  "baselineReportSha256": "296f7962056622d352b104d639114d233aa20ac2d69a77292e0be7ddd662bbfd",
+  "baselineLane": "Focused JDK 25 Maven flowsheet, principal lookup, REST, H2 DAO and JSP tests (PR 7535)",
+  "baselineTests": {
+    "tests": 222,
+    "errors": 0,
+    "failures": 0,
+    "skipped": 0
+  },
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/MeasurementTemplateFlowSheetConfig.java": {
+      "lines": 86.84807256235828,
+      "instructions": 87.62352941176471,
+      "branches": 82.26950354609929,
+      "executableLines": 441,
+      "sourceBlob": "b9716b50f6dbee8ea5ad396d64373ce72a58344b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/LoggedInInfo.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 12,
+      "sourceBlob": "ddfadd7bd3f5a39034c5b2977bce28d6f43ab375"
+    }
+  }
+}

@@ -43,6 +43,8 @@ import io.github.carlos_emr.carlos.encounter.pageUtil.NavBarDisplayDAO;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlFormat;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -50,6 +52,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.Vector;
@@ -70,6 +73,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -248,6 +252,27 @@ class UserCreatedFlowsheetScopeUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldUseTheNextScope_whenThePatientDefinitionCannotBeReadDuringAChartLookup() {
+        forPatient(add("fpat", FlowSheetUserCreated.SCOPE_PATIENT, "builtin", content("Patient", "WT")), PATIENT);
+        forProvider(add("fprv", FlowSheetUserCreated.SCOPE_PROVIDER, "builtin", content("Provider", "A1C")), PROVIDER);
+        configuration.loadFlowsheets();
+
+        importMeasurementTypes.close();
+        importMeasurementTypes = mockConstruction(ImportMeasurementTypes.class, (importer, context) ->
+                doAnswer(call -> {
+                    XmlElement root = call.getArgument(0);
+                    if ("Patient".equals(root.getAttributeValue("display_name"))) {
+                        throw new org.springframework.dao.QueryTimeoutException("FAKE patient type lookup timeout");
+                    }
+                    return null;
+                }).when(importer).importMeasurements(any(XmlElement.class)));
+
+        assertThat(configuration.getFlowSheet("builtin", PROVIDER, PATIENT).getMeasurementList()).containsExactly("A1C");
+        assertThat(configuration.getFlowSheet("builtin", OTHER_PROVIDER, PATIENT).getMeasurementList()).containsExactly("WT", "BP");
+        assertThat(configuration.getFlowSheetByName("fpat", PROVIDER, PATIENT).getMeasurementList()).isEmpty();
+    }
+
+    @Test
     void shouldUseTheNextScope_whenTheNarrowerCustomVersionIsSwitchedOff() {
         forPatient(add("fpat", FlowSheetUserCreated.SCOPE_PATIENT, "builtin", content("Patient version", "FTST")), PATIENT);
         forProvider(add("fprv", FlowSheetUserCreated.SCOPE_PROVIDER, "builtin", content("Provider version", "A1C")), PROVIDER);
@@ -265,6 +290,511 @@ class UserCreatedFlowsheetScopeUnitTest extends CarlosUnitTestBase {
 
         configuration.enableFlowsheet("fprv");
         assertThat(configuration.getFlowSheet("builtin", PROVIDER, PATIENT).getMeasurementList()).containsExactly("A1C");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"is_universal='true'", "dxcode_triggers='icd9:250'", "program_triggers='31'"})
+    void shouldReplaceTheTemplateAndVisibility_whenAnUploadShadowsABuiltInSheet(String originalTrigger)
+            throws Exception {
+        Files.writeString(builtIn, "<flowsheet name='builtin' " + originalTrigger
+                + "><item measurement_type='BP'/></flowsheet>");
+        var other = Files.writeString(files.resolve("other.xml"),
+                "<flowsheet name='other' dxcode_triggers='icd9:250'/>");
+        configuration.setFlowSheets(List.of(builtIn.toFile(), other.toFile()));
+        var upload = new Flowsheet();
+        upload.setName("builtin");
+        upload.setEnabled(true);
+        upload.setContent("<flowsheet name='builtin' dxcode_triggers='icd9:401'>"
+                + "<item measurement_type='WT'/></flowsheet>");
+        when(settings.findAll()).thenReturn(List.of(upload));
+
+        configuration.loadFlowsheets();
+
+        assertThat(configuration.getFileMap()).containsOnlyKeys("other");
+        assertThat(configuration.getFlowSheet("builtin").getMeasurementList()).containsExactly("WT");
+        assertThat(configuration.getUniveralFlowsheets()).isEmpty();
+        assertThat(configuration.getFlowsheetsFromDxCodes(List.of(DIABETES))).containsExactly("other");
+        assertThat(configuration.getFlowsheetsFromDxCodes(List.of("icd9:401"))).containsExactly("builtin");
+        assertThat(configuration.getFlowsheetsFromPrograms(List.of("31"))).isEmpty();
+        assertThat(configuration.getProgramTrigHash()).isEmpty();
+    }
+
+    @Test
+    void shouldKeepClinicTriggersAndChartDefinitionTogether_whenUploadHasSameName() {
+        add("clinic", FlowSheetUserCreated.SCOPE_CLINIC, null, content("Clinic", "A1C"));
+        var upload = new Flowsheet();
+        upload.setName("clinic");
+        upload.setEnabled(true);
+        upload.setContent("<flowsheet name='clinic' dxcode_triggers='icd9:401'>"
+                + "<item measurement_type='BP'/></flowsheet>");
+        when(settings.findAll()).thenReturn(List.of(upload));
+
+        configuration.loadFlowsheets();
+
+        assertThat(configuration.getFlowSheet("clinic", PROVIDER, PATIENT).getMeasurementList()).containsExactly("A1C");
+        assertThat(configuration.getFlowsheetsFromDxCodes(List.of(DIABETES))).contains("clinic");
+        assertThat(configuration.getFlowsheetsFromDxCodes(List.of("icd9:401"))).isEmpty();
+        assertThat(configuration.getFlowSheet("clinic").getMeasurementList()).containsExactly("A1C");
+        assertThat(configuration.getDisplayName("clinic")).isEqualTo("FAKE clinic");
+    }
+
+    @Test
+    void shouldIndexTheSameClinicRowThatChartsOpen_whenGeneratedNamesCollide() {
+        add("abcd", FlowSheetUserCreated.SCOPE_CLINIC, null, content("First", "A1C"));
+        add("abcd", FlowSheetUserCreated.SCOPE_CLINIC, null, content("Second", "WT")).setDxcodeTriggers("icd9:401");
+
+        configuration.loadFlowsheets();
+
+        assertThat(configuration.getFlowSheet("abcd", PROVIDER, PATIENT).getMeasurementList()).containsExactly("A1C");
+        assertThat(configuration.getFlowSheet("abcd").getMeasurementList()).containsExactly("A1C");
+        assertThat(configuration.getFlowsheetsFromDxCodes(List.of(DIABETES))).contains("abcd");
+        assertThat(configuration.getFlowsheetsFromDxCodes(List.of("icd9:401"))).isEmpty();
+    }
+
+    @Test
+    void shouldUseTheDatabaseNameMatch_whenTheInitialSettingsBatchTimesOut() {
+        var previous = MeasurementTemplateFlowSheetConfig.INSTANCE.getAndSet(configuration);
+        try {
+            var disabled = switchedOff("BUILTIN");
+            when(settings.findAll()).thenReturn(List.of(disabled));
+            when(settings.findSettingIds(any()))
+                    .thenThrow(new org.springframework.dao.QueryTimeoutException("FAKE settings timeout"));
+            when(settings.findByName("builtin")).thenReturn(disabled);
+
+            var loaded = MeasurementTemplateFlowSheetConfig.getInstance();
+            assertThat(loaded.getFlowSheet("builtin").getMeasurementList()).containsExactly("WT", "BP");
+            assertThat(loaded.getFlowsheetSettings().get("builtin")).isSameAs(disabled);
+        } finally {
+            MeasurementTemplateFlowSheetConfig.INSTANCE.set(previous);
+        }
+    }
+
+    @Test
+    void shouldRetryAfterAnAdminWrite_whenTheSettingsReloadFailsOnce() {
+        var previous = MeasurementTemplateFlowSheetConfig.INSTANCE.getAndSet(configuration);
+        try {
+            var before = switchedOff("builtin");
+            before.setEnabled(true);
+            var after = switchedOff("builtin");
+            when(settings.findAll()).thenReturn(List.of(before)).thenReturn(List.of(after));
+            when(settings.findSettingIds(any())).thenReturn(Map.of())
+                    .thenThrow(new IllegalStateException("FAKE settings query unavailable")).thenReturn(Map.of());
+            when(settings.findByName("builtin")).thenReturn(null) // No tracking row until the admin disables it.
+                    .thenThrow(new IllegalStateException("FAKE fallback query unavailable"));
+            configuration.loadFlowsheets();
+            assertThatThrownBy(() -> configuration.disableFlowsheet("builtin"))
+                    .isInstanceOf(IllegalStateException.class);
+            assertThat(switchedOff).contains("builtin");
+            assertThat(configuration.getFlowsheetSettings().get("builtin").isEnabled()).isFalse();
+            assertThat(before.isEnabled()).isTrue();
+
+            var recovered = MeasurementTemplateFlowSheetConfig.getInstance();
+            assertThat(recovered.getFlowsheetSettings().get("builtin").isEnabled()).isFalse();
+        } finally {
+            MeasurementTemplateFlowSheetConfig.INSTANCE.set(previous);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"file", "clinic", "upload"})
+    void shouldOpenUnrelatedSheetsAndRetry_whenAnImportTimesOutOnFirstAccess(String source) {
+        var previous = MeasurementTemplateFlowSheetConfig.INSTANCE.getAndSet(configuration);
+        try {
+            setUpImportSources();
+            failOnceFor(source);
+            var initial = MeasurementTemplateFlowSheetConfig.getInstance();
+            String other = "file".equals(source) ? "upload" : "builtin";
+            assertThat(initial.getFlowSheet(other).getMeasurementList()).contains("BP");
+            assertThat(initial.getFlowSheet("file".equals(source) ? "builtin" : source)).isNull();
+
+            var recovered = MeasurementTemplateFlowSheetConfig.getInstance();
+            assertThat(recovered.getFlowSheet("upload").getMeasurementList()).containsExactly("BP");
+            assertThat(recovered.getFlowSheet("clinic").getMeasurementList()).containsExactly("A1C");
+            assertThat(recovered.getFlowSheet("builtin").getMeasurementList()).containsExactly("WT", "BP");
+        } finally {
+            MeasurementTemplateFlowSheetConfig.INSTANCE.set(previous);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"file", "clinic", "upload"})
+    void shouldKeepTheWholeRegistryAndRetry_whenAnImportQueryTimesOut(String source) {
+        var previous = MeasurementTemplateFlowSheetConfig.INSTANCE.getAndSet(configuration);
+        try {
+            setUpImportSources();
+            configuration.loadFlowsheets();
+            var original = configuration.getFlowSheet("upload");
+
+            failOnceFor(source);
+
+            assertThatThrownBy(configuration::reloadFlowsheets)
+                    .isInstanceOf(org.springframework.dao.QueryTimeoutException.class);
+            assertThat(configuration.getFlowSheet("upload")).isSameAs(original);
+            var recovered = MeasurementTemplateFlowSheetConfig.getInstance();
+            assertThat(recovered.getFlowSheet("upload")).isNotNull().isNotSameAs(original);
+            assertThat(recovered.getFlowSheet("clinic").getMeasurementList()).containsExactly("A1C");
+            assertThat(recovered.getFlowSheet("builtin").getMeasurementList()).containsExactly("WT", "BP");
+        } finally {
+            MeasurementTemplateFlowSheetConfig.INSTANCE.set(previous);
+        }
+    }
+
+    private void setUpImportSources() {
+        add("clinic", FlowSheetUserCreated.SCOPE_CLINIC, null, content("Clinic", "A1C"));
+        var upload = new Flowsheet();
+        upload.setName("upload");
+        upload.setEnabled(true);
+        upload.setContent("<flowsheet name='upload'><item measurement_type='BP'/></flowsheet>");
+        when(settings.findAll()).thenReturn(List.of(upload));
+    }
+
+    @Test
+    void shouldHideSupersededRulesUntilRetry_whenAnUploadedReplacementTimesOutOnFirstLoad() {
+        var previous = MeasurementTemplateFlowSheetConfig.INSTANCE.getAndSet(configuration);
+        try {
+            add("other", FlowSheetUserCreated.SCOPE_CLINIC, null, content("Other", "A1C"));
+            var upload = new Flowsheet();
+            upload.setName("builtin");
+            upload.setEnabled(true);
+            upload.setContent("<flowsheet name='builtin' display_name='Uploaded' dxcode_triggers='icd9:401'>"
+                    + "<item measurement_type='A1C'/></flowsheet>");
+            when(settings.findAll()).thenReturn(List.of(upload));
+            failImportOnce("display_name", "Uploaded");
+
+            var initial = MeasurementTemplateFlowSheetConfig.getInstance();
+            assertThat(initial.getFlowSheet("builtin", PROVIDER, PATIENT)).isNull();
+            assertThat(initial.getFileMap()).doesNotContainKey("builtin");
+            assertThat(initial.getFlowsheetsFromDxCodes(List.of(DIABETES))).containsExactly("other");
+            assertThat(initial.getFlowSheet("other")).isNotNull();
+
+            var recovered = MeasurementTemplateFlowSheetConfig.getInstance();
+            assertThat(recovered.getFlowSheet("builtin").getMeasurementList()).containsExactly("A1C");
+            assertThat(recovered.getFlowsheetsFromDxCodes(List.of("icd9:401"))).containsExactly("builtin");
+        } finally {
+            MeasurementTemplateFlowSheetConfig.INSTANCE.set(previous);
+        }
+    }
+
+    @Test
+    void shouldNeverReenableSupersededRules_whenAnUnrelatedSheetBlocksRefresh() throws Exception {
+        var unrelated = Files.writeString(files.resolve("other.xml"), "<flowsheet name='other'/>");
+        configuration.setFlowSheets(List.of(unrelated.toFile(), builtIn.toFile()));
+        var disabled = switchedOff("builtin");
+        when(settings.findAll()).thenReturn(List.of(disabled));
+        when(settings.findByName("builtin")).thenReturn(disabled);
+        configuration.loadFlowsheets();
+
+        String xml = "<flowsheet name='builtin' display_name='Replacement' dxcode_triggers='icd9:401'>"
+                + "<item measurement_type='A1C'/></flowsheet>";
+        List<Flowsheet> records = new ArrayList<>(List.of(disabled));
+        when(settings.findAll()).thenReturn(records);
+        doAnswer(call -> records.add(call.getArgument(0))).when(settings).persist(any());
+        failImportOnce("name", "other");
+        assertThat(configuration.saveUpload(xml)).isEqualTo(MeasurementTemplateFlowSheetConfig.UploadResult.REFRESH_PENDING);
+        assertThat(records).hasSize(2);
+        assertThat(records.get(1).getContent()).isEqualTo(xml);
+        assertThat(configuration.getFlowsheetSettings().get("builtin").isEnabled()).isFalse();
+
+        failImportOnce("name", "other");
+        assertThatThrownBy(() -> configuration.enableFlowsheet("builtin"))
+                .isInstanceOf(org.springframework.dao.QueryTimeoutException.class);
+        assertThat(configuration.getFlowsheetSettings().get("builtin").isEnabled()).isTrue();
+        assertThat(configuration.getFlowSheet("builtin", PROVIDER, PATIENT).getMeasurementList()).containsExactly("A1C");
+        assertThat(configuration.getFileMap()).containsOnlyKeys("other");
+        assertThat(configuration.getFlowsheetsFromDxCodes(List.of(DIABETES))).isEmpty();
+        assertThat(configuration.getFlowsheetsFromDxCodes(List.of("icd9:401"))).containsExactly("builtin");
+    }
+
+    @Test
+    void shouldUseTheNewestCommittedUpload_whenStoredRowsArriveInReverseOrder() {
+        var records = new ArrayList<Flowsheet>();
+        when(settings.findAll()).thenReturn(records);
+        doAnswer(call -> {
+            Flowsheet saved = call.getArgument(0);
+            ReflectionTestUtils.setField(saved, "id", records.size() + 1);
+            records.addFirst(saved);
+            return null;
+        }).when(settings).persist(any());
+        configuration.loadFlowsheets();
+
+        assertThat(configuration.saveUpload("<other/>")).isEqualTo(MeasurementTemplateFlowSheetConfig.UploadResult.INVALID);
+        assertThat(records).isEmpty();
+        for (String type : List.of("WT", "A1C")) {
+            String xml = "<flowsheet name='builtin'><item measurement_type='" + type + "'/></flowsheet>";
+            assertThat(configuration.saveUpload(xml)).isEqualTo(MeasurementTemplateFlowSheetConfig.UploadResult.SAVED);
+            assertThat(configuration.getFlowSheet("builtin").getMeasurementList()).containsExactly(type);
+        }
+        assertThat(records).hasSize(2);
+        assertThat(configuration.getFileMap()).isEmpty();
+    }
+
+    @Test
+    void shouldKeepTheClinicOverride_whenAnUploadCannotRefresh() {
+        add("builtin", FlowSheetUserCreated.SCOPE_CLINIC, null, content("Clinic", "A1C"));
+        configuration.loadFlowsheets();
+        when(settings.findAll()).thenThrow(new org.springframework.dao.QueryTimeoutException("FAKE timeout"));
+        String xml = "<flowsheet name='builtin'><item measurement_type='WT'/></flowsheet>";
+
+        assertThat(configuration.saveUpload(xml)).isEqualTo(MeasurementTemplateFlowSheetConfig.UploadResult.REFRESH_PENDING);
+        assertThat(configuration.getFlowSheet("builtin").getMeasurementList()).containsExactly("A1C");
+    }
+
+    @Test
+    void shouldReplaceAnUnscopedPlaceholder_whenAnUploadCannotRefresh() {
+        var placeholder = add("U2", null, null, null);
+        configuration.loadFlowsheets();
+        when(settings.findAll()).thenThrow(new org.springframework.dao.QueryTimeoutException("FAKE timeout"));
+        String xml = "<flowsheet name='U2' program_triggers='31'><item measurement_type='WT'/></flowsheet>";
+
+        assertThat(configuration.saveUpload(xml)).isEqualTo(MeasurementTemplateFlowSheetConfig.UploadResult.REFRESH_PENDING);
+        configuration.evictDeletedCustomFlowsheet(placeholder.getId());
+        assertThat(configuration.getFlowSheet("U2", PROVIDER, PATIENT).getMeasurementList()).containsExactly("WT");
+        assertThat(configuration.getFlowsheetsFromDxCodes(List.of(DIABETES))).containsExactly("builtin");
+        assertThat(configuration.getFlowsheetsFromPrograms(List.of("31"))).containsExactly("U2");
+    }
+
+    @Test
+    void shouldActivateTheValidatedReplacement_whenRepeatingImportWouldRollBack() {
+        configuration.loadFlowsheets();
+        var records = new ArrayList<Flowsheet>();
+        when(settings.findAll()).thenReturn(records);
+        doAnswer(call -> records.add(call.getArgument(0))).when(settings).persist(any());
+        importMeasurementTypes.close();
+        var imports = new java.util.concurrent.atomic.AtomicInteger();
+        importMeasurementTypes = mockConstruction(ImportMeasurementTypes.class, (importer, context) ->
+                doAnswer(call -> {
+                    XmlElement root = call.getArgument(0);
+                    if ("Uploaded".equals(root.getAttributeValue("display_name")) && imports.incrementAndGet() > 1) {
+                        throw new org.springframework.transaction.UnexpectedRollbackException("FAKE import rollback");
+                    }
+                    return null;
+                }).when(importer).importMeasurements(any(XmlElement.class)));
+        String xml = "<flowsheet name='builtin' display_name='Uploaded' program_triggers='31'>"
+                + "<item measurement_type='A1C'/></flowsheet>";
+
+        assertThat(configuration.saveUpload(xml)).isEqualTo(MeasurementTemplateFlowSheetConfig.UploadResult.SAVED);
+        assertThat(configuration.getFlowSheet("builtin").getMeasurementList()).containsExactly("A1C");
+        assertThat(configuration.getFlowsheetsFromPrograms(List.of("31"))).containsExactly("builtin");
+        assertThat(imports.get()).isOne();
+        assertThatThrownBy(configuration::reloadFlowsheets)
+                .isInstanceOf(org.springframework.transaction.UnexpectedRollbackException.class);
+        assertThat(configuration.getFlowSheet("builtin").getMeasurementList()).containsExactly("A1C");
+    }
+
+    @Test
+    void shouldRejectOversizedUploadsBeforeImport_whenTheUtf8ContentOrNameWouldBeTruncated() {
+        var records = new ArrayList<Flowsheet>();
+        doAnswer(call -> records.add(call.getArgument(0))).when(settings).persist(any());
+        String oversized = "<flowsheet name='builtin'><!--" + "é".repeat(1 << 23) + "--></flowsheet>";
+        assertThat(configuration.saveUpload(oversized)).isEqualTo(MeasurementTemplateFlowSheetConfig.UploadResult.INVALID);
+        String tooLong = "<flowsheet name='" + "a".repeat(26) + "'/>";
+        assertThat(configuration.saveUpload(tooLong)).isEqualTo(MeasurementTemplateFlowSheetConfig.UploadResult.INVALID);
+        assertThat(records).isEmpty();
+        assertThat(importMeasurementTypes.constructed()).isEmpty();
+    }
+
+    @Test
+    void shouldKeepTheOriginalRulesAndReportFailure_whenTheCommittedXmlDiffers() {
+        configuration.loadFlowsheets();
+        var stored = new Flowsheet();
+        ReflectionTestUtils.setField(stored, "id", 91);
+        stored.setName("builtin");
+        stored.setContent("<flowsheet name='builtin'><!--truncated");
+        when(settings.findAll()).thenReturn(List.of(stored));
+        doAnswer(call -> {
+            ReflectionTestUtils.setField((Flowsheet) call.getArgument(0), "id", 91);
+            return null;
+        }).when(settings).persist(any());
+
+        var result = configuration.saveUpload("<flowsheet name='builtin'><item measurement_type='A1C'/></flowsheet>");
+        assertThat(result).isEqualTo(MeasurementTemplateFlowSheetConfig.UploadResult.STORAGE_MISMATCH);
+        assertThat(configuration.getFlowSheet("builtin").getMeasurementList()).containsExactly("WT", "BP");
+    }
+
+    @Test
+    void shouldReportUnverifiedStorage_whenTheReadBackOmitsANewUpload() {
+        configuration.loadFlowsheets();
+        String xml = "<flowsheet name='newSheet'><item measurement_type='WT'/></flowsheet>";
+        when(settings.findAll()).thenReturn(List.of());
+
+        assertThat(configuration.saveUpload(xml)).isEqualTo(MeasurementTemplateFlowSheetConfig.UploadResult.STORAGE_MISMATCH);
+        assertThat(configuration.getFlowSheet("builtin")).isNotNull();
+    }
+
+    private void failOnceFor(String source) {
+        String name = switch (source) {
+            case "file" -> "builtin";
+            case "clinic" -> "stored";
+            default -> "upload";
+        };
+        failImportOnce("name", name);
+    }
+
+    private void failImportOnce(String attribute, String value) {
+        importMeasurementTypes.close();
+        var failed = new java.util.concurrent.atomic.AtomicBoolean();
+        importMeasurementTypes = mockConstruction(ImportMeasurementTypes.class, (importer, context) ->
+                doAnswer(call -> {
+                    XmlElement root = call.getArgument(0);
+                    if (value.equals(root.getAttributeValue(attribute)) && !failed.getAndSet(true)) {
+                        throw new org.springframework.dao.QueryTimeoutException("FAKE import lookup timeout");
+                    }
+                    return null;
+                }).when(importer).importMeasurements(any(XmlElement.class)));
+    }
+
+    @Test
+    void shouldStillLoadOtherSheets_whenOneDefinitionViolatesAStorageConstraint() throws Exception {
+        var invalid = Files.writeString(files.resolve("invalid.xml"), "<flowsheet name='invalid'>"
+                + "<measurement type='ARAD' typeDisplayName=''/></flowsheet>");
+        configuration.setFlowSheets(List.of(invalid.toFile(), builtIn.toFile()));
+        importMeasurementTypes.close();
+        importMeasurementTypes = mockConstruction(ImportMeasurementTypes.class, (importer, context) ->
+                doAnswer(call -> {
+                    XmlElement root = call.getArgument(0);
+                    if ("invalid".equals(root.getAttributeValue("name"))) {
+                        throw new org.springframework.dao.DataIntegrityViolationException("FAKE blank display name");
+                    }
+                    return null;
+                }).when(importer).importMeasurements(any(XmlElement.class)));
+
+        configuration.loadFlowsheets();
+
+        assertThat(configuration.getFlowSheet("invalid")).isNull();
+        assertThat(configuration.getFlowSheet("builtin").getMeasurementList()).containsExactly("WT", "BP");
+    }
+
+    @Test
+    void shouldEvictANewlyRegisteredSheet_whenDeletedBeforeTheFirstSuccessfulRefresh() {
+        var previous = MeasurementTemplateFlowSheetConfig.INSTANCE.getAndSet(configuration);
+        try {
+            configuration.loadFlowsheets();
+            var row = add("U2", null, null, null);
+            var sheet = new MeasurementFlowSheet();
+            sheet.setName(row.getName());
+            sheet.setDisplayName(row.getDisplayName());
+            sheet.parseDxTriggers(DIABETES);
+            configuration.addFlowsheet(sheet, row.getId());
+            assertThat(configuration.getFlowsheetsFromDxCodes(List.of(DIABETES))).contains("U2");
+
+            rows.remove(row);
+            configuration.evictDeletedCustomFlowsheet(row.getId());
+            when(settings.findAll()).thenThrow(new org.springframework.dao.QueryTimeoutException("FAKE timeout"));
+            assertThatThrownBy(configuration::reloadFlowsheets)
+                    .isInstanceOf(org.springframework.dao.QueryTimeoutException.class);
+
+            var current = MeasurementTemplateFlowSheetConfig.getInstance();
+            assertThat(current.getFlowSheet("U2", PROVIDER, PATIENT)).isNull();
+            assertThat(current.getFlowsheetDisplayNames()).doesNotContainKey("U2");
+            assertThat(current.getFlowsheetsFromDxCodes(List.of(DIABETES))).containsExactly("builtin");
+        } finally {
+            MeasurementTemplateFlowSheetConfig.INSTANCE.set(previous);
+        }
+    }
+
+    @Test
+    void shouldNeverOfferADeletedClinicSheet_whenBothReloadAttemptsFail() {
+        var previous = MeasurementTemplateFlowSheetConfig.INSTANCE.getAndSet(configuration);
+        try {
+            var deleted = add("clinic", FlowSheetUserCreated.SCOPE_CLINIC, null, content("Clinic", "A1C"));
+            configuration.loadFlowsheets();
+            var before = configuration.getDxTrigHash();
+            assertThat(before.get(DIABETES)).contains("clinic");
+            rows.remove(deleted);
+            configuration.evictDeletedCustomFlowsheet(deleted.getId());
+            when(settings.findAll()).thenThrow(new org.springframework.dao.QueryTimeoutException("FAKE timeout"));
+
+            assertThatThrownBy(configuration::reloadFlowsheets)
+                    .isInstanceOf(org.springframework.dao.QueryTimeoutException.class);
+            var current = MeasurementTemplateFlowSheetConfig.getInstance();
+            assertThat(current.getFlowSheet("clinic", PROVIDER, PATIENT)).isNull();
+            assertThat(current.getFlowsheetDisplayNames()).doesNotContainKey("clinic");
+            assertThat(current.getFlowsheetsFromDxCodes(List.of(DIABETES))).containsExactly("builtin");
+            assertThat(before.get(DIABETES)).contains("clinic");
+        } finally {
+            MeasurementTemplateFlowSheetConfig.INSTANCE.set(previous);
+        }
+    }
+
+    @Test
+    void shouldServeTheLastSnapshotAndBackOff_whenTheRetryAlsoFails() {
+        var previous = MeasurementTemplateFlowSheetConfig.INSTANCE.getAndSet(configuration);
+        try {
+            configuration.loadFlowsheets();
+            var original = configuration.getFlowSheet("builtin");
+            when(settings.findAll()).thenThrow(new IllegalStateException("FAKE offline"))
+                    .thenThrow(new IllegalStateException("FAKE still offline")).thenReturn(List.of());
+            assertThatThrownBy(configuration::reloadFlowsheets).isInstanceOf(IllegalStateException.class);
+            assertThat(MeasurementTemplateFlowSheetConfig.getInstance().getFlowSheet("builtin")).isSameAs(original);
+            assertThat(MeasurementTemplateFlowSheetConfig.getInstance().getFlowSheet("builtin")).isSameAs(original);
+
+            configuration.reloadFlowsheets();
+            assertThat(configuration.getFlowSheet("builtin")).isNotSameAs(original);
+        } finally {
+            MeasurementTemplateFlowSheetConfig.INSTANCE.set(previous);
+        }
+    }
+
+    @Test
+    void shouldUseUploadedXml_whenAnUnscopedPlaceholderHasTheSameName() {
+        add("U2", null, null, null);
+        var upload = new Flowsheet();
+        upload.setName("U2");
+        upload.setEnabled(true);
+        upload.setContent("<flowsheet name='U2' display_name='Uploaded' program_triggers='31'>"
+                + "<item measurement_type='WT'/></flowsheet>");
+        when(settings.findAll()).thenReturn(List.of(upload));
+
+        configuration.loadFlowsheets();
+
+        assertThat(configuration.getFlowSheet("U2", PROVIDER, PATIENT).getMeasurementList()).containsExactly("WT");
+        assertThat(configuration.getDisplayName("U2")).isEqualTo("Uploaded");
+        assertThat(configuration.getFlowsheetsFromDxCodes(List.of(DIABETES))).doesNotContain("U2");
+        assertThat(configuration.getFlowsheetsFromPrograms(List.of("31"))).containsExactly("U2");
+    }
+
+    @Test
+    void shouldKeepProgramTrigger_whenReimportingExportWithEmptyDiagnoses() throws Exception {
+        Files.writeString(builtIn, "<flowsheet name='builtin' display_name='Program' program_triggers='31,32'/>");
+        configuration.loadFlowsheets();
+        assertThat(configuration.getFlowsheetsFromPrograms(List.of("31"))).containsExactly("builtin");
+        var upload = new Flowsheet();
+        upload.setName("builtin");
+        upload.setEnabled(true);
+        upload.setContent(configuration.getExportFlowsheet(configuration.getFlowSheet("builtin")).toXml(XmlFormat.pretty()));
+        when(settings.findAll()).thenReturn(List.of(upload));
+
+        configuration.reloadFlowsheets();
+
+        assertThat(configuration.getFlowSheet("builtin").isUploadedDefinition()).isTrue();
+        assertThat(configuration.getFlowsheetsFromPrograms(List.of("31"))).containsExactly("builtin");
+        assertThat(configuration.getFlowsheetsFromPrograms(List.of("32"))).containsExactly("builtin");
+        assertThat(configuration.getFlowsheetsFromPrograms(List.of("3132"))).isEmpty();
+        assertThat(configuration.getFlowsheetsFromDxCodes(List.of(""))).isEmpty();
+    }
+
+    @Test
+    void shouldReplaceRuntimeVisibilityAndLeaveThePriorSnapshotIntact() {
+        configuration.loadFlowsheets();
+        var oldIndex = configuration.getDxTrigHash();
+        String xml = "<flowsheet name='builtin' program_triggers='31, 32'/>";
+        var program = configuration.createflowsheet(new java.io.ByteArrayInputStream(
+                xml.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        assertThat(program.isTriggeredBy(List.of(DIABETES))).isFalse();
+        assertThat(configuration.getFlowsheetForDxCode(DIABETES)).isNull();
+        assertThat(oldIndex.get(DIABETES)).containsExactly("builtin");
+        assertThat(configuration.getFlowsheetForProgramId("31")).containsExactly("builtin");
+        assertThat(configuration.getFlowsheetsFromPrograms(List.of("31", "32"))).containsExactly("builtin");
+
+        var replacement = new MeasurementFlowSheet();
+        replacement.setName("builtin");
+        replacement.setUniversal(true);
+        configuration.addFlowsheet(replacement);
+        configuration.addFlowsheet(program, 17);
+        configuration.evictDeletedCustomFlowsheet(17);
+        assertThat(configuration.getFlowSheet("builtin")).isSameAs(replacement);
+        assertThat(configuration.getUniveralFlowsheets()).containsExactly("builtin");
+        assertThat(configuration.getFlowsheetForProgramId("31")).isNull();
     }
 
     @Test

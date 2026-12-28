@@ -23,14 +23,12 @@ package io.github.carlos_emr.carlos.admin.web;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.List;
 
-import io.github.carlos_emr.carlos.commn.dao.FlowsheetDao;
-import io.github.carlos_emr.carlos.commn.model.Flowsheet;
-import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.FileValidationException;
@@ -112,22 +110,7 @@ public class ManageFlowsheetsUpload2Action extends ActionSupport implements Uplo
         if (uploadedFile != null) {
             try {
                 String contents = Files.readString(uploadedFile.toPath(), StandardCharsets.UTF_8);
-                MeasurementFlowSheet fs = MeasurementTemplateFlowSheetConfig.getInstance().validateFlowsheet(contents);
-                if (fs != null) {
-                    Flowsheet f = new Flowsheet();
-                    f.setContent(contents);
-                    f.setCreatedDate(new java.util.Date());
-                    f.setEnabled(true);
-                    f.setExternal(false);
-                    f.setName(fs.getName());
-
-                    FlowsheetDao flowsheetDao = SpringUtils.getBean(FlowsheetDao.class);
-                    flowsheetDao.persist(f);
-                    MeasurementTemplateFlowSheetConfig.getInstance().reloadFlowsheets();
-                } else {
-                    MiscUtils.getLogger().error("Rejected invalid flowsheet upload definition");
-                    request.getSession().setAttribute(FLASH_ERROR_ATTRIBUTE, INVALID_FLOWSHEET_MESSAGE);
-                }
+                saveUpload(contents, request.getSession());
             } catch (Exception e) {
                 MiscUtils.getLogger().error("Failed to upload flowsheet definition", e);
                 request.getSession().setAttribute(FLASH_ERROR_ATTRIBUTE, FLOWSHEET_UPLOAD_FAILED_MESSAGE);
@@ -136,6 +119,19 @@ public class ManageFlowsheetsUpload2Action extends ActionSupport implements Uplo
 
         response.sendRedirect(MANAGE_FLOWSHEETS_ACTION);
         return NONE;
+    }
+
+    /** Both upload entry points report validation and committed refresh outcomes consistently. */
+    public static void saveUpload(String contents, HttpSession session) {
+        String message = switch (MeasurementTemplateFlowSheetConfig.getInstance().saveUpload(contents)) {
+            case INVALID -> INVALID_FLOWSHEET_MESSAGE;
+            case STORAGE_MISMATCH -> "The stored flowsheet could not be verified. Check the saved definition before using it.";
+            case REFRESH_PENDING -> "The flowsheet was saved. The system will retry loading it automatically. Do not upload it again.";
+            case SAVED -> null;
+        };
+        if (message != null) {
+            session.setAttribute(FLASH_ERROR_ATTRIBUTE, message);
+        }
     }
 
     @Override
