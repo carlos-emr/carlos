@@ -59,7 +59,9 @@ final class SoapEndpoint implements HttpRequestHandler {
                 return;
             }
             String contentType = request.getHeader("Content-Type");
-            if (contentType == null || !(contentType.equals("text/xml") || contentType.startsWith("text/xml;"))) {
+            // Preserve the SOAP 1.1 default for legacy clients that omit this header.
+            if (contentType == null) contentType = "text/xml";
+            if (!(contentType.equals("text/xml") || contentType.startsWith("text/xml;"))) {
                 response.setStatus(HttpServletResponse.SC_UNSUPPORTED_MEDIA_TYPE);
                 return;
             }

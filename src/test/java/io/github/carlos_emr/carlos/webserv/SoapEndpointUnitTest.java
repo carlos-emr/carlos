@@ -59,6 +59,30 @@ class SoapEndpointUnitTest {
     }
 
     @ParameterizedTest
+    @CsvSource({", 200", "text/xml, 200", "'', 415", "text/plain, 415", "application/soap+xml, 415"})
+    void shouldDefaultToSoap11OnlyWhenContentTypeIsAbsent(String contentType, int status) throws Exception {
+        var endpoint = new SoapEndpoint("SystemInfoService", SystemInfoWs.class, new SystemInfoWs(), null);
+        var request = new MockHttpServletRequest("POST", "/ws/SystemInfoService") {
+            // Spring's addHeader discards an empty Content-Type. Keep it distinct from an absent header.
+            @Override public String getHeader(String name) {
+                return "Content-Type".equalsIgnoreCase(name) ? contentType : super.getHeader(name);
+            }
+        };
+        request.setContent("""
+                <s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" xmlns:ws="http://ws.oscarehr.org/">
+                    <s:Body><ws:isAlive/></s:Body>
+                </s:Envelope>""".getBytes(StandardCharsets.UTF_8));
+        var response = new MockHttpServletResponse();
+        SoapRequestContext.bind(new SoapRequestContext(request, response)).call(() -> {
+            endpoint.handleRequest(request, response);
+            return null;
+        });
+        assertThat(response.getStatus()).isEqualTo(status);
+        if (status == 200) assertThat(response.getContentAsString()).contains("<return>alive</return>");
+        else assertThat(response.getContentAsByteArray()).isEmpty();
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"", "<ws:login/><ws:login2/>", "<ws:login/><ws:login/>"})
     void shouldRequireExactlyOneOperationBeforeInvokingTheService(String payload) throws Exception {
         var login = mock(LoginWs.class);

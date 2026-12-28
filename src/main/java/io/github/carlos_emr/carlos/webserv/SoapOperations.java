@@ -4,13 +4,13 @@
  */
 package io.github.carlos_emr.carlos.webserv;
 
+import io.github.carlos_emr.carlos.managers.AppointmentUpdatePages;
 import io.github.carlos_emr.carlos.utility.xml.CharacterXmlAdapter;
 import io.github.carlos_emr.carlos.utility.xml.LegacyDrugOrderWriter;
 import io.github.carlos_emr.carlos.utility.xml.MoxyAppointmentOrderWriter;
 import io.github.carlos_emr.carlos.utility.xml.StrictXmlValidationHandler;
 import io.github.carlos_emr.carlos.utility.xml.XmlCompatibilityValueException;
 import io.github.carlos_emr.carlos.utility.xml.XmlWireProfile;
-import io.github.carlos_emr.carlos.utility.xml.XmlWriterSupport;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.DayWorkScheduleTransfer;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.DocumentTransfer;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.ScheduleTemplateCodeTransfer;
@@ -121,6 +121,11 @@ final class SoapOperations {
             result = operation.method().invoke(bean, arguments);
             checkResponseCharacters(result);
         } catch (InvocationTargetException failure) {
+            // Only these feed refusals have fixed, caller-visible messages.
+            if (failure.getCause() instanceof AppointmentUpdatePages.InvalidFeedLimitException
+                    || failure.getCause() instanceof AppointmentUpdatePages.FeedTimestampOverflowException) {
+                throw SoapServiceFaults.server(failure.getCause().getMessage());
+            }
             if (failure.getCause() instanceof Exception cause) throw cause;
             if (failure.getCause() instanceof Error cause) throw cause;
             throw failure;
@@ -157,8 +162,7 @@ final class SoapOperations {
         String charset = SoapRequestContext.current().request().getCharacterEncoding();
         String encoding = charset == null ? StandardCharsets.UTF_8.name() : Charset.forName(charset).name();
         response.setContentType("text/xml;charset=" + encoding);
-        // The JDK writer escapes characters outside the client's encoding as XML references.
-        var writer = XmlWriterSupport.encodedWriter(response.getOutputStream(), encoding);
+        XMLStreamWriter writer = new SoapTextWriter(response.getOutputStream(), encoding);
         writer = switch (XmlWireProfile.current()) {
             case GLASSFISH_LEGACY -> LegacyDrugOrderWriter.wrap(writer);
             case MOXY_LEGACY -> MoxyAppointmentOrderWriter.wrap(writer);

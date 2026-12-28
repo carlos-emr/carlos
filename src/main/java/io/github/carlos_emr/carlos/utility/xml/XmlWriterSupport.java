@@ -4,55 +4,22 @@
  */
 package io.github.carlos_emr.carlos.utility.xml;
 
-import org.codehaus.stax2.util.StreamWriterDelegate;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 
 import javax.xml.XMLConstants;
 import javax.xml.stream.XMLInputFactory;
-import javax.xml.stream.XMLOutputFactory;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamWriter;
-import java.io.OutputStream;
 import java.io.StringReader;
-import java.nio.charset.Charset;
 import java.util.Objects;
 
-/** Shared StAX support for SOAP and REST XML responses. */
+/** Shared StAX support for the two legacy field-order writers. */
 public abstract class XmlWriterSupport implements XMLStreamWriter {
     protected final XMLStreamWriter delegate;
 
     protected XmlWriterSupport(XMLStreamWriter delegate) {
         this.delegate = Objects.requireNonNull(delegate);
-    }
-
-    /**
-     * JAXB and some Woodstox writers escape each surrogate separately for legacy charsets.
-     * JDK StAX emits one legal reference per code point. Supply the encoding in the XML
-     * declaration and escape CR explicitly so XML line-end normalization preserves it.
-     */
-    public static XMLStreamWriter encodedWriter(OutputStream stream, String encoding) throws XMLStreamException {
-        var charset = Charset.forName(encoding, null);
-        String name = charset == null ? encoding : charset.name();
-        return new StreamWriterDelegate(XMLOutputFactory.newDefaultFactory().createXMLStreamWriter(stream, name)) {
-            @Override public void writeStartDocument() throws XMLStreamException {
-                super.writeStartDocument(name, "1.0");
-            }
-
-            @Override public void writeCharacters(String text) throws XMLStreamException {
-                int start = 0;
-                for (int cr = text.indexOf('\r'); cr >= 0; cr = text.indexOf('\r', start)) {
-                    super.writeCharacters(text.substring(start, cr));
-                    super.writeEntityRef("#13");
-                    start = cr + 1;
-                }
-                super.writeCharacters(text.substring(start));
-            }
-
-            @Override public void writeCharacters(char[] text, int offset, int length) throws XMLStreamException {
-                writeCharacters(new String(text, offset, length));
-            }
-        };
     }
 
     @Override public void writeStartDocument() throws XMLStreamException { delegate.writeStartDocument(); }

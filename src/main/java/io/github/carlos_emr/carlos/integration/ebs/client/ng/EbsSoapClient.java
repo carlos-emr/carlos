@@ -259,7 +259,11 @@ abstract class EbsSoapClient<F extends Exception> implements java.io.Closeable {
     /** Verify the original XOP elements before JAXB expands them, including on SOAP faults. */
     private Verified decode(BufferedInputStream replay, String contentType) {
         EbsEnvelope.Inspection inspection;
-        String type = SoapMediaType.normalize(contentType);
+        String type = SoapMediaType.normalize(contentType == null ? "text/xml" : contentType);
+        // HTML gateway pages can contain a DOCTYPE. They carry no SOAP fault or card decision.
+        if ("text/html".equalsIgnoreCase(type.split(";", 2)[0].trim())) {
+            throw new WebServiceException("Unable to read EBS SOAP envelope");
+        }
         try {
             inspection = EbsEnvelope.inspect(replay, type, EbsEnvelope.DEFAULT_MAX_SCAN_BYTES);
         } catch (IOException e) {

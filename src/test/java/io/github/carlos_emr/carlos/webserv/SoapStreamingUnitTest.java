@@ -66,19 +66,19 @@ class SoapStreamingUnitTest {
 
     @ParameterizedTest
     @EnumSource(XmlWireProfile.class)
-    void shouldPreserveCarriageReturnsWhenClientsParsePrescriptionText(XmlWireProfile profile) throws Exception {
+    void shouldPreserveValidTextAndReplaceIllegalControlsWhenClientsParsePrescriptionText(XmlWireProfile profile) throws Exception {
         var response = new MockHttpServletResponse();
         var service = mock(PrescriptionWs.class);
         var prescription = new PrescriptionTransfer();
-        String text = "one\rtwo\r\nthree\nfour\r";
-        prescription.setTextView(text);
+        String text = "one\rtwo\r\nthree\nfour\t& <five> 😎\r";
+        prescription.setTextView(text + "A" + (char) 11 + "B" + (char) 0 + "C");
         when(service.getPrescriptionsByDemographicIdAfter(null, null)).thenReturn(new PrescriptionTransfer[]{prescription});
         stream(PrescriptionWs.class, service, "getPrescriptionsByDemographicIdAfter", profile, response);
 
         var headers = new MimeHeaders();
         headers.setHeader("Content-Type", response.getContentType());
         var message = MessageFactory.newInstance().createMessage(headers, new ByteArrayInputStream(response.getContentAsByteArray()));
-        assertThat(message.getSOAPBody().getElementsByTagName("textView").item(0).getTextContent()).isEqualTo(text);
+        assertThat(message.getSOAPBody().getElementsByTagName("textView").item(0).getTextContent()).isEqualTo(text + "A B C");
     }
 
     private static void stream(Class<?> type, Object bean, String name, XmlWireProfile profile,

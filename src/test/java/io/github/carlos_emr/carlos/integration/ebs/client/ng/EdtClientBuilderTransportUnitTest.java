@@ -237,6 +237,8 @@ class EdtClientBuilderTransportUnitTest {
 
             for (var reply : List.of(new GatewayReply(200, "text/plain", "Service unavailable"),
                     new GatewayReply(500, "text/plain", "Service unavailable"),
+                    new GatewayReply(200, "text/html", "<!DOCTYPE html><html>Unavailable</html>"),
+                    new GatewayReply(500, "Text/HTML; charset=UTF-8", "<!doctype html><html>Outage</html>"),
                     new GatewayReply(500, "text/xml", "<error>Service unavailable</error>"))) {
                 peer.gatewayReply = reply;
                 // Batch callers see the transport failure. A single card has no Ministry decision.
@@ -258,7 +260,7 @@ class EdtClientBuilderTransportUnitTest {
             assertNotChecked(fault);
             assertThat(fault.getEbsFault().getMessage()).isEqualTo("synthetic service fault");
             peer.assertHealthy();
-            assertThat(peer.requests).hasSize(8);
+            assertThat(peer.requests).hasSize(12);
         }
     }
 
