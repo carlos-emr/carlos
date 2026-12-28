@@ -74,6 +74,17 @@ class MobileProtocolUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldReportUnknownOAuthRoute_withoutStartingAuthorization() {
+        var endpoint = new MobileOAuthEndpoint(registration, null);
+        var config = new MobileSettings.Config("https://clinic.example", "https://app.example/return", true);
+        var error = assertThrows(MobileError.class, () ->
+                endpoint.handle(request, new MockHttpServletResponse(), "/oauth2/unknown", config));
+        assertThat(error.status).isEqualTo(404);
+        assertThat(error.code).isEqualTo("not_found");
+        Mockito.verifyNoInteractions(registration);
+    }
+
+    @Test
     void shouldRejectUnboundedFormsBeforeParsing_whenHttp2OmitsTheLength() throws Exception {
         configureClinic();
         var settings = new MobileSettings(properties);

@@ -36,6 +36,7 @@ import io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig;
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdLoginPageBootstrap;
 import io.github.carlos_emr.carlos.integration.oneid.web.OneIdLogin2Action;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.struts2.ServletActionContext;
@@ -130,6 +131,23 @@ class ExpiredOneIdLoginPageIntegrationTest {
                 CarlosProperties.getInstance().setProperty(name, value);
             }
         });
+    }
+
+    @Test
+    void shouldKeepDirectLoginHidden_whenMaintenanceBeginsOrItsStatusIsUnavailable() {
+        var maintenance = mock(CdsImportMaintenanceService.class);
+        when(maintenance.isClinicalAccessBlocked()).thenReturn(true)
+                .thenThrow(new IllegalStateException("maintenance status unavailable"));
+        try (var beans = mockStatic(SpringUtils.class)) {
+            beans.when(() -> SpringUtils.getBean(CdsImportMaintenanceService.class)).thenReturn(maintenance);
+            for (int attempt = 0; attempt < 2; attempt++) {
+                var request = new MockHttpServletRequest("GET", "/index");
+                assertThat(OneIdLoginPageBootstrap.prepare(request)).isEqualTo(OneIdLoginPageBootstrap.State.DISABLED);
+                assertThat(request.getSession(false)).isNull();
+            }
+            org.mockito.Mockito.verify(maintenance, org.mockito.Mockito.times(2)).isClinicalAccessBlocked();
+            beans.verify(() -> SpringUtils.getBean(OneIdProfileConfigDao.class), org.mockito.Mockito.never());
+        }
     }
 
     @ParameterizedTest

@@ -229,6 +229,39 @@ class PublishedSoapWireIntegrationTest {
     }
 
     @Test
+    void shouldLeaveConnectionHeadersAlone_whenAResponseWasCommittedBeforeRejection() throws Exception {
+        var beans = new DefaultListableBeanFactory();
+        SoapEndpoints.services().forEach((name, type) -> beans.registerSingleton(name, mock(type)));
+        var dispatcher = mock(SoapServlet.EndpointDispatcher.class);
+        var servlet = new SoapServlet(beans, new FixtureTokenValidator(), new SoapRequestGuardInInterceptor(), dispatcher);
+        servlet.init(new MockServletConfig());
+        try (var ignored = mockStatic(LogAction.class)) {
+            for (String type : List.of("text/plain", "text/xml")) {
+                var request = new MockHttpServletRequest("POST", "/ws/ScheduleService");
+                request.setServletPath("/ws/ScheduleService");
+                request.setContentType(type);
+                request.setContent(WireProbe.envelope("", "wrong").getBytes(StandardCharsets.UTF_8));
+                var response = new MockHttpServletResponse();
+                response.setCommitted(true);
+                servlet.doPost(request, response);
+                assertThat(response.getHeader("Connection")).isNull();
+            }
+            verifyNoInteractions(dispatcher);
+        } finally {
+            servlet.destroy();
+        }
+    }
+
+    @Test
+    void shouldPreserveTheCauseForTheErrorFilter_whenDispatchFailsUnexpectedly() {
+        var failure = new IllegalStateException("synthetic dispatch failure");
+        var servlet = new SoapServlet(new DefaultListableBeanFactory(), new FixtureTokenValidator(),
+                new SoapRequestGuardInInterceptor(), (request, response) -> { throw failure; });
+        assertThatThrownBy(() -> postRaw(servlet, "/ws/LoginService", WireProbe.envelope("", "")))
+                .isInstanceOf(jakarta.servlet.ServletException.class).hasCause(failure);
+    }
+
+    @Test
     void shouldDelegateFailedBodyReadsToTheApplicationErrorFilter() throws Exception {
         var guard = mock(SoapRequestGuardInInterceptor.class);
         when(guard.open(any())).thenThrow(new IOException("synthetic read diagnostic"));
