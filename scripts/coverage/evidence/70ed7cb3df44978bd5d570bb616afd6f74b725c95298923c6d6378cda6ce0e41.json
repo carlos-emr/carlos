@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "7df65c76ee94e5300ed4927562f91e6e1f6f61a3",
+  "comparisonSha256": "d568d5ced9b5a26451955224b2e14c666ae85836ad9655a6cf4a69e1e4e3ecd6",
+  "baselineCommit": "fbcb5319571d76ebcf8046bd83ec4e54f1b30732",
+  "baselineSourceTree": "7df65c76ee94e5300ed4927562f91e6e1f6f61a3",
+  "baselineReportSha256": "b4e26f57b837584c365ca301626c28ce99f2134b91304c686b8a3f12e784d788",
+  "baselineLane": "PR #7541 transaction follow-up, 139 H2 tests and two 30-test MariaDB runs",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/service/SmartAdminService.java": {
+      "executableLines": 354,
+      "lines": 60.16949152542373,
+      "instructions": 58.966918165989554,
+      "branches": 50.709219858156025,
+      "sourceBlob": "ec4f1ca2a69944811cb28ca27712160576a65e0f"
+    }
+  }
+}
