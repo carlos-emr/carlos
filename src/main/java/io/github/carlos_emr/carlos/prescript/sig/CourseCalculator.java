@@ -247,6 +247,15 @@ final class CourseCalculator {
                 || reading.cycles() > 0 || reading.daysOff() > 0) {
             return null;
         }
+        // A written count includes the day of the last dose. Five doses eight hours apart
+        // end on day two, even though five tablets cover only one full day of open-ended use.
+        if (last.doseCount() > 0 && last.doses().size() == 1) {
+            Schedule schedule = last.doses().getFirst().schedule();
+            if (schedule.days() == 1 || schedule.isHourly()) {
+                Total counted = total();
+                return counted.complete() ? counted.days() : null;
+            }
+        }
         int maxDays = Timetable.LONGEST.wholeValue();
         long lcm = 1;
         for (SigReading.TimedDose dose : last.doses()) {

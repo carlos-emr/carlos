@@ -178,6 +178,26 @@ class SigDispenseDurationUnitTest {
                 .isEqualTo(length);
     }
 
+    @ParameterizedTest(name = "{0} -> {2} days")
+    @CsvSource(delimiter = '|', value = {
+        "Take 1 tablet twice daily for 3 doses   | 3 | 2",
+        "Take 1 tablet every 8 hours for 5 doses | 5 | 2",
+        "Take 1 tablet every 5 hours for 6 doses | 6 | 2",
+        "Take 2 tablets TID x 2 doses            | 4 | 1",
+        "Take 1 tablet BID x 4 doses             | 4 | 2"
+    })
+    void shouldIncludeTheLastTreatmentDay_whenTheNumberOfDosesIsWritten(String text, int quantity, String days) {
+        assertThat(parse(text).suggestedQuantity()).isEqualTo(quantity);
+        assertThat(SigParser.lengthCoveredBy(text, ProductContext.ofForm("TABLET"), BigDecimal.valueOf(quantity)))
+                .isEqualTo(new SigParser.Length(days, "D"));
+    }
+
+    @Test
+    void shouldStillEstimateWholeDaysOnly_whenTheDoseCountIsNotWritten() {
+        assertThat(SigParser.lengthCoveredBy("Take 1 tablet every 8 hours", ProductContext.ofForm("TABLET"),
+                BigDecimal.valueOf(5))).isEqualTo(new SigParser.Length("1", "D"));
+    }
+
     /** A third of a tablet is stored as {@code 0.33333334}, which must not lose the last day. */
     @ParameterizedTest(name = "{0} of {1}, {2} -> {3} days")
     @CsvSource({"10, 0.33333334, OD, 30", "100, 0.33333334, TID, 100", "10, 0.6666667, OD, 15", "20, 0.7, OD, 28",
