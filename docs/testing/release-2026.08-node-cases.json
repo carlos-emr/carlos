@@ -616,7 +616,7 @@
     "scripts/rtl-measurement-loading.test.js": "0492d0e55001c6ae49a2d20a51e8d7241bdf7ce093c830909a7920af1da62854",
     "scripts/rtl-signature-stamp.test.js": "859bee5e5ce546b750d4a07fd92af40f4e514e2c3e8810667556b039eb78bc0a",
     "scripts/rtl-template-autofill.test.js": "29906e2e95b2bee424329d0921e2b2dad1b405f3453286fdbdfe0f7008498d79",
-    "scripts/rx-allergy-dialog.test.js": "1cdb29d99c8a5a65b2f3449d8e7a461a8deee90b64ced2295198c5d5ca2853c9",
+    "scripts/rx-allergy-dialog.test.js": "5175e5cd9619633475baf29cc84eee989eed112272bb86a56632424567efc5d8",
     "scripts/rx-card-calculation-order.test.js": "ade9a1ba0ab15d21c67ddd0a61a6ab0c76d7aa0c3e0e3d338aa91173362d1960",
     "scripts/rx-card-input-handoff.test.js": "20a33fe11921da5be4c6c68fede4ca7a8d7a4ca63fcb5ff8fdb4e35bbe2ce7a3",
     "scripts/rx-discarded-card-callback.test.js": "255c1cc9f015a8b38c37353bfb78a43c855da471596d50c12fa70c122a53e073",

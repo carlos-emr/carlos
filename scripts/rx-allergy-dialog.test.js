@@ -583,4 +583,20 @@ test('a failed allergy search clears previous matches and permits a retry', () =
     calls.ajax[1].success('<td data-target="#searchResultsContainer"></td>');
     assert.equal(calls.replaced[0].selector, target);
     assert.equal(calls.cleared, 1);
+
+    // A late error must not erase newer results, nor may a late success replace them.
+    calls.emptied = null;
+    context.sendSearchRequest(url, 'searchString=First', target);
+    context.sendSearchRequest(url, 'searchString=Second', target);
+    context.sendSearchRequest(url, 'searchString=Latest', target);
+    calls.ajax[4].success('<td data-target="#searchResultsContainer">Latest</td>');
+    assert.equal(calls.replaced.length, 2);
+    const removedLoader = calls.removedLoader;
+    calls.ajax[2].error({ status: 504 });
+    calls.ajax[3].success('<td data-target="#searchResultsContainer">Second</td>');
+    assert.equal(calls.emptied, null);
+    assert.equal(calls.replaced.length, 2);
+    assert.deepEqual(calls.reports, [{ url, status: 503 }]);
+    assert.equal(calls.cleared, 2);
+    assert.equal(calls.removedLoader, removedLoader);
 });

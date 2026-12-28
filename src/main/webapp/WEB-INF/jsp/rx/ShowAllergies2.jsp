@@ -356,6 +356,9 @@
                 }
             }
 
+            // Only the latest search owns the results. Dialogue and inactivation requests are independent.
+            let latestAllergySearch = 0;
+
             //--> AJAX the data to the server.
             function sendSearchRequest(path, param, target) {
                 if (param === undefined || param === null) {
@@ -379,12 +382,15 @@
                 } else if (param.indexOf("ID=0") < 0 && iNKDA > 0) {
                     param += "&nkdaId=" + iNKDA;
                 }
+                const isSearch = target === "#searchResultsContainer";
+                const searchId = isSearch ? ++latestAllergySearch : null;
                 $.ajax({
                     url: path,
                     type: 'POST',
                     data: param,
                     dataType: 'html',
                     success: function (data) {
+                        if (isSearch && searchId !== latestAllergySearch) return;
                         if (!renderSearchResults(data, target, path)) {
                             return;
                         }
@@ -393,7 +399,8 @@
                     <%-- A refused request (#3355: a 403 from CSRFGuard) used to leave the spinner
                          turning with nothing said. Say which step failed instead. --%>
                     error: function (xhr) {
-                        if (target === "#searchResultsContainer") {
+                        if (isSearch && searchId !== latestAllergySearch) return;
+                        if (isSearch) {
                             $(target).empty();
                         }
                         reportAllergyRequestFailure(path, xhr ? xhr.status : 0);
