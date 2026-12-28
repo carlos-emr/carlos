@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "01f812d77169d4dbd17563e983f0ca90eb06f939",
+  "comparisonSha256": "1751ce209c87664feb39659381cfd6912d66c2425faee594508005c5e883a5f2",
+  "baselineCommit": "6e735641316b91d79ce8db1758788231bc34aaf5",
+  "baselineSourceTree": "01f812d77169d4dbd17563e983f0ca90eb06f939",
+  "baselineReportSha256": "518492791e13facb011d1e4661af93b56ca1fc0519bf2f06566205c2ae2b9cda",
+  "baselineLane": "PR #7547, OpenJDK 25.0.3, JaCoCo 0.8.16. Focused chart, CPP, session and response filter run, 1939 cases, zero failures, errors or skips.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/app/LogoutBroadcastFilter.java": {
+      "executableLines": 304,
+      "lines": 95.39473684210526,
+      "instructions": 96.3,
+      "branches": 86.93181818181819,
+      "sourceBlob": "b299f1c611f1ff52bb2446b52ce556cbdfca8787"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementEntry2Action.java": {
+      "executableLines": 3256,
+      "lines": 76.28992628992629,
+      "instructions": 77.43368700265252,
+      "branches": 66.62004662004662,
+      "sourceBlob": "a6c4c1dc4b5f78b65200a03a8acb3e6ebd265525"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementView2Action.java": {
+      "executableLines": 1245,
+      "lines": 74.4578313253012,
+      "instructions": 73.86519944979368,
+      "branches": 60.02785515320334,
+      "sourceBlob": "b8a4a026634187bf31a104db8f258fca29f2db43"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CppBatchPanelSupport.java": {
+      "executableLines": 100,
+      "lines": 54.0,
+      "instructions": 66.98564593301435,
+      "branches": 51.785714285714285,
+      "sourceBlob": "397ab27889ea516c3d651263edc934764418fcb5"
+    }
+  }
+}
