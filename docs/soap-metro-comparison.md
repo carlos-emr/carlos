@@ -3,7 +3,7 @@
 
 # CARLOS SOAP and REST compatibility
 
-The WAR uses Metro 4.0.5 for SOAP and Jersey 3.1.12 for JAX-RS. Spring continues to own the application services, transaction advice and credentials. The change removes CXF and wsdl4j from the application and test dependencies. See [provider and packaging checks](soap-wsdl-provider.md).
+The WAR uses Metro 4.0.5 for SOAP and Jersey 4.0.3 for JAX-RS. Spring continues to own the application services, transaction advice and credentials. The change removes CXF and wsdl4j from the application and test dependencies. See [provider and packaging checks](soap-wsdl-provider.md).
 
 ## Incoming requests
 

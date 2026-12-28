@@ -28,6 +28,7 @@ import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.jakarta.rs.json.JacksonJsonProvider;
 import io.github.carlos_emr.carlos.webserv.rest.to.RestResponse;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.EFormInstanceTo1;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -78,6 +79,36 @@ class RestServiceSurfaceRegistrationUnitTest {
     /** OAuth-status endpoint is intentionally OAuth-surface only. */
     private static final String OAUTH_ONLY_SERVICE =
             "io.github.carlos_emr.carlos.webserv.oauth.OAuthStatusService";
+
+    /** Build each complete route table, including the method-only OAuth resources. */
+    @ParameterizedTest
+    @CsvSource({
+            "jaxrServer,     /ws/rs,       /status/checkIfAuthed.json, GET OPTIONS",
+            "restServices,   /ws/services, /status/checkIfAuthed.json, GET OPTIONS",
+            "oauthEndpoints, /ws/oauth,    /authorize,                 GET OPTIONS POST"
+    })
+    void shouldPreserveAllowedMethods_whenJerseyRejectsAnUnsupportedVerb(
+            String application, String mount, String path, String allowed) throws Exception {
+        var resources = new ArrayList<>();
+        for (String name : RestConfiguration.classes(application, "resources")) {
+            resources.add(mock(Class.forName(name)));
+        }
+        var servlet = new RestServlet(new RestApplication(resources, List.of(), List.of()));
+        servlet.init(new MockServletConfig(application));
+        try {
+            var request = new MockHttpServletRequest("DELETE", mount + path);
+            request.setServletPath(mount);
+            request.setPathInfo(path);
+            var response = new MockHttpServletResponse();
+            servlet.service(request, response);
+            assertThat(response.getStatus()).isEqualTo(405);
+            assertThat(response.getContentAsByteArray()).isEmpty();
+            assertThat(String.join(",", response.getHeaders("Allow")).split(",\\s*"))
+                    .containsExactlyInAnyOrder(allowed.split(" "));
+        } finally {
+            servlet.destroy();
+        }
+    }
 
     @ParameterizedTest
     @CsvSource({

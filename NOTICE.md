@@ -98,9 +98,18 @@ for files that cannot hold a notice of their own.
 
 The [CARLOS WAR](docs/soap-wsdl-provider.md) includes
 [Metro JAX-WS 4.0.5](https://repo.maven.apache.org/maven2/com/sun/xml/ws/jaxws-rt/4.0.5/jaxws-rt-4.0.5.pom)
-for SOAP and [Jersey 3.1.12](https://repo.maven.apache.org/maven2/org/glassfish/jersey/containers/jersey-container-servlet-core/3.1.12/jersey-container-servlet-core-3.1.12.pom)
-for REST. The Metro runtime and Jersey servlet JARs retain their original
-`META-INF/LICENSE.md` and `META-INF/NOTICE.md` files.
+for SOAP and [Jersey 4.0.3](https://repo.maven.apache.org/maven2/org/glassfish/jersey/containers/jersey-container-servlet/4.0.3/jersey-container-servlet-4.0.3.pom)
+for REST. The Metro runtime, Jersey, HK2 and Jakarta REST JARs retain their
+original `META-INF/LICENSE.md` and `META-INF/NOTICE.md` files.
+
+Jersey, HK2 and the [Jakarta REST API 4.0.0](https://repo.maven.apache.org/maven2/jakarta/ws/rs/jakarta.ws.rs-api/4.0.0/)
+make their source available under [EPL 2.0](https://www.eclipse.org/legal/epl-2.0/).
+Their notices name GPL version 2 with the [Classpath Exception](https://www.gnu.org/software/classpath/license.html)
+as the secondary licence subject to EPL section 3.2. To obtain the source,
+look up each artifact and version from [the dependency lock](dependencies-lock.json)
+on [Maven Central](https://central.sonatype.com/) and download its `-sources.jar`.
+The [Jakarta Validation API 3.1.1](https://repo.maven.apache.org/maven2/jakarta/validation/jakarta.validation-api/3.1.1/)
+uses the [Apache License 2.0](LICENSES/Apache-2.0.txt).
 
 The [SOAP comparison](docs/soap-metro-comparison.md) uses a separate Maven
 project with [JAX-WS tools 4.0.3](https://repo.maven.apache.org/maven2/com/sun/xml/ws/jaxws-tools/4.0.3/jaxws-tools-4.0.3.pom)
