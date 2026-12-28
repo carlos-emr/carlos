@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.report.data;
 
 import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
+import io.github.carlos_emr.carlos.db.ReusableReportConnection;
 import java.io.IOException;
 import java.io.Reader;
 import java.sql.ResultSet;
@@ -251,7 +252,16 @@ public final class ConfiguredReportQuery {
 
     /** Reads the first matching row only, for clinical numerator existence/output checks. */
     public static Result readFirst(String sql, Object... parameters) throws SQLException {
-        return readRows(sql, true, parameters);
+        return readRows(null, sql, true, parameters);
+    }
+
+    /**
+     * Reads the first matching row like {@link #readFirst(String, Object...)}, on the session that a
+     * report keeps for its patients. Every limit still applies to each read.
+     */
+    public static Result readFirst(ReusableReportConnection session, String sql, Object... parameters)
+            throws SQLException {
+        return readRows(session, sql, true, parameters);
     }
 
     /** Bounded internal identifier sets can exceed the rendered report's row limit. */
@@ -326,17 +336,26 @@ public final class ConfiguredReportQuery {
 
     /** Reads the complete bounded result and releases all JDBC resources before returning. */
     public static Result read(String sql, Object... parameters) throws SQLException {
-        return readRows(sql, false, parameters);
+        return readRows(null, sql, false, parameters);
     }
 
-    private static Result readRows(String sql, boolean firstOnly, Object... parameters) throws SQLException {
+    /** Without a session to reuse, the read opens its own. */
+    private static ResultSet openRows(ReusableReportConnection session, String sql, int rowCeiling, long deadline,
+            Object... parameters) throws SQLException {
+        var trusted = LegacyJdbcQuery.trustedReportSelectSql(sql);
+        return session == null
+                ? LegacyJdbcQuery.getBoundedReportResultSet(trusted, rowCeiling, deadline, parameters)
+                : LegacyJdbcQuery.getBoundedReportResultSet(session, trusted, rowCeiling, deadline, parameters);
+    }
+
+    private static Result readRows(ReusableReportConnection session, String sql, boolean firstOnly,
+            Object... parameters) throws SQLException {
         int maximumRows = maxRows();
         int timeout = timeoutSeconds();
         int maximumCharacters = maxOutputCharacters();
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(timeout);
         return withinTimeLimit(timeout, () -> {
-            try (var rows = LegacyJdbcQuery.getBoundedReportResultSet(
-                    LegacyJdbcQuery.trustedReportSelectSql(sql), firstOnly ? 1 : maximumRows + 1, deadline, parameters)) {
+            try (var rows = openRows(session, sql, firstOnly ? 1 : maximumRows + 1, deadline, parameters)) {
                 var metadata = rows.getMetaData();
                 List<String> names = readColumnNames(metadata);
                 List<Row> result = new ArrayList<>();

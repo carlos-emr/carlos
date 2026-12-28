@@ -6,6 +6,11 @@ package io.github.carlos_emr.carlos.report.reportByTemplate;
 
 import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
 import io.github.carlos_emr.carlos.db.ReportSession;
+import io.github.carlos_emr.carlos.db.ReusableReportConnection;
+import io.github.carlos_emr.carlos.report.ClinicalReports.Denominator;
+import io.github.carlos_emr.carlos.report.ClinicalReports.Numerator;
+import io.github.carlos_emr.carlos.report.ClinicalReports.ReportEvaluator;
+import io.github.carlos_emr.carlos.report.ClinicalReports.SQLNumerator;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.demographic.cds.jdbc.CdsBinaryReads;
 import io.github.carlos_emr.carlos.test.base.IsolatedJpaTestDatabase;
@@ -231,6 +236,88 @@ class ReportConnectionLeaseIntegrationTest {
                 executeLeaseProbe(recovered.connection());
             }
             assertEquals(0, pool.getReportMetrics().waiting());
+            assertEquals(0, pool.getReportMetrics().active());
+        }
+    }
+
+    /** Every new session runs its initialization statement once, so the table counts the logins. */
+    private void countLogins(CarlosDataSource pool) throws SQLException {
+        try (var setup = direct.getConnection(); var statement = setup.createStatement()) {
+            statement.execute("CREATE TABLE report_login (id INT)");
+        }
+        pool.setConnectionInitSqls(java.util.List.of("INSERT INTO report_login VALUES (1)"));
+    }
+
+    private int logins() throws SQLException {
+        try (var observer = direct.getConnection(); var statement = observer.createStatement();
+             var rows = statement.executeQuery("SELECT COUNT(*) FROM report_login")) {
+            assertTrue(rows.next());
+            return rows.getInt(1);
+        }
+    }
+
+    private static SQLNumerator numerator(String sql) {
+        var numerator = new SQLNumerator();
+        numerator.setSQL(sql);
+        return numerator;
+    }
+
+    @Test
+    void shouldShareSessions_acrossThePatientsOfAClinicalReport() throws Exception {
+        try (var pool = pool(Map.of("db_report_max_active", "1"));
+             var spring = org.mockito.Mockito.mockStatic(SpringUtils.class)) {
+            spring.when(() -> SpringUtils.getBean(javax.sql.DataSource.class)).thenReturn(pool);
+            countLogins(pool);
+            try (var setup = direct.getConnection(); var statement = setup.createStatement()) {
+                statement.execute("CREATE TABLE report_finding (patient INT PRIMARY KEY, finding VARCHAR(20))");
+                statement.execute("INSERT INTO report_finding VALUES (7, 'FAKE first'), (250, 'FAKE second')");
+            }
+            var patients = org.mockito.Mockito.mock(Denominator.class);
+            org.mockito.Mockito.when(patients.getDenominatorList())
+                    .thenReturn(java.util.stream.IntStream.rangeClosed(1, 300).mapToObj(Integer::toString).toList());
+            var filters = new Numerator[11];
+            filters[10] = numerator("SELECT patient FROM report_finding WHERE patient = ${demographic_no} AND finding = 'FAKE second'");
+
+            var report = new ReportEvaluator();
+            long started = System.nanoTime();
+            report.evaluate(null, patients, numerator("SELECT patient FROM report_finding WHERE patient = '${demographic_no}'"),
+                    filters, null, false);
+            long turns = TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - started) + 1;
+
+            assertEquals(300, report.getDenominatorCount());
+            assertEquals(java.util.List.of("250"),
+                    report.getReportResultList().stream().map(row -> row.get("_demographic_no")).toList());
+            int logins = logins();
+            assertTrue(logins >= 1 && logins <= turns, () -> logins + " logins for 600 reads in " + turns + " turns");
+            assertEquals(0, pool.getReportMetrics().active());
+            assertEquals(0, pool.getReportMetrics().aborted());
+        }
+    }
+
+    @Test
+    void shouldOpenAnotherSession_afterAPartlyReadResult() throws Exception {
+        try (var pool = pool(Map.of("db_report_max_active", "1"));
+             var spring = org.mockito.Mockito.mockStatic(SpringUtils.class)) {
+            spring.when(() -> SpringUtils.getBean(javax.sql.DataSource.class)).thenReturn(pool);
+            countLogins(pool);
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+            var sql = LegacyJdbcQuery.trustedReportSelectSql("SELECT 1 UNION ALL SELECT 2");
+            try (var session = new ReusableReportConnection()) {
+                try (var rows = LegacyJdbcQuery.getBoundedReportResultSet(session, sql, 3, deadline)) {
+                    assertTrue(rows.next());
+                }
+                // The only slot frees once the aborted session has closed in the background.
+                for (int read = 0; read < 2; read++) {
+                    try (var rows = LegacyJdbcQuery.getBoundedReportResultSet(session, sql, 3, deadline)) {
+                        assertTrue(rows.next());
+                        assertTrue(rows.next());
+                        assertFalse(rows.next());
+                    }
+                }
+                assertEquals(2, logins());
+                assertEquals(1, pool.getReportMetrics().aborted());
+                assertEquals(1, pool.getReportMetrics().active());
+            }
             assertEquals(0, pool.getReportMetrics().active());
         }
     }

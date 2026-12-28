@@ -225,6 +225,17 @@ public final class LegacyJdbcQuery {
         return openBoundedReportCursor(connection, false, sql, maxRows, deadlineNanos, System::nanoTime, params);
     }
 
+    /**
+     * Streams a bounded report on the session that one report keeps for its many reads. Closing the
+     * result hands the session back. A failed, expired or partly read result aborts it instead.
+     */
+    public static ResultSet getBoundedReportResultSet(ReusableReportConnection session, TrustedSql sql, int maxRows,
+            long deadlineNanos, Object... params) throws SQLException {
+        checkReportBounds(maxRows, deadlineNanos, System::nanoTime);
+        return openBoundedReportCursor(session.borrow(deadlineNanos), true, sql, maxRows, deadlineNanos,
+                System::nanoTime, params);
+    }
+
     private static void checkReportBounds(int maxRows, long deadlineNanos, LongSupplier nanoTime)
             throws SQLTimeoutException {
         if (maxRows < 1) {

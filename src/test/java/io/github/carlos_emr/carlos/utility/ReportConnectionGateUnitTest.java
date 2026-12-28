@@ -241,6 +241,30 @@ class ReportConnectionGateUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldQueueAReturningReport_beforeTheNextWaiterWakes() throws Exception {
+        var raw = mock(Connection.class);
+        var gate = gate(() -> raw);
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var held = gate.open(end());
+            var waiter = executor.submit(() -> { gate.open(end()).close(); return null; });
+            long deadline = end();
+            while (!waiter.isDone() && gate.metrics().waiting() == 0 && deadline - System.nanoTime() > 0) {
+                LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(5));
+            }
+            // The waiter cannot take the freed slot until the returning report waits in the queue.
+            synchronized (gate) {
+                held.close();
+                assertThat(gate.metrics().waiting()).isOne();
+                assertThat(gate.metrics().active()).isZero();
+                gate.open(end()).close();
+            }
+            waiter.get(5, TimeUnit.SECONDS);
+        }
+        verify(raw, times(3)).close();
+        assertThat(gate.metrics().rejected()).isZero();
+    }
+
+    @Test
     void shouldRecoverAfterFailure_whenLoginOrCloseFails() throws Exception {
         var factory = mock(CarlosConnectionFactory.class);
         var failed = mock(Connection.class);

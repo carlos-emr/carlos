@@ -37,6 +37,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.apache.commons.csv.CSVFormat;
+import io.github.carlos_emr.carlos.db.ReusableReportConnection;
 import io.github.carlos_emr.carlos.utility.SpreadsheetCsv;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -130,14 +131,26 @@ public class ReportEvaluator {
         List demoList = deno.getDenominatorList();
         denominatorCount = demoList.size();
         setReportResultList(new ArrayList<Hashtable<String, Object>>());
+        try (var session = new ReusableReportConnection()) {
+            evaluatePatients(loggedInInfo, demoList, numer, numers, additionalFields, includeFalseResults, session);
+        }
+    }
+
+    /** SQL numerators share the report's session. The others read through the clinical DAOs. */
+    private static boolean matches(Numerator numerator, LoggedInInfo loggedInInfo, String demo, ReusableReportConnection session) {
+        return numerator instanceof SQLNumerator query
+                ? query.evaluate(demo, session) : numerator.evaluate(loggedInInfo, demo);
+    }
+
+    private void evaluatePatients(LoggedInInfo loggedInInfo, List demoList, Numerator numer, Numerator[] numers, List<Map.Entry<String, String>> additionalFields, boolean includeFalseResults, ReusableReportConnection session) {
         for (int i = 0; i < demoList.size(); i++) {
             String demo = (String) demoList.get(i);
-            boolean bool = numer.evaluate(loggedInInfo, demo);
+            boolean bool = matches(numer, loggedInInfo, demo, session);
 
             boolean bool2 = true;
             for (int x = 0; x < 11; x++) {
                 if (numers[x] != null) {
-                    boolean res = numers[x].evaluate(loggedInInfo, demo);
+                    boolean res = matches(numers[x], loggedInInfo, demo, session);
                     if (!res) {
                         bool2 = false;
                     }

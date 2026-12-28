@@ -30,9 +30,11 @@
 
 package io.github.carlos_emr.carlos.report.ClinicalReports;
 
+import java.sql.SQLException;
 import java.util.Collections;
 import java.util.Hashtable;
 
+import io.github.carlos_emr.carlos.db.ReusableReportConnection;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
@@ -124,6 +126,20 @@ public class SQLNumerator implements Numerator {
     //as apposed to looking for the value of count(*).
     // change to get a list of params
     public boolean evaluate(LoggedInInfo loggedInInfo, String demographicNo) {
+        return evaluate(demographicNo, ConfiguredReportQuery::readFirst);
+    }
+
+    /** Evaluates one of a report's many patients on the session that the report keeps for them. */
+    boolean evaluate(String demographicNo, ReusableReportConnection session) {
+        return evaluate(demographicNo, (query, values) -> ConfiguredReportQuery.readFirst(session, query, values));
+    }
+
+    @FunctionalInterface
+    private interface FirstRow {
+        ConfiguredReportQuery.Result read(String query, Object... values) throws SQLException;
+    }
+
+    private boolean evaluate(String demographicNo, FirstRow firstRow) {
         requireSafePreventionSql(demographicNo);
         boolean evalTrue = false;
 
@@ -132,7 +148,7 @@ public class SQLNumerator implements Numerator {
 
             ClinicalReportSqlTemplate.Bound query = boundFor(demographicNo);
             MiscUtils.getLogger().debug("SQL Statement: " + sql);
-            var rows = ConfiguredReportQuery.readFirst(query.sql(), query.parameterArray()).rows();
+            var rows = firstRow.read(query.sql(), query.parameterArray()).rows();
             if (!rows.isEmpty()) {
                 evalTrue = true;
                 if (outputfields != null) {

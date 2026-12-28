@@ -72,7 +72,9 @@ public final class ReportConnectionGate {
     private synchronized void admit(CompletableFuture<Lease> login, long deadline)
             throws SQLException, InterruptedException {
         if (closed) throw new SQLException("Report admission closed");
-        if (waiting.size() >= limit) {
+        // Count a freed slot as room. Its next waiter may not have woken yet, and a report that has
+        // just given up its turn must be able to queue again.
+        if (active.size() + waiting.size() >= 2 * limit) {
             rejected.increment();
             throw new SQLTransientConnectionException("Report capacity exhausted");
         }
