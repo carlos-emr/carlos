@@ -29,6 +29,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -81,6 +82,27 @@ class ProductUnitTest {
 
         assertThat(names(EnumSet.allOf(ProductForm.Trait.class).stream().filter(read::is))).isEqualTo(traits);
         assertThat(read.isUnknown()).isFalse();
+    }
+
+    @ParameterizedTest(name = "{0} -> {1} tablets")
+    @CsvSource(delimiter = '|', value = {
+        "MED 500 mg extended-release tablets      | 0",
+        "MED 500 mg enteric coated tablets        | 0",
+        "MED 500 mg orally disintegrating tablets | 0",
+        "MED 500 mg effervescent tablets          | 0",
+        "MED 500 mg XR tablets                    | 0",
+        "MED 500 mg MR tablets                    | 0",
+        "MED 500 mg DR tablets                    | 0",
+        "MED 500 mg tablets                       | 4"})
+    void shouldRespectTabletSplittingRestrictions_whenOnlyTheNameMentionsThem(String name, int quantity) {
+        ProductContext typed = new ProductContext("", "", "", "", false, name);
+        ProductContext catalog = new ProductContext("TABLET", "500 mg", "", "", false, name);
+        for (ProductContext product : List.of(typed, catalog)) {
+            ParsedSig half = SigParser.parse("Take 250 mg daily for 7 days", product);
+            assertThat(half.suggestedQuantity()).isEqualTo(quantity);
+            assertThat(half.noQuantityReason()).isEqualTo(quantity == 0 ? NoQuantityReason.STRENGTH : null);
+            assertThat(SigParser.parse("Take 500 mg daily for 7 days", product).suggestedQuantity()).isEqualTo(7);
+        }
     }
 
     @ParameterizedTest(name = "{0} is never taken in {1}")

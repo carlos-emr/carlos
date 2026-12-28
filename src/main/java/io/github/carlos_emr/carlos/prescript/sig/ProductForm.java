@@ -154,6 +154,10 @@ final class ProductForm {
     private final boolean stripWord;
 
     private ProductForm(List<String> words) {
+        this(words, List.of());
+    }
+
+    private ProductForm(List<String> words, List<String> nameWords) {
         unnamed = words.isEmpty();
         insert = words.contains("insert") || words.contains("inserts");
         tabletWord = words.stream().anyMatch(ProductForm::isTabletWord);
@@ -180,7 +184,9 @@ final class ProductForm {
                 || is(Trait.SUPPOSITORY) || is(Trait.TEST_SUPPLY)
                 || words.stream().anyMatch(word -> NON_EYE_EAR_FORMS.contains(word) || OTHER_ROUTES.contains(word));
         boolean tablet = words.stream().anyMatch(word -> word.startsWith("tab"));
-        if (tablet && words.stream().noneMatch(ProductForm::isUncut)) {
+        // A generic TABLET form can have a release or coating restriction only in the product name.
+        if (tablet && words.stream().noneMatch(ProductForm::isUncut)
+                && nameWords.stream().noneMatch(ProductForm::isUncut)) {
             traits.add(Trait.SPLITTABLE);
         }
         if (is(Trait.LIQUID) && words.contains("forming")) {
@@ -236,31 +242,32 @@ final class ProductForm {
         if (product == null) {
             return UNKNOWN;
         }
+        List<String> nameWords = wordsOf(SigText.lowerLetters(product.names()));
         if (!product.drugForm().isBlank()) {
             List<String> formWords = wordsOf(SigText.lowerLetters(product.drugForm()));
             if (formWords.isEmpty()) {
                 return UNKNOWN;
             }
-            ProductForm base = new ProductForm(formWords);
-            List<String> hints = base.canEnrichRoute() ? routeHints(product) : List.of();
+            ProductForm base = new ProductForm(formWords, nameWords);
+            List<String> hints = base.canEnrichRoute() ? routeHints(product, nameWords) : List.of();
             if (hints.isEmpty()) {
                 return base;
             }
             List<String> merged = new ArrayList<>(formWords.size() + hints.size());
             merged.addAll(formWords);
             merged.addAll(hints);
-            return new ProductForm(merged);
+            return new ProductForm(merged, nameWords);
         }
-        List<String> words = new ArrayList<>(wordsOf(SigText.lowerLetters(product.names())).stream()
+        List<String> words = new ArrayList<>(nameWords.stream()
                 .map(word -> SHORT_FORMS.getOrDefault(word, word))
                 .filter(word -> FORMS_IN_A_NAME.contains(word) || OTHER_ROUTES.contains(word)
                         || NON_DROP_FORMS.contains(word)).toList());
-        ProductForm fromNames = words.isEmpty() ? UNKNOWN : new ProductForm(words);
+        ProductForm fromNames = words.isEmpty() ? UNKNOWN : new ProductForm(words, nameWords);
         if (fromNames.canEnrichRoute()) {
             List<String> routeHints = catalogHints(product.routeHint());
             if (!routeHints.isEmpty()) {
                 words.addAll(routeHints);
-                return new ProductForm(words);
+                return new ProductForm(words, nameWords);
             }
         }
         return fromNames;
@@ -286,9 +293,9 @@ final class ProductForm {
     }
 
     /** Whole route words in names can qualify a generic form, e.g. "oral drops" or "ophthalmic gel". */
-    private static List<String> routeHints(ProductContext product) {
+    private static List<String> routeHints(ProductContext product, List<String> nameWords) {
         List<String> hints = new ArrayList<>(catalogHints(product.routeHint()));
-        for (String word : wordsOf(SigText.lowerLetters(product.names()))) {
+        for (String word : nameWords) {
             if (EYE_NAME_WORDS.contains(word) || EAR_NAME_WORDS.contains(word) || OTHER_ROUTES.contains(word)) {
                 hints.add(word);
             }
