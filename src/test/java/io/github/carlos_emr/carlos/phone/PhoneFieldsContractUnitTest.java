@@ -250,6 +250,7 @@ class PhoneFieldsContractUnitTest {
         assertThat(PhoneFields.isContactKey("demographicExt", "phoneComment")).isFalse();
         assertThat(PhoneFields.isContactKey("property", "pref.fax")).isTrue();
         assertThat(PhoneFields.isContactKey("property", "invoice_payee_info")).isFalse();
+        assertThat(PhoneFields.isContactKey("property", null)).isFalse();
         assertThat(PhoneFields.isContactKey("demographic", "phone")).isFalse();
     }
 

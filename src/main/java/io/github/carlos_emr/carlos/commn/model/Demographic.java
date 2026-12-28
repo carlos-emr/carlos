@@ -725,6 +725,16 @@ public class Demographic extends AbstractModel<Integer> implements Serializable 
     }
 
     /**
+     * Returns the mapped province for legacy form addresses that distinguish blank text from SQL NULL.
+     * Use {@link #getProvince()} for the normalized province.
+     *
+     * @return the field value without trimming or case conversion, or null
+     */
+    public String provinceAsStored() {
+        return province;
+    }
+
+    /**
      * Set the value related to the column: province
      *
      * @param province the province value
