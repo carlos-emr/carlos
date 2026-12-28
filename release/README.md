@@ -3,9 +3,12 @@
 
 # `release/` — release data assets
 
-This directory holds **data** that ships with a CARLOS release: reference SQL,
-eForm bundles, form images and the OSCAR 19 migration script. It is no longer a
-packaging directory.
+This directory holds reference SQL, eForm bundles, form images and optional
+Excelleris lab helpers.
+
+For OSCAR 19 migrations, see [in-place adoption](../docs/oscar19-legacy-adoption.md)
+or the [experimental backup import](../docs/o19-import-deb.md). For DrugRef
+database setup, see the [DrugRef service guide](../docs/drugref-service.md).
 
 ## Where the Debian/Ubuntu packaging went
 
@@ -61,11 +64,10 @@ unprivileged account behind an nginx/ModSecurity front door.
 
 ## What remains here
 
-- `019toCARLOS.sql` — OSCAR 19 to CARLOS schema migration.
 - Reference and dashboard SQL (`OLIS.sql`, `ontarioLab.sql`, `FIT.sql`,
   `opr2017.sql`, `DoBC_dashboard.sql`, `bc_billing_dashboard.sql`,
   `indicatorTemplatePANEL.sql`, `tallMAN*.sql`, `RNGPA.sql`, `special.sql`,
-  `OfficeCodes.sql`, `drugref.sql`).
+  `OfficeCodes.sql`).
 - Demo data (`demo.sql`, `unDemo.sql`) — legacy OSCAR demo data, development
   only; never load it on a system that will hold patient information. The
   supported demo dataset for the deb install is the optional
@@ -75,15 +77,12 @@ unprivileged account behind an nginx/ModSecurity front door.
   `RourkeEform*.sql`, `Document/`, `OPR-2017*.png`, `4422-84v9-1.png`,
   `labDecisionSupport.js`, `editControl2.js`). Installing the Rourke Baby
   Record from these is described in `docs/eform-oscar19-compatibility.md`.
-- Operational helpers that are clinical rather than packaging concerns:
-  two Excelleris lab-pull options, either of which a site may run:
-  `ExcellerisDownload.sh` (shell script that hands files to a Mule /
-  hl7_file_management bridge) and `excelleris_pull.py` (Python, uploads
-  directly into CARLOS or OSCAR 19 with no bridge; guide in
-  `docs/excelleris-pull.md`, config in `excelleris_pull.conf.example`, tests in
-  `test_excelleris_pull.py`), plus `run_rxquery.sh`.
+- Excelleris lab downloads. `ExcellerisDownload.sh` hands files to a Mule /
+  hl7_file_management bridge. [`excelleris_pull.py`](../docs/excelleris-pull.md)
+  uploads directly into CARLOS or OSCAR 19. See `excelleris_pull.conf.example`
+  and `test_excelleris_pull.py` for configuration and tests.
 
-These are not installed by the `carlos-emr` package: they are optional
-site-by-site data loads. Apply one with, for example:
+The `carlos-emr` package omits these optional files. A site can load a
+reference SQL file with a command such as
 
     sudo carlos-ctl db < release/ontarioLab.sql
