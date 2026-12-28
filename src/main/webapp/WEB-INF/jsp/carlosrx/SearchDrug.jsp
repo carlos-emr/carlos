@@ -251,6 +251,7 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
         <fmt:message key="SearchDrug.js.handlerNotRemoved"         var="msg_handlerNotRemoved"/>
         <fmt:message key="SearchDrug.js.confirmMedRecComplete"     var="msg_confirmMedRecComplete"/>
         <fmt:message key="SearchDrug.js.medRecCompleted"           var="msg_medRecCompleted"/>
+        <fmt:message key="carlosrx.customFormConflict" var="msg_customFormConflict"/>
         <fmt:message key="SearchDrug.js.confirmChangeDrugName"     var="msg_confirmChangeDrugName"/>
         <fmt:message key="SearchDrug.js.confirmDeletePrescriptions" var="msg_confirmDeletePrescriptions"/>
         <fmt:message key="SearchDrug.js.confirmCustomNote"         var="msg_confirmCustomNote"/>
@@ -320,6 +321,7 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
                 handlerNotRemoved: '${carlos:forJavaScript(msg_handlerNotRemoved)}',
                 confirmMedRecComplete: '${carlos:forJavaScript(msg_confirmMedRecComplete)}',
                 medRecCompleted: '${carlos:forJavaScript(msg_medRecCompleted)}',
+                customFormConflict: '${carlos:forJavaScript(msg_customFormConflict)}',
                 confirmChangeDrugName: '${carlos:forJavaScript(msg_confirmChangeDrugName)}',
                 confirmDeletePrescriptions: '${carlos:forJavaScript(msg_confirmDeletePrescriptions)}',
                 confirmCustomNote: '${carlos:forJavaScript(msg_confirmCustomNote)}',
@@ -1258,6 +1260,18 @@ function renderRxStage() {
             reportRefusedRequest({status: 409});
             invalid?.focus?.();
             return;
+        }
+        // Converting to a custom product clears the catalogue forms on the server. Keep the
+        // original card intact if it has a new selection the custom product cannot represent.
+        const formChoice = document.getElementById('drugForm_' + randomId);
+        if (formChoice?.options) {
+            const original = Array.from(formChoice.options).find(option => option.defaultSelected) ?? formChoice.options[0];
+            if (original && formChoice.value !== original.value) {
+                input.value = origDrugName;
+                alert(jsMsg.customFormConflict);
+                formChoice.focus();
+                return;
+            }
         }
         if (!input.value.trim() || Array.from(input.value).length > 120 || !confirm(jsMsg.confirmChangeDrugName)) {
             input.value = origDrugName;

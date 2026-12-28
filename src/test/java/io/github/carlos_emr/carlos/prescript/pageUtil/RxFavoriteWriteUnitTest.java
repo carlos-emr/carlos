@@ -606,6 +606,22 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
         assertThat(stored.getRecordedRepeat()).isEqualTo(1);
     }
 
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.NullSource
+    @ValueSource(strings = {"Y", "D"})
+    void shouldPreserveTheDurationUnit_whenOnlyTheFavoriteNameChanges(String unit) throws Exception {
+        stored.setDuration("7");
+        stored.setDurationUnit(unit);
+        editParameters(String.valueOf(FAVORITE_ID), "0");
+        request.setParameter("favoriteName", "Name only");
+        request.setParameter("duration", "7");
+        request.setParameter("durationUnit", unit == null ? "" : unit);
+        assertThat(ajaxEdit()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(204);
+        assertThat(stored.getDuration()).isEqualTo("7");
+        assertThat(stored.getDurationUnit()).isEqualTo(unit);
+    }
+
     @Test
     void shouldShowAndEditCompleteSupply_whenFavoriteIsReopened() throws Exception {
         when(favoriteDao.findByProviderNo(PROVIDER_NO)).thenReturn(java.util.List.of(stored));
