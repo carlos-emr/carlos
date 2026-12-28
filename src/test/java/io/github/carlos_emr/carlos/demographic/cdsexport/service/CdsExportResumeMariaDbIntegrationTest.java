@@ -295,7 +295,11 @@ class CdsExportResumeMariaDbIntegrationTest {
                 .edit("assets/registration.json", file -> file.putObject("history").putArray("sources").add(source));
         String table = "formRourke" + year;
         var relations = JSON.createObjectNode();
-        relations.putObject("record").put("table", table).put("id", "ID").put("patient", "demographic_no")
+        // Inventory grants use the physical table spelling. The flag discriminator is a stored value.
+        String physical = sql.queryForObject(
+                "select TABLE_NAME from information_schema.TABLES where TABLE_SCHEMA=database() and TABLE_NAME=?",
+                String.class, table);
+        relations.putObject("record").put("table", physical).put("id", "ID").put("patient", "demographic_no")
                 .put("author", "provider_no").put("created", "formCreated").put("edited", "formEdited");
         relations.putObject("flags").put("table", "form_boolean_value").put("owner", "form_id")
                 .putObject("match").put("form_name", table);

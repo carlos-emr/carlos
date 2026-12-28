@@ -4119,7 +4119,7 @@
           "check": "java-cds-transfer-export",
           "cases": [
             {
-              "name": "shouldObserveAndCancelOwnedMetadata_andSeeLiveRevocationThroughTheRealPrivilegeGraph",
+              "name": "shouldObserveAndCancelOwnedMetadata_andSeeLiveRevocationThroughTheRealPrivilegeGraph(Path)",
               "container": "",
               "check": "java-cds-transfer-export"
             }
