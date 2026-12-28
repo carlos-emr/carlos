@@ -5,8 +5,8 @@
 
 On `release/2026.08`, 53 files said "This software is published under the GPL GNU General Public
 License." and named no version of it. They now carry the full notice for GPL version 3 or any later
-version, with `SPDX-License-Identifier: GPL-3.0-or-later` on a line of its own so that REUSE tools can
-read it. Only lines in the header comment were added. No copyright line was changed or removed.
+version, with the SPDX identifier `GPL-3.0-or-later` on a line of its own so that REUSE tools can read
+it. Only lines in the header comment were added. No copyright line was changed or removed.
 
 `scripts/legal/relicense_gpl3_headers.py` had left these files alone, because it only changes notices
 that name version 2. The files are listed below as they stood at commit `d4e6f6c45`.
