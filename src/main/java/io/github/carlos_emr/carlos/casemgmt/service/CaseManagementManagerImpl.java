@@ -1706,6 +1706,18 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         return issueDAO.searchCount(search, roles.get());
     }
 
+    /** An all-roles grant still requires a program membership with a role. */
+    private Secrole programIssueRole(String providerNo, Long programKey) {
+        List<ProgramProvider> providers = programProviderDao.getProgramProviderByProviderProgramId(providerNo, programKey);
+        if (providers == null || providers.isEmpty()) return null;
+        Secrole role = providers.get(0).getRole();
+        if (role == null || role.getId() == null) {
+            logger.warn("Program membership has no assigned role, withholding clinical issues");
+            return null;
+        }
+        return role;
+    }
+
     /**
      * Both issue search and its count use the same role selection. Missing program membership skips
      * the query altogether, whereas a member with no matching roles passes an empty list to the DAO.
@@ -1713,10 +1725,8 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
     private Optional<List<Secrole>> programIssueSearchRoles(String providerNo, String programId) {
         Long programKey = positiveProgramId(programId);
         if (programKey == null) return Optional.empty();
-        List<ProgramProvider> providers = programProviderDao.getProgramProviderByProviderProgramId(
-                providerNo, programKey);
-        if (providers == null || providers.isEmpty()) return Optional.empty();
-        Secrole role = providers.get(0).getRole();
+        Secrole role = programIssueRole(providerNo, programKey);
+        if (role == null) return Optional.empty();
         Map<String, ProgramAccess> accessByName = convertProgramAccessListToMap(
                 programAccessDAO.getAccessListByProgramId(programKey));
 
@@ -1817,15 +1827,8 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         Long programKey = positiveProgramId(programId);
         if (programKey == null) return new ArrayList<>();
 
-        // Get Role - if no ProgramProvider record found, show no issues.
-        List<ProgramProvider> ppList = programProviderDao.getProgramProviderByProviderProgramId(providerNo,
-                programKey);
-        if (ppList == null || ppList.isEmpty()) {
-            return new ArrayList<CaseManagementIssue>();
-        }
-
-        ProgramProvider pp = ppList.get(0);
-        Secrole role = pp.getRole();
+        Secrole role = programIssueRole(providerNo, programKey);
+        if (role == null) return filteredIssues;
 
         // Load up access list from program
         List<ProgramAccess> programAccessList = programAccessDAO.getAccessListByProgramId(programKey);

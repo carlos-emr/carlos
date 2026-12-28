@@ -90,6 +90,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.context.WebApplicationContext;
 
 /**
  * Renders the day and week schedule ({@code appointmentprovideradminday.jsp}) and reads what the browser
@@ -109,6 +110,7 @@ class AppointmentDaySheetJspIntegrationTest {
     @TempDir
     static Path directory;
     private static JspRenderServer server;
+    private static final WebApplicationContext TAG_CONTEXT = mock(WebApplicationContext.class);
     private static final ProviderDao PROVIDERS = mock(ProviderDao.class);
     private static final ProviderPreference PREFERENCE = new ProviderPreference();
     private static final Set<Integer> LOADED = new HashSet<>();
@@ -151,6 +153,9 @@ class AppointmentDaySheetJspIntegrationTest {
         when(userProperties.getProp(VIEWER, UserProperty.CONSULTATION_TEAM_WARNING)).thenReturn(allTeams);
         ConsultationRequestDao consultations = mock(ConsultationRequestDao.class);
         when(consultations.getCountReferralsAfterCutOffDateAndNotCompleted(any())).thenReturn(3);
+        // ConsultTag resolves these beans through the servlet context.
+        when(TAG_CONTEXT.getBean(ConsultationRequestDao.class)).thenReturn(consultations);
+        when(TAG_CONTEXT.getBean(UserPropertyDAO.class)).thenReturn(userProperties);
         DemographicDao patients = mock(DemographicDao.class);
         when(patients.getDemographics(any())).thenAnswer(call -> {
             List<Integer> ids = call.getArgument(0);
@@ -215,7 +220,6 @@ class AppointmentDaySheetJspIntegrationTest {
                 .bean(MyGroupAccessRestrictionDao.class, restrictions)
                 .bean(MyGroupDao.class, groups)
                 .bean(AppointmentStatusDao.class, statuses)
-                .bean(ConsultationRequestDao.class, consultations)
                 .bean(ProviderLabRoutingDao.class, mock(ProviderLabRoutingDao.class))
                 .bean(ProviderSiteDao.class, mock(ProviderSiteDao.class))
                 .bean(ScheduleDateDao.class, scheduleDates)
@@ -527,6 +531,7 @@ class AppointmentDaySheetJspIntegrationTest {
                 .parameter("provider_no", VIEWER)
                 .parameter(parameter, value)
                 .render(request -> {
+                    request.getServletContext().setAttribute(WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, TAG_CONTEXT);
                     request.getSession().setAttribute("user", VIEWER);
                     request.getSession().setAttribute("userrole", "doctor");
                     request.getSession().setAttribute("userfirstname", "Dana");
