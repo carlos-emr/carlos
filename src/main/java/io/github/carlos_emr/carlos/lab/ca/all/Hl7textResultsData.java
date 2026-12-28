@@ -551,12 +551,12 @@ public class Hl7textResultsData {
     }
 
     /**
-     * A result's joined comment as a measurement stores it: handler line-break markers removed and
+     * Preserve line breaks in the joined comment so adjacent numbers cannot merge. The comment is
      * cut to the column width, which the packaged database would otherwise do silently and a
      * strict one would refuse. The full comment remains in the report.
      */
     private static String measurementComment(String joinedComments) {
-        String comment = joinedComments.replaceAll("\\<br\\s?/?\\>", "");
+        String comment = joinedComments.replaceAll("<br\\s?/?>", "\n");
         return comment.codePointCount(0, comment.length()) <= Measurement.COMMENTS_MAX_LENGTH ? comment
                 : comment.substring(0, comment.offsetByCodePoints(0, Measurement.COMMENTS_MAX_LENGTH));
     }

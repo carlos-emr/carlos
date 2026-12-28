@@ -72,14 +72,14 @@ public class RxUpdateDrugref2Action extends ActionSupport {
      */
     private static final long VERIFY_CACHE_TTL_NANOS = TimeUnit.SECONDS.toNanos(60);
 
-    private record VerifyCacheEntry(Map<String, String> payload, long expiresAtNanos, boolean refreshing) {
-        private VerifyCacheEntry(boolean refreshing) {
-            this(null, 0L, refreshing);
+    private record VerifyCacheEntry(Map<String, String> payload, long expiresAtNanos, int pendingRefreshes) {
+        private VerifyCacheEntry(int pendingRefreshes) {
+            this(null, 0L, pendingRefreshes);
         }
     }
 
     private static final AtomicReference<VerifyCacheEntry> VERIFY_CACHE =
-            new AtomicReference<>(new VerifyCacheEntry(false));
+            new AtomicReference<>(new VerifyCacheEntry(0));
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
@@ -89,19 +89,20 @@ public class RxUpdateDrugref2Action extends ActionSupport {
     
     private static final ObjectMapper objectMapper = new ObjectMapper();
 
-    /** Revoke earlier probes and keep ordinary misses from publishing during an admin RPC. */
+    /** A new entry invalidates outstanding probes. The count tracks overlapping admin calls. */
     private static VerifyCacheEntry beginRefresh() {
-        VerifyCacheEntry pending = new VerifyCacheEntry(true);
-        VERIFY_CACHE.set(pending);
-        return pending;
+        return VERIFY_CACHE.updateAndGet(current -> new VerifyCacheEntry(current.pendingRefreshes() + 1));
     }
 
-    private static void invalidateVerifyCache() {
-        VERIFY_CACHE.set(new VerifyCacheEntry(false));
+    private static void endRefresh(VerifyCacheEntry started, VerifyCacheEntry completed) {
+        // Only a refresh that ran alone can safely publish. Otherwise leave the next
+        // ordinary request to probe once every overlapping refresh has finished.
+        VERIFY_CACHE.updateAndGet(current -> current == started && current.pendingRefreshes() == 1
+                ? completed : new VerifyCacheEntry(current.pendingRefreshes() - 1));
     }
 
     static void resetVerifyCacheForTesting() {
-        invalidateVerifyCache();
+        VERIFY_CACHE.set(new VerifyCacheEntry(0));
     }
 
     /** Monotonic clock for the verify cache, overridable for deterministic expiry tests. */
@@ -223,12 +224,10 @@ public class RxUpdateDrugref2Action extends ActionSupport {
     }
 
     public String updateDB() throws IOException, ServletException {
-        beginRefresh();
         Map<String, Object> d = new HashMap<>();
         // A null result means the call itself failed (DrugRef down, unreachable, or a fault):
         // the page shows that as an error rather than the silent nothing it used to render.
-        d.put("result", runOrFallback("updateDB", () -> createDrugRefClient().updateDB(), null));
-        invalidateVerifyCache();
+        d.put("result", runAndInvalidate("updateDB", () -> createDrugRefClient().updateDB(), null));
         writeJson(d);
         return NONE;
     }
@@ -249,12 +248,18 @@ public class RxUpdateDrugref2Action extends ActionSupport {
      * least able to cope with a surprise.</p>
      */
     private String status() throws IOException, ServletException {
-        VerifyCacheEntry pending = beginRefresh();
         Map<String, String> fallback = RxDrugRef.unavailableStatus();
-        Map<String, String> result = runOrFallback("getUpdateStatus", () -> createDrugRefClient().getUpdateStatus(), fallback);
-        VERIFY_CACHE.compareAndSet(pending, new VerifyCacheEntry(false));
-        writeJson(result);
+        writeJson(runAndInvalidate("getUpdateStatus", () -> createDrugRefClient().getUpdateStatus(), fallback));
         return NONE;
+    }
+
+    private <T> T runAndInvalidate(String operation, Callable<T> call, T fallback) {
+        VerifyCacheEntry started = beginRefresh();
+        try {
+            return runOrFallback(operation, call, fallback);
+        } finally {
+            endRefresh(started, new VerifyCacheEntry(0));
+        }
     }
 
     private String verify() throws IOException, ServletException {
@@ -274,25 +279,25 @@ public class RxUpdateDrugref2Action extends ActionSupport {
         fallback.put(LAST_UPDATE, null);
         fallback.put("drugDatabase", null);
         fallback.put("version", null);
-        Map<String, String> result = runOrFallback("verify", () -> createDrugRefClient().verify(), null);
-        if (bypassCache || !cached.refreshing()) {
-            publishVerifyResult(cached, result);
+        Map<String, String> result;
+        VerifyCacheEntry completed = new VerifyCacheEntry(0);
+        try {
+            result = runOrFallback("verify", () -> createDrugRefClient().verify(), null);
+            if (result != null && !"updating".equals(result.get(LAST_UPDATE))) {
+                // A healthy never-updated DrugRef returns a null lastUpdate. Map.copyOf rejects null values.
+                Map<String, String> snapshot = Collections.unmodifiableMap(new HashMap<>(result));
+                completed = new VerifyCacheEntry(snapshot, verifyTimeNanos() + VERIFY_CACHE_TTL_NANOS, 0);
+            }
+        } finally {
+            if (bypassCache) {
+                endRefresh(cached, completed);
+            } else if (cached.pendingRefreshes() == 0) {
+                // A later refresh or another completed miss supersedes this probe.
+                VERIFY_CACHE.compareAndSet(cached, completed);
+            }
         }
         writeJson(result == null ? fallback : result);
         return NONE;
-    }
-
-    private void publishVerifyResult(VerifyCacheEntry cached, Map<String, String> result) {
-        // Ordinary concurrent misses share the same expected entry. Only the first completion
-        // can publish, and a rebuild, status check or fresh probe supersedes all earlier probes.
-        if (result != null && !"updating".equals(result.get(LAST_UPDATE))) {
-            // Note: a healthy never-updated DrugRef returns lastUpdate == null with non-null
-            // drugDatabase/version; HashMap permits null values while Map.copyOf would reject them.
-            Map<String, String> snapshot = Collections.unmodifiableMap(new HashMap<>(result));
-            VERIFY_CACHE.compareAndSet(cached, new VerifyCacheEntry(snapshot, verifyTimeNanos() + VERIFY_CACHE_TTL_NANOS, false));
-        } else {
-            VERIFY_CACHE.compareAndSet(cached, new VerifyCacheEntry(false));
-        }
     }
 
     private String getLastUpdate() throws IOException, ServletException {

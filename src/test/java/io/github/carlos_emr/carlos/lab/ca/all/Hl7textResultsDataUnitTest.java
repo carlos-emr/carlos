@@ -281,6 +281,21 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldKeepNumbersSeparate_whenFilingACmlNoteWithACustomBreakEscape() throws Exception {
+        MessageHandler report = Factory.getHandler("CML", String.join("\r",
+                "MSH|^~!&|SYNTHETIC|LAB|CARLOS|TEST|20260401120000||ORU^R01|NOTE-1|P|2.3",
+                "PID|1|9999999999|9999999999||FAKE^RESULT||19800102|F",
+                "OBR|1|TEST1|TEST1|CHEM^Synthetic panel|||20260310080000",
+                "OBX|1|NM|K^Potassium||4.2|mmol/L|3.5-5.0|N|||F|||20260310080000",
+                "NTE|1|L|Prior value 5!.br!10 days earlier") + "\r");
+
+        assertThat(report.getOBXComment(0, 0, 0)).isEqualTo("Prior value 5<br />10 days earlier");
+        assertThat(Hl7textResultsData.buildFiledMeasurements(report, "4616", "42")).singleElement()
+                .satisfies(filed -> assertThat(filed.measurement().getComments())
+                        .isEqualTo("Prior value 5\n10 days earlier"));
+    }
+
+    @Test
     void shouldFileWholeValue_whenFilteredValueFillsDataField() {
         String longest = "1".repeat(Measurement.DATA_FIELD_MAX_LENGTH);
 

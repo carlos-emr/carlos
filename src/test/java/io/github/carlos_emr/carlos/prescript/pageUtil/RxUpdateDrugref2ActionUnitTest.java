@@ -604,6 +604,47 @@ class RxUpdateDrugref2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldKeepCacheEmpty_whenASecondStatusCallFinishesBeforeTheFirst() throws Exception {
+        when(mockSecurityInfoManager.hasPrivilege(any(), any(), any(), isNull())).thenReturn(true);
+        RxDrugRef prescriberClient = mock(RxDrugRef.class);
+        var prescriber = actionWithClient(prescriberClient);
+        mockRequest.setParameter("method", "verify");
+        when(prescriberClient.verify()).thenReturn(Map.of("lastUpdate", "old"))
+                .thenReturn(Map.of("lastUpdate", "updating"))
+                .thenReturn(Map.of("lastUpdate", "ready"));
+        var statusRequest = new MockHttpServletRequest("POST", "/rx/updateDrugrefDB");
+        statusRequest.setParameter("method", "status");
+        RxDrugRef firstClient = mock(RxDrugRef.class);
+        RxDrugRef secondClient = mock(RxDrugRef.class);
+        var first = actionWithClient(firstClient);
+        var second = actionWithClient(secondClient);
+        first.request = statusRequest;
+        second.request = statusRequest;
+        first.response = new MockHttpServletResponse();
+        second.response = new MockHttpServletResponse();
+        when(secondClient.getUpdateStatus()).thenReturn(Map.of("state", "IDLE"));
+        when(firstClient.getUpdateStatus()).thenAnswer(invocation -> {
+            second.execute();
+            prescriber.execute();
+            return Map.of("state", "RUNNING");
+        });
+        first.execute();
+        assertThat(mockResponse.getContentAsString()).contains("old");
+        mockResponse = new MockHttpServletResponse();
+        prescriber.response = mockResponse;
+        prescriber.execute();
+        assertThat(mockResponse.getContentAsString()).contains("updating");
+        // Once both admin calls finish, healthy results should be cacheable again.
+        for (int i = 0; i < 2; i++) {
+            mockResponse = new MockHttpServletResponse();
+            prescriber.response = mockResponse;
+            prescriber.execute();
+            assertThat(mockResponse.getContentAsString()).contains("ready");
+        }
+        verify(prescriberClient, times(3)).verify();
+    }
+
+    @Test
     @DisplayName("should refresh a cached verify result exactly at expiry and retry an unavailable probe")
     void shouldRefreshAtExpiryAndRetryUnavailableProbe() throws Exception {
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_rx"), eq("r"), isNull())).thenReturn(true);
