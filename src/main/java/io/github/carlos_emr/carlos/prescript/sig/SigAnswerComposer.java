@@ -114,7 +114,7 @@ final class SigAnswerComposer {
 
     /** Only the comparison of one fill with the whole course may have failed. */
     static boolean confirmsRefillOrder(SigTokens tokens, SigReading reading, ProductContext product,
-            ProductForm form, ProductStrength strength, ExactAmount fill, int repeats) {
+            ProductForm form, ProductStrength strength, ExactAmount fill, int repeats, BigDecimal courseDays) {
         SigPhrase.Dispensed order = reading.dispensed();
         if (order == null || order.beside() || !fill.sameValue(order.least()) || !fill.sameValue(order.amount())
                 || reading.asNeeded() || reading.onOccasion() || !reading.doubts().isEmpty()) {
@@ -124,6 +124,7 @@ final class SigAnswerComposer {
         return answer.doubts.equals(Set.of(new Doubtful(SigDoubt.DISPENSED_DIFFERS, "")))
                 && answer.agreesWithCountsOfSteps() && answer.countsTheDoses(order)
                 && answer.total.complete() && answer.total.quantityUnit().isEmpty()
+                && courseDays != null && courseDays.signum() > 0 && answer.total.days().sameValue(ExactAmount.of(courseDays))
                 && answer.total.amount().sameValue(fill.times(BigDecimal.valueOf(1L + repeats)));
     }
 

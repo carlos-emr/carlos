@@ -721,9 +721,9 @@ public class RxUtil {
 
     /** Whether the length covers the refills too: 30 tablets with 2 repeats for {@code 1 tab daily x 90 days}. */
     public static boolean coversAllFills(RxPrescriptionData.Prescription rx) {
-        // Use the parsed course only while the card still holds its original dosing fields.
-        if (rx != null && rx.getRepeat() > 0 && rx.isDirectionsParsed() && !rx.hasEditedDosingField()
-                && !rx.getPrn() && rx.isDurationSpecifiedByUser() && confirmsRefillOrder(trimSpecial(rx), rx)) {
+        // A renewal loads the saved course without a new parse. Check its duration against the
+        // written order before deciding whether repeats extend the treatment window.
+        if (rx != null && rx.getRepeat() > 0 && confirmsRefillOrder(trimSpecial(rx), rx)) {
             return true;
         }
         if (!hasRefillableCountedCourse(rx)) {
@@ -1090,11 +1090,11 @@ public class RxUtil {
     /** Compare the written per-fill amount, repeats and complete course with the current card together. */
     public static boolean confirmsRefillOrder(String written, RxPrescriptionData.Prescription rx) {
         if (rx == null || rx.getRepeat() <= 0 || rx.getPrn() || rx.hasEditedDosingField()
-                || rx.hasStructuredOverrides()) return false;
+                || rx.getStagedSig().structuredDirectionsEdited()) return false;
         BigDecimal fill = proposedFillCount(rx);
         if (fill == null) return false;
         try {
-            return SigParser.confirmsRefillOrder(written, productContextOf(rx), fill, rx.getRepeat());
+            return SigParser.confirmsRefillOrder(written, productContextOf(rx), fill, rx.getRepeat(), courseDays(rx));
         } catch (RuntimeException unreadable) {
             logger.error("Refill order could not be read ({})", unreadable.getClass().getSimpleName());
             return false;

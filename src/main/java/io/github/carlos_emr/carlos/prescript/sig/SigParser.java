@@ -119,7 +119,8 @@ public final class SigParser {
     }
 
     /** Whether an explicit per-fill order and the card's repeats supply the entire fixed course. */
-    public static boolean confirmsRefillOrder(String written, ProductContext product, BigDecimal quantity, int repeats) {
+    public static boolean confirmsRefillOrder(String written, ProductContext product, BigDecimal quantity, int repeats,
+            BigDecimal courseDays) {
         SigText text = SigText.of(written);
         ExactAmount fill = ExactAmount.ofBounded(quantity);
         if (repeats <= 0 || fill == null || fill.wholeValue() <= 0 || text.tooLong() || text.text().isBlank()) {
@@ -136,7 +137,7 @@ public final class SigParser {
             return false;
         }
         SigReading reading = SigStepComposer.compose(parsed.phrases());
-        return SigAnswerComposer.confirmsRefillOrder(tokens, reading, product, form, strength, fill, repeats);
+        return SigAnswerComposer.confirmsRefillOrder(tokens, reading, product, form, strength, fill, repeats, courseDays);
     }
 
     /**

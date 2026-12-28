@@ -874,6 +874,27 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         assertThat(RxUtil.coversAllFills(card)).isTrue();
     }
 
+    @Test
+    void shouldCountTheWholeCourseOnce_whenRenewingAnIssuedPerFillOrder() {
+        card.setDrugForm("TABLET");
+        card.setQuantity("30");
+        card.setRepeat(2);
+        card.setDuration("90");
+        card.setDurationUnit("D");
+        card.setTakeMin(1);
+        card.setTakeMax(1);
+        card.setFrequencyCode("OD");
+        card.setSpecial("Take 1 tablet daily for 90 days. Dispense 30 tablets with 2 refills.\nQty:30 Repeats:2");
+        var renewed = new RxPrescriptionData().newPrescription("999998", 1001, card);
+        RxUtil.normalizeCarriedQuantity(renewed, "30", null);
+        renewed.setSpecial(RxUtil.trimSpecial(renewed));
+
+        assertThat(renewed.isDirectionsParsed()).isFalse();
+        assertThat(RxUtil.coversAllFills(renewed)).isTrue();
+        renewed.setDuration("30");
+        assertThat(RxUtil.coversAllFills(renewed)).isFalse();
+    }
+
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
             "90 | 30 tablets with 1 refill.",
