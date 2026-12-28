@@ -4,7 +4,6 @@
  */
 package io.github.carlos_emr.carlos.utility.xml;
 
-import java.io.Closeable;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.Reader;
@@ -67,9 +66,8 @@ public final class BoundedXmlInputFactory {
                 try {
                     declaration.selectEncoding(reader.getCharacterEncodingScheme());
                 } catch (XMLStreamException failure) {
-                    try (handle) {
-                        throw failure;
-                    }
+                    closeAfterFailure(handle, failure);
+                    throw failure;
                 }
             }
             return handle;
@@ -82,10 +80,10 @@ public final class BoundedXmlInputFactory {
         }
     }
 
-    private static void closeAfterFailure(Closeable source, Throwable failure) {
+    private static void closeAfterFailure(AutoCloseable source, Throwable failure) {
         try {
             source.close();
-        } catch (IOException cleanup) {
+        } catch (Exception cleanup) {
             failure.addSuppressed(cleanup);
         }
     }
