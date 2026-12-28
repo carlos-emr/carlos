@@ -94,13 +94,7 @@ public class ScheduleWs extends AbstractWs {
      */
     @Deprecated
     public AppointmentTransfer[] getAppointmentsForPatient(Integer demographicId, int startIndex, int itemsToReturn) {
-        requirePrivilege(APPOINTMENT_OBJECT, "r");
-        if (demographicId == null || demographicId <= 0) {
-            return new AppointmentTransfer[0];
-        }
-        requirePatientAccess(APPOINTMENT_OBJECT, "r", demographicId);
-        List<Appointment> appointments = scheduleManager.getAppointmentsForPatient(getLoggedInInfo(), demographicId, startIndex, itemsToReturn);
-        return (AppointmentTransfer.toTransfers(appointments, false));
+        return getAppointmentsForPatient2(demographicId, startIndex, itemsToReturn, false);
     }
 
     public AppointmentTransfer getAppointment2(Integer appointmentId, boolean useGMTTime) {
@@ -125,6 +119,8 @@ public class ScheduleWs extends AbstractWs {
             return new AppointmentTransfer[0];
         }
         requirePatientAccess(APPOINTMENT_OBJECT, "r", demographicId);
+        if (startIndex < 0) throw SoapServiceFaults.server("First result cannot be negative");
+        if (itemsToReturn < 0) throw SoapServiceFaults.server("Max results cannot be negative");
         List<Appointment> appointments = scheduleManager.getAppointmentsForPatient(getLoggedInInfo(), demographicId, startIndex, itemsToReturn);
         return (AppointmentTransfer.toTransfers(appointments, useGMTTime));
     }

@@ -248,6 +248,27 @@ class SoapEndpointUnitTest {
     }
 
     @Test
+    void shouldExplainNegativePagination_forBothPatientHistoryOperations() throws Exception {
+        var service = new ScheduleWs();
+        var policy = grant(service, "_appointment", "r");
+        when(policy.hasPrivilege(caller, "_appointment", "r", "123")).thenReturn(true);
+        when(policy.isAllowedAccessToPatientRecord(caller, 123)).thenReturn(true);
+        var schedule = mock(ScheduleManager.class);
+        ReflectionTestUtils.setField(service, "scheduleManager", schedule);
+        assertFault(ScheduleWs.class, service, """
+                <ws:getAppointmentsForPatient>
+                    <arg0>123</arg0><arg1>-1</arg1><arg2>10</arg2>
+                </ws:getAppointmentsForPatient>
+                """, "Server", "First result cannot be negative");
+        assertFault(ScheduleWs.class, service, """
+                <ws:getAppointmentsForPatient2>
+                    <arg0>123</arg0><arg1>0</arg1><arg2>-1</arg2><arg3>true</arg3>
+                </ws:getAppointmentsForPatient2>
+                """, "Server", "Max results cannot be negative");
+        verifyNoInteractions(schedule);
+    }
+
+    @Test
     void shouldExplainNegativePagination_forBothDemographicSearches() throws Exception {
         var service = new DemographicWs();
         grant(service, "_demographic", "r");
