@@ -105,7 +105,7 @@ class HrmReportDisplay2ActionUnitTest {
 
     @ParameterizedTest
     @CsvSource({"A, AMENDED", "C, CANCELLED"})
-    void shouldShowLinkedAdmissionAndStatus_whenTheProviderReadsTheReport(
+    void shouldShowLinkedAdmissionAndStatusBanner_whenTheProviderReadsTheReport(
             String status, StatusKind expectedKind) throws IOException {
         when(documents.find(REPORT_ID)).thenReturn(document);
         HRMReport report = mock(HRMReport.class);
@@ -141,6 +141,7 @@ class HrmReportDisplay2ActionUnitTest {
                 });
         assertThat(request.getAttribute("hrmStatusBanner")).isInstanceOfSatisfying(Banner.class, banner -> {
             assertThat(banner.kind()).isEqualTo(expectedKind);
+            assertThat(banner.rawCode()).isEqualTo(status);
             assertThat(banner.bannerRequired()).isTrue();
         });
     }

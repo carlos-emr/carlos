@@ -170,12 +170,27 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
     // and stores this list in the corresponding note.
     @Override
     public void getEditors(Collection<CaseManagementNote> notes) {
-        List<Provider> providers;
+        if (notes == null || notes.isEmpty()) {
+            return;
+        }
+        List<CaseManagementNote> persisted = new ArrayList<>();
         for (CaseManagementNote note : notes) {
-            providers = caseManagementNoteDAO.getEditors(note);
-            if (providers == null)
-                providers = new ArrayList<Provider>();
-            note.setEditors(providers);
+            if (note == null) {
+                continue;
+            }
+            if (note.getId() != null) {
+                persisted.add(note);
+            } else {
+                getEditors(note);
+            }
+        }
+        if (persisted.isEmpty()) {
+            return;
+        }
+        Map<Long, List<Provider>> editorsById = caseManagementNoteDAO.getTimelineEditors(persisted);
+        for (CaseManagementNote note : persisted) {
+            List<Provider> providers = editorsById.get(note.getId());
+            note.setEditors(providers != null ? providers : new ArrayList<>());
         }
     }
 
@@ -1431,7 +1446,8 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         // @SuppressWarnings("unchecked")
         // Map programAccessMap = convertProgramAccessListToMap(programAccessList);
 
-        // iterate through the issue list
+        // One viewer role for this invocation. Never share a decision across users or requests.
+        Map<String, Boolean> defaultGrants = new HashMap<>();
         for (CaseManagementNote cmNote : notes) {
             if (cmNote == null) continue;
             String noteRole = cmNote.getReporter_caisi_role();
@@ -1468,9 +1484,9 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
             }
 
             // global default role access
-            String accessName = "read " + noteRoleName + " notes";
-            if (roleProgramAccessDAO.hasAccess(accessName, role.getId())) {
-                add = true;
+            if (!add) {
+                String accessName = "read " + noteRoleName + " notes";
+                add = defaultGrants.computeIfAbsent(accessName, key -> roleProgramAccessDAO.hasAccess(key, role.getId()));
             }
 
             // did it pass the test?
@@ -1601,9 +1617,11 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
             }
 
             // global default role access
-            String accessName = "read " + noteRoleName + " notes";
-            if (RoleCache.hasAccess(accessName, role.getId())) {
-                add = true;
+            if (!add) {
+                String accessName = "read " + noteRoleName + " notes";
+                if (RoleCache.hasAccess(accessName, role.getId())) {
+                    add = true;
+                }
             }
 
             // did it pass the test?
@@ -1688,6 +1706,18 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         return issueDAO.searchCount(search, roles.get());
     }
 
+    /** An all-roles grant still requires a program membership with a role. */
+    private Secrole programIssueRole(String providerNo, Long programKey) {
+        List<ProgramProvider> providers = programProviderDao.getProgramProviderByProviderProgramId(providerNo, programKey);
+        if (providers == null || providers.isEmpty()) return null;
+        Secrole role = providers.get(0).getRole();
+        if (role == null || role.getId() == null) {
+            logger.warn("Program membership has no assigned role, withholding clinical issues");
+            return null;
+        }
+        return role;
+    }
+
     /**
      * Both issue search and its count use the same role selection. Missing program membership skips
      * the query altogether, whereas a member with no matching roles passes an empty list to the DAO.
@@ -1695,10 +1725,8 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
     private Optional<List<Secrole>> programIssueSearchRoles(String providerNo, String programId) {
         Long programKey = positiveProgramId(programId);
         if (programKey == null) return Optional.empty();
-        List<ProgramProvider> providers = programProviderDao.getProgramProviderByProviderProgramId(
-                providerNo, programKey);
-        if (providers == null || providers.isEmpty()) return Optional.empty();
-        Secrole role = providers.get(0).getRole();
+        Secrole role = programIssueRole(providerNo, programKey);
+        if (role == null) return Optional.empty();
         Map<String, ProgramAccess> accessByName = convertProgramAccessListToMap(
                 programAccessDAO.getAccessListByProgramId(programKey));
 
@@ -1799,21 +1827,15 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         Long programKey = positiveProgramId(programId);
         if (programKey == null) return new ArrayList<>();
 
-        // Get Role - if no ProgramProvider record found, show no issues.
-        List<ProgramProvider> ppList = programProviderDao.getProgramProviderByProviderProgramId(providerNo,
-                programKey);
-        if (ppList == null || ppList.isEmpty()) {
-            return new ArrayList<CaseManagementIssue>();
-        }
-
-        ProgramProvider pp = ppList.get(0);
-        Secrole role = pp.getRole();
+        Secrole role = programIssueRole(providerNo, programKey);
+        if (role == null) return filteredIssues;
 
         // Load up access list from program
         List<ProgramAccess> programAccessList = programAccessDAO.getAccessListByProgramId(programKey);
         Map<String, ProgramAccess> programAccessMap = convertProgramAccessListToMap(programAccessList);
 
-        // iterate through the issue list
+        // One viewer role for this invocation. Never share a decision across users or requests.
+        Map<String, Boolean> defaultGrants = new HashMap<>();
         for (Iterator<CaseManagementIssue> iter = issues.iterator(); iter.hasNext(); ) {
             CaseManagementIssue cmIssue = iter.next();
             String issueRole = cmIssue.getIssue().getRole().toLowerCase();
@@ -1834,29 +1856,31 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
             }
 
             // global default role access
-            String accessName = WRITE_PREFIX + issueRole + ISSUES_SUFFIX;
-            if (roleProgramAccessDAO.hasAccess(accessName, role.getId())) {
-                add = true;
+            if (!add) {
+                String accessName = WRITE_PREFIX + issueRole + ISSUES_SUFFIX;
+                add = defaultGrants.computeIfAbsent(accessName, key -> roleProgramAccessDAO.hasAccess(key, role.getId()));
             }
 
             pa = null;
             // read
-            pa = programAccessMap.get("read " + issueRole + ISSUES_SUFFIX);
-            if (pa != null) {
-                if (pa.isAllRoles() || isRoleIncludedInAccess(pa, role)) {
-                    // filteredIssues.add(cmIssue);
-                    add = true;
-                }
-            } else {
-                if (issueRole.equalsIgnoreCase(role.getRoleName())) {
-                    // default
-                    add = true;
+            if (!add) {
+                pa = programAccessMap.get("read " + issueRole + ISSUES_SUFFIX);
+                if (pa != null) {
+                    if (pa.isAllRoles() || isRoleIncludedInAccess(pa, role)) {
+                        // filteredIssues.add(cmIssue);
+                        add = true;
+                    }
+                } else {
+                    if (issueRole.equalsIgnoreCase(role.getRoleName())) {
+                        // default
+                        add = true;
+                    }
                 }
             }
             // global default role access
-            accessName = "read " + issueRole + ISSUES_SUFFIX;
-            if (roleProgramAccessDAO.hasAccess(accessName, role.getId())) {
-                add = true;
+            if (!add) {
+                String accessName = "read " + issueRole + ISSUES_SUFFIX;
+                add = defaultGrants.computeIfAbsent(accessName, key -> roleProgramAccessDAO.hasAccess(key, role.getId()));
             }
 
             // apply defaults

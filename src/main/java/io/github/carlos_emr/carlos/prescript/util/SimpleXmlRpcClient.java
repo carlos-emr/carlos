@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.prescript.util;
 
 import java.io.IOException;
 import java.io.StringReader;
+import java.net.InetAddress;
 import java.net.ProxySelector;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -38,12 +39,16 @@ import java.util.Base64;
 import java.util.Date;
 import java.util.Hashtable;
 import java.util.Vector;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import javax.xml.parsers.DocumentBuilderFactory;
 
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 
 import org.w3c.dom.Document;
@@ -53,7 +58,7 @@ import org.w3c.dom.NodeList;
 import org.xml.sax.InputSource;
 
 /**
- * Minimal XML-RPC 1.0 client using Java 21's built-in {@link HttpClient}.
+ * Minimal XML-RPC 1.0 client using the JDK's built-in {@link HttpClient}.
  *
  * <p>Replaces the removed {@code xmlrpc:xmlrpc:1.2-b1} dependency. Supports the full
  * XML-RPC type set and returns {@link Vector} for arrays and {@link Hashtable} for
@@ -66,13 +71,20 @@ import org.xml.sax.InputSource;
  */
 public class SimpleXmlRpcClient {
 
-    // XML-RPC parse error. Code zero is reserved for an explicit no-result fault from DrugRef.
+    // Keep local parse errors distinct from DrugRef's code-zero faults.
     private static final int PARSE_ERROR = -32700;
+    static final int MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
+    static final String ALLOW_INSECURE_HTTP_PROPERTY = "drugref.allow.insecure.http";
+
+    private static final String HTTP_REFUSAL = "DrugRef refused non-loopback HTTP. Configure drugref_url with HTTPS "
+            + "or set " + ALLOW_INSECURE_HTTP_PROPERTY + "=true only for a trusted internal service.";
+    private static final AtomicBoolean HTTP_REFUSAL_REPORTED = new AtomicBoolean();
 
     private static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(30);
 
     private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
             .proxy(ProxySelector.getDefault())
+            .followRedirects(HttpClient.Redirect.NEVER)
             .connectTimeout(DEFAULT_TIMEOUT)
             .build();
 
@@ -87,6 +99,7 @@ public class SimpleXmlRpcClient {
     };
 
     private final String serverUrl;
+    private final Duration timeout;
 
     /**
      * Creates a client for the given XML-RPC endpoint.
@@ -95,11 +108,16 @@ public class SimpleXmlRpcClient {
      * @since 2026-02-26
      */
     public SimpleXmlRpcClient(String serverUrl) {
+        this(serverUrl, DEFAULT_TIMEOUT);
+    }
+
+    SimpleXmlRpcClient(String serverUrl, Duration timeout) {
         this.serverUrl = serverUrl;
+        this.timeout = timeout;
     }
 
     /**
-     * Executes an XML-RPC method call using the default 30-second request timeout.
+     * Executes an XML-RPC method call using this client's timeout (30 seconds by default).
      *
      * @param methodName String the remote method name
      * @param params     Vector of parameters to pass (String, Integer, Boolean, Double, Date, byte[], Vector, Hashtable)
@@ -109,7 +127,7 @@ public class SimpleXmlRpcClient {
      * @since 2026-02-26
      */
     public Object execute(String methodName, Vector params) throws Exception {
-        return execute(methodName, params, DEFAULT_TIMEOUT);
+        return execute(methodName, params, timeout);
     }
 
     /**
@@ -117,7 +135,7 @@ public class SimpleXmlRpcClient {
      *
      * @param methodName String the remote method name
      * @param params     Vector of parameters to pass (String, Integer, Boolean, Double, Date, byte[], Vector, Hashtable)
-     * @param timeout    Duration per-request timeout; falls back to 30 seconds when null or non-positive
+     * @param timeout    Duration per-request timeout; falls back to this client's timeout when null or non-positive
      * @return Object the deserialized response value, or null if the server returns an empty params section
      * @throws XmlRpcFaultException if the server returns an XML-RPC fault
      * @throws Exception            if a network or parsing error occurs
@@ -126,28 +144,39 @@ public class SimpleXmlRpcClient {
     public Object execute(String methodName, Vector params, Duration timeout) throws Exception {
         Duration effectiveTimeout = (timeout != null && !timeout.isNegative() && !timeout.isZero())
                 ? timeout
-                : DEFAULT_TIMEOUT;
+                : this.timeout;
+        URI endpoint = validateEndpointUri(URI.create(serverUrl));
         String requestXml = buildRequest(methodName, params);
 
         HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(serverUrl))
+                .uri(endpoint)
                 .header("Content-Type", "text/xml")
                 .timeout(effectiveTimeout)
                 .POST(HttpRequest.BodyPublishers.ofString(requestXml))
                 .build();
 
-        // JDK 25 stops the request timer at the headers. Bound the full XML response too.
         if (Thread.interrupted()) {
             throw new InterruptedException();
         }
-        long timeoutNanos = effectiveTimeout.toNanos();
-        var pending = HTTP_CLIENT.sendAsync(request, HttpResponse.BodyHandlers.ofString());
-        HttpResponse<String> response;
+        // Limit bytes before decoding with the server's charset. The request timeout alone
+        // does not cover a stalled response body once the headers have arrived.
+        var pending = HTTP_CLIENT.sendAsync(request,
+                HttpResponse.BodyHandlers.limiting(HttpResponse.BodyHandlers.ofString(), MAX_RESPONSE_BYTES));
+        HttpResponse<String> response = awaitResponse(pending, effectiveTimeout);
+        if (response.statusCode() != 200) {
+            throw new IOException("DrugRef XML-RPC server returned HTTP " + response.statusCode()
+                    + " for '" + methodName + "'");
+        }
+        return parseResponse(response.body());
+    }
+
+    static HttpResponse<String> awaitResponse(CompletableFuture<HttpResponse<String>> pending, Duration timeout)
+            throws IOException, InterruptedException {
         try {
-            response = pending.get(timeoutNanos, TimeUnit.NANOSECONDS);
-        } catch (TimeoutException _) {
+            return pending.get(timeout.toNanos(), TimeUnit.NANOSECONDS);
+        } catch (TimeoutException e) {
             pending.cancel(true);
-            throw new HttpTimeoutException("DrugRef XML-RPC response timed out");
+            throw new HttpTimeoutException("Timed out reading DrugRef response");
         } catch (InterruptedException e) {
             pending.cancel(true);
             throw e;
@@ -155,13 +184,45 @@ public class SimpleXmlRpcClient {
             if (e.getCause() instanceof IOException failure) {
                 throw failure;
             }
-            throw new IOException("DrugRef XML-RPC request failed", e.getCause());
+            throw new IOException("Failed to read DrugRef response", e.getCause());
         }
-        if (response.statusCode() != 200) {
-            throw new IOException("DrugRef XML-RPC server returned HTTP " + response.statusCode()
-                    + " for '" + methodName + "'");
+    }
+
+    static URI validateEndpointUri(URI endpoint) throws IOException {
+        String scheme = endpoint.getScheme();
+        if ("https".equalsIgnoreCase(scheme)) {
+            return endpoint;
         }
-        return parseResponse(response.body());
+        if ("http".equalsIgnoreCase(scheme)) {
+            if (isLoopbackHost(endpoint.getHost())
+                    || "true".equalsIgnoreCase(CarlosProperties.getInstance().getProperty(ALLOW_INSECURE_HTTP_PROPERTY))) {
+                return endpoint;
+            }
+            // RxDrugRef omits exception messages because they can contain endpoint credentials.
+            // Report only fixed configuration guidance, once across all lookup clients.
+            if (HTTP_REFUSAL_REPORTED.compareAndSet(false, true)) {
+                MiscUtils.getLogger().warn(HTTP_REFUSAL);
+            }
+            throw new IOException(HTTP_REFUSAL);
+        }
+        throw new IOException("Unsupported DrugRef XML-RPC URL scheme");
+    }
+
+    static boolean isLoopbackHost(String host) {
+        if (host == null) {
+            return false;
+        }
+        String normalized = host.startsWith("[") && host.endsWith("]")
+                ? host.substring(1, host.length() - 1)
+                : host;
+        if ("localhost".equalsIgnoreCase(normalized)) {
+            return true;
+        }
+        try {
+            return InetAddress.ofLiteral(normalized).isLoopbackAddress();
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
     }
 
     /**

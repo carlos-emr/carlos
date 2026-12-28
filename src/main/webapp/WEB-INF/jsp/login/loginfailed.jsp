@@ -35,6 +35,7 @@
     session="false": this page is reachable before sign-in and must not create a session.
 --%>
 <%@ page session="false" contentType="text/html;charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ page import="io.github.carlos_emr.carlos.login.Login2Action" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LocaleUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
@@ -43,12 +44,12 @@
 <%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
 <fmt:setBundle basename="oscarResources"/>
 <%
-    // In-action security failures pass a request attribute; legacy redirects still pass errormsg
-    // as a query parameter. Prefer the attribute so direct request state is not dropped.
+    // In-action security failures pass a request attribute; redirects pass only an allowlisted
+    // symbolic resource-bundle key via errorCode so arbitrary attacker prose is never rendered.
     Object errormsgAttr = request.getAttribute("errormsg");
     String errormsg = errormsgAttr instanceof String
             ? (String) errormsgAttr
-            : request.getParameter("errormsg");
+            : Login2Action.resolveLoginFailedErrorCode(request, request.getParameter("errorCode"));
     request.setAttribute("errormsg", errormsg);
 %>
 

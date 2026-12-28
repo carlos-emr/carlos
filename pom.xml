@@ -88,13 +88,10 @@
             justification comment. The procedure for adding or dropping an entry is in
             docs/static-analysis-workflows.md ("SonarCloud path-traversal exclusions").
         -->
-        <sonar.issue.ignore.multicriteria>pvuSelf,s2083BillingsMSPDocumentTeleplanReportUploadServlet,s2083BillingsBcMSPDocumentTeleplanReportUploadServlet,s2083GenTa2Action,s2083TeleplanCodesManager,s2083TeleplanResponse,s2083DownloadBilling2Action,s2083ManageTeleplan2Action,s2083BillingOnRaService,s2083OhipClaimExtractService,s2083BillingDocumentErrorReportUpload2Action,s2083OnMohFileTransferService,s2083ScheduleOfBenefitsUpload2Action,s2083CreateHRMFile,s2083Util,s2083EDoc,s2083IncomingDocUtil,s2083IncomingDocumentMutationLock,s2083IncomingDocumentPublication,s2083IncomingDocumentScratch,s2083StoredDocumentRevision,s2083AddEditDocument2Action,s2083DocumentUploadService,s2083ManageDocument2Action,s2083DxResearchLoadAssociations2Action,s2083EFormExportZip,s2083DelImage2Action,s2083DisplayImage2Action,s2083ManageEForm2Action,s2083HtmlUpload2Action,s2083ImageUpload2Action,s2083EFormRenderAssetServlet,s2083MeasurementFlowSheet,s2083EctAddMeasurementStyleSheet2Action,s2083FaxImporter,s2083FrmSetupForm2Action,s2083FrmXmlUpload2Action,s2083FrmCustomedPDFServlet,s2083FrmPDFServlet,s2083PhsStarHandler,s2083Update2Action,s2083ActionUtils,s2083Upload2Action,s2083FileUploadCheck,s2083LabAllLabUpload2Action,s2083DefaultHandler,s2083FHIRCommunicationRequestHandler,s2083IHAPOIHandler,s2083MEDITECHHandler,s2083PDFHandler,s2083Utilities,s2083LabBcPathNetLabUpload2Action,s2083LabOnCMLUploadLabUpload2Action,pvuDocS6549,csrfTplS6638,csrfTplS3403,bcFormLabel,bcFormLabel2008,bcFormFont,bcFormFont2008,jaxbCalendarS2143,jaxbDateS2143,mariaJdbcLegacyDates,jasperProjectionDates</sonar.issue.ignore.multicriteria>
+        <sonar.issue.ignore.multicriteria>pvuSelf,s2083BillingsBcMSPDocumentTeleplanReportUploadServlet,s2083GenTa2Action,s2083TeleplanCodesManager,s2083TeleplanResponse,s2083DownloadBilling2Action,s2083ManageTeleplan2Action,s2083BillingOnRaService,s2083OhipClaimExtractService,s2083BillingDocumentErrorReportUpload2Action,s2083OnMohFileTransferService,s2083ScheduleOfBenefitsUpload2Action,s2083CreateHRMFile,s2083Util,s2083EDoc,s2083IncomingDocUtil,s2083IncomingDocumentMutationLock,s2083IncomingDocumentPublication,s2083IncomingDocumentScratch,s2083StoredDocumentRevision,s2083AddEditDocument2Action,s2083DocumentUploadService,s2083ManageDocument2Action,s2083DxResearchLoadAssociations2Action,s2083EFormExportZip,s2083DelImage2Action,s2083DisplayImage2Action,s2083ManageEForm2Action,s2083HtmlUpload2Action,s2083ImageUpload2Action,s2083EFormRenderAssetServlet,s2083MeasurementFlowSheet,s2083EctAddMeasurementStyleSheet2Action,s2083FaxImporter,s2083FrmSetupForm2Action,s2083FrmXmlUpload2Action,s2083FrmCustomedPDFServlet,s2083FrmPDFServlet,s2083PhsStarHandler,s2083Update2Action,s2083ActionUtils,s2083Upload2Action,s2083FileUploadCheck,s2083LabAllLabUpload2Action,s2083DefaultHandler,s2083FHIRCommunicationRequestHandler,s2083IHAPOIHandler,s2083MEDITECHHandler,s2083PDFHandler,s2083Utilities,s2083LabBcPathNetLabUpload2Action,s2083LabOnCMLUploadLabUpload2Action,pvuDocS6549,csrfTplS6638,csrfTplS3403,bcFormLabel,bcFormLabel2008,bcFormFont,bcFormFont2008,jaxbCalendarS2143,jaxbDateS2143,mariaJdbcLegacyDates,jasperProjectionDates</sonar.issue.ignore.multicriteria>
         <!-- PathValidationUtils itself: it IS the sanitizer, so its own file operations take the unvalidated input by design -->
         <sonar.issue.ignore.multicriteria.pvuSelf.ruleKey>javasecurity:S2083</sonar.issue.ignore.multicriteria.pvuSelf.ruleKey>
         <sonar.issue.ignore.multicriteria.pvuSelf.resourceKey>**/io/github/carlos_emr/carlos/utility/PathValidationUtils.java</sonar.issue.ignore.multicriteria.pvuSelf.resourceKey>
-        <!-- upload body filename -> validatePath(upload folder) -> FileOutputStream -->
-        <sonar.issue.ignore.multicriteria.s2083BillingsMSPDocumentTeleplanReportUploadServlet.ruleKey>javasecurity:S2083</sonar.issue.ignore.multicriteria.s2083BillingsMSPDocumentTeleplanReportUploadServlet.ruleKey>
-        <sonar.issue.ignore.multicriteria.s2083BillingsMSPDocumentTeleplanReportUploadServlet.resourceKey>**/io/github/carlos_emr/carlos/billings/MSP/DocumentTeleplanReportUploadServlet.java</sonar.issue.ignore.multicriteria.s2083BillingsMSPDocumentTeleplanReportUploadServlet.resourceKey>
         <!-- multipart filename -> validatePath(DOCUMENT_DIR) -> Files.copy -->
         <sonar.issue.ignore.multicriteria.s2083BillingsBcMSPDocumentTeleplanReportUploadServlet.ruleKey>javasecurity:S2083</sonar.issue.ignore.multicriteria.s2083BillingsBcMSPDocumentTeleplanReportUploadServlet.ruleKey>
         <sonar.issue.ignore.multicriteria.s2083BillingsBcMSPDocumentTeleplanReportUploadServlet.resourceKey>**/io/github/carlos_emr/carlos/billings/ca/bc/MSP/DocumentTeleplanReportUploadServlet.java</sonar.issue.ignore.multicriteria.s2083BillingsBcMSPDocumentTeleplanReportUploadServlet.resourceKey>
@@ -321,7 +318,6 @@
         <hapifhir.version>8.12.1</hapifhir.version>
         <fhir-core.version>6.9.12</fhir-core.version>
         <metro.version>4.0.5</metro.version>
-        <jersey.version>3.1.12</jersey.version>
         <!-- Drools 10.x KIE API (upgraded from 7.74.1.Final for Jakarta EE compatibility) -->
         <drools.version>10.2.0</drools.version>
         <!-- Spring -->
@@ -545,19 +541,6 @@
                 <groupId>jakarta.persistence</groupId>
                 <artifactId>jakarta.persistence-api</artifactId>
                 <version>3.2.0</version>
-            </dependency>
-            <!-- JTA API (jakarta namespace) - required by Hibernate 7 at runtime -->
-            <dependency>
-                <groupId>jakarta.transaction</groupId>
-                <artifactId>jakarta.transaction-api</artifactId>
-                <version>2.0.1</version>
-            </dependency>
-            <!-- Keep the standalone DOM3 serializer's resolved version pinned;
-                 Glassfish JSTL's Xalan implementation is separately shaded. -->
-            <dependency>
-                <groupId>xalan</groupId>
-                <artifactId>serializer</artifactId>
-                <version>2.7.3</version>
             </dependency>
             <!-- Match HAPI's managed core for the direct application API dependencies. -->
             <dependency>
@@ -991,6 +974,7 @@
             <groupId>org.springframework</groupId>
             <artifactId>spring-orm</artifactId>
         </dependency>
+        <!-- Spring WebMVC backs the SOAP, REST and OAuth servlets. -->
         <dependency>
             <groupId>org.springframework</groupId>
             <artifactId>spring-webmvc</artifactId>
@@ -1068,11 +1052,13 @@
         <dependency>
             <groupId>org.hibernate.orm</groupId>
             <artifactId>hibernate-core</artifactId>
-        </dependency>
-        <!-- JTA API - required by Hibernate 7 at runtime for transaction management -->
-        <dependency>
-            <groupId>jakarta.transaction</groupId>
-            <artifactId>jakarta.transaction-api</artifactId>
+            <!-- CARLOS supplies the Apache Tomcat source subset under WEB-INF/classes (#7627). -->
+            <exclusions>
+                <exclusion>
+                    <groupId>jakarta.transaction</groupId>
+                    <artifactId>jakarta.transaction-api</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
 
         <!-- ==================== PDF & Document Generation ==================== -->
@@ -1126,13 +1112,6 @@
             <groupId>org.glassfish.web</groupId>
             <artifactId>jakarta.servlet.jsp.jstl</artifactId>
             <version>3.0.1</version>
-        </dependency>
-        <!-- Standalone DOM3 serializer (org.apache.xml.serializer.dom3.LSSerializerImpl),
-             retained at the baseline version for compatibility. This is separate
-             from Glassfish JSTL's shaded Xalan implementation. -->
-        <dependency>
-            <groupId>xalan</groupId>
-            <artifactId>serializer</artifactId>
         </dependency>
 
         <!-- OpenPDF (LGPL), shared by all PDF producers. Keep upstream's Brotli
@@ -1394,47 +1373,11 @@
                 <exclusion><groupId>org.glassfish.ha</groupId><artifactId>ha-api</artifactId></exclusion>
             </exclusions>
         </dependency>
-        <dependency>
-            <groupId>org.glassfish.jersey.containers</groupId>
-            <artifactId>jersey-container-servlet-core</artifactId>
-            <version>${jersey.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>org.glassfish.jersey.core</groupId>
-            <artifactId>jersey-server</artifactId>
-            <version>${jersey.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>org.glassfish.jersey.core</groupId>
-            <artifactId>jersey-common</artifactId>
-            <version>${jersey.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>org.glassfish.jersey.core</groupId>
-            <artifactId>jersey-client</artifactId>
-            <version>${jersey.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>org.glassfish.jersey.inject</groupId>
-            <artifactId>jersey-hk2</artifactId>
-            <version>${jersey.version}</version>
-            <exclusions>
-                <!-- Spring AOP supplies the AOP Alliance interfaces. Keep Struts' newer Javassist. -->
-                <exclusion><groupId>org.glassfish.hk2.external</groupId><artifactId>aopalliance-repackaged</artifactId></exclusion>
-                <exclusion><groupId>org.javassist</groupId><artifactId>javassist</artifactId></exclusion>
-            </exclusions>
-        </dependency>
 
         <dependency>
             <groupId>org.commonmark</groupId>
             <artifactId>commonmark</artifactId>
             <version>0.27.1</version>
-        </dependency>
-
-        <!-- Jackson JAX-RS JSON provider for the three REST applications -->
-        <dependency>
-            <groupId>com.fasterxml.jackson.jakarta.rs</groupId>
-            <artifactId>jackson-jakarta-rs-json-provider</artifactId>
         </dependency>
 
         <!-- ==================== Security (OWASP, CSRFGuard) ==================== -->
@@ -1838,11 +1781,6 @@
             <artifactId>jakarta.persistence-api</artifactId>
         </dependency>
         <dependency>
-            <groupId>jakarta.ws.rs</groupId>
-            <artifactId>jakarta.ws.rs-api</artifactId>
-            <version>3.1.0</version>
-        </dependency>
-        <dependency>
             <groupId>jakarta.xml.soap</groupId>
             <artifactId>jakarta.xml.soap-api</artifactId>
             <version>3.0.2</version>
@@ -1965,6 +1903,17 @@
 
     <build>
         <resources>
+            <resource>
+                <directory>third-party/tomcat-transaction</directory>
+                <targetPath>META-INF/tomcat-transaction</targetPath>
+                <filtering>false</filtering>
+                <includes>
+                    <include>LICENSE</include>
+                    <include>NOTICE</include>
+                    <include>SHA256SUMS</include>
+                    <include>component.json</include>
+                </includes>
+            </resource>
             <resource>
                 <directory>${basedir}/archive/config/MCEDT-WSDL-SNAPSHOT</directory>
                 <targetPath>META-INF/ontario</targetPath>
@@ -2499,6 +2448,14 @@
                 <version>3.6.2</version>
                 <executions>
                     <execution>
+                        <id>add-tomcat-transaction-sources</id>
+                        <phase>generate-sources</phase>
+                        <goals><goal>add-source</goal></goals>
+                        <configuration>
+                            <sources><source>${project.basedir}/third-party/tomcat-transaction/src/main/java</source></sources>
+                        </configuration>
+                    </execution>
+                    <execution>
                         <id>add-jdbc-sources</id>
                         <phase>generate-sources</phase>
                         <goals><goal>add-source</goal></goals>
@@ -2554,6 +2511,22 @@
                 <artifactId>maven-enforcer-plugin</artifactId>
                 <version>3.6.3</version>
                 <executions>
+                    <execution>
+                        <id>ban-duplicate-transaction-apis</id>
+                        <goals><goal>enforce</goal></goals>
+                        <configuration>
+                            <rules>
+                                <bannedDependencies>
+                                    <searchTransitive>true</searchTransitive>
+                                    <excludes>
+                                        <exclude>jakarta.transaction:jakarta.transaction-api</exclude>
+                                        <exclude>com.manorrock.sardine:sardine-api</exclude>
+                                    </excludes>
+                                    <message>CARLOS compiles the Tomcat transaction types. Remove competing APIs (#7627).</message>
+                                </bannedDependencies>
+                            </rules>
+                        </configuration>
+                    </execution>
                     <execution>
                         <id>ban-saxon-and-xmlresolver</id>
                         <goals><goal>enforce</goal></goals>
@@ -2718,8 +2691,9 @@
                                         <exclude>io.github.carlos-emr.thirdparty:xercesImpl-cds</exclude>
                                         <exclude>xerces:xmlParserAPIs</exclude>
                                         <exclude>xml-apis:xml-apis</exclude>
+                                        <exclude>xalan:serializer</exclude>
                                     </excludes>
-                                    <message>CDS and ordinary DOM/SAX/schema parsing use JDK XML providers. Standalone Xerces and duplicate XML APIs must remain absent. See docs/cds-xml-providers.md (#5464).</message>
+                                    <message>Use JDK XML providers for DOM/SAX/schema parsing and DOM Load and Save. Keep standalone Xerces, the Xalan serializer and duplicate XML APIs out of the dependency graph. See docs/cds-xml-providers.md (#5464, #7635).</message>
                                 </bannedDependencies>
                             </rules>
                         </configuration>
@@ -2782,7 +2756,29 @@
                                         <exclude>org.apache.httpcomponents:*</exclude>
                                     </excludes>
                                     <searchTransitive>true</searchTransitive>
-                                    <message>Use Spring MVC for SOAP and Jersey for REST. Keep CXF, wsdl4j and legacy HTTP clients out of the dependency tree.</message>
+                                    <message>Use Spring WebMVC for SOAP and REST with the JDK HTTP transport or Apache HttpComponents 5. Keep CXF, wsdl4j and legacy HTTP clients out of the dependency tree.</message>
+                                </bannedDependencies>
+                            </rules>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>ban-jersey-hk2-jaxrs</id>
+                        <goals>
+                            <goal>enforce</goal>
+                        </goals>
+                        <configuration>
+                            <rules>
+                                <bannedDependencies>
+                                    <excludes>
+                                        <exclude>jakarta.ws.rs:*</exclude>
+                                        <exclude>javax.ws.rs:*</exclude>
+                                        <exclude>org.glassfish.jersey.*:*</exclude>
+                                        <exclude>org.glassfish.hk2:*</exclude>
+                                        <exclude>org.glassfish.hk2.external:*</exclude>
+                                        <exclude>com.fasterxml.jackson.jakarta.rs:*</exclude>
+                                    </excludes>
+                                    <searchTransitive>true</searchTransitive>
+                                    <message>CARLOS uses Spring WebMVC (Apache-2.0) for REST and OAuth endpoints. Keep Jersey, HK2, JAX-RS (EPL-2.0/GPL-2.0-only+CPE), and Jackson JAX-RS providers out of all scopes.</message>
                                 </bannedDependencies>
                             </rules>
                         </configuration>
@@ -2838,7 +2834,6 @@
                                         <dependency>com.fasterxml.jackson.core:jackson-databind</dependency>
                                         <dependency>com.fasterxml.jackson.dataformat</dependency>
                                         <dependency>com.fasterxml.jackson.datatype</dependency>
-                                        <dependency>com.fasterxml.jackson.jakarta.rs</dependency>
                                         <dependency>com.fasterxml.jackson.module</dependency>
                                     </dependencies>
                                 </requireSameVersions>
@@ -2849,10 +2844,6 @@
                                 <!-- httpcore5.version -->
                                 <requireSameVersions>
                                     <dependencies><dependency>org.apache.httpcomponents.core5</dependency></dependencies>
-                                </requireSameVersions>
-                                <!-- jersey.version -->
-                                <requireSameVersions>
-                                    <dependencies><dependency>org.glassfish.jersey.core</dependency></dependencies>
                                 </requireSameVersions>
                                 <!-- spring.version via spring-framework-bom -->
                                 <requireSameVersions>

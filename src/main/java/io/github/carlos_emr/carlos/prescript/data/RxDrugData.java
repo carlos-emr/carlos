@@ -1066,36 +1066,20 @@ public class RxDrugData {
     }
 
 
-    public class Interaction implements Comparable {
-        public int compareTo(Object obj) {
-            int retval = 0;
-            int compVal = 0;
-            int thisVal = 0;
-            Interaction t = (Interaction) obj;
-            String sig = t.significance;
-            try {
-                compVal = Integer.parseInt(sig);
-            } catch (Exception e1) {
-                retval = -1;
-            }
-            try {
-                thisVal = Integer.parseInt(significance);
-            } catch (Exception e2) {
-                retval = 1;
-            }
+    public class Interaction implements Comparable<Interaction> {
+        /** Show major, moderate and minor interactions first. All ungraded warnings tie for last. */
+        @Override
+        public int compareTo(Interaction other) {
+            return Integer.compare(other.significanceRank(), significanceRank());
+        }
 
-            if (retval == 0) {
-                if (thisVal < compVal) {
-                    retval = 1;
-                } else if (thisVal > compVal) {
-                    retval = -1;
-                }
-
-            }
-            // If this < obj, return a negative value
-            // If this = obj, return 0
-            // If this > obj, return a positive value
-            return retval;
+        private int significanceRank() {
+            return switch (significance) {
+                case "3" -> 3;
+                case "2" -> 2;
+                case "1" -> 1;
+                case null, default -> 0;
+            };
         }
 
         public String significance = null;

@@ -28,7 +28,9 @@ import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jwt.SignedJWT;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
+import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.integration.smart.crypto.SmartIdTokenIssuer;
 import io.github.carlos_emr.carlos.integration.smart.crypto.SmartKeyEnvelopeService;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartAuthorizationDao;
@@ -128,6 +130,14 @@ class SmartAdminServiceIntegrationTest {
     }
 
     @Test
+    void shouldKeepPublishedKeys_whenAKeyIdentifierIsInvalid() {
+        String kid = rotate();
+        assertThatThrownBy(() -> service.deactivateSigningKey(administrator, "invalid key id"))
+                .isInstanceOf(SmartProtocolException.class).hasMessage("Invalid signing key id");
+        assertThat(service.listActiveSigningKeys(administrator)).extracting(SmartSigningKey::getKid).containsExactly(kid);
+    }
+
+    @Test
     @DisplayName("should keep the chosen key when a delayed initial key arrives after rotation")
     void shouldKeepRotatedKey_whenInitialKeyArrivesLate() throws Exception {
         assertThat(service.idTokenSigningAlgorithm()).containsExactly(SmartKeyEnvelopeService.DEFAULT_SIGNING_ALGORITHM);
@@ -158,6 +168,27 @@ class SmartAdminServiceIntegrationTest {
         assertThat(published()).containsExactly(second);
         after(Duration.ofDays(400));
         assertThat(published()).as("the key in use, however old it is").containsExactly(second);
+    }
+
+    @Test
+    void shouldKeepRotatedKey_whenDeactivationIdIsInvalid() {
+        String active = rotate();
+        for (String invalid : List.of(" ", "bad id", "a".repeat(65))) {
+            assertThatThrownBy(() -> service.deactivateSigningKey(administrator, invalid))
+                    .isInstanceOfSatisfying(SmartProtocolException.class, error -> assertThat(error.getHttpStatus()).isEqualTo(400))
+                    .hasMessage("Invalid signing key id");
+        }
+        assertThat(service.listActiveSigningKeys(administrator)).extracting(SmartSigningKey::getKid).containsExactly(active);
+    }
+
+    @Test
+    void shouldRejectInvalidInlineKeySets_beforeStoringAClient() {
+        for (String json : List.of("{", "{\"keys\":[]}", "x".repeat(256 * 1024 + 1))) {
+            assertThatThrownBy(() -> service.registerClient(administrator, "FAKE-client", "FAKE App",
+                    SmartClient.AUTH_PRIVATE_KEY_JWT, null, null, json, List.of(ADDRESS), SCOPES))
+                    .isInstanceOfSatisfying(SmartProtocolException.class, error -> assertThat(error.getHttpStatus()).isEqualTo(400));
+        }
+        assertThat(clients.findByClientId("FAKE-client")).isEmpty();
     }
 
     @Test
@@ -305,6 +336,13 @@ class SmartAdminServiceIntegrationTest {
         session.clear();
         assertThat(client().isEnabled()).isFalse();
         assertThat(grant(activeGrant).getStatus()).isEqualTo(SmartAuthorization.STATUS_REVOKED);
+
+        service.setClientEnabled(administrator, "fake-CLIENT", true);
+        assertThat(client().isEnabled()).isTrue();
+        String renewedGrant = grantOf("FAKE-client", SmartAuthorization.STATUS_ACTIVE);
+        service.setClientEnabled(administrator, "fake-CLIENT", false);
+        assertThat(client().isEnabled()).isFalse();
+        assertThat(grant(renewedGrant).getStatus()).isEqualTo(SmartAuthorization.STATUS_REVOKED);
     }
 
     @ParameterizedTest(name = "[{index}] {0}")
@@ -426,6 +464,30 @@ class SmartAdminServiceIntegrationTest {
                 Arguments.of(keyMethod, "-----BEGIN PRIVATE KEY-----\nFAKE-private\n-----END PRIVATE KEY-----", "FAKE-private"),
                 Arguments.of(SmartClient.AUTH_CLIENT_SECRET_BASIC, new JWKSet(rsa).toString(false),
                         rsa.getPrivateExponent().toString()));
+    }
+
+    @Test
+    void shouldLeaveClientUnregistered_whenTheInlineKeySetIsInvalid() {
+        for (String keys : List.of("{", "{\"keys\":[]}", "x".repeat(256 * 1024 + 1))) {
+            assertThatThrownBy(() -> service.registerClient(administrator, "FAKE-client", "FAKE App",
+                    SmartClient.AUTH_PRIVATE_KEY_JWT, null, null, keys,
+                    List.of("https://partner.example.test/callback"), "launch patient/Patient.rs"))
+                    .isInstanceOfSatisfying(SmartProtocolException.class, failure -> {
+                        assertThat(failure.getHttpStatus()).isEqualTo(400);
+                        assertThat(failure.getErrorCode()).isEqualTo("invalid_request");
+                    });
+            assertThat(clients.findByClientId("FAKE-client")).isEmpty();
+        }
+    }
+
+    @Test
+    void shouldKeepClientEnabled_whenAnotherIdentifierIsMissingOrUnknown() {
+        saveClient("FAKE App");
+        assertThatThrownBy(() -> service.setClientEnabled(administrator, " ", false))
+                .isInstanceOf(SmartProtocolException.class).hasMessage("client_id is required");
+        assertThatThrownBy(() -> service.setClientEnabled(administrator, "FAKE-missing", false))
+                .isInstanceOf(SmartProtocolException.class).hasMessage("Unknown SMART client");
+        assertThat(client().isEnabled()).isTrue();
     }
 
     @Test

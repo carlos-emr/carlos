@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxStash2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 108,
-    "lines": 94.44,
-    "instructions": 95.17,
-    "branches": 82.98,
-    "sourceBlob": "6cc9dab07fa964d484af4f653eba1abb8a394dfc"
+    "executableLines": 111,
+    "lines": 94.5945945945946,
+    "instructions": 95.33980582524272,
+    "branches": 83.6734693877551,
+    "sourceBlob": "8da2a0c25093146d5460cfbe2ceb957ce893b88c"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "91b7ce332e65391d6298baad500bb0c59f65676b75c0402bff5a28810de5a7d6"
 }

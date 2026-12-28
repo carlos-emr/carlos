@@ -105,4 +105,30 @@ class DelegateFactoryUnitTest extends CarlosUnitTestBase {
             factory.verifyNoInteractions();
         }
     }
+
+    @Test
+    void shouldForwardConfiguredKeystorePathEvenWhenMissing_whenCreatingDelegate(
+            @org.junit.jupiter.api.io.TempDir java.nio.file.Path tempDir) {
+        var dao = createAndRegisterMock(UserPropertyDAO.class);
+        var original = DelegateFactory.getUserPropertyDAO();
+        var missingPath = tempDir.resolve("missing-mcedt.properties");
+        var props = mock(CarlosProperties.class);
+        when(props.getProperty("mcedt.service.id")).thenReturn("svc-blank");
+        when(props.getProperty("mcedt.service.clientKeystore.properties"))
+                .thenReturn("   ", missingPath.toString());
+        try (var properties = mockStatic(CarlosProperties.class);
+             var clients = mockConstruction(EdtClientBuilder.class,
+                     (builder, context) -> when(builder.build(EDTDelegate.class)).thenReturn(mock(EDTDelegate.class)))) {
+            properties.when(CarlosProperties::getInstance).thenReturn(props);
+            DelegateFactory.setUserPropertyDAO(dao);
+
+            DelegateFactory.getEDTDelegateInstance("svc-blank");
+            DelegateFactory.getEDTDelegateInstance("svc-missing");
+
+            verify(clients.constructed().get(0), never()).setClientKeystoreFilename(any());
+            verify(clients.constructed().get(1)).setClientKeystoreFilename(missingPath.toFile().toURI().toString());
+        } finally {
+            DelegateFactory.setUserPropertyDAO(original);
+        }
+    }
 }

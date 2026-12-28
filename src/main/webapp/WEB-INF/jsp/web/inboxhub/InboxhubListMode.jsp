@@ -114,11 +114,9 @@
                         <input type="checkbox" name="flaggedLabs" value="${labResult.segmentID}:${labResult.labType}" ${disabled}>
                     </td>
                     <td>
-                        <c:set var="labRead" value="*"/>
-                        <c:if test="${labResult.hasRead(currentUser)}"><c:set var="labRead" value=""/></c:if>
                         <a href="javascript:void(0);"
                         onclick="reportWindow('${carlos:forJavaScript(labLinks[loopStatus.index])}', window.innerHeight, window.innerWidth); return false;">
-                            <carlos:encode value='${labRead}${labResult.patientName}' context="html"/>
+                            <carlos:encode value='${unreadMarkers[loopStatus.index]}${labResult.patientName}' context="html"/>
                         </a>
                     </td>
                     <td>${carlos:forHtml(labResult.sex)}</td>

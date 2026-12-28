@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/CombinedStrengths.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 109,
+    "lines": 100.0,
+    "instructions": 99.28861788617886,
+    "branches": 91.20879120879121,
+    "sourceBlob": "b651c6bf073b1219a1699f13a46216d1dbe85475"
+  },
+  "evidenceSha256": "a67e96f22fa0a2c89cd16acbc44664b56dfea46faae00c8aae08c43cefe31076"
+}

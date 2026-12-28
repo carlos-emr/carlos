@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "48d946de59b1abb504763c490bbfd2f1f04bba17",
+  "comparisonSha256": "0441401e3f0dfce149bd00f612dbce10967649efc8a51baede367113b4e6555a",
+  "baselineCommit": "f3503ae88345f4cf316ad113b17fa9d0abff30f0",
+  "baselineSourceTree": "48d946de59b1abb504763c490bbfd2f1f04bba17",
+  "baselineReportSha256": "3d033ab6bf247b1a79d889d6fc47c1c6e0abc5a6e4fdd8bdeeec3c6190c55d78",
+  "baselineLane": "Merged OAuth consent, request token and session REST integration tests on JDK 25",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/login/OscarRequestTokenService.java": {
+      "executableLines": 56,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 95.0,
+      "sourceBlob": "504f100a8c35d0b61f94a01e97c5461a91c6939d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/AuthorizeResource.java": {
+      "executableLines": 183,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "126b460a99cfdedbb25d70331931e68bc252e67a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/AuthenticationInInterceptor.java": {
+      "executableLines": 42,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "e513e9c810dc7a4f3afcae02e02b13b41b59c597"
+    }
+  }
+}

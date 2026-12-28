@@ -4,11 +4,11 @@
  */
 package io.github.carlos_emr.carlos.webserv.rest;
 
+import io.github.carlos_emr.carlos.webserv.rest.util.RestDispatchRequestWrapper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.Collections;
 import java.util.List;
-import org.glassfish.jersey.uri.UriComponent;
 
 /** Synchronous servlet dispatch, including the Spring audit and transaction proxies around each resource. */
 public final class RestRequestContext {
@@ -29,10 +29,13 @@ public final class RestRequestContext {
         return RESPONSE.isBound() ? RESPONSE.get() : null;
     }
 
+    @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(
+            value = "SERVLET_QUERY_STRING",
+            justification = "Reads raw query string solely to extract boolean opt-in query parameters validated by callers; never echoes or constructs SQL/HTML from raw query string")
     public static String queryParameter(String name) {
         HttpServletRequest request = current();
         String query = request == null ? null : request.getQueryString();
-        return query == null ? null : UriComponent.decodeQuery(query, true, true).getFirst(name);
+        return query == null ? null : RestDispatchRequestWrapper.decodeQuery(query).getFirst(name);
     }
 
     /** Preserve repeated lines and leave comma-separated values intact. */

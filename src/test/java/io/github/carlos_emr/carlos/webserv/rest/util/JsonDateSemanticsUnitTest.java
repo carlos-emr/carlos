@@ -61,9 +61,17 @@ class JsonDateSemanticsUnitTest {
             for (var mapper : List.of(ProductionRestObjectMappers.sessionSurface(), ProductionRestObjectMappers.oauthSurface())) {
                 assertThat(mapper.readValue("{\"serviceDate\":\"2027-02-04\"}", Tickler.class).getServiceDate().toInstant())
                         .isEqualTo(localDay);
+                assertThat(mapper.readValue("{\"serviceDate\":\"2027-02-04\"}",
+                        io.github.carlos_emr.carlos.webserv.rest.to.model.TicklerAddRequestTo1.class)
+                        .toTickler().getServiceDate().toInstant())
+                        .isEqualTo(localDay);
                 for (String exact : List.of(String.valueOf(instant.toEpochMilli()), "\"2027-02-04T15:30:00.000Z\"",
                         "\"2027-02-04T10:30:00.000-05:00\"")) {
                     assertThat(mapper.readValue("{\"serviceDate\":" + exact + "}", Tickler.class).getServiceDate().toInstant())
+                            .as(exact).isEqualTo(instant);
+                    assertThat(mapper.readValue("{\"serviceDate\":" + exact + "}",
+                            io.github.carlos_emr.carlos.webserv.rest.to.model.TicklerAddRequestTo1.class)
+                            .toTickler().getServiceDate().toInstant())
                             .as(exact).isEqualTo(instant);
                 }
             }

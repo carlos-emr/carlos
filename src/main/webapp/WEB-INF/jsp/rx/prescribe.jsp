@@ -69,6 +69,7 @@
 <%@ page import="io.github.carlos_emr.carlos.prescript.util.DrugPriceEstimate" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.util.RxUtil" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData" %>
+<%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.StagedSigNoticeFormatter" %>
 <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
@@ -99,7 +100,7 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
     for(RxPrescriptionData.Prescription rx : listRxDrugs ){
          boolean carriedDirections = rx.hasCarriedDirections();
          String rand            = Long.toString(rx.getRandomId());
-         String instructions    = rx.getSpecial();
+         String instructions    = rx.editableDirections();
          int instructionRows    = instructions == null ? 1
                  : Math.max(1, Math.min(4, instructions.trim().split("\\r\\n|\\r|\\n", -1).length));
          String specialInstruction=rx.getSpecialInstruction();
@@ -199,6 +200,8 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
          String quantityText = rx.getDispenseQuantityText();
          String unitName=rx.getUnitName();
          String priceQuantity = DrugPriceEstimate.dispenseQuantity(quantity, unitName, drugForm);
+         String quantityNotice = StagedSigNoticeFormatter.notice(rx, request);
+         String policyNotice = StagedSigNoticeFormatter.initialPolicyNotice(rx, request);
          String duration        = rx.getDuration();
          String method          = rx.getMethod();
          String outsideProvName = rx.getOutsideProviderName();
@@ -276,9 +279,12 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
 <%-- data-drug-ref-id links a ReRx card to its source drug so unticking ReRx can find the card (#3872); 0 for a new drug. --%>
 <fieldset style="margin-top:2px;" id="<%=fieldSetId%>"
           data-drug-ref-id="<carlos:encode value='<%= String.valueOf(DrugReferenceId) %>' context="htmlAttribute"/>"
+          data-unchanged-renewal="<carlos:encode value='<%= Boolean.toString(rx.isUnchangedIssuedRenewal()) %>' context="htmlAttribute"/>"
           data-calculation-sequence="<%=rx.getCalculationSequence()%>">
     <a tabindex="-1" href="javascript:void(0);"  style="float:right;margin-left:5px;margin-top:0px;padding-top:0px;" onclick="removePrescribingDrug(this.closest('fieldset'), <%=DrugReferenceId%>);"><img src='${carlos:forHtmlAttribute(ctx)}/images/close.png' border="0"></a>
-    <a tabindex="-1" href="javascript:void(0);"  style="float:right;;margin-left:5px;margin-top:0px;padding-top:0px;" title="${i18nAddToFavorites}" onclick="addFav('<%=rand%>','<carlos:encode value='<%= drugName %>' context="javaScriptAttribute"/>')">F</a>
+    <% if (!rx.isCustomNote()) { %>
+        <a tabindex="-1" href="javascript:void(0);"  style="float:right;;margin-left:5px;margin-top:0px;padding-top:0px;" title="${i18nAddToFavorites}" onclick="addFav('<%=rand%>','<carlos:encode value='<%= drugName %>' context="javaScriptAttribute"/>')">F</a>
+    <% } %>
     <a tabindex="-1" href="javascript:void(0);" style="float:right;margin-top:0px;padding-top:0px;" onclick="var el=document.getElementById('rx_more_<%=rand%>');el.style.display=el.style.display==='none'?'':'none';">  <span id="moreLessWord_<%=rand%>" onclick="updateMoreLess(id)" >${i18nMore}</span> </a>
 
     <%-- Modern flexbox layout for drug name field - replaces float-based layout for better alignment and responsiveness --%>
@@ -288,21 +294,6 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
         <input type="hidden" id="draftRevision_<%=rand%>" name="draftRevision_<%=rand%>" value="<carlos:encode value='<%= rx.getDraftRevision() %>' context="htmlAttribute"/>"/>
         <input type="hidden" id="calculationAck_<%=rand%>" name="calculationAck_<%=rand%>" value="<%=rx.getCalculationSequence()%>"/>
         <input tabindex="-1" type="text" id="drugName_<%=rand%>"  name="drugName_<%=rand%>"  size="30" <%if(customDrug){%> data-custom-note="<%=rx.isCustomNote()%>" oninput="validateCustomName(this);" onchange="saveCustomName(this);" value="<carlos:encode value='<%= drugName %>' context="htmlAttribute"/>"<%} else{%> value="<carlos:encode value='<%= drugName %>' context="htmlAttribute"/>"  onchange="changeDrugName('<%=rand%>','<carlos:encode value='<%= drugName %>' context="javaScriptAttribute"/>');" <%}%> TITLE="<carlos:encode value='<%= drugName %>' context="htmlAttribute"/>"/>&nbsp;<span id="inactive_<%=rand%>" style="color:red;"></span>
-    </div>
-
-    <%-- The status line always reserves one line: it fills ("calculating...") when the quantity or
-         instructions field loses focus, and an empty div growing by a line moved every control below
-         it (LU code links, Save buttons) between mousedown and click, so the first click was lost. --%>
-    <div class="rx-calculation-line" style="min-height:1lh">
-        <span id="rxDoseNotation_<%=rand%>" data-message="${carlos:forHtmlAttribute(doseNotation)}" role="status"></span>
-        <span id="rxCalculationStatus_<%=rand%>" data-calculation-status role="status"
-              data-pending="${carlos:forHtmlAttribute(calculationPending)}"
-              data-failure="${carlos:forHtmlAttribute(calculationFailed)}"
-              data-conflict="${carlos:forHtmlAttribute(calculationConflict)}"></span>
-        <button type="button" class="btn btn-sm btn-outline-secondary" id="rxCalculationRetry_<%=rand%>"
-                hidden onclick="retryRxCalculation(this)"><fmt:message key="WriteScript.calculationRetry"/></button>
-        <button type="button" class="btn btn-sm btn-primary" id="rxCalculationReopen_<%=rand%>"
-                hidden onclick="reopenRxPage()"><fmt:message key="SearchDrug.recovery.btnReopen"/></button>
     </div>
 
     <output aria-live="polite" aria-atomic="true" style="display:block">
@@ -377,11 +368,12 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
         <br>
     </div>
 		<div>
-        <label id="labelQuantity_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>" style="float:left;width:80px;">${i18nQtyMitte}:</label><input
+        <label id="labelQuantity_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>" for="quantity_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>" style="float:left;width:80px;">${i18nQtyMitte}:</label><input
             size="8" <%if (rx.isCustomNote()) {%> disabled <%}%> type="text" id="quantity_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>"
             name="quantity_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>" value="<carlos:encode value='<%= quantityText %>' context="htmlAttribute"/>"
-            oninput="clearDrugPrice('cost_<carlos:encode value='<%= rand %>' context="javaScriptAttribute"/>')"
-            onblur="updateQty(this, event.relatedTarget)">
+            aria-describedby="rxCalculationStatus_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>"
+            oninput="markRxQuantityInput(this)"
+            onblur="commitRxQuantityOnBlur(this, event.relatedTarget)">
         <span id="cost_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>" role="status" style="margin-left:4px;"
               data-din="<carlos:encode value='<%= rx.getRegionalIdentifier() %>' context="htmlAttribute"/>"
               data-price-quantity="<carlos:encode value='<%= priceQuantity %>' context="htmlAttribute"/>"></span>
@@ -390,6 +382,23 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
                                                onInput="updateLongTerm('<carlos:encode value='<%= rand %>' context="javaScriptAttribute"/>',this)"
                                                onblur="updateProperty(this.id)"/>
 		</div>
+    <%-- The status line sits beside the quantity field and always reserves one line: it fills
+         ("calculating...") when the quantity or instructions field loses focus, and an empty div
+         growing by a line moved every control below it (LU code links, Save buttons) between
+         mousedown and click, so the first click was lost. --%>
+    <div class="rx-calculation-line" style="min-height:1lh">
+        <span id="rxDoseNotation_<%=rand%>" data-message="${carlos:forHtmlAttribute(doseNotation)}" role="status"></span>
+        <span id="rxCalculationStatus_<%=rand%>" data-calculation-status role="status"
+              data-pending="${carlos:forHtmlAttribute(calculationPending)}"
+              data-failure="${carlos:forHtmlAttribute(calculationFailed)}"
+              data-conflict="${carlos:forHtmlAttribute(calculationConflict)}"
+              data-policy="<carlos:encode value='<%= policyNotice %>' context="htmlAttribute"/>"
+              data-quantity-notice="<carlos:encode value='<%= quantityNotice %>' context="htmlAttribute"/>"><carlos:encode value='<%= quantityNotice %>'/></span>
+        <button type="button" class="btn btn-sm btn-outline-secondary" id="rxCalculationRetry_<%=rand%>"
+                hidden onclick="retryRxCalculation(this)"><fmt:message key="WriteScript.calculationRetry"/></button>
+        <button type="button" class="btn btn-sm btn-primary" id="rxCalculationReopen_<%=rand%>"
+                hidden onclick="reopenRxPage()"><fmt:message key="SearchDrug.recovery.btnReopen"/></button>
+    </div>
     <div id="medTerm_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>">
         <label><fmt:message key="WriteScript.msgLongTermMedication"/>: </label>
 			<span>
@@ -554,7 +563,9 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
 	</div><div>
         <label style="float:left;width:80px;">${i18nWrittenDate}:</label>
            <input type="text" id="writtenDate_<%=rand%>"  name="writtenDate_<%=rand%>" value="<carlos:encode value='<%= writtenDate %>' context="htmlAttribute"/>" />
-           <a href="javascript:void(0);" style="float:right;margin-top:0px;padding-top:0px;" onclick="addFav('<%=rand%>','<carlos:encode value='<%= drugName %>' context="javaScriptAttribute"/>');return false;">${i18nAddToFavoriteLink}</a>
+           <% if (!rx.isCustomNote()) { %>
+               <a href="javascript:void(0);" style="float:right;margin-top:0px;padding-top:0px;" onclick="addFav('<%=rand%>','<carlos:encode value='<%= drugName %>' context="javaScriptAttribute"/>');return false;">${i18nAddToFavoriteLink}</a>
+           <% } %>
        
            </div><div>
            			           
@@ -778,7 +789,7 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
 
         <script type="text/javascript">
             document.getElementById('drugName_'+'<%=rand%>').value='<carlos:encode value='<%= drugName %>' context="javaScriptBlock"/>';
-            calculateRxData('<%=rand%>', '<carlos:encode value='<%= priceQuantity %>' context="javaScriptBlock"/>', <%=carriedDirections%>);
+            <%@ include file="/WEB-INF/jspf/rx-card-policy.jspf" %>
             handleEnter=function handleEnter(inField, ev){
                 var charCode;
                 if(ev && ev.which)
@@ -850,6 +861,8 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
             counterRx++;
             //oscarLog("counterRx="+counterRx);
            if (keepStagedRx) {
+               // A declined card must be removed before a calculation can advance its revision.
+               calculateRxData('<%=rand%>', '<carlos:encode value='<%= priceQuantity %>' context="javaScriptBlock"/>', <%=carriedDirections%>);
                var focusInput = <%=customDrug%> ? document.getElementById('drugName_<%=rand%>')
                        : counterRx === listRxDrugSize ? document.getElementById('instructions_<%=rand%>') : null;
                if (focusInput) focusInput.focus();

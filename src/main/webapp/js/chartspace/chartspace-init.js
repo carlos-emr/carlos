@@ -40,6 +40,7 @@
       contextPath: data.contextPath,
       demographicNo: data.demographicNo,
       chartContext: data.chartContext,
+      carlosRx: data.carlosRx === 'true',
       appointmentNo: data.appointmentNo,
       template: data.sample ? {sample: data.sample, from: data.from} : null,
       widgetCatalogue: JSON.parse(data.catalogue),

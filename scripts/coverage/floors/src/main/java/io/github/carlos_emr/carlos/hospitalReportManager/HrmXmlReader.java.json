@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HrmXmlReader.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 120,
+    "executableLines": 121,
     "lines": 90.0,
     "instructions": 91.89723320158103,
     "branches": 79.16666666666667,
-    "sourceBlob": "638e5b8004f14267e767c5fece86ff1c3285174b"
+    "sourceBlob": "3ee7d60b3c11d7a59d752bdc46e1a20d30c0658e"
   },
-  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+  "evidenceSha256": "ea55bedc06586f8df59b3dfb39c1cdaf102fb90513696868b02d669a75b8bd98"
 }

@@ -2846,7 +2846,7 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
                         "allow-top-navigation", "allow-modals");
         assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
         assertThat(request.getAttribute(
-                io.github.carlos_emr.carlos.web.eform.EformViewForPdfGenerationServlet.SKIP_HTML_INJECTION_ATTRIBUTE))
+                io.github.carlos_emr.carlos.eform.util.EFormRendererRequestAuthorization.SKIP_HTML_INJECTION_ATTRIBUTE))
                 .isNull();
         assertThat(response.getContentType()).startsWith("text/html");
     }
@@ -2875,7 +2875,7 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
         assertThat(response.getContentAsString())
                 .isEqualTo(io.github.carlos_emr.carlos.documentManager.DocumentLink.toRedirectHtml(url));
         assertThat(request.getAttribute(
-                io.github.carlos_emr.carlos.web.eform.EformViewForPdfGenerationServlet.SKIP_HTML_INJECTION_ATTRIBUTE))
+                io.github.carlos_emr.carlos.eform.util.EFormRendererRequestAuthorization.SKIP_HTML_INJECTION_ATTRIBUTE))
                 .isEqualTo(Boolean.TRUE);
     }
 
@@ -2913,7 +2913,7 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
                 .contains(io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute("<code>http://exa mple.org/x</code>"))
                 .doesNotContain("window.location");
         assertThat(request.getAttribute(
-                io.github.carlos_emr.carlos.web.eform.EformViewForPdfGenerationServlet.SKIP_HTML_INJECTION_ATTRIBUTE))
+                io.github.carlos_emr.carlos.eform.util.EFormRendererRequestAuthorization.SKIP_HTML_INJECTION_ATTRIBUTE))
                 .isNull();
     }
 
@@ -2948,7 +2948,7 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
         assertThat(response.getContentAsString()).contains("sandbox=\"allow-same-origin\"", "srcdoc=\"")
                 .doesNotContain("allow-top-navigation");
         assertThat(request.getAttribute(
-                io.github.carlos_emr.carlos.web.eform.EformViewForPdfGenerationServlet.SKIP_HTML_INJECTION_ATTRIBUTE))
+                io.github.carlos_emr.carlos.eform.util.EFormRendererRequestAuthorization.SKIP_HTML_INJECTION_ATTRIBUTE))
                 .isNull();
     }
 
@@ -2968,7 +2968,7 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
         assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
         assertThat(response.getHeader("Content-Disposition")).startsWith("inline;");
         assertThat(request.getAttribute(
-                io.github.carlos_emr.carlos.web.eform.EformViewForPdfGenerationServlet.SKIP_HTML_INJECTION_ATTRIBUTE))
+                io.github.carlos_emr.carlos.eform.util.EFormRendererRequestAuthorization.SKIP_HTML_INJECTION_ATTRIBUTE))
                 .isNull();
     }
 
@@ -3042,7 +3042,7 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
                         "allow-top-navigation", "allow-modals");
         assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
         assertThat(request.getAttribute(
-                io.github.carlos_emr.carlos.web.eform.EformViewForPdfGenerationServlet.SKIP_HTML_INJECTION_ATTRIBUTE))
+                io.github.carlos_emr.carlos.eform.util.EFormRendererRequestAuthorization.SKIP_HTML_INJECTION_ATTRIBUTE))
                 .isNull();
     }
 

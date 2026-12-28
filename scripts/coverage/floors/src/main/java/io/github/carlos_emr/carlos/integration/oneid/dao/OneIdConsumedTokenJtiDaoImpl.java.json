@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/oneid/dao/OneIdConsumedTokenJtiDaoImpl.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 17,
-    "lines": 64.70588235294117,
-    "instructions": 71.21212121212122,
-    "branches": 42.857142857142854,
-    "sourceBlob": "d685cb7c0811f0300a27786f20891b89d3026bff"
+    "executableLines": 19,
+    "lines": 68.42105263157895,
+    "instructions": 78.04878048780488,
+    "branches": 50.0,
+    "sourceBlob": "91f0813c25a3b3c9a4183c8ab4e6d3f9629285f8"
   },
-  "evidenceSha256": "166ed592762c6b6035147e122e27d845322bc01068feabac8473f262e0410b60"
+  "evidenceSha256": "e66b29b598d6ae6176af988d20ce74ea030b51890eb2cb241af4190cad37135d"
 }

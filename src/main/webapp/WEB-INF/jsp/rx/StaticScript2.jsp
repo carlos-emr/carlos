@@ -206,9 +206,8 @@
                         if (!response.ok || response.redirected) throw new Error('Favourite was not saved');
                         return response.text();
                     }).then(function() {
-                        <c:set var="__enc_1"><carlos:encode value='<%= io.github.carlos_emr.carlos.util.StringUtils.noNull(regionalIdentifier) %>' context="uriComponent"/></c:set>
-                        <c:set var="__enc_2"><carlos:encode value='<%= io.github.carlos_emr.carlos.util.StringUtils.noNull(cn) %>' context="uriComponent"/></c:set>
-                        window.location.href = RxPatientContext.withPatient("${carlos:forJavaScript(ctx)}" + "/rx/ViewStaticScript2?regionalIdentifier=" + '<carlos:encode value='${__enc_1}' context="javaScriptBlock"/>' + "&cn=" + '<carlos:encode value='${__enc_2}' context="javaScriptBlock"/>' + "&demographicNo=" + staticScriptDemographicNo);
+                        // Keep the ATC, brand, DIN, custom name and patient context of this history.
+                        window.location.reload();
                     }).catch(function() {
                         alert('${carlos:forJavaScript(staticScriptRequestError)}');
                     });
@@ -320,39 +319,33 @@
                                 <tr style="height:20px;<%=arch%>">
                                     <td><carlos:encode value='<%= drug.providerName %>' context="html"/>
                                     </td>
-                                    <td><%
-                                        if (!drug.startDate.equals("0001/01/01")) {
-                                            out.print(SafeEncode.forHtml(partialDateDao.getDatePartial(drug.startDate, PartialDate.DRUGS, drug.localDrugId, PartialDate.DRUGS_STARTDATE)));
-							/*
-							String startDate = drug.startDate;
-		            		PartialDate pd = partialDateDao.getPartialDate(PartialDate.DRUGS , drug.localDrugId, PartialDate.DRUGS_STARTDATE);
-		            		if(pd != null) {
-		            			startDate = startDate.substring(0,pd.getFormat().length());
-		            		}
-
-							out.print(startDate);
-							*/
-                                        }
-                                    %></td>
-                                    <td><%
-                                        if (!drug.startDate.equals("0001/01/01")) {
-                                            out.print(SafeEncode.forHtml(drug.endDate));
-                                        }
-                                    %></td>
+                                    <td>
+                                        <% if (!drug.startDate.equals("0001/01/01")) { %>
+                                            <carlos:encode value='<%= drug.startDate %>' context="html"/>
+                                        <% } %>
+                                    </td>
+                                    <td><carlos:encode value='<%= drug.endDate %>' context="html"/>
+                                        <% if (drug.durationUnknown) { %> &middot; <fmt:message key="oscarRx.timeline.durationUnknown"/><% } %>
+                                    </td>
                                     <td><%
                                         if (!drug.writtenDate.equals("0001/01/01")) {
                                             out.print(SafeEncode.forHtml(partialDateDao.getDatePartial(drug.writtenDate, PartialDate.DRUGS, drug.localDrugId, PartialDate.DRUGS_WRITTENDATE)));
                                         }
                                     %></td>
                                     <td>
-                                        <%if (drug.localDrugId != null) { %>
+                                        <%if (drug.localDrugId != null && drug.belongsTo(currentDemographicNo)) { %>
                                         <a href="javascript:void(0);"
                                            onclick="popup(600, 425,'<%= request.getContextPath() %>/rx/ViewDisplayRxRecord?id=<carlos:encode value='<%= String.valueOf(drug.localDrugId) %>' context="uriComponent"/>','displayRxWindow')">
                                             <%}%>
                                             <carlos:encode value='<%= drug.prescriptionDetails %>' context="html"/>
-                                            <%if (drug.localDrugId != null) { %>
+                                            <%if (drug.localDrugId != null && drug.belongsTo(currentDemographicNo)) { %>
                                         </a>
                                         <%}%>
+
+                                        <% if (drug.isLocal && !drug.belongsTo(currentDemographicNo) && drug.ownerDemographicNo != null) { %>
+                                        <br/><a target="_blank" rel="noopener"
+                                           href="${pageContext.request.contextPath}/rx/choosePatient?demographicNo=<carlos:encode value='<%= String.valueOf(drug.ownerDemographicNo) %>' context="uriComponent"/>"><fmt:message key="carlosrx.reviewOwner"/></a>
+                                        <% } %>
 
                                         <% if (drug.cdsCurrentness != null) { %>
                                         <br/>Imported medication state: <carlos:encode value='<%= drug.cdsCurrentness %>' context="html"/>
@@ -408,17 +401,22 @@
                         <td>
                             <%
                                 if (drug.isLocal) {
+                                    if (drug.belongsTo(currentDemographicNo) && !drug.voidedOrSuperseded
+                                            && (drug.cdsCurrentness == null || "CURRENT".equals(drug.cdsCurrentness))) {
                             %>
                             <input type="button" align="top" value="Represcribe" style="width: 100px"
                                    class="ControlPushButton"
                                    onclick="javascript:reRxDrugSearch3('<carlos:encode value='<%= String.valueOf(drug.localDrugId) %>' context="javaScriptAttribute"/>');"/>
+                            <% if (!drug.customNote) { %>
                             <input type="button" align="top" value="Add to Favorites" style="width: 100px"
                                    class="ControlPushButton"
                                    onclick="javascript:addFavorite2(<carlos:encode value='<%= String.valueOf(drug.localDrugId) %>' context="javaScriptAttribute"/>, '<carlos:encode value='<%= java.util.stream.Stream.of(drug.customName, drug.brandName, drug.genericName).filter(io.github.carlos_emr.carlos.util.StringUtils::filled).findFirst().orElse("") %>' context="javaScriptAttribute"/>');"/>
+                            <% } %>
 
 
                             <%
-                            } else {
+                                }
+                                } else {
                             %>
                             <form action="<%=request.getContextPath()%>/rx/searchDrug" method="post">
                                 <input type="hidden" name="demographicNo" value="<carlos:encode value='<%= String.valueOf(currentDemographicNo) %>' context="htmlAttribute"/>"/>

@@ -29,12 +29,11 @@ import io.github.carlos_emr.carlos.commn.exception.PatientDirectiveException;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.webserv.rest.response.ErrorResponse;
 
-import jakarta.ws.rs.core.Response;
-
 import org.apache.logging.log4j.Level;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.ResponseEntity;
 
 /**
  * Unit tests for {@link PatientDirectiveExceptionMapper}.
@@ -52,17 +51,17 @@ class PatientDirectiveExceptionMapperUnitTest {
     @Test
     @DisplayName("should return HTTP 403")
     void shouldReturn403Status_forErrorContract() {
-        Response response = mapper.toResponse(new PatientDirectiveException("blocked by directive"));
+        ResponseEntity<?> response = mapper.toResponse(new PatientDirectiveException("blocked by directive"));
 
-        assertThat(response.getStatus()).isEqualTo(403);
+        assertThat(response.getStatusCode().value()).isEqualTo(403);
     }
 
     @Test
     @DisplayName("should return code PATIENT_DIRECTIVE")
     void shouldReturnPatientDirectiveCode_forErrorContract() {
-        Response response = mapper.toResponse(new PatientDirectiveException("blocked by directive"));
+        ResponseEntity<?> response = mapper.toResponse(new PatientDirectiveException("blocked by directive"));
 
-        assertThat(((ErrorResponse) response.getEntity()).getCode()).isEqualTo("PATIENT_DIRECTIVE");
+        assertThat(((ErrorResponse) response.getBody()).getCode()).isEqualTo("PATIENT_DIRECTIVE");
     }
 
     @Test

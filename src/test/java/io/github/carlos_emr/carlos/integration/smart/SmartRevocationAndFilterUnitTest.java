@@ -54,6 +54,7 @@ import io.github.carlos_emr.carlos.integration.smart.web.FhirR4EndpointDispatche
 import io.github.carlos_emr.carlos.integration.smart.web.FhirSmartProtocolFilter;
 import io.github.carlos_emr.carlos.integration.smart.web.RevokeSmartGrants2Action;
 import io.github.carlos_emr.carlos.integration.smart.web.SmartBrowser;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
 import jakarta.servlet.FilterChain;
 import java.net.URI;
@@ -74,6 +75,8 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Unit tests for Batch 11a Tier 1 {@link FhirSmartProtocolFilter}, {@link SmartBrowser}, and
@@ -746,6 +749,16 @@ class SmartRevocationAndFilterUnitTest {
         MockHttpServletResponse res = new MockHttpServletResponse();
         nullListFilter.doFilter(req, res, mock(FilterChain.class));
         assertThat(res.getStatus()).isEqualTo(404);
+    }
+
+    @Test
+    void shouldUseReadCommittedIsolation_whenChangingSigningKeys() throws NoSuchMethodException {
+        for (String change : List.of("rotateSigningKey", "withdrawSigningKey")) {
+            var method = SmartAdminService.class.getMethod(change, LoggedInInfo.class, String.class);
+            Transactional tx = method.getAnnotation(Transactional.class);
+            assertThat(tx).as(change).isNotNull();
+            assertThat(tx.isolation()).as(change).isEqualTo(Isolation.READ_COMMITTED);
+        }
     }
 
     @Test

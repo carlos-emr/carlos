@@ -121,10 +121,10 @@ public final class AppointmentDeleteRecord2Action extends ActionSupport {
             }
             response.sendError(HttpServletResponse.SC_NOT_FOUND, "Appointment not found");
             return NONE;
-        } catch (jakarta.ws.rs.ForbiddenException denied) {
+        } catch (io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException denied) {
             // The manager also enforces a patient-specific denial of the appointment's patient.
             throw new SecurityException("missing required sec object (_appointment)");
-        } catch (jakarta.ws.rs.BadRequestException invalid) {
+        } catch (io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException invalid) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid appointment_no");
             return NONE;
         }

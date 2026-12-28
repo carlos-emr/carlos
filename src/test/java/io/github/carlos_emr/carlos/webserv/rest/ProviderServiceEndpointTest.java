@@ -29,7 +29,7 @@ import static org.mockito.Mockito.when;
 import java.util.Collections;
 import java.util.List;
 
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.test.base.RestTestResponse;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -111,7 +111,7 @@ class ProviderServiceEndpointTest extends CarlosRestTestBase {
             Provider testProvider = createTestProvider("100", "John", "Smith");
             when(mockProviderDao.getActiveProviders()).thenReturn(List.of(testProvider));
 
-            Response response = request().path("/providerService/providers_json").get();
+            RestTestResponse response = request().path("/providerService/providers_json").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -129,7 +129,7 @@ class ProviderServiceEndpointTest extends CarlosRestTestBase {
         void shouldReturn200WithEmptyList_whenNoActiveProviders() {
             when(mockProviderDao.getActiveProviders()).thenReturn(Collections.emptyList());
 
-            Response response = request().path("/providerService/providers_json").get();
+            RestTestResponse response = request().path("/providerService/providers_json").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -150,7 +150,7 @@ class ProviderServiceEndpointTest extends CarlosRestTestBase {
             Provider testProvider = createTestProvider("100", "John", "Smith");
             when(mockLoggedInInfo.getLoggedInProvider()).thenReturn(testProvider);
 
-            Response response = request().path("/providerService/provider/me").get();
+            RestTestResponse response = request().path("/providerService/provider/me").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -165,7 +165,7 @@ class ProviderServiceEndpointTest extends CarlosRestTestBase {
         void shouldReturn404_whenNoProviderLoggedIn() {
             when(mockLoggedInInfo.getLoggedInProvider()).thenReturn(null);
 
-            Response response = request().path("/providerService/provider/me").get();
+            RestTestResponse response = request().path("/providerService/provider/me").get();
 
             assertThat(response.getStatus()).isEqualTo(404);
             var wireJson = responseJson(response);
@@ -185,7 +185,7 @@ class ProviderServiceEndpointTest extends CarlosRestTestBase {
             when(mockProviderManager.getActiveTeams(any(LoggedInInfo.class)))
                 .thenReturn(List.of("TeamA", "TeamB"));
 
-            Response response = request().path("/providerService/getActiveTeams").get();
+            RestTestResponse response = request().path("/providerService/getActiveTeams").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -203,7 +203,7 @@ class ProviderServiceEndpointTest extends CarlosRestTestBase {
             when(mockProviderManager.getActiveTeams(any(LoggedInInfo.class)))
                 .thenReturn(Collections.emptyList());
 
-            Response response = request().path("/providerService/getActiveTeams").get();
+            RestTestResponse response = request().path("/providerService/getActiveTeams").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);

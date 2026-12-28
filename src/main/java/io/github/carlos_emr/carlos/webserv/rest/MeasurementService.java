@@ -71,19 +71,19 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.EmbeddedRecordSnapshots;
 import io.github.carlos_emr.carlos.webserv.rest.to.MeasurementResponse;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.EmbeddedMeasurementTo1;
-import jakarta.ws.rs.BadRequestException;
-import jakarta.ws.rs.Consumes;
-import jakarta.ws.rs.ForbiddenException;
-import jakarta.ws.rs.InternalServerErrorException;
-import jakarta.ws.rs.NotFoundException;
-import jakarta.ws.rs.POST;
-import jakarta.ws.rs.PUT;
-import jakarta.ws.rs.Path;
-import jakarta.ws.rs.PathParam;
-import jakarta.ws.rs.Produces;
-import jakarta.ws.rs.WebApplicationException;
-import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestInternalServerErrorException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestNotFoundException;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
 
 /**
  * RESTful web service for measurement data operations in CARLOS EMR.
@@ -145,9 +145,8 @@ import jakarta.ws.rs.core.Response;
  * @see MeasurementManager
  * @see AbstractServiceImpl
  */
-@Path("/measurements")
 @Component("measurementService")
-@Consumes(MediaType.APPLICATION_JSON)
+@RequestMapping(value = "/measurements", consumes = MediaType.APPLICATION_JSON_VALUE)
 public class MeasurementService extends AbstractServiceImpl {
     /** Security manager for measurement and patient-record authorization. */
     private SecurityInfoManager securityInfoManager;
@@ -321,32 +320,32 @@ public class MeasurementService extends AbstractServiceImpl {
      * @param json ObjectNode containing array of measurement type codes to retrieve
      * @param demoId Integer the patient's demographic ID from the URL path
      * @return MeasurementResponse containing matching measurements and metadata
-     * @throws BadRequestException (HTTP 400) if the patient identifier or types payload is invalid
-     * @throws ForbiddenException if measurement or patient-record access is denied
+     * @throws RestBadRequestException (HTTP 400) if the patient identifier or types payload is invalid
+     * @throws RestForbiddenException if measurement or patient-record access is denied
      *
      * @see MeasurementResponse
      * @see MeasurementManager#getMeasurementByType(io.github.carlos_emr.carlos.utility.LoggedInInfo, Integer, List)
      */
-    @POST
-    @Path("/{demographicNo}")
-    @Produces(MediaType.APPLICATION_JSON)
-    @Consumes(MediaType.APPLICATION_JSON)
-    public MeasurementResponse getMeasurements(ObjectNode json, @PathParam("demographicNo") Integer demoId) {
+    @PostMapping(value = "/{demographicNo}",
+            produces = MediaType.APPLICATION_JSON_VALUE,
+            consumes = MediaType.APPLICATION_JSON_VALUE)
+    public MeasurementResponse getMeasurements(@RequestBody(required = false) ObjectNode json,
+            @PathVariable("demographicNo") Integer demoId) {
         if (demoId == null || demoId <= 0) {
-            throw new BadRequestException(INVALID_DEMOGRAPHIC_ID);
+            throw new RestBadRequestException(INVALID_DEMOGRAPHIC_ID);
         }
         if (json == null) {
-            throw new BadRequestException("Invalid measurement types request");
+            throw new RestBadRequestException("Invalid measurement types request");
         }
         JsonNode rawTypes = json.get("types");
         if (!(rawTypes instanceof ArrayNode jsonArray)) {
-            throw new BadRequestException("Invalid measurement types array");
+            throw new RestBadRequestException("Invalid measurement types array");
         }
         List<String> typesList = new ArrayList<>(jsonArray.size());
         for (int i = 0; i < jsonArray.size(); i++) {
             JsonNode entry = jsonArray.get(i);
             if (entry == null || !entry.isTextual()) {
-                throw new BadRequestException("Measurement type entries must be strings");
+                throw new RestBadRequestException("Measurement type entries must be strings");
             }
             typesList.add(entry.textValue());
         }
@@ -355,7 +354,7 @@ public class MeasurementService extends AbstractServiceImpl {
         // and demographic/eChart record restrictions before accessing any data.
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_measurement", "r", demoId.toString())
                 || !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demoId)) {
-            throw new ForbiddenException("Access Denied: measurement or patient-record access is restricted");
+            throw new RestForbiddenException("Access Denied: measurement or patient-record access is restricted");
         }
         projections.requireRestSupported(demoId, Set.of("CareElements"));
         MeasurementResponse response = new MeasurementResponse();
@@ -404,11 +403,11 @@ public class MeasurementService extends AbstractServiceImpl {
      *             and epoch-millisecond {@code dateObserved}
      * @param demoId Integer the patient's demographic identifier
      * @return EmbeddedMeasurementTo1 a detached snapshot of the recorded (or already stored) measurement
-     * @throws BadRequestException (HTTP 400) if identifiers, request fields, type, or value are invalid
-     * @throws ForbiddenException (HTTP 403) if the caller lacks measurement write privilege, patient access, or a valid provider identity
-     * @throws NotFoundException (HTTP 404) if the patient does not exist
-     * @throws WebApplicationException (HTTP 409) if the patient's structured care cannot be projected or the reading is archived
-     * @throws InternalServerErrorException (HTTP 500) if the type's validation configuration is invalid
+     * @throws RestBadRequestException (HTTP 400) if identifiers, request fields, type, or value are invalid
+     * @throws RestForbiddenException (HTTP 403) if the caller lacks measurement write privilege, patient access, or a valid provider identity
+     * @throws RestNotFoundException (HTTP 404) if the patient does not exist
+     * @throws RestHttpException (HTTP 409) if the patient's structured care cannot be projected or the reading is archived
+     * @throws RestInternalServerErrorException (HTTP 500) if the type's validation configuration is invalid
      * @since 2026-11-28
      */
     public EmbeddedMeasurementTo1 addMeasurement(JsonNode json, Integer demoId) {
@@ -450,12 +449,12 @@ public class MeasurementService extends AbstractServiceImpl {
                         : measurementManager.addMeasurementUnlessStored(loggedInInfo, measurement);
             });
         } catch (MeasurementManager.ArchivedReadingConflict conflict) {
-            throw new WebApplicationException(Response.status(Response.Status.CONFLICT)
-                    .type(MediaType.APPLICATION_JSON).entity(java.util.Map.of("code", "MEASUREMENT_ARCHIVED",
-                            "message", "This reading has been archived. Reload the measurement history.")).build());
+            throw new RestHttpException(ResponseEntity.status(HttpStatus.CONFLICT)
+                    .contentType(MediaType.APPLICATION_JSON).body(java.util.Map.of("code", "MEASUREMENT_ARCHIVED",
+                            "message", "This reading has been archived. Reload the measurement history.")));
         } catch (IllegalArgumentException ex) {
             if (MeasurementManagerImpl.PATIENT_NOT_FOUND_MESSAGE.equals(ex.getMessage())) {
-                throw new NotFoundException("Patient not found");
+                throw new RestNotFoundException("Patient not found");
             }
             throw ex;
         }
@@ -463,7 +462,7 @@ public class MeasurementService extends AbstractServiceImpl {
     }
 
     /**
-     * Records a new clinical measurement for a patient via the JAX-RS HTTP stream.
+     * Records a new clinical measurement for a patient via the HTTP stream.
      *
      * <p>Parses the JSON body strictly (rejecting malformed JSON, duplicate object keys, trailing
      * tokens, and oversized payloads with HTTP 400 {@code INVALID_REQUEST}) before delegating to
@@ -472,19 +471,18 @@ public class MeasurementService extends AbstractServiceImpl {
      * @param requestBody InputStream raw HTTP request entity stream
      * @param demoId Integer the patient's demographic identifier from the URL path
      * @return EmbeddedMeasurementTo1 a detached snapshot of the recorded (or already stored) measurement
-     * @throws BadRequestException (HTTP 400) if JSON syntax, duplicate keys, identifiers, request fields, type, or value are invalid
-     * @throws ForbiddenException (HTTP 403) if the caller lacks measurement write privilege, patient access, or a valid provider identity
-     * @throws NotFoundException (HTTP 404) if the patient does not exist
-     * @throws WebApplicationException (HTTP 409) if the patient's structured care cannot be projected or the reading is archived
-     * @throws InternalServerErrorException (HTTP 500) if the type's validation configuration is invalid
+     * @throws RestBadRequestException (HTTP 400) if JSON syntax, duplicate keys, identifiers, request fields, type, or value are invalid
+     * @throws RestForbiddenException (HTTP 403) if the caller lacks measurement write privilege, patient access, or a valid provider identity
+     * @throws RestNotFoundException (HTTP 404) if the patient does not exist
+     * @throws RestHttpException (HTTP 409) if the patient's structured care cannot be projected or the reading is archived
+     * @throws RestInternalServerErrorException (HTTP 500) if the type's validation configuration is invalid
      * @since 2026-11-28
      */
-    @POST
-    @Path("/{demographicNo}/new")
-    @Produces(MediaType.APPLICATION_JSON)
-    @Consumes(MediaType.APPLICATION_JSON)
+    @PostMapping(value = "/{demographicNo}/new",
+            produces = MediaType.APPLICATION_JSON_VALUE,
+            consumes = MediaType.APPLICATION_JSON_VALUE)
     public EmbeddedMeasurementTo1 addMeasurement(
-            InputStream requestBody, @PathParam("demographicNo") Integer demoId) {
+            InputStream requestBody, @PathVariable("demographicNo") Integer demoId) {
         return addMeasurement(parseStrictJsonBody(requestBody, demoId), demoId);
     }
 
@@ -505,7 +503,7 @@ public class MeasurementService extends AbstractServiceImpl {
         LoggedInInfo caller = getLoggedInInfo();
         if (!securityInfoManager.hasPrivilege(caller, "_measurement", "d", null)
                 || !securityInfoManager.hasPrivilege(caller, "_measurement", "d", demoId.toString())) {
-            throw new ForbiddenException("Measurement correction requires delete access");
+            throw new RestForbiddenException("Measurement correction requires delete access");
         }
         String provider = requireWriteAccess(caller, demoId);
         projections.requireRestSupported(demoId, Set.of("CareElements"));
@@ -527,16 +525,16 @@ public class MeasurementService extends AbstractServiceImpl {
                 return replacement;
             });
         } catch (MeasurementManager.CorrectionConflict conflict) {
-            throw new WebApplicationException(Response.status(Response.Status.CONFLICT)
-                    .type(MediaType.APPLICATION_JSON).entity(java.util.Map.of("code", "CORRECTION_CONFLICT",
-                            "message", "Measurement already archived or requires correction at its source")).build());
+            throw new RestHttpException(ResponseEntity.status(HttpStatus.CONFLICT)
+                    .contentType(MediaType.APPLICATION_JSON).body(java.util.Map.of("code", "CORRECTION_CONFLICT",
+                            "message", "Measurement already archived or requires correction at its source")));
         }
-        if (saved == null) throw new NotFoundException("Measurement not found");
+        if (saved == null) throw new RestNotFoundException("Measurement not found");
         return new CorrectionResponse(id.intValue(), EmbeddedRecordSnapshots.measurement(caller, saved));
     }
 
     /**
-     * Corrects an existing clinical measurement via the JAX-RS HTTP stream, applying strict bounded
+     * Corrects an existing clinical measurement via the HTTP stream, applying strict bounded
      * JSON parsing before delegating to {@link #correctMeasurement(JsonNode, Integer)}.
      *
      * @param requestBody InputStream raw HTTP request entity stream
@@ -544,12 +542,11 @@ public class MeasurementService extends AbstractServiceImpl {
      * @return CorrectionResponse the archived measurement ID and detached replacement snapshot
      * @since 2026-12-13
      */
-    @PUT
-    @Path("/{demographicNo}")
-    @Produces(MediaType.APPLICATION_JSON)
-    @Consumes(MediaType.APPLICATION_JSON)
+    @PutMapping(value = "/{demographicNo}",
+            produces = MediaType.APPLICATION_JSON_VALUE,
+            consumes = MediaType.APPLICATION_JSON_VALUE)
     public CorrectionResponse correctMeasurement(
-            InputStream requestBody, @PathParam("demographicNo") Integer demoId) {
+            InputStream requestBody, @PathVariable("demographicNo") Integer demoId) {
         return correctMeasurement(parseStrictJsonBody(requestBody, demoId), demoId);
     }
 
@@ -561,7 +558,7 @@ public class MeasurementService extends AbstractServiceImpl {
     }
 
     /**
-     * Corrects an existing clinical measurement by path ID via the JAX-RS HTTP stream, applying
+     * Corrects an existing clinical measurement by path ID via the HTTP stream, applying
      * strict bounded JSON parsing before delegating to {@link #correctMeasurement(JsonNode, Integer, int)}.
      *
      * @param requestBody InputStream raw HTTP request entity stream
@@ -570,13 +567,12 @@ public class MeasurementService extends AbstractServiceImpl {
      * @return Correction the archived measurement ID and detached replacement snapshot
      * @since 2026-12-13
      */
-    @POST
-    @Path("/{demographicNo}/{measurementId}/correct")
-    @Produces(MediaType.APPLICATION_JSON)
-    @Consumes(MediaType.APPLICATION_JSON)
+    @PostMapping(value = "/{demographicNo}/{measurementId}/correct",
+            produces = MediaType.APPLICATION_JSON_VALUE,
+            consumes = MediaType.APPLICATION_JSON_VALUE)
     public Correction correctMeasurement(
-            InputStream requestBody, @PathParam("demographicNo") Integer demoId,
-            @PathParam("measurementId") int originalId) {
+            InputStream requestBody, @PathVariable("demographicNo") Integer demoId,
+            @PathVariable("measurementId") int originalId) {
         return correctMeasurement(parseStrictJsonBody(requestBody, demoId), demoId, originalId);
     }
 
@@ -705,29 +701,28 @@ public class MeasurementService extends AbstractServiceImpl {
     private String requireWriteAccess(LoggedInInfo loggedInInfo, Integer demoId) {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_measurement", "w", demoId.toString())
                 || !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demoId)) {
-            throw new ForbiddenException("Access Denied: measurement or patient-record access is restricted");
+            throw new RestForbiddenException("Access Denied: measurement or patient-record access is restricted");
         }
         String providerNo = loggedInInfo == null ? null : loggedInInfo.getLoggedInProviderNo();
         if (providerNo == null || providerNo.isBlank()) {
-            throw new ForbiddenException("A provider identity is required to record a measurement");
+            throw new RestForbiddenException("A provider identity is required to record a measurement");
         }
         String trimmedProviderNo = providerNo.trim();
         if (characterCount(trimmedProviderNo) > PROVIDER_NO_MAX_LENGTH
                 || MeasurementManager.containsDisallowedTextCharacters(trimmedProviderNo, false)) {
-            throw new ForbiddenException("A valid provider identity is required to record a measurement");
+            throw new RestForbiddenException("A valid provider identity is required to record a measurement");
         }
         if (demographicDao.getDemographicById(demoId) == null) {
-            throw new NotFoundException("Patient not found");
+            throw new RestNotFoundException("Patient not found");
         }
         return trimmedProviderNo;
     }
 
     /** A 400 whose JSON body names the refusal, so a client can tell its causes apart. */
-    private static BadRequestException badRequest(String code, String message) {
-        return new BadRequestException(jakarta.ws.rs.core.Response.status(jakarta.ws.rs.core.Response.Status.BAD_REQUEST)
-                .type(MediaType.APPLICATION_JSON_TYPE)
-                .entity(java.util.Map.of("code", code, "message", message))
-                .build());
+    private static RestBadRequestException badRequest(String code, String message) {
+        return new RestBadRequestException(ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(java.util.Map.of("code", code, "message", message)));
     }
 
     private static String optionalText(ObjectNode json, String field, int maxLength, boolean allowLineWhitespace) {
@@ -826,7 +821,7 @@ public class MeasurementService extends AbstractServiceImpl {
                 throw badRequest("VALUE_REJECTED", "Measurement value violates its configured validation rules");
             }
         } catch (java.util.regex.PatternSyntaxException _) {
-            throw new InternalServerErrorException("Invalid measurement validation configuration");
+            throw new RestInternalServerErrorException("Invalid measurement validation configuration");
         }
     }
 
@@ -835,11 +830,11 @@ public class MeasurementService extends AbstractServiceImpl {
         try {
             id = Integer.parseInt(validationId.trim());
         } catch (NumberFormatException _) {
-            throw new InternalServerErrorException("Invalid measurement validation configuration");
+            throw new RestInternalServerErrorException("Invalid measurement validation configuration");
         }
         Validations rule = validationsDao.find(id);
         if (rule == null) {
-            throw new InternalServerErrorException("Measurement validation rule not found");
+            throw new RestInternalServerErrorException("Measurement validation rule not found");
         }
         return rule;
     }

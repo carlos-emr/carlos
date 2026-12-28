@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/DelegateFactory.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 55,
-    "lines": 94.73684210526316,
-    "instructions": 88.80597014925372,
+    "executableLines": 50,
+    "lines": 96.0,
+    "instructions": 93.57798165137615,
     "branches": 100.0,
-    "sourceBlob": "eb14e8c916a35a38bac2e7c19814e0d676a823f6"
+    "sourceBlob": "e96679518357246caf8cead2f290a002fa64f230"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "ea55bedc06586f8df59b3dfb39c1cdaf102fb90513696868b02d669a75b8bd98"
 }

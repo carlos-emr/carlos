@@ -33,6 +33,7 @@ import java.util.List;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.prescript.data.UniqueMedicationList;
 import io.github.carlos_emr.carlos.managers.PrescriptionManager;
+import io.github.carlos_emr.carlos.carlosrx.RxPageResolver;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.SummaryItemTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.SummaryTo1;
@@ -43,10 +44,11 @@ import io.github.carlos_emr.carlos.util.StringUtils;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsMedicationCompatibilityException;
 import io.github.carlos_emr.carlos.commn.model.CdsLegacyProjectionException;
-import jakarta.ws.rs.WebApplicationException;
-import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException;
 import java.util.Set;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 
 
 @Component
@@ -85,6 +87,7 @@ public class RxSummary implements Summary {
 
         List<Drug> drugList = rxManager.getUniqueDrugsByPatient(loggedInInfo, demographicNo);
 
+        String entryUrl = ".." + RxPageResolver.prescribe(loggedInInfo) + "?demographicNo=" + demographicNo;
         for (Drug drug : drugList) {
             // Defend the legacy Date-only shape even if a damaged chart has lost source metadata.
             try { CdsMedicationCompatibilityException.requireLegacyCompatible(drug); }
@@ -100,18 +103,19 @@ public class RxSummary implements Summary {
 
             SummaryItemTo1 summaryItem = new SummaryItemTo1(drug.getId(), strTitle, "action", "rx");
             summaryItem.setDate(drug.getRxDate());
-            summaryItem.setAction("../rx/choosePatient?demographicNo=" + demographicNo);  // for now, open the Rx module if the user clicks on any meds.
+            summaryItem.setAction(entryUrl);  // for now, open the Rx module if the user clicks on any meds.
 
             list.add(summaryItem);
             count++;
         }
     }
 
-    private static WebApplicationException importedMedicationUnsupported(Integer demographicNo) {
-        return new WebApplicationException(Response.status(Response.Status.CONFLICT)
-                .type(MediaType.TEXT_PLAIN_TYPE).entity(new CdsMedicationCompatibilityException().getMessage()
+    private static RestHttpException importedMedicationUnsupported(Integer demographicNo) {
+        return new RestHttpException(ResponseEntity.status(HttpStatus.CONFLICT)
+                .contentType(MediaType.TEXT_PLAIN)
+                .header("Cache-Control", "no-store")
+                .body(new CdsMedicationCompatibilityException().getMessage()
                         + " (/demographic/cdsSourceFields?demographicNo=" + demographicNo
-                        + "&category=MedicationsAndTreatments)")
-                .header("Cache-Control", "no-store").build());
+                        + "&category=MedicationsAndTreatments)"));
     }
 }

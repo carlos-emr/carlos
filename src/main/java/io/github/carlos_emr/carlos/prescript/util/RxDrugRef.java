@@ -666,11 +666,10 @@ public class RxDrugRef {
         Vector params = new Vector();
         params.addElement(searchStr);
         params.addElement(catVec);
-        if (wildcardRightOnly) {
-            return (Vector) callWebservice("list_search_element_select_categories_right", params);
-        } else {
-            return (Vector) callWebservice("list_search_element_select_categories", params);
-        }
+        String method = wildcardRightOnly ? "list_search_element_select_categories_right"
+                : "list_search_element_select_categories";
+        Object result = callWebservice(method, params, new Vector<>());
+        return result instanceof Vector<?> rows ? rows : null;
     }
 
     /**
@@ -683,7 +682,8 @@ public class RxDrugRef {
     public Vector list_drug_class(Vector classVec) {
         Vector params = new Vector();
         params.addElement(classVec);
-        return (Vector) callWebservice("list_drug_class", params);
+        Object result = callWebservice("list_drug_class", params, new Vector<>());
+        return result instanceof Vector<?> rows ? rows : null;
     }
 
     /**
@@ -789,6 +789,17 @@ public class RxDrugRef {
      * @return Object the deserialized response value, or null if any error occurs
      */
     private Object callWebservice(String procedureName, Vector params) {
+        return callWebservice(procedureName, params, null);
+    }
+
+    // DrugRef also uses code zero for missing methods and unhandled server errors.
+    // Only the two legacy no-match responses can stand in for a successful empty search.
+    private static boolean isNoMatch(XmlRpcFaultException fault) {
+        return fault.code == 0 && ("No result".equals(fault.getMessage()) || "None found".equals(fault.getMessage()));
+    }
+
+    /** Category and class searches distinguish an explicit no-match fault from an unavailable lookup. */
+    private Object callWebservice(String procedureName, Vector params, Object noResult) {
         MiscUtils.getLogger().debug("#CALLDRUGREF-" + procedureName);
         Object object = null;
         try {
@@ -798,6 +809,9 @@ public class RxDrugRef {
             Thread.currentThread().interrupt();
             logger.error("DrugRef: call interrupted for procedure '{}'", procedureName);
         } catch (XmlRpcFaultException exception) {
+            if (noResult != null && isNoMatch(exception)) {
+                return noResult;
+            }
             logger.error("DrugRef: XML-RPC fault code={} calling '{}'", exception.code, procedureName);
         } catch (Exception exception) {
             logger.error("DrugRef: failed to call '{}'; failureType={}", procedureName, exception.getClass().getSimpleName());
@@ -807,8 +821,8 @@ public class RxDrugRef {
 
     /**
      * Calls the DrugRef XML-RPC service, propagating non-zero fault codes as exceptions.
-     * A fault code of 0 is treated as a "no result" condition — the event is logged at
-     * WARN level and null is returned. Non-zero {@link XmlRpcFaultException} codes are
+     * A fault code of 0 returns null. Only an explicit no-match response can be
+     * mapped to the caller's placeholder. Non-zero {@link XmlRpcFaultException} codes are
      * preserved in a sanitized fault; other errors report their class in a plain exception.
      * Raw messages and causes are intentionally not propagated: HTTP/client exceptions can
      * embed the configured URL, including userinfo or query credentials.
@@ -837,8 +851,8 @@ public class RxDrugRef {
             throw new Exception("DrugRef: call interrupted for procedure '" + procedureName + "'");
         } catch (XmlRpcFaultException exception) {
             if (exception.code == 0) {
-                logger.warn("DrugRef: no result (fault code 0) for procedure '{}'", procedureName);
-                return noResult;
+                logger.warn("DrugRef: XML-RPC fault code=0 calling '{}'", procedureName);
+                return isNoMatch(exception) ? noResult : null;
             }
             logger.error("DrugRef: XML-RPC fault code={} calling '{}'", exception.code, procedureName);
             throw new XmlRpcFaultException(exception.code,

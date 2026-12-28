@@ -39,6 +39,7 @@ import io.github.carlos_emr.carlos.schedule.workspace.ScheduleRangeDto.TemplateE
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleRangeDto.WeekProviderDto;
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleResourceResolver.ScheduleResource;
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleTemplateComposer.Column;
+import io.github.carlos_emr.carlos.carlosrx.RxPageResolver;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
@@ -198,7 +199,7 @@ public class ScheduleRangeComposer {
                 settings.doctorColour() && rights.doctorLink());
         CellContext context = new CellContext(view.contextPath(), loggedInInfo, request, settings, sites, today,
                 ScheduleMessages.of(request.locale()), rights, referenceLoader.reasonLabels(), data,
-                ScheduleAppointmentComposer.nameLength(settings));
+                ScheduleAppointmentComposer.nameLength(settings), RxPageResolver.prescribe(loggedInInfo));
         CellContext readOnly = context.withoutEdit();
         List<AppointmentEventDto> events = new ArrayList<>();
         for (Appointment appointment : drawn) {

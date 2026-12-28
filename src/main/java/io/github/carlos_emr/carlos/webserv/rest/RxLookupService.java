@@ -45,20 +45,21 @@ import org.springframework.stereotype.Component;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 
-import jakarta.ws.rs.*;
-import jakarta.ws.rs.core.MediaType;
 import java.util.ArrayList;
 import java.util.List;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 
 /**
  * Class that allows access to DrugRef, or other drug product
  * database.
  */
-@Path("/rxlookup")
 @Component("rxLookupService")
-@Produces("application/xml")
-@Consumes(MediaType.APPLICATION_JSON)
+@RequestMapping(value = "/rxlookup", consumes = MediaType.APPLICATION_JSON_VALUE)
 public class RxLookupService extends AbstractServiceImpl {
 
     private static Logger logger = MiscUtils.getLogger();
@@ -75,10 +76,8 @@ public class RxLookupService extends AbstractServiceImpl {
      * @param s a drug name to search in the drug product database.
      * @return response containing a list of DrugSearchTo1 objects representing the drugs that matched in the search.
      */
-    @GET
-    @Path("/search")
-    @Produces("application/json")
-    public DrugLookupResponse search(@QueryParam("string") String s) {
+    @GetMapping(value = "/search", produces = MediaType.APPLICATION_JSON_VALUE)
+    public DrugLookupResponse search(@RequestParam(value = "string", required = false) String s) {
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), "_rx", "r", null)) {
             throw new SecurityException("missing required sec object (_rx)");
         }
@@ -120,10 +119,8 @@ public class RxLookupService extends AbstractServiceImpl {
      * @return DrugLookupResponse a response object with a single drug search object representing the details
      * @since 2017-11-01
      */
-    @GET
-    @Path("/details")
-    @Produces("application/json")
-    public DrugLookupResponse details(@QueryParam("id") String s) {
+    @GetMapping(value = "/details", produces = MediaType.APPLICATION_JSON_VALUE)
+    public DrugLookupResponse details(@RequestParam(value = "id", required = false) String s) {
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), "_rx", "r", null)) {
             throw new SecurityException("missing required sec object (_rx)");
         }
@@ -173,10 +170,8 @@ public class RxLookupService extends AbstractServiceImpl {
      * @param instructions the string to parse
      * @return a partially populated drug object with the extracted fields populated.
      */
-    @POST
-    @Path("/parse")
-    @Produces
-    public DrugResponse parseInstructions(@QueryParam("input") String instructions) {
+    @PostMapping("/parse")
+    public DrugResponse parseInstructions(@RequestParam(value = "input", required = false) String instructions) {
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), "_rx", "r", null)) {
             throw new SecurityException("missing required sec object (_rx)");
         }

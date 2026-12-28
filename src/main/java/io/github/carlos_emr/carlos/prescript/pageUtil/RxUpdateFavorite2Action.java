@@ -271,7 +271,8 @@ public final class RxUpdateFavorite2Action extends ActionSupport {
     private static void applyFavoriteDuration(RxPrescriptionData.Favorite fav, String duration, String unit) {
         boolean hasDuration = duration != null && !duration.isBlank();
         fav.setDuration(hasDuration ? duration : null);
-        fav.setDurationUnit(hasDuration ? unit : null);
+        // The editor posts an empty option for a favourite with no recorded duration unit.
+        fav.setDurationUnit(hasDuration && unit != null && !unit.isEmpty() ? unit : null);
     }
 
     private static void applyFavoriteQuantity(RxPrescriptionData.Favorite fav, String rawQuantity, boolean includesUnit) {

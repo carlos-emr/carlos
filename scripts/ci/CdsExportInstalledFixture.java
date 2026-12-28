@@ -94,8 +94,46 @@ public final class CdsExportInstalledFixture {
         }
     }
 
+    /** Check the actual Debian webapp and Tomcat libraries used by both carlos-ctl CDS commands. */
+    private static void verifyTransactionClasses() throws Exception {
+        Path classes = Path.of("/usr/share/carlos-emr/webapp/carlos/WEB-INF/classes").toRealPath();
+        ClassLoader loader = CarlosProperties.class.getClassLoader();
+        List<Class<?>> expected = List.of(
+                jakarta.transaction.HeuristicCommitException.class,
+                jakarta.transaction.HeuristicMixedException.class,
+                jakarta.transaction.HeuristicRollbackException.class,
+                jakarta.transaction.InvalidTransactionException.class,
+                jakarta.transaction.NotSupportedException.class,
+                jakarta.transaction.RollbackException.class,
+                jakarta.transaction.Status.class,
+                jakarta.transaction.Synchronization.class,
+                jakarta.transaction.SystemException.class,
+                jakarta.transaction.Transaction.class,
+                jakarta.transaction.TransactionManager.class,
+                jakarta.transaction.TransactionRequiredException.class,
+                jakarta.transaction.TransactionRolledbackException.class,
+                jakarta.transaction.TransactionSynchronizationRegistry.class,
+                jakarta.transaction.UserTransaction.class);
+        try (var files = Files.list(classes.resolve("jakarta/transaction"))) {
+            if (files.filter(file -> file.toString().endsWith(".class")).count() != expected.size())
+                throw new IllegalStateException("Unexpected installed transaction class count");
+        }
+        for (Class<?> type : expected) {
+            String resource = type.getName().replace('.', '/') + ".class";
+            if (type.getClassLoader() != loader
+                    || !Path.of(type.getProtectionDomain().getCodeSource().getLocation().toURI())
+                            .toRealPath().equals(classes)
+                    || Collections.list(loader.getResources(resource)).size() != 1) {
+                throw new IllegalStateException("Unexpected installed provider for " + type.getName());
+            }
+        }
+        if (loader.getResource("jakarta/transaction/Transactional.class") != null)
+            throw new IllegalStateException("Unexpected Jakarta transaction annotation");
+    }
+
     private static void prepare(Connection db, Properties jdbc, String url, String publicBase)
             throws Exception {
+        verifyTransactionClasses();
         if (!publicBase.matches("https://127\\.0\\.0\\.1:[0-9]+/carlos"))
             throw new IllegalStateException("Owned loopback front door required");
         if (Files.exists(CONFIG, LinkOption.NOFOLLOW_LINKS)

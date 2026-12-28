@@ -4,7 +4,7 @@ package io.github.carlos_emr.carlos.webserv.rest;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.test.base.CarlosRestTestBase;
 import io.github.carlos_emr.carlos.webserv.SoapTokenService;
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.test.base.RestTestResponse;
 import java.util.List;
 import org.junit.jupiter.api.*;
 import org.mockito.Mock;
@@ -38,7 +38,7 @@ class SoapTokenResourceEndpointTest extends CarlosRestTestBase {
 
     @Test
     void shouldRevokeTheAuthenticatedAccount_whenIntentIsExplicit() {
-        try (Response response = request().path("/soapTokens").header("X-Carlos-Token-Action", "revoke").header("Origin", "http://localhost").delete()) {
+        try (RestTestResponse response = request().path("/soapTokens").header("X-Carlos-Token-Action", "revoke").header("Origin", "http://localhost").delete()) {
             assertThat(response.getStatus()).isEqualTo(204);
         }
         verify(tokens).revokeAll(mockLoggedInInfo, 41);
@@ -47,7 +47,7 @@ class SoapTokenResourceEndpointTest extends CarlosRestTestBase {
     @Test
     void shouldDelegateAdministrativeTargets_toTheSameManagerAuthorization() {
         doThrow(new SecurityException("denied")).when(tokens).revokeAll(mockLoggedInInfo, 42);
-        try (Response response = request().path("/soapTokens").query("securityId", 42)
+        try (RestTestResponse response = request().path("/soapTokens").query("securityId", 42)
                 .header("X-Carlos-Token-Action", "revoke").delete()) {
             assertThat(response.getStatus()).isEqualTo(403);
         }
@@ -56,11 +56,11 @@ class SoapTokenResourceEndpointTest extends CarlosRestTestBase {
 
     @Test
     void shouldRefuseImplicitOrCrossOriginRequests_beforeAnyRevocation() {
-        try (Response response = request().path("/soapTokens").delete()) {
+        try (RestTestResponse response = request().path("/soapTokens").delete()) {
             assertThat(response.getStatus()).isEqualTo(400);
         }
         for (String origin : List.of("https://example.invalid", "null", "http://localhost/path", "http://localhost:81", "http://user@localhost", "http://localhost?x=y", "http://localhost#x", "http://localhost:0", "http://localhost:65536")) {
-            try (Response response = request().path("/soapTokens").header("X-Carlos-Token-Action", "revoke")
+            try (RestTestResponse response = request().path("/soapTokens").header("X-Carlos-Token-Action", "revoke")
                     .header("Origin", origin).delete()) {
                 assertThat(response.getStatus()).isEqualTo(403);
             }
@@ -69,7 +69,7 @@ class SoapTokenResourceEndpointTest extends CarlosRestTestBase {
     }
     @Test
     void shouldIgnoreClientControlledHost_whenCheckingRevocationOrigin() {
-        try (Response response = request().path("/soapTokens").header("X-Carlos-Token-Action", "revoke")
+        try (RestTestResponse response = request().path("/soapTokens").header("X-Carlos-Token-Action", "revoke")
                 .header("Host", "attacker.invalid").header("Origin", "http://attacker.invalid").delete()) {
             assertThat(response.getStatus()).isEqualTo(403);
         }
@@ -78,7 +78,7 @@ class SoapTokenResourceEndpointTest extends CarlosRestTestBase {
 
     @Test
     void shouldAcceptCanonicalOriginCaseAndDefaultPort_withoutUsingProxyHeaders() {
-        try (Response response = request().path("/soapTokens").header("X-Carlos-Token-Action", "revoke")
+        try (RestTestResponse response = request().path("/soapTokens").header("X-Carlos-Token-Action", "revoke")
                 .header("Origin", "HTTP://LOCALHOST:80").header("X-Forwarded-Host", "attacker.invalid").delete()) {
             assertThat(response.getStatus()).isEqualTo(204);
         }
@@ -99,7 +99,7 @@ class SoapTokenResourceEndpointTest extends CarlosRestTestBase {
         SoapTokenResource resource = new SoapTokenResource(tokens, "");
         resource.configureRevocationOrigin();
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> resource.revoke(null, "revoke", "http://localhost"))
-                .isInstanceOf(jakarta.ws.rs.ForbiddenException.class);
+                .isInstanceOf(io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException.class);
         verifyNoInteractions(tokens);
     }
 

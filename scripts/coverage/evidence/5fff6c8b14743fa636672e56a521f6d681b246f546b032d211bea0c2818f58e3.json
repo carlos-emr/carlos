@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "ff6834721625e9d4caef44921d45b990c3280e4a",
+  "comparisonSha256": "878c6965ffd65d951402f3bd637d80d01e586bd6892dc2c6f0515cf6e2c7c0ae",
+  "baselineCommit": "9635b221c7d38f3dcba985db93769a9ff85ade02",
+  "baselineSourceTree": "ff6834721625e9d4caef44921d45b990c3280e4a",
+  "baselineReportSha256": "28cbb235a4a70d7a476d0078aef790d8dcf6cacda509ecd695ca427cfe2cfd04",
+  "baselineLane": "JDK 25 JaCoCo 0.8.16, focused Rx save, allergy, prescription, JSP and reprint fax tests for PR 7579",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmCustomedPDFServlet.java": {
+      "executableLines": 906,
+      "lines": 93.15673289183223,
+      "instructions": 93.9366309550946,
+      "branches": 81.76352705410822,
+      "sourceBlob": "6c6387047466fe0d0df1f408883178052a45a5b1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": {
+      "executableLines": 1508,
+      "lines": 92.83819628647215,
+      "instructions": 93.88073680924134,
+      "branches": 80.63241106719367,
+      "sourceBlob": "622a40cd2e61e04dd9c1988325854bd2b2628711"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxShowAllergy2Action.java": {
+      "executableLines": 152,
+      "lines": 71.71052631578948,
+      "instructions": 73.85257301808066,
+      "branches": 63.855421686746986,
+      "sourceBlob": "904ccc977c95af2a4b2cbe20e68fe3848a233198"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java": {
+      "executableLines": 2083,
+      "lines": 86.55784925588094,
+      "instructions": 88.4026729898685,
+      "branches": 78.96213183730715,
+      "sourceBlob": "038258d37e475899641e4d7d3726b2bb10bedfbf"
+    }
+  }
+}

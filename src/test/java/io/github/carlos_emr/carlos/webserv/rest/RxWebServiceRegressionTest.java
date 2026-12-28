@@ -98,10 +98,11 @@ class RxWebServiceRegressionTest {
 
     @Test
     void shouldReturnAStructuredFailure_whenMedicationPersistenceCannotBeConfirmed() {
-        var failure = org.junit.jupiter.api.Assertions.assertThrows(jakarta.ws.rs.InternalServerErrorException.class,
+        var failure = org.junit.jupiter.api.Assertions.assertThrows(
+                io.github.carlos_emr.carlos.webserv.rest.util.RestInternalServerErrorException.class,
                 () -> service.addDrug(createDrugTransfer(4), 1));
-        assertThat(failure.getResponse().getStatus()).isEqualTo(500);
-        var body = (DrugResponse) failure.getResponse().getEntity();
+        assertThat(failure.getStatus()).isEqualTo(500);
+        var body = (DrugResponse) failure.getResponse().getBody();
         assertThat(body.isSuccess()).isFalse();
         assertThat(body.getMessage()).contains("Review the chart").doesNotContain("synthetic internal detail");
     }

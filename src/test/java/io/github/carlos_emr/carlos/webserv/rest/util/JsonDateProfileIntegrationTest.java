@@ -2,10 +2,7 @@
 package io.github.carlos_emr.carlos.webserv.rest.util;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.jakarta.rs.json.JacksonJsonProvider;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicTo1;
-import jakarta.ws.rs.*;
-import jakarta.ws.rs.core.Response;
 import java.time.Instant;
 import java.util.Date;
 import java.util.List;
@@ -15,8 +12,14 @@ import java.util.concurrent.atomic.AtomicInteger;
 import io.github.carlos_emr.carlos.webserv.rest.RestApplication;
 import io.github.carlos_emr.carlos.webserv.rest.RestServlet;
 import io.github.carlos_emr.carlos.test.base.RestTestClient;
+import io.github.carlos_emr.carlos.test.base.RestTestResponse;
+import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.mock.web.MockServletConfig;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.parallel.ResourceLock;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -30,10 +33,9 @@ class JsonDateProfileIntegrationTest {
     private static RestServlet server;
     private static TimeZone previousZone;
 
-    @Path("/dates")
-    @Produces("application/json")
+    @RequestMapping(value = "/dates", produces = "application/json")
     public static class Resource {
-        @GET public DemographicTo1 get() {
+        @GetMapping public DemographicTo1 get() {
             CALLS.incrementAndGet();
             DemographicTo1 patient = new DemographicTo1();
             patient.setEffDate(new Date(0));
@@ -41,14 +43,14 @@ class JsonDateProfileIntegrationTest {
             patient.setLastUpdateDate(new Date(0));
             return patient;
         }
-        @POST @Consumes("application/json")
-        public DemographicTo1 echo(DemographicTo1 patient) { CALLS.incrementAndGet(); return patient; }
+        @PostMapping(consumes = "application/json")
+        public DemographicTo1 echo(@RequestBody DemographicTo1 patient) { CALLS.incrementAndGet(); return patient; }
     }
 
     @BeforeAll static void start() throws Exception {
         previousZone = TimeZone.getDefault(); TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
         server = new RestServlet(new RestApplication(List.of(new Resource()),
-                List.of(new JacksonJsonProvider(ProductionRestObjectMappers.oauthSurface()), new JsonDateProfileOutInterceptor()), List.of(new JsonDateProfileInInterceptor())));
+                List.of(new MappingJackson2HttpMessageConverter(ProductionRestObjectMappers.oauthSurface()), new JsonDateProfileOutInterceptor()), List.of(new JsonDateProfileInInterceptor())));
         server.init(new MockServletConfig());
     }
     @AfterAll static void stop() {
@@ -60,7 +62,7 @@ class JsonDateProfileIntegrationTest {
         try {
             client.path("/dates").accept("application/json");
             if (profile != null) client.header(JsonDateProfile.HEADER, profile);
-            try (Response response = input == null ? client.get() : client.type("application/json").post(input)) {
+            try (RestTestResponse response = input == null ? client.get() : client.type("application/json").post(input)) {
                 String body = response.hasEntity() ? response.readEntity(String.class) : "null";
                 return new Result(response.getStatus(), response.getStatus() == 200
                         ? ProductionRestObjectMappers.oauthSurface().readTree(body) : null,

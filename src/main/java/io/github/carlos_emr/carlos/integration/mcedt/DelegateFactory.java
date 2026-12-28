@@ -28,8 +28,6 @@
  */
 package io.github.carlos_emr.carlos.integration.mcedt;
 
-import io.github.carlos_emr.carlos.utility.LogSafe;
-
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
@@ -44,9 +42,6 @@ import io.github.carlos_emr.CarlosProperties;
 import ca.ontario.health.edt.EDTDelegate;
 
 import java.io.File;
-import java.net.MalformedURLException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.atomic.AtomicReference;
@@ -133,12 +128,11 @@ public class DelegateFactory {
     /**
      * Set an external client keystore properties file for the EDT client builder.
      * This method configures a custom keystore properties file path for MCEDT service
-     * client certificate authentication. If the provided path is null or the file does
-     * not exist, the default keystore at src/main/resources/clientKeystore.properties
-     * will be used.
+     * client certificate authentication. If a non-blank path is configured, it is
+     * passed to the builder verbatim so missing files fail closed at signing time.
      *
      * @param builder EdtClientBuilder the EDT client builder instance to configure
-     * @param clientKeystorePropertiesPath String the absolute path to the client keystore properties file, or null to use default
+     * @param clientKeystorePropertiesPath String the absolute path to the client keystore properties file
      * @since 2026-01-29
      */
     // FindSecBugs PATH_TRAVERSAL_IN: path derived from trusted configuration/constant/DB value, not user-controllable input
@@ -148,14 +142,7 @@ public class DelegateFactory {
             return;
         }
         File signatureFile = PathValidationUtils.resolveTrustedPath(new File(clientKeystorePropertiesPath));
-        Path signaturePropFile = signatureFile.toPath();
-        if (Files.exists(signaturePropFile)) {
-            try {
-                builder.setClientKeystoreFilename(signatureFile.toURI().toURL().toString());
-            } catch (MalformedURLException e) {
-                logger.error("Malformed client keystore configuration URL: {}", LogSafe.exceptionTrace(e));
-            }
-        }
+        builder.setClientKeystoreFilename(signatureFile.toURI().toString());
     }
 
 }

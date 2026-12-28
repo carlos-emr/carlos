@@ -2214,8 +2214,11 @@ function updateCPPNote() {
     // a measurement group saves its draft snapshot. Apply them as edits when the hold ends.
     var noteSignPreflightPending = false;
     var heldNoteInsertions = [];
+    function noteInsertionHeld() {
+        return noteSignPreflightPending || (typeof measurementDraftPending !== 'undefined' && measurementDraftPending);
+    }
     function holdNoteInsertion(apply, sourceWindow) {
-        if (!noteSignPreflightPending && !(typeof measurementDraftPending !== 'undefined' && measurementDraftPending)) return false;
+        if (!noteInsertionHeld()) return false;
         // A calculator stays open during preflight. Keep its latest explicit Paste at its
         // original position alongside other calculators and template insertions.
         var pending = sourceWindow && heldNoteInsertions.find(function (entry) { return entry.sourceWindow === sourceWindow; });
@@ -2231,7 +2234,9 @@ function updateCPPNote() {
         return held.length;
     }
 
-    function pasteToEncounterNote(txt, expectedEditor, onInserted, sourceWindow) {
+    function pasteToEncounterNote(txt, expectedEditor, onInserted, sourceWindow, requireImmediate) {
+        // Rx offers a separate retry. Never queue a second paste behind the one the clinician retries.
+        if (requireImmediate && noteInsertionHeld()) return false;
         var caseNoteElement = document.getElementById(caseNote);
         if (!caseNoteElement || (expectedEditor && expectedEditor !== caseNoteElement) || caseNoteElement.readOnly) return false;
         if (holdNoteInsertion(function () {

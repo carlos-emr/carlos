@@ -88,6 +88,7 @@
         msgOpenFormFailed: 'The allergy details form could not be opened: {0}. Nothing was saved.',
         msgInactivateFailed: 'The allergy could not be inactivated: {0}. Reload this page to check the'
             + ' allergy\u2019s current status before trying again.',
+        msgSearchUnavailable: 'The allergy search could not be completed. Try a more specific search term or try again later.',
         msgSearchFailed: 'The allergy search did not complete: {0}. Nothing was saved.',
         msgRequestFailed: 'The allergy request did not complete: {0}. Reload this page before trying again.',
         msgRequestFailedReload: 'The allergy request did not complete. Reload this page before trying again.',
@@ -97,10 +98,8 @@
         msgSaveUnconfirmed: 'The allergy save could not be confirmed: {0}. Your entries are still in this'
             + ' form. It may or may not have been recorded. Check the patient\u2019s allergy list in'
             + ' another window before pressing the save button again, so it is not recorded twice.',
-        msgSaveConflict: 'Allergy NOT saved: this allergy was changed or inactivated in another window after this'
-            + ' form was opened, so saving would record a second version of it. Your entries are still in this'
-            + ' form. Copy them, reload this page to review the patient\u2019s current allergies, and enter the'
-            + ' change again on the current version if it is still needed.',
+        msgSaveConflict: 'Allergy not saved. Copy your entries from this form, then reload the page'
+            + ' and review the patient\u2019s current allergies before trying again.',
         msgSaveInvalidStartDate: 'Allergy NOT saved: the start date is not a date on the calendar. Enter it as'
             + ' yyyy-mm-dd, yyyy-mm or yyyy. Your entries are still in this form.',
         msgSaveInvalidAgeOfOnset: 'Allergy NOT saved: the age of onset must be a whole number of at most three'
@@ -198,6 +197,9 @@
                 break;
             }
         }
+        if (name === 'msgSearchFailed' && status === 503) {
+            return message(messages, 'msgSearchUnavailable');
+        }
         return format(message(messages, name), describeStatus(status, messages));
     }
 
@@ -213,9 +215,8 @@
      * so a 4xx that arrives after a redirect came from what followed the save, and the allergy may
      * well be recorded: that is reported as unconfirmed too.
      *
-     * A 409 from /rx/addAllergy2 itself is the stale-amendment refusal (issue #4410): the allergy
-     * this form amends was changed or inactivated elsewhere after the form was opened. Retrying
-     * cannot succeed, so the clinician is sent to review the current list instead. A 409 that
+     * A 409 from /rx/addAllergy2 can mean a stale amendment (#4410) or an NKDA
+     * conflict. Ask the clinician to review the current list. A 409 that
      * carries the save-token marker header (#3488) is different: an earlier attempt from this
      * dialogue may already have saved, so it is reported as unconfirmed.
      *
