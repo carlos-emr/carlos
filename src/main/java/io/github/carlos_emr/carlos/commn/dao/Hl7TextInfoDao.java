@@ -135,6 +135,9 @@ public interface Hl7TextInfoDao extends AbstractDao<Hl7TextInfo>, CdsExportPatie
      */
     List<VersionCandidate> findVersionCandidatesByLabIds(Collection<Integer> labNos);
 
+    /** Reports with multiple nonempty accession rows require the original per-report join. */
+    List<Integer> findLabIdsWithMultipleVersionRows(Collection<Integer> labNos);
+
     public List<Object[]> findByDemographicId(Integer demographicNo);
 
     public List<Hl7TextInfo> findByLabIdList(List<Integer> labIds);

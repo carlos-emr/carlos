@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.documentManager.inbox;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
+import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
 import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData;
@@ -245,6 +246,7 @@ public class InboxViewModelAssembler {
         String dateSearchType = resolveDateSearchType();
         OscarLogDao logDao = resolveOptionalOscarLogDao();
 
+        preloadHl7PatientMatches(labdocs);
         preloadAckCounts(labdocs);
         Map<String, Set<String>> readIdsByType =
                 preloadReadContentIds(labdocs, providerNo, logDao);
@@ -346,6 +348,40 @@ public class InboxViewModelAssembler {
                 unreadMarker,
                 itemKind,
                 duplicateIdsCsv);
+    }
+
+    /**
+     * Preloads the patient-match flag for the rows the web inboxes display. REST does not use
+     * this flag. A failed lookup leaves it unset for the existing per-report fallback.
+     *
+     * @param rows visible results, which can include documents and other lab sources
+     */
+    public static void preloadHl7PatientMatches(List<LabResultData> rows) {
+        if (rows == null || rows.isEmpty()) return;
+        Map<Integer, List<LabResultData>> pending = new LinkedHashMap<>();
+        for (LabResultData row : rows) {
+            if (row == null || row.isMatchedToPatient != null || !LabResultData.HL7TEXT.equals(row.getLabType())) {
+                continue;
+            }
+            Integer id = parseIntOrNull(row.getSegmentID());
+            if (id != null) pending.computeIfAbsent(id, ignored -> new ArrayList<>()).add(row);
+        }
+        if (pending.isEmpty()) return;
+        Map<Integer, Integer> matches;
+        try {
+            matches = SpringUtils.getBean(PatientLabRoutingDao.class)
+                    .findFirstDemographicNosByLabTypeAndLabNos(LabResultData.HL7TEXT, pending.keySet());
+        } catch (RuntimeException failure) {
+            logger.warn("Unable to preload HL7 patient matches, retrying per report: {}",
+                    LogSafe.exceptionTrace(failure));
+            return;
+        }
+        if (matches == null) return;
+        pending.forEach((id, reports) -> {
+            Integer patient = matches.get(id);
+            boolean matched = patient != null && patient != 0;
+            reports.forEach(report -> report.isMatchedToPatient = matched);
+        });
     }
 
     private Map<String, Set<String>> preloadReadContentIds(

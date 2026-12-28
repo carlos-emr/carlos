@@ -264,7 +264,7 @@ class InboxBatchLoadingUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void shouldPreserveAllReports_whenPagedPatientMatchBatchSucceedsOrFails(boolean retry) {
+    void shouldDeferPatientMatchesUntilDisplay_andRetryFailedBatchesPerReport(boolean retry) {
         Hl7TextInfoDao infoDao = createAndRegisterMock(Hl7TextInfoDao.class);
         PatientLabRoutingDao patientRoutingDao = createAndRegisterMock(PatientLabRoutingDao.class);
 
@@ -299,11 +299,22 @@ class InboxBatchLoadingUnitTest extends CarlosUnitTestBase {
                     "999998", null, "", "", "", "N", true, 0, 20, true, null, null, null, null);
 
             assertThat(results).hasSize(3);
-            assertThat(results.get(0).isMatchedToPatient()).isTrue();
-            assertThat(results.get(1).isMatchedToPatient()).isFalse();
-            assertThat(results.get(2).isMatchedToPatient()).isFalse();
+            // The REST inbox consumes the raw page without needing display flags.
+            verifyNoInteractions(patientRoutingDao);
+            LabResultData preloaded = new LabResultData(LabResultData.HL7TEXT);
+            preloaded.setSegmentID("504");
+            preloaded.isMatchedToPatient = true;
+            results.add(preloaded);
+            for (LabResultData result : results) {
+                result.setAckCount(0);
+                result.setMultipleAckCount(-1);
+            }
+            var page = new InboxViewModelAssembler().buildPageViewModel(
+                    null, results, 0, 20, "999998", "999998", "N", false, false);
+            assertThat(page.rows()).extracting(InboxPageRowViewModel::matchedToPatient)
+                    .containsExactly(true, false, false, true);
             verify(patientRoutingDao).findFirstDemographicNosByLabTypeAndLabNos(
-                    eq(LabResultData.HL7TEXT), eq(List.of(501, 502, 503)));
+                    eq(LabResultData.HL7TEXT), eq(Set.of(501, 502, 503)));
             verify(patientRoutingDao, org.mockito.Mockito.times(retry ? 3 : 0)).findDemographics(anyString(), any());
         } finally {
             ReflectionTestUtils.setField(Hl7textResultsData.class, "hl7TxtInfoDao", originalInfoDao);

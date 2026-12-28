@@ -22,6 +22,7 @@ package io.github.carlos_emr.carlos.inboxhub.inboxdata;
 import org.apache.commons.lang3.time.DateFormatUtils;
 import io.github.carlos_emr.carlos.commn.dao.InboxResultsDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.documentManager.inbox.InboxViewModelAssembler;
 import io.github.carlos_emr.carlos.inboxhub.query.InboxhubQuery;
 import io.github.carlos_emr.carlos.inboxhub.query.InboxhubQuery.ProviderSearchFilter;
 import io.github.carlos_emr.carlos.inboxhub.query.InboxhubQuery.StatusFilter;
@@ -393,6 +394,7 @@ public class LabDataController {
                     if (id != null && visibility.lab(id, row.getLabType(), patient)) labDocs.add(row);
                 }
             }
+            InboxViewModelAssembler.preloadHl7PatientMatches(labDocs);
         }
         if ((query.getHrm() || all) && (query.getAbnormalBool() == null || !query.getAbnormalBool())) {
             // HRM compares timestamps directly. The clinic date picker includes the whole final day.

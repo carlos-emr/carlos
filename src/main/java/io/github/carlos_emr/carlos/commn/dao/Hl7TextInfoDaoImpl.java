@@ -418,6 +418,16 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
                 """, VersionCandidate.class).setParameter("labNos", labNos).getResultList();
     }
 
+    @Override
+    public List<Integer> findLabIdsWithMultipleVersionRows(Collection<Integer> labNos) {
+        if (labNos.isEmpty()) return List.of();
+        return entityManager.createQuery("""
+                select h.labNumber from Hl7TextInfo h
+                 where h.labNumber in :labNos and h.accessionNumber <> ''
+                 group by h.labNumber having count(h.id) > 1
+                """, Integer.class).setParameter("labNos", labNos).getResultList();
+    }
+
     @SuppressWarnings("unchecked")
     @Override
     public List<Object[]> findByDemographicId(Integer demographicNo) {

@@ -11,9 +11,11 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
+import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 
 /**
@@ -26,8 +28,16 @@ import static org.mockito.Mockito.mockStatic;
 class LabServiceDateCacheUnitTest {
 
     @Test
+    void shouldUseTheLoaderWithoutCaching_whenTheSegmentIsInvalid() {
+        var cache = new LabServiceDateCache(mock(Hl7TextMessageDao.class));
+        assertThat(cache.getOrLoad("invalid", () -> new Date(10))).isEqualTo(new Date(10));
+        cache.invalidate("invalid");
+        assertThat(cache.getOrLoad("invalid", () -> null)).isNull();
+    }
+
+    @Test
     void shouldReloadDates_whenMappingIsReplacedOverriddenOrRestored() {
-        LabServiceDateCache cache = new LabServiceDateCache();
+        LabServiceDateCache cache = new LabServiceDateCache(mock(Hl7TextMessageDao.class));
         try (var factory = mockStatic(Factory.class)) {
             factory.when(Factory::readCacheableMapping).thenReturn(new byte[]{1});
             assertThat(cache.getOrLoad("101", () -> new Date(1))).isEqualTo(new Date(1));
@@ -43,7 +53,7 @@ class LabServiceDateCacheUnitTest {
 
     @Test
     void shouldCacheResolvedDateAndReturnDefensiveCopy_whenQueriedRepeatedly() {
-        LabServiceDateCache cache = new LabServiceDateCache();
+        LabServiceDateCache cache = new LabServiceDateCache(mock(Hl7TextMessageDao.class));
         AtomicInteger loads = new AtomicInteger();
         Date expected = new Date(1_700_000_000_000L);
 
@@ -72,7 +82,7 @@ class LabServiceDateCacheUnitTest {
 
     @Test
     void shouldRetryOnNextRender_whenPreviousServiceDateLookupReturnedNull() {
-        LabServiceDateCache cache = new LabServiceDateCache();
+        LabServiceDateCache cache = new LabServiceDateCache(mock(Hl7TextMessageDao.class));
         AtomicInteger loads = new AtomicInteger();
 
         assertThat(cache.getOrLoad("202", () -> {

@@ -149,6 +149,55 @@ class InboxBatchDaosIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldReadAnAccessionOnce_whenItsRevisionsSpanListingBatches() {
+        var ids = new java.util.LinkedHashSet<Integer>();
+        String accession = "FAKE-LONG-CHAIN";
+        String date = "2026-12-01 09:00:00";
+        for (int i = 0; i < 500; i++) {
+            ids.add(persistReport("MDS", accession, date, 1));
+        }
+        int recycled = persistReport("MDS", accession, "2025-01-01 09:00:00", 2);
+        int ambiguous = persistReport("MDS", accession, date, 3);
+        // The first batch finds this report as a sibling but cannot see its second accession.
+        Hl7TextInfo alternate = new Hl7TextInfo();
+        alternate.setLabNumber(ambiguous);
+        alternate.setAccessionNumber("FAKE-UNSEEN");
+        alternate.setObrDate(date);
+        alternate.setReportStatus("F");
+        entityManager.persist(alternate);
+        int unrelated = persistReport("MDS", "FAKE-OTHER", date, 1);
+        int noAccession = persistReport("MDS", null, date, 1);
+        ids.addAll(List.of(recycled, ambiguous, unrelated, noAccession));
+        entityManager.flush();
+        entityManager.clear();
+
+        var stats = entityManager.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();
+        boolean enabled = stats.isStatisticsEnabled();
+        stats.setStatisticsEnabled(true);
+        try {
+            long before = queryRows(stats);
+            var histories = Hl7textResultsData.preloadListingVersions(ids);
+            // 504 types, 502 siblings, one ambiguous ID and one unrelated candidate.
+            assertThat(queryRows(stats) - before).isEqualTo(1_008);
+            assertThat(histories.ordinary().get(recycled).candidates())
+                    .isSameAs(histories.ordinary().get(ids.getFirst()).candidates()).hasSize(502);
+            assertThat(histories.ordinaryIds(recycled)).containsExactly(recycled);
+            assertThat(histories.ordinaryIds(unrelated)).containsExactly(unrelated);
+            assertThat(histories.ordinaryIds(noAccession)).containsExactly(noAccession);
+            assertThat(histories.ordinaryIds(ambiguous)).isNull();
+            assertThat(histories.history(Integer.toString(ambiguous)))
+                    .isEqualTo(Hl7textResultsData.getMatchingLabs(Integer.toString(ambiguous)));
+        } finally {
+            stats.setStatisticsEnabled(enabled);
+        }
+    }
+
+    private static long queryRows(org.hibernate.stat.Statistics stats) {
+        return java.util.Arrays.stream(stats.getQueries())
+                .mapToLong(query -> stats.getQueryStatistics(query).getExecutionRowCount()).sum();
+    }
+
+    @Test
     void shouldLoadOrdinaryHistoriesInTwoQueriesAndReuseSpecializedTypes_whenInboxRowsShareAnAccession() {
         String accession = "FAKE-INBOX-VERSIONS";
         int first = persistReport("MDS", accession, "2026-12-01 09:00:00", 2);

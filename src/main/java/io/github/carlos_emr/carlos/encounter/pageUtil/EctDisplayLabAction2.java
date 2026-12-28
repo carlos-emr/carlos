@@ -44,8 +44,6 @@ import io.github.carlos_emr.carlos.util.StringUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 
 import jakarta.servlet.http.HttpServletRequest;
-import java.text.ParseException;
-import java.text.SimpleDateFormat;
 import java.util.*;
 
 public class EctDisplayLabAction2 extends EctDisplayAction {
@@ -131,9 +129,10 @@ public class EctDisplayLabAction2 extends EctDisplayAction {
                     ? Collections.emptySet()
                     : oscarLogDao.findReadContentIds(getProviderNo(request), "lab", segmentIds);
 
+            var serviceDates = LabServiceDateCache.forDisplay(labs, lab -> getServiceDate(loggedInInfo, lab));
             for (int j = 0; j < labs.size(); j++) {
                 result = labs.get(j);
-                Date date = getServiceDate(loggedInInfo, result);
+                Date date = serviceDates.apply(result);
                 String formattedDate = "";
                 func = new StringBuilder("popupPage(700,960,'");
                 label = result.getLabel();
@@ -214,19 +213,11 @@ public class EctDisplayLabAction2 extends EctDisplayAction {
             return null;
         }
         ServiceDateLoader loader = new ServiceDateLoader(labData);
-        LabServiceDateCache serviceDateCache = resolveServiceDateCache();
+        LabServiceDateCache serviceDateCache = LabServiceDateCache.resolve();
         if (serviceDateCache == null) {
             return loader.determineResultDate(loggedInInfo);
         }
         return serviceDateCache.getOrLoad(labData.getSegmentID(), () -> loader.determineResultDate(loggedInInfo));
-    }
-
-    private static LabServiceDateCache resolveServiceDateCache() {
-        try {
-            return SpringUtils.getBean(LabServiceDateCache.class);
-        } catch (RuntimeException _) {
-            return null;
-        }
     }
 
     public String getCmd() {
@@ -252,29 +243,7 @@ public class EctDisplayLabAction2 extends EctDisplayAction {
          * not be determined
          */
         public Date determineResultDate(LoggedInInfo loggedInInfo) {
-            String serviceDate = getServiceDate(loggedInInfo);
-            if (serviceDate == null) {
-                return null;
-            }
-            return parseServiceDate(serviceDate);
-        }
-
-        private Date parseServiceDate(String serviceDate) {
-            Date result = null;
-            String dateFormat[] = new String[]{"yyyy-MM-dd", "dd-MMM-yyyy"};
-            SimpleDateFormat simpleDateFormat = new SimpleDateFormat();
-
-            for (int idx = 0; idx < dateFormat.length; ++idx) {
-                try {
-
-                    simpleDateFormat.applyPattern(dateFormat[idx]);
-                    result = simpleDateFormat.parse(serviceDate);
-                    break;
-                } catch (ParseException e) {
-
-                }
-            }
-            return result;
+            return LabServiceDateCache.parseServiceDate(getServiceDate(loggedInInfo));
         }
 
         private String getServiceDate(LoggedInInfo loggedInInfo) {

@@ -4,16 +4,34 @@
  */
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
+import java.text.ParseException;
+import java.text.SimpleDateFormat;
 import java.util.Arrays;
 import java.util.Date;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import com.google.common.collect.Lists;
+import org.apache.logging.log4j.Logger;
 import org.springframework.stereotype.Service;
 
+import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
+import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
+import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
+import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
+import io.github.carlos_emr.carlos.utility.LogSafe;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * Spring-managed bounded cache for parsed HL7 lab service dates resolved by
@@ -29,15 +47,111 @@ import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 @Service
 public class LabServiceDateCache {
 
+    private static final Logger logger = MiscUtils.getLogger();
+    // Messages may contain embedded attachments. Release each group before fetching the next.
+    private static final int MESSAGE_BATCH = 16;
     private static final int MAX_ENTRIES = 5_000;
     private static final long TTL_MINUTES = 10L;
 
+    private final Hl7TextMessageDao messages;
     private byte[] mapping;
-    private Cache<String, Long> dates;
+    private Cache<Integer, Long> dates;
+
+    public LabServiceDateCache(Hl7TextMessageDao messages) {
+        this.messages = messages;
+    }
+
+    static LabServiceDateCache resolve() {
+        try {
+            return SpringUtils.getBean(LabServiceDateCache.class);
+        } catch (RuntimeException failure) {
+            logger.warn("Lab date cache unavailable, loading individual reports: {}", LogSafe.exceptionTrace(failure));
+            return null;
+        }
+    }
+
+    /** Resolve only visible HL7 rows. A numeric ID in another source can name an unrelated report. */
+    static Function<LabResultData, Date> forDisplay(List<LabResultData> visible,
+                                                    Function<LabResultData, Date> individual) {
+        Map<LabResultData, Integer> ids = new LinkedHashMap<>();
+        for (LabResultData lab : visible) {
+            if (LabResultData.HL7TEXT.equals(lab.labType)) {
+                Integer id = numericId(lab.getSegmentID());
+                if (id != null) ids.put(lab, id);
+            }
+        }
+        if (ids.isEmpty()) return LabResultData::getDateObj;
+        LabServiceDateCache service = resolve();
+        if (service == null) return individual;
+        Map<Integer, Long> resolved = service.loadDates(new LinkedHashSet<>(ids.values()));
+        return lab -> {
+            Integer id = ids.get(lab);
+            Long millis = id == null ? null : resolved.get(id);
+            return millis == null ? lab.getDateObj() : new Date(millis);
+        };
+    }
+
+    private static Integer numericId(String segmentId) {
+        try {
+            return Integer.valueOf(segmentId);
+        } catch (NumberFormatException invalid) {
+            logger.warn("Cannot use a non-numeric HL7 segment identifier for a service date");
+            return null;
+        }
+    }
+
+    private Map<Integer, Long> loadDates(Set<Integer> ids) {
+        Cache<Integer, Long> cache = datesFor(Factory.readCacheableMapping());
+        return cache == null ? loadMissing(ids) : cache.getAll(ids, this::loadMissing);
+    }
+
+    private Map<Integer, Long> loadMissing(Set<? extends Integer> missing) {
+        Map<Integer, Long> result = new HashMap<>();
+        for (List<Integer> ids : Lists.partition(List.<Integer>copyOf(missing), MESSAGE_BATCH)) {
+            Map<Integer, Hl7TextMessage> batch = new HashMap<>();
+            try {
+                for (Hl7TextMessage message : messages.findByIds(ids)) {
+                    batch.put(message.getId(), message);
+                }
+            } catch (RuntimeException failure) {
+                logger.warn("Unable to preload lab service dates, retrying individually: {}", LogSafe.exceptionTrace(failure));
+                for (Integer id : ids) {
+                    addDate(result, id, Factory.getHandler(id.toString()));
+                }
+                continue;
+            }
+            for (Integer id : ids) {
+                addDate(result, id, Factory.getHandler(batch.get(id)));
+            }
+        }
+        return result;
+    }
+
+    private static void addDate(Map<Integer, Long> dates, Integer id, MessageHandler handler) {
+        if (handler == null) return;
+        try {
+            Date date = parseServiceDate(handler.getServiceDate());
+            if (date != null) dates.put(id, date.getTime());
+        } catch (RuntimeException failure) {
+            logger.warn("Unable to read a lab service date, using the report date: {}", LogSafe.exceptionTrace(failure));
+        }
+    }
+
+    static Date parseServiceDate(String value) {
+        if (value == null) return null;
+        for (String format : List.of("yyyy-MM-dd", "dd-MMM-yyyy")) {
+            try {
+                return new SimpleDateFormat(format).parse(value);
+            } catch (ParseException ignored) {
+                // A feed may use the other format, or supply only a report date.
+            }
+        }
+        return null;
+    }
 
     // Swap the entire cache so that an in-flight load for a previous deployment
     // cannot publish its result into the current mapping. Never lock during parsing.
-    private synchronized Cache<String, Long> datesFor(byte[] current) {
+    private synchronized Cache<Integer, Long> datesFor(byte[] current) {
         if (!Arrays.equals(mapping, current)) {
             mapping = current;
             dates = current == null ? null : Caffeine.newBuilder()
@@ -57,17 +171,18 @@ public class LabServiceDateCache {
      * @return Date resolved service date, or {@code null} when none can be determined
      */
     public Date getOrLoad(String segmentId, Supplier<Date> loader) {
-        if (segmentId == null || segmentId.isBlank()) {
+        Integer id = numericId(segmentId);
+        if (id == null) {
             return loader.get();
         }
         byte[] current = Factory.readCacheableMapping();
-        Cache<String, Long> cache = datesFor(current);
+        Cache<Integer, Long> cache = datesFor(current);
         if (cache == null) {
             return loader.get();
         }
         // Caffeine does not retain nulls. Retry missing dates and transient failures
         // on the next render, and never keep a date across a live mapping change.
-        Long millis = cache.get(segmentId, ignored -> {
+        Long millis = cache.get(id, ignored -> {
             Date date = loader.get();
             return date == null ? null : date.getTime();
         });
@@ -80,8 +195,9 @@ public class LabServiceDateCache {
      * @param segmentId String HL7 lab segment identifier
      */
     public synchronized void invalidate(String segmentId) {
-        if (segmentId != null && dates != null) {
-            dates.invalidate(segmentId);
+        Integer id = numericId(segmentId);
+        if (id != null && dates != null) {
+            dates.invalidate(id);
         }
     }
 

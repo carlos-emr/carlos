@@ -166,7 +166,7 @@ class LabDataControllerUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @ValueSource(strings = {"", "N", "A", "F"})
     void shouldPreserveEverySelectedReport_withSharedAccessionNumbers(String status) {
-        createAndRegisterMock(PatientLabRoutingDao.class);
+        var links = createAndRegisterMock(PatientLabRoutingDao.class);
         createAndRegisterMock(ProviderLabRoutingDao.class);
         createAndRegisterMock(QueueDocumentLinkDao.class);
         var security = createAndRegisterMock(SecurityInfoManager.class);
@@ -179,6 +179,10 @@ class LabDataControllerUnitTest extends CarlosUnitTestBase {
         if (!status.isEmpty()) {
             selected.removeIf(report -> !status.equals(report.acknowledgedStatus));
         }
+        if (!selected.isEmpty()) {
+            when(links.findFirstDemographicNosByLabTypeAndLabNos(eq("HL7"), anyCollection()))
+                    .thenReturn(java.util.Map.of(10, 42));
+        }
         try (var construction = mockConstruction(CommonLabResultData.class, (mock, context) ->
                 when(mock.populateLabResultsData(any(), anyString(), any(), anyString(), anyString(),
                         anyString(), anyString(), anyBoolean(), anyInt(), anyInt(), anyBoolean(),
@@ -188,7 +192,11 @@ class LabDataControllerUnitTest extends CarlosUnitTestBase {
             query.setPage(1);
             query.setPageSize(20);
             query.setStatus(status);
-            assertThat(new LabDataController().getLabData(actor, query)).containsExactlyElementsOf(selected);
+            var displayed = new LabDataController().getLabData(actor, query);
+            assertThat(displayed).containsExactlyElementsOf(selected);
+            for (LabResultData row : displayed) {
+                assertThat(row.isMatchedToPatient).isEqualTo("10".equals(row.getSegmentID()));
+            }
         }
     }
 

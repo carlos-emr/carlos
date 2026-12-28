@@ -725,6 +725,8 @@ public class Hl7textResultsData {
                 OlisPatientScope.ROUTING, storedType, null);
     }
 
+    private static final int LISTING_BATCH_SIZE = 500;
+
     // These feeds have additional matching rules in getMatchingLabs, beyond accession and date.
     private static final Set<String> SPECIAL_VERSION_SOURCES =
             Set.of("CML", "CLS", "GDML", "ExcellerisON", OlisHl7DisplayHandler.MSG_TYPE);
@@ -790,11 +792,10 @@ public class Hl7textResultsData {
     }
 
     private static ListingVersions loadListingVersions(Set<Integer> labNos) {
-        Map<Integer, OrdinaryHistory> versions = new HashMap<>();
+        Set<Integer> ordinary = new java.util.LinkedHashSet<>();
         Map<Integer, String> specializedTypes = new HashMap<>();
-        for (var batch : com.google.common.collect.Lists.partition(List.copyOf(labNos), 500)) {
+        for (var batch : com.google.common.collect.Lists.partition(List.copyOf(labNos), LISTING_BATCH_SIZE)) {
             var types = currentMessageDao().findTypesByIds(Set.copyOf(batch));
-            Set<Integer> ordinary = new java.util.HashSet<>();
             for (Integer id : batch) {
                 String type = types.get(id);
                 if (StringUtils.isBlank(type)) continue;
@@ -807,22 +808,36 @@ public class Hl7textResultsData {
                     ordinary.add(id);
                 }
             }
-            if (ordinary.isEmpty()) continue;
-            var candidates = currentInfoDao().findVersionCandidatesByLabIds(ordinary);
+        }
+        return new ListingVersions(loadOrdinaryHistories(ordinary), specializedTypes);
+    }
+
+    private static Map<Integer, OrdinaryHistory> loadOrdinaryHistories(Set<Integer> ordinary) {
+        Map<Integer, OrdinaryHistory> versions = new HashMap<>();
+        Set<Integer> multiple = new java.util.HashSet<>();
+        for (var batch : com.google.common.collect.Lists.partition(List.copyOf(ordinary), LISTING_BATCH_SIZE)) {
+            // An earlier accession query may already have returned this entire batch as siblings.
+            // Only those siblings need a separate check for another, as yet unseen accession.
+            var reused = batch.stream().filter(versions::containsKey).toList();
+            var pending = new java.util.HashSet<>(batch);
+            if (!reused.isEmpty()) {
+                multiple.addAll(currentInfoDao().findLabIdsWithMultipleVersionRows(reused));
+                pending.removeAll(reused);
+            }
+            if (pending.isEmpty()) continue;
+            var candidates = currentInfoDao().findVersionCandidatesByLabIds(pending);
             var byAccession = candidates.stream().collect(Collectors.groupingBy(VersionCandidate::accessionGroup));
-            // More than one info row for a selected ID may mean multiple dates or
-            // accessions. Keep the original single-report join for those legacy rows.
-            Set<Integer> multiple = new java.util.HashSet<>();
             for (VersionCandidate row : candidates) {
                 if (ordinary.contains(row.labNumber())) {
                     OrdinaryHistory history = new OrdinaryHistory(row.obrDate(), byAccession.get(row.accessionGroup()));
                     if (versions.putIfAbsent(row.labNumber(), history) != null) multiple.add(row.labNumber());
                 }
             }
-            for (Integer id : ordinary) versions.putIfAbsent(id, OrdinaryHistory.SINGLE);
-            multiple.forEach(versions::remove);
         }
-        return new ListingVersions(versions, specializedTypes);
+        for (Integer id : ordinary) versions.putIfAbsent(id, OrdinaryHistory.SINGLE);
+        // Multiple rows can mean different dates or accessions. Keep the original join for them.
+        multiple.forEach(versions::remove);
+        return versions;
     }
 
     private enum OlisPatientScope { ROUTING, PATIENT_MATCH, FILING }
@@ -1556,36 +1571,6 @@ public class Hl7textResultsData {
             lbData.discipline = discipline;
             lbData.finalResultsCount = ConversionUtils.fromIntString(final_result_count);
             labResults.add(lbData);
-        }
-
-        if (!labResults.isEmpty()) {
-            List<Integer> labNos = new ArrayList<>(labResults.size());
-            for (LabResultData item : labResults) {
-                Integer parsedLabNo = ConversionUtils.fromIntString(item.segmentID);
-                if (parsedLabNo != null) {
-                    labNos.add(parsedLabNo);
-                }
-            }
-            if (!labNos.isEmpty()) {
-                // This is an optional display hint. An unavailable batch leaves the flags
-                // unset so that the inbox can still resolve and isolate each row independently.
-                java.util.Map<Integer, Integer> firstDemoByLabNo;
-                try {
-                    firstDemoByLabNo = currentPatientLabRoutingDao().findFirstDemographicNosByLabTypeAndLabNos(
-                            LabResultData.HL7TEXT, labNos);
-                } catch (RuntimeException failure) {
-                    logger.warn("Unable to preload HL7 patient matches, retrying per report: {}",
-                            LogSafe.exceptionTrace(failure));
-                    return labResults;
-                }
-                if (firstDemoByLabNo != null) {
-                    for (LabResultData item : labResults) {
-                        Integer parsedLabNo = ConversionUtils.fromIntString(item.segmentID);
-                        Integer demoNo = parsedLabNo == null ? null : firstDemoByLabNo.get(parsedLabNo);
-                        item.isMatchedToPatient = (demoNo != null && demoNo.intValue() != 0);
-                    }
-                }
-            }
         }
 
         return labResults;
