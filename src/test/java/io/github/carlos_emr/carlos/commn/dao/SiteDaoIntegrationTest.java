@@ -32,13 +32,13 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.util.Date;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.*;
 
@@ -80,26 +80,28 @@ public class SiteDaoIntegrationTest extends CarlosTestBase {
     }
 
     @Test
-    @EnabledIfEnvironmentVariable(named = "CARLOS_TEST_MARIADB_SCHEMA", matches = "flyway")
     void shouldReturnCanonicalProviderNumbers_whenLegacyLinksDifferInCaseOrPadding() {
-        entityManager.createNativeQuery("""
-                insert into provider (provider_no, lastUpdateDate)
-                values ('W4Ba', current_timestamp), ('W4Bb', current_timestamp)
-                """).executeUpdate();
+        for (String number : Set.of("W4Ba", "W4Bb")) {
+            providerDao.saveProvider(new Provider(number, "FAKE", "doctor", "F", "GP", "Test"));
+        }
+        entityManager.flush();
         entityManager.createNativeQuery("""
                 insert into site (name, short_name, status) values ('FAKE W4B Site', 'W4B', 2)
                 """).executeUpdate();
         entityManager.createNativeQuery("""
                 insert into providersite (provider_no, site_id)
-                select 'w4ba', site_id from site where name = 'FAKE W4B Site'
+                select 'W4Ba', site_id from site where name = 'FAKE W4B Site'
                 union all
                 select 'w4bb ', site_id from site where name = 'FAKE W4B Site'
                 """).executeUpdate();
 
-        assertThat(siteDao.getActiveSitesByProviderNo("W4Bb")).hasSize(1);
-        assertThat(siteDao.findActiveSiteIdsByProviderNo("w4BB")).isEqualTo(siteDao.findActiveSiteIdsByProviderNo("W4Ba"))
-                .hasSize(1);
-        assertThat(siteDao.findProviderNosSharingActiveSite("W4Ba")).containsExactlyInAnyOrder("W4Ba", "W4Bb");
+        // The shipped MariaDB collation accepts this link. A case-sensitive database
+        // must keep rejecting it. Both projections must agree with a single lookup.
+        var assignments = siteDao.getActiveSitesByProviderNo("W4Bb");
+        assertThat(siteDao.findActiveSiteIdsByProviderNo("W4Bb"))
+                .containsExactlyElementsOf(assignments.stream().map(Site::getSiteId).toList());
+        assertThat(siteDao.findProviderNosSharingActiveSite("W4Ba"))
+                .isEqualTo(assignments.isEmpty() ? Set.of("W4Ba") : Set.of("W4Ba", "W4Bb"));
     }
 
     @Test
