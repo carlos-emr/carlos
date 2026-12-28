@@ -1033,4 +1033,111 @@ class CdsJdbcAdmissionGuardUnitTest {
         assertThat(CdsJdbcAdmissionGuard.clinical(
                 "SELECT kid FROM fhir_smart_signing_key WHERE active=1")).isTrue();
     }
+
+    @Test
+    void shouldClearGateHeld_whenExplicitTransactionHitsDeadlockTimeoutOrCommitFailure() throws Exception {
+        var lockChecks = new java.util.concurrent.atomic.AtomicInteger();
+        var raw = mock(java.sql.Connection.class);
+        when(raw.getAutoCommit()).thenReturn(false);
+        var clinicalStmt = mock(java.sql.Statement.class);
+        when(raw.createStatement()).thenReturn(clinicalStmt);
+        var batchWithDeadlock = new java.sql.BatchUpdateException("batch failed", "HY000", 0, new int[0]);
+        batchWithDeadlock.setNextException(new java.sql.SQLException("Lock wait timeout exceeded", "HY000", 1205));
+        var initialRows = mock(java.sql.ResultSet.class);
+        var afterDeadlock = mock(java.sql.ResultSet.class);
+        var afterTimeout = mock(java.sql.ResultSet.class);
+        var afterCommitFailure = mock(java.sql.ResultSet.class);
+        when(clinicalStmt.executeQuery("SELECT * FROM demographic"))
+                .thenReturn(initialRows)
+                .thenThrow(new java.sql.SQLTransactionRollbackException("Deadlock found", "40001", 1213))
+                .thenReturn(afterDeadlock)
+                .thenThrow(batchWithDeadlock)
+                .thenReturn(afterTimeout)
+                .thenReturn(afterCommitFailure);
+        when(raw.prepareStatement(anyString())).thenAnswer(call -> {
+            String sql = call.getArgument(0);
+            var ps = mock(java.sql.PreparedStatement.class);
+            var rs = mock(java.sql.ResultSet.class);
+            when(ps.executeQuery()).thenReturn(rs);
+            if (sql.contains("IS_USED_LOCK") && !sql.contains("cds_import_admission")) {
+                lockChecks.incrementAndGet();
+                when(rs.next()).thenReturn(true);
+                when(rs.wasNull()).thenReturn(true);
+            } else if (sql.contains("cds_import_admission")) {
+                when(rs.next()).thenReturn(true);
+                when(rs.getBoolean(1)).thenReturn(false);
+                when(rs.getBoolean(6)).thenReturn(false);
+            }
+            return ps;
+        });
+        doThrow(new java.sql.SQLException("commit failed", "40001")).when(raw).commit();
+
+        var state = new CdsJdbcAdmissionState("FAKE-deadlock-lock");
+        java.sql.Connection guarded = CdsJdbcAdmissionGuard.wrap(raw, state);
+        var statement = guarded.createStatement();
+
+        // First clinical query acquires gateHeld (lockChecks == 1).
+        statement.executeQuery("SELECT * FROM demographic");
+        assertThat(lockChecks).hasValue(1);
+
+        // Deadlock (1213) rolls back server transaction; gateHeld must be cleared without re-admitting during the throw.
+        assertThatThrownBy(() -> statement.executeQuery("SELECT * FROM demographic"))
+                .isInstanceOf(java.sql.SQLTransactionRollbackException.class);
+        assertThat(lockChecks).hasValue(1);
+        statement.executeQuery("SELECT * FROM demographic");
+        assertThat(lockChecks).hasValue(2);
+
+        // Lock wait timeout (1205) in getNextException() must also clear gateHeld for innodb_rollback_on_timeout=ON.
+        assertThatThrownBy(() -> statement.executeQuery("SELECT * FROM demographic"))
+                .isInstanceOf(java.sql.BatchUpdateException.class);
+        assertThat(lockChecks).hasValue(2);
+        statement.executeQuery("SELECT * FROM demographic");
+        assertThat(lockChecks).hasValue(3);
+
+        // Failed commit() must also clear gateHeld so the next query re-admits.
+        assertThatThrownBy(guarded::commit).isInstanceOf(java.sql.SQLException.class);
+        assertThat(lockChecks).hasValue(3);
+        statement.executeQuery("SELECT * FROM demographic");
+        assertThat(lockChecks).hasValue(4);
+    }
+
+    @Test
+    void shouldDiscardSession_whenExplicitCommitDuringImplicitTransactionFailsAutoCommitRestore() throws Exception {
+        var raw = mock(java.sql.Connection.class);
+        when(raw.getAutoCommit()).thenReturn(true);
+        doThrow(new java.sql.SQLException("restore failed", "08S01"))
+                .when(raw).setAutoCommit(true);
+        var clinicalStmt = mock(java.sql.Statement.class);
+        when(raw.createStatement()).thenReturn(clinicalStmt);
+        var implicitRows = mock(java.sql.ResultSet.class);
+        when(clinicalStmt.executeQuery("SELECT * FROM demographic")).thenReturn(implicitRows);
+        when(raw.prepareStatement(anyString())).thenAnswer(call -> {
+            String sql = call.getArgument(0);
+            var ps = mock(java.sql.PreparedStatement.class);
+            var rs = mock(java.sql.ResultSet.class);
+            when(ps.executeQuery()).thenReturn(rs);
+            if (sql.contains("IS_USED_LOCK") && !sql.contains("cds_import_admission")) {
+                when(rs.next()).thenReturn(true);
+                when(rs.wasNull()).thenReturn(true);
+            } else if (sql.contains("cds_import_admission")) {
+                when(rs.next()).thenReturn(true);
+                when(rs.getBoolean(1)).thenReturn(false);
+                when(rs.getBoolean(6)).thenReturn(false);
+            }
+            return ps;
+        });
+
+        var state = new CdsJdbcAdmissionState("FAKE-restore-lock");
+        java.sql.Connection guarded = CdsJdbcAdmissionGuard.wrap(raw, state);
+        guarded.createStatement().executeQuery("SELECT * FROM demographic");
+
+        // A committed transaction cannot be rolled back, and the session is unsafe for reuse.
+        assertThatThrownBy(guarded::commit).isInstanceOf(java.sql.SQLException.class);
+        var order = inOrder(raw);
+        order.verify(raw).commit();
+        order.verify(raw).setAutoCommit(true);
+        order.verify(raw).abort(any());
+        verify(raw, never()).rollback();
+        verify(raw, never()).close();
+    }
 }

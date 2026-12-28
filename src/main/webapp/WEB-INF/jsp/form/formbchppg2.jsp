@@ -64,7 +64,11 @@
     int formId = Integer.parseInt(request.getParameter("formId"));
     int provNo = Integer.parseInt((String) session.getAttribute("user"));
     FrmRecord rec = (new FrmRecordFactory()).factory(formClass);
-    java.util.Properties props = rec.getFormRecord(LoggedInInfo.getLoggedInInfoFromSession(request), demoNo, formId);
+    Object preloadedProps = request.getAttribute("formbchp.props");
+    request.removeAttribute("formbchp.props");
+    java.util.Properties props = preloadedProps instanceof java.util.Properties
+            ? (java.util.Properties) preloadedProps
+            : rec.getFormRecord(LoggedInInfo.getLoggedInInfoFromSession(request), demoNo, formId);
 
     props.setProperty("c_lastVisited", "pg2");
 
