@@ -23,9 +23,12 @@
 package io.github.carlos_emr.carlos.integration.oneid.config;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdBrowserGrantDao;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdExactBytes;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService;
+import io.github.carlos_emr.carlos.integration.smart.dao.SmartAuthorizationDao;
+import io.github.carlos_emr.carlos.integration.smart.dao.SmartLaunchContextDao;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartDirectOneIdVerifier;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.utility.EncryptionUtils;
@@ -158,6 +161,8 @@ class OneIdWrongServerSettingUnitTest {
             carlos.getBean(OneIdLifecycleInvalidationService.class)
                     .onAccountGrantsRevoked(990001, "PASSWORD_CHANGED", null, "999998", "192.0.2.7", null);
 
+            verify(carlos.getBean(SmartLaunchContextDao.class)).invalidateBySecurityNo(eq(990001), any());
+            verify(carlos.getBean(SmartAuthorizationDao.class)).revokeBySecurityNo(eq(990001), any(), any());
             verify(carlos.getBean(OneIdBrowserGrantDao.class)).revokeByDeploymentAndSecurityNo(
                     eq(OneIdExactBytes.toUtf8Bytes(CLINIC)), eq(990001), any());
         }
@@ -193,15 +198,23 @@ class OneIdWrongServerSettingUnitTest {
 
     private static GenericWebApplicationContext shipped() {
         GenericWebApplicationContext carlos = new GenericWebApplicationContext(new MockServletContext());
+        carlos.registerBean(org.springframework.beans.factory.annotation.AutowiredAnnotationBeanPostProcessor.class);
         XmlBeanDefinitionReader reader = new XmlBeanDefinitionReader(carlos);
-        reader.loadBeanDefinitions("classpath:applicationContextOneId.xml", "classpath:applicationContextEReferral.xml");
+        reader.loadBeanDefinitions("classpath:applicationContextOneId.xml", "classpath:applicationContextEReferral.xml",
+                "classpath:applicationContextSmart.xml");
         for (String name : carlos.getBeanDefinitionNames()) {
-            mockReferencesToOtherFiles(carlos, carlos.getBeanDefinition(name));
+            BeanDefinition bean = carlos.getBeanDefinition(name);
+            // SMART and eReferral declare their DAOs alongside the services. Keep persistence outside this fixture.
+            if (bean.getBeanClassName() != null && AbstractDaoImpl.class.isAssignableFrom(typeOf(bean))) {
+                carlos.getBeanFactory().registerSingleton(name, mock(typeOf(bean)));
+            } else {
+                mockReferencesToOtherFiles(carlos, bean);
+            }
         }
         return carlos;
     }
 
-    /** A bean that neither file defines becomes a mock of the type its place asks for. */
+    /** A bean that none of these files defines becomes a mock of the type its place asks for. */
     private static void mockReferencesToOtherFiles(GenericWebApplicationContext carlos, BeanDefinition bean) {
         if (bean.getBeanClassName() == null || bean.getFactoryMethodName() != null) {
             return;

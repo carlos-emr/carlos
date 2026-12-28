@@ -73,6 +73,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.SimpleTransactionStatus;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import javax.net.ssl.SSLContext;
 import java.nio.charset.StandardCharsets;
@@ -600,9 +601,15 @@ class OneIdSecurityHardeningUnitTest {
                 auditSvc, strictAudit, FIXED_CLOCK);
 
         // Disabling direct, stepUp, and gateway revokes grants, clears access tokens, queues cleanup, and invalidates caches
-        OneIdProfileConfigService.ConfigActionOutcome outcome = service.updateModeSwitches(
-                false, false, false, 42, "999998", "127.0.0.1");
-        assertThat(outcome.success()).isTrue();
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            var outcome = service.updateModeSwitches(false, false, false, 42, "999998", "127.0.0.1");
+            assertThat(outcome.success()).isTrue();
+            verify(ksAccess, never()).invalidateCachedMaterials();
+            TransactionSynchronizationManager.getSynchronizations().forEach(sync -> sync.afterCommit());
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
         assertThat(cfg.isDirectLoginEnabled()).isFalse();
         assertThat(cfg.isStepUpEnabled()).isFalse();
         assertThat(cfg.isGatewayEnabled()).isFalse();
