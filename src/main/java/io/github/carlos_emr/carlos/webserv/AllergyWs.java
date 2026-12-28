@@ -41,6 +41,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.commn.model.Allergy;
 import io.github.carlos_emr.carlos.managers.AllergyManager;
+import io.github.carlos_emr.carlos.managers.AppointmentUpdatePages;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.AllergyTransfer;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -86,6 +87,7 @@ public class AllergyWs extends AbstractWs {
         if (demographicId != null) {
             requirePatientAccess("_allergy", "r", demographicId);
         }
+        AppointmentUpdatePages.checkSoapFeedLimit(itemsToReturn);
         List<Allergy> allergies = allergyManager.getAllergiesByProgramProviderDemographicDate(getLoggedInInfo(), programId, providerNo, demographicId, updatedAfterThisDateInclusive, itemsToReturn);
         if (demographicId == null) {
             projections.requireSoapFeedSupported(java.util.Set.of("AllergiesAndAdverseReactions"));

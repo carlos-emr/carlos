@@ -36,7 +36,7 @@ import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.webserv.MetroSoapServlet;
+import io.github.carlos_emr.carlos.webserv.SoapServlet;
 import io.github.carlos_emr.carlos.webserv.SoapRequestContext;
 import jakarta.xml.ws.BindingProvider;
 import jakarta.xml.ws.handler.MessageContext;
@@ -193,7 +193,7 @@ public abstract class CarlosSoapTestBase extends CarlosUnitTestBase {
             context.selectProfile();
             var reply = SoapRequestContext.bind(context).call(() ->
                     endpoint.createPipeHead().process(packet, null, null));
-            MetroSoapServlet.responseHeaders(context);
+            SoapServlet.responseHeaders(context);
             Map<String, List<String>> headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
             result.getHeaderNames().forEach(name -> headers.put(name, result.getHeaders(name)));
             response.put(MessageContext.HTTP_RESPONSE_HEADERS, headers);

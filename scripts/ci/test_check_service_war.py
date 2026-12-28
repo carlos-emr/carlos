@@ -23,11 +23,12 @@ class CheckServiceWarTest(unittest.TestCase):
         directory: str,
         extra_jars: dict[str, tuple[str, ...]] | None = None,
         extra_classes: tuple[str, ...] | None = None,
+        omit: str | None = None,
     ) -> Path:
         war_path = Path(directory) / "carlos.war"
         archive = check_service_war.ROOT / "archive/config/MCEDT-WSDL-SNAPSHOT"
         with ZipFile(war_path, "w") as war:
-            war.writestr("WEB-INF/lib/metro-jersey.jar", _jar_bytes(*check_service_war.REQUIRED))
+            war.writestr("WEB-INF/lib/mvc-jersey.jar", _jar_bytes(*(check_service_war.REQUIRED - {omit})))
             for name, entries in (extra_jars or {}).items():
                 war.writestr(f"WEB-INF/lib/{name}", _jar_bytes(*entries))
             for cls in (extra_classes or ()):
@@ -39,12 +40,22 @@ class CheckServiceWarTest(unittest.TestCase):
                         war.writestr(entry, snapshot.read_bytes())
         return war_path
 
-    def test_accepts_war_with_metro_jersey_and_ontario_contracts(self):
+    def test_accepts_war_with_mvc_jersey_and_ontario_contracts(self):
         with tempfile.TemporaryDirectory() as directory:
             check_service_war.check(self._build_war(directory))
 
-    def test_rejects_ha_api_jar_and_repackaged_glassfish_ha_classes(self):
+    def test_requires_spring_mvc_dispatcher(self):
+        with tempfile.TemporaryDirectory() as directory:
+            war = self._build_war(directory, omit="org/springframework/web/servlet/DispatcherServlet.class")
+            with self.assertRaisesRegex(ValueError, "Missing service classes.*DispatcherServlet"):
+                check_service_war.check(war)
+
+    def test_rejects_retired_jars_and_repackaged_classes(self):
         cases = (
+            ({"jaxws-rt-4.0.5.jar": ("org/example/Empty.class",)}, (), "Retired service library"),
+            ({"repackaged.jar": ("META-INF/versions/25/com/sun/xml/ws/spi/ProviderImpl.class",)}, (),
+             "retired service classes"),
+            ({}, ("com/sun/xml/ws/transport/http/HttpAdapter.class",), "retired service classes"),
             ({"ha-api-3.1.13.jar": ("org/example/Empty.class",)}, (), "Retired service library"),
             ({"repackaged.jar": ("org/glassfish/ha/store/api/BackingStoreException.class",)}, (),
              "retired service classes"),

@@ -53,7 +53,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Guards the published SOAP contracts against silent drift.
  *
- * <p>Every entry in {@link MetroEndpoints} serves a hand-captured WSDL from
+ * <p>Every entry in {@link SoapEndpoints} serves a hand-captured WSDL from
  * {@code wsdl/published} (#5476), so {@code ?wsdl} no longer follows the implementor. This test
  * regenerates each service model with Metro from the implementor class and compares the parts of the
  * contract a client depends on: the operations, the global elements, and for every named complex
@@ -71,9 +71,9 @@ class PublishedWsdlContractUnitTest {
     private static final String WSDL = "http://schemas.xmlsoap.org/wsdl/";
 
     static Stream<Arguments> endpoints() {
-        assertThat(MetroEndpoints.services()).hasSize(13);
-        return MetroEndpoints.services().values().stream().map(type -> {
-            String name = MetroEndpoints.serviceName(type);
+        assertThat(SoapEndpoints.services()).hasSize(13);
+        return SoapEndpoints.services().values().stream().map(type -> {
+            String name = SoapEndpoints.serviceName(type);
             return Arguments.of(name, type, "wsdl/published/" + name + ".wsdl");
         });
     }

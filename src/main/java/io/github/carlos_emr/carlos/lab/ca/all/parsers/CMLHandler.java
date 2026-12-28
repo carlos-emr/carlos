@@ -100,6 +100,7 @@ public class CMLHandler implements MessageHandler {
             @Override
             public void parse(Type field, String wire, EncodingCharacters encoding) throws HL7Exception {
                 super.parse(field, wire, encoding);
+                // HAPI passes null for an empty repetition between two note values.
                 if (field instanceof FT note && wire != null && wire.contains(".br")) {
                     // Keep display markers out of the original message and its encoded form.
                     var displayed = new FT(note.getMessage());

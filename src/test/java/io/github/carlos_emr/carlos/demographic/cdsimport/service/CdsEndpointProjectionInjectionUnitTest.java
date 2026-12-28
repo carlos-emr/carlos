@@ -63,10 +63,6 @@ class CdsEndpointProjectionInjectionUnitTest {
             AnnotationConfigUtils.registerAnnotationConfigProcessors(context);
             context.registerBean(
                     "cdsLegacyProjectionService", CdsLegacyProjectionService.class, () -> guard);
-            context.registerBean(
-                    "context",
-                    jakarta.xml.ws.WebServiceContext.class,
-                    () -> mock(jakarta.xml.ws.WebServiceContext.class));
             var registered = new HashSet<Class<?>>();
             for (Class<?> endpoint : ENDPOINTS) {
                 assertThat(endpoint.getConstructor().newInstance()).isInstanceOf(endpoint);

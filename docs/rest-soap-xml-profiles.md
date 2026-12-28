@@ -7,7 +7,7 @@ authentication or authorization. Requests must continue to specify their media
 type and authentication normally.
 
 See [CARLOS SOAP and REST compatibility](soap-metro-comparison.md) for the HTTP
-fixtures and the packaged Metro comparison.
+fixtures and the packaged SOAP comparison.
 
 | Header value | XML behavior |
 | --- | --- |

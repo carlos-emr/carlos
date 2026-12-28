@@ -11,7 +11,7 @@ public final class SoapMediaType {
     private SoapMediaType() {}
 
     /**
-     * Metro matches text/xml case-sensitively. Its MIME readers also reject empty
+     * Normalize text/xml for SOAP 1.1 readers and remove empty
      * parameter slots allowed by RFC 9110 section 5.6.6. Preserve the original
      * parameters, including quotes and semicolons in actions and MIME boundaries.
      */
