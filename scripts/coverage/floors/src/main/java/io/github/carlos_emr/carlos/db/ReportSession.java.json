@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/db/ReportSession.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 14,
+    "lines": 78.57142857142857,
+    "instructions": 68.18181818181819,
+    "branches": 33.333333333333336,
+    "sourceBlob": "2b8675611aff74f7a1ad4beaf778d6d41db76cfd"
+  },
+  "evidenceSha256": "4db79912e597f62d0bdac52d517f167c26cd15472195dd4d3c3fe40218caf220"
+}

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/Appointment.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 13,
+    "executableLines": 140,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "495f86af343899ff70890f245db14c2644674e1e"
+    "sourceBlob": "8a4d1efa8980f16e47d2a5c76ebea7dbb475035b"
   },
-  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+  "evidenceSha256": "4db79912e597f62d0bdac52d517f167c26cd15472195dd4d3c3fe40218caf220"
 }

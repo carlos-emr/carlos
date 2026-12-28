@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/db/StatementClosingResultSet.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 61,
-    "lines": 80.33,
-    "instructions": 81.19,
-    "branches": 70.59,
-    "sourceBlob": "e74b19f5af51cb8062524268393bb956677c0acc"
+    "executableLines": 63,
+    "lines": 80.95238095238095,
+    "instructions": 82.77310924369748,
+    "branches": 73.52941176470588,
+    "sourceBlob": "e7c8ddef2b5e30461a6439cdd390ab0af9f3e1c9"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "4db79912e597f62d0bdac52d517f167c26cd15472195dd4d3c3fe40218caf220"
 }
