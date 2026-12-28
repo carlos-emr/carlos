@@ -44,6 +44,9 @@ import java.time.LocalDateTime;
 import java.sql.Timestamp;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
+import io.github.carlos_emr.carlos.config.CacheConfig;
+import io.github.carlos_emr.carlos.config.DaoCacheSupport;
+import org.springframework.cache.CacheManager;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.test.util.ReflectionTestUtils;
 import java.util.List;
@@ -69,6 +72,9 @@ public class Hl7TextInfoDaoIntegrationTest extends CarlosTestBase {
 
     @Autowired
     private Hl7TextInfoDao hl7TextInfoDao;
+
+    @Autowired
+    private CacheManager cacheManager;
 
     @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;
@@ -585,10 +591,16 @@ public class Hl7TextInfoDaoIntegrationTest extends CarlosTestBase {
             if (filteredIndex >= 1 && filteredIndex <= 4) expected.add(labNo);
         }
         entityManager.flush();
-        var rows = hl7TextInfoDao.findLabAndDocsViaMagic("999998", null, "Boundary", "Endday", "",
-                "N", false, 0, 100, mixed, null, true, true,
-                java.sql.Date.valueOf("2026-03-03"), java.sql.Date.valueOf("2026-03-05"));
-        assertThat(rows).extracting(row -> ((Number) row[1]).intValue()).containsExactlyInAnyOrderElementsOf(expected);
+        // The direct fixture write and its rollback both bypass preference DAO eviction.
+        DaoCacheSupport.evictAll(cacheManager, CacheConfig.SYSTEM_PREFERENCES);
+        try {
+            var rows = hl7TextInfoDao.findLabAndDocsViaMagic("999998", null, "Boundary", "Endday", "",
+                    "N", false, 0, 100, mixed, null, true, true,
+                    java.sql.Date.valueOf("2026-03-03"), java.sql.Date.valueOf("2026-03-05"));
+            assertThat(rows).extracting(row -> ((Number) row[1]).intValue()).containsExactlyInAnyOrderElementsOf(expected);
+        } finally {
+            DaoCacheSupport.evictAll(cacheManager, CacheConfig.SYSTEM_PREFERENCES);
+        }
     }
 
 }

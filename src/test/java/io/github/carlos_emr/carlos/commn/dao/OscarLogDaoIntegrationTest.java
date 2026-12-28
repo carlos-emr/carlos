@@ -141,12 +141,14 @@ public class OscarLogDaoIntegrationTest extends CarlosTestBase {
         createOscarLog(first, "recent", "read", "demographic", "1", new Date(1000));
         createOscarLog(second, "recent", "read", "demographic", "2", new Date(2000));
         createOscarLog(first, "recent", "read", "demographic", "3", new Date(3000));
-        createOscarLog(missing, "recent", "read", "demographic", "4", new Date(4000));
+        List<Long> history = new ArrayList<>(dao.findByDemographicId(missing).stream().map(OscarLog::getId).toList());
+        history.add(createOscarLog(missing, "recent", "read", "demographic", "4", new Date(4000)).getId());
         createOscarLog(second, "other", "read", "demographic", "5", new Date(5000));
 
         assertThat(dao.getRecentDemographicsAccessedByProvider("recent", 0, 2)).containsExactly(first, second);
         assertThat(dao.getRecentDemographicsAccessedByProvider("recent", 1, 1)).containsExactly(second);
-        assertThat(dao.findByDemographicId(missing)).hasSize(1);
+        assertThat(dao.findByDemographicId(missing)).extracting(OscarLog::getId)
+                .containsExactlyInAnyOrderElementsOf(history);
     }
 
     @Test

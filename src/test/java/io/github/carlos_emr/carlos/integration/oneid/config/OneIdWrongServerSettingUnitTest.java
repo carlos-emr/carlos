@@ -26,6 +26,8 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdBrowserGrantDao;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdExactBytes;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService;
+import io.github.carlos_emr.carlos.integration.smart.dao.SmartAuthorizationDao;
+import io.github.carlos_emr.carlos.integration.smart.dao.SmartLaunchContextDao;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartDirectOneIdVerifier;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.utility.EncryptionUtils;
@@ -38,7 +40,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import jakarta.persistence.EntityManagerFactory;
 import org.springframework.beans.BeanUtils;
+import org.springframework.beans.factory.annotation.AutowiredAnnotationBeanPostProcessor;
 import org.springframework.beans.PropertyValue;
 import org.springframework.beans.factory.BeanCreationException;
 import org.springframework.beans.factory.config.BeanDefinition;
@@ -160,6 +164,8 @@ class OneIdWrongServerSettingUnitTest {
 
             verify(carlos.getBean(OneIdBrowserGrantDao.class)).revokeByDeploymentAndSecurityNo(
                     eq(OneIdExactBytes.toUtf8Bytes(CLINIC)), eq(990001), any());
+            verify(carlos.getBean(SmartLaunchContextDao.class)).invalidateBySecurityNo(eq(990001), any());
+            verify(carlos.getBean(SmartAuthorizationDao.class)).revokeBySecurityNo(eq(990001), any(), any());
         }
     }
 
@@ -194,14 +200,20 @@ class OneIdWrongServerSettingUnitTest {
     private static GenericWebApplicationContext shipped() {
         GenericWebApplicationContext carlos = new GenericWebApplicationContext(new MockServletContext());
         XmlBeanDefinitionReader reader = new XmlBeanDefinitionReader(carlos);
-        reader.loadBeanDefinitions("classpath:applicationContextOneId.xml", "classpath:applicationContextEReferral.xml");
+        reader.loadBeanDefinitions("classpath:applicationContextOneId.xml", "classpath:applicationContextEReferral.xml",
+                "classpath:applicationContextSmart.xml");
+        carlos.registerBean(AutowiredAnnotationBeanPostProcessor.class);
+        registerMock(carlos, "entityManagerFactory", EntityManagerFactory.class);
+        // Keep the shipped filters, verifier and revocation service, replacing only persistence.
+        carlos.getBeanFactory().registerSingleton("smartLaunchContextDao", mock(SmartLaunchContextDao.class));
+        carlos.getBeanFactory().registerSingleton("smartAuthorizationDao", mock(SmartAuthorizationDao.class));
         for (String name : carlos.getBeanDefinitionNames()) {
             mockReferencesToOtherFiles(carlos, carlos.getBeanDefinition(name));
         }
         return carlos;
     }
 
-    /** A bean that neither file defines becomes a mock of the type its place asks for. */
+    /** A bean defined outside these files becomes a mock of the type its place asks for. */
     private static void mockReferencesToOtherFiles(GenericWebApplicationContext carlos, BeanDefinition bean) {
         if (bean.getBeanClassName() == null || bean.getFactoryMethodName() != null) {
             return;
