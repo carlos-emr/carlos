@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxSettings.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 3,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "6166660c0fdaf6ef484d308789ad0954708cf52e"
+  },
+  "evidenceSha256": "bce12b6118b9f7a5161a7d589b970bd666c79fb9e71993589f77eac3119eada3"
+}

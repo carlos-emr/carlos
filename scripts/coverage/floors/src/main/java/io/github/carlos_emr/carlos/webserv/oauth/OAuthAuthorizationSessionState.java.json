@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/OAuthAuthorizationSessionState.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 96,
     "lines": 100.0,
-    "instructions": 99.75124378109453,
-    "branches": 97.43589743589743,
-    "sourceBlob": "4d20e35c9157b94bfbf083bbf8b0a2b01e889aeb"
+    "instructions": 100.0,
+    "branches": 98.64864864864865,
+    "sourceBlob": "bc26808e60c2edbe46de26be2aee04ad0f19a78b"
   },
-  "evidenceSha256": "7567600ccf0ef2f5b6223936c01e9980b64fd0f398297151287dfb25880b9c46"
+  "evidenceSha256": "bce12b6118b9f7a5161a7d589b970bd666c79fb9e71993589f77eac3119eada3"
 }

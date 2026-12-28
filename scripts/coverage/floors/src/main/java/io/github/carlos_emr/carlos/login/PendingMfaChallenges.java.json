@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/login/PendingMfaChallenges.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 20,
+    "lines": 90.0,
+    "instructions": 93.75,
+    "branches": 62.5,
+    "sourceBlob": "b9df9fdc22c1c31ecc1ab1db5bcbfd7c914691d2"
+  },
+  "evidenceSha256": "bce12b6118b9f7a5161a7d589b970bd666c79fb9e71993589f77eac3119eada3"
+}

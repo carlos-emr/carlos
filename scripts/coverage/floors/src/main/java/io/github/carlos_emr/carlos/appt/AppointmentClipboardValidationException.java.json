@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/appt/AppointmentClipboardValidationException.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 2,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "ffbdf38545df2cf4a267a29137f529232492ee82"
+    "sourceBlob": "ea660642a75f950dbc6d626c74a53bb9d36d62cb"
   },
-  "evidenceSha256": "b6223f7f6780bfa12facacf60cb7cfa371408fe4b065f6ebb7afa636be0f1ade"
+  "evidenceSha256": "bce12b6118b9f7a5161a7d589b970bd666c79fb9e71993589f77eac3119eada3"
 }

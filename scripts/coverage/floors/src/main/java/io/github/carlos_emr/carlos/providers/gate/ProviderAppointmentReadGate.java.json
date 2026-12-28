@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/providers/gate/ProviderAppointmentReadGate.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 2,
+    "lines": 0.0,
+    "instructions": 0.0,
+    "branches": 0.0,
+    "sourceBlob": "481ef1febf634a073552dc68e4ace3905ae3eea3"
+  },
+  "evidenceSha256": "bce12b6118b9f7a5161a7d589b970bd666c79fb9e71993589f77eac3119eada3"
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormApCacheForPdfGenerationServlet.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 130,
+    "lines": 73.84615384615384,
+    "instructions": 75.05154639175258,
+    "branches": 67.3076923076923,
+    "sourceBlob": "307a77d4df85f0f83809adfdf3f586aa9e23a7d2"
+  },
+  "evidenceSha256": "bce12b6118b9f7a5161a7d589b970bd666c79fb9e71993589f77eac3119eada3"
+}

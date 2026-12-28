@@ -1,0 +1,131 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "01282512688651c04275c9971d5382dbde6639df",
+  "comparisonSha256": "0fefa4344c2a19b26b851cbf0388ae8936aef81e0b61038adb60aa0f417cabdf",
+  "baselineCommit": "bba935a1de8e578f8e4374c5fe1b9f8c5be45058",
+  "baselineSourceTree": "01282512688651c04275c9971d5382dbde6639df",
+  "baselineReportSha256": "4e1a07d7f596d73b11b2cfa0da179f1242df36fce6d0a730fecd40fe85930599",
+  "baselineLane": "focused unit and integration tests for 53 licence notices",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/appt/AppointmentClipboardValidationException.java": {
+      "executableLines": 2,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ea660642a75f950dbc6d626c74a53bb9d36d62cb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/PdfPreviewCapabilityService.java": {
+      "executableLines": 53,
+      "lines": 84.90566037735849,
+      "instructions": 88.78504672897196,
+      "branches": 61.53846153846154,
+      "sourceBlob": "c4ec127890e1a716abbe5d7f32f76061c0f0f9a4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/EFormSqlSafety.java": {
+      "executableLines": 10,
+      "lines": 90.0,
+      "instructions": 83.87096774193549,
+      "branches": 75.0,
+      "sourceBlob": "210464ac8982a10c1b3707ddd92879cb30cc2618"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormApCacheForPdfGenerationServlet.java": {
+      "executableLines": 130,
+      "lines": 73.84615384615384,
+      "instructions": 75.05154639175258,
+      "branches": 67.3076923076923,
+      "sourceBlob": "307a77d4df85f0f83809adfdf3f586aa9e23a7d2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormRenderApproval.java": {
+      "executableLines": 41,
+      "lines": 97.5609756097561,
+      "instructions": 98.94179894179894,
+      "branches": 93.33333333333333,
+      "sourceBlob": "361adf483b220c86d3d93d089d3d8cc6dcbe0365"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormRenderApprovalService.java": {
+      "executableLines": 213,
+      "lines": 88.73239436619718,
+      "instructions": 91.7184265010352,
+      "branches": 61.80555555555556,
+      "sourceBlob": "7b1ab0540f59b607d94fca58eaccd3acc24baacc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormRenderCompletenessReport.java": {
+      "executableLines": 61,
+      "lines": 95.08196721311475,
+      "instructions": 97.41176470588235,
+      "branches": 81.57894736842105,
+      "sourceBlob": "ff03fa5b72b89d380b54f1d25f9d66bb843c1d7d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormRendererRequestAuthorization.java": {
+      "executableLines": 152,
+      "lines": 76.97368421052632,
+      "instructions": 85.45659526493799,
+      "branches": 63.924050632911396,
+      "sourceBlob": "56e34745e91d341ea250d93cdda9e8798defe178"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/login/PendingMfaChallengeCache.java": {
+      "executableLines": 58,
+      "lines": 96.55172413793103,
+      "instructions": 97.2,
+      "branches": 100.0,
+      "sourceBlob": "984b233e21880c645f3f2b331eec3cce9ec68f9e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/login/PendingMfaChallenges.java": {
+      "executableLines": 20,
+      "lines": 90.0,
+      "instructions": 93.75,
+      "branches": 62.5,
+      "sourceBlob": "b9df9fdc22c1c31ecc1ab1db5bcbfd7c914691d2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/FilePromotionException.java": {
+      "executableLines": 4,
+      "lines": 50.0,
+      "instructions": 44.44444444444444,
+      "branches": 100.0,
+      "sourceBlob": "0e2ad4afa9ac2b4b5a8f6f86c7a9dad0b1168039"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxSettings.java": {
+      "executableLines": 3,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "6166660c0fdaf6ef484d308789ad0954708cf52e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/providers/gate/ProviderAppointmentReadGate.java": {
+      "executableLines": 2,
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "481ef1febf634a073552dc68e4ace3905ae3eea3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/NavPath.java": {
+      "executableLines": 28,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 91.66666666666667,
+      "sourceBlob": "5f0fa8410e77c2d44ecbefbabe4024099724b980"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/RequestNegotiation.java": {
+      "executableLines": 43,
+      "lines": 95.34883720930233,
+      "instructions": 94.47513812154696,
+      "branches": 88.63636363636364,
+      "sourceBlob": "b7c76d035ebbe1247b920d0a489b08140572adba"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/ScheduleNav.java": {
+      "executableLines": 20,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "0f0357baf55fb323436190c4b571b737f129feb3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/OAuthAuthorizationSessionState.java": {
+      "executableLines": 96,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 98.64864864864865,
+      "sourceBlob": "bc26808e60c2edbe46de26be2aee04ad0f19a78b"
+    }
+  }
+}

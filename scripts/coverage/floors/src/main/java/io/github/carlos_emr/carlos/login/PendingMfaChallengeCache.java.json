@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/login/PendingMfaChallengeCache.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 58,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 17,
-    "sourceBlob": "bb581764d1aa90f2c194e960f71f20f15b429328"
+    "sourceBlob": "984b233e21880c645f3f2b331eec3cce9ec68f9e"
   },
-  "evidenceSha256": "da59d6bf8f8108a3c0db684429b6764ef507501141b8ec9d5a53290fd5ba946a"
+  "evidenceSha256": "bce12b6118b9f7a5161a7d589b970bd666c79fb9e71993589f77eac3119eada3"
 }

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormRenderCompletenessReport.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 61,
+    "lines": 95.08196721311475,
+    "instructions": 97.41176470588235,
+    "branches": 81.57894736842105,
+    "sourceBlob": "ff03fa5b72b89d380b54f1d25f9d66bb843c1d7d"
+  },
+  "evidenceSha256": "bce12b6118b9f7a5161a7d589b970bd666c79fb9e71993589f77eac3119eada3"
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormRenderApprovalService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 213,
+    "lines": 88.73239436619718,
+    "instructions": 91.7184265010352,
+    "branches": 100.0,
+    "sourceBlob": "7b1ab0540f59b607d94fca58eaccd3acc24baacc"
+  },
+  "evidenceSha256": "bce12b6118b9f7a5161a7d589b970bd666c79fb9e71993589f77eac3119eada3"
+}

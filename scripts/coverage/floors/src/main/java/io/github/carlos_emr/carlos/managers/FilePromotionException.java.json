@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/managers/FilePromotionException.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 4,
+    "lines": 50.0,
+    "instructions": 44.44444444444444,
+    "branches": 100.0,
+    "sourceBlob": "0e2ad4afa9ac2b4b5a8f6f86c7a9dad0b1168039"
+  },
+  "evidenceSha256": "bce12b6118b9f7a5161a7d589b970bd666c79fb9e71993589f77eac3119eada3"
+}

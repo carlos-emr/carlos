@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/PdfPreviewCapabilityService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 53,
+    "lines": 84.90566037735849,
+    "instructions": 88.78504672897196,
+    "branches": 61.53846153846154,
+    "sourceBlob": "c4ec127890e1a716abbe5d7f32f76061c0f0f9a4"
+  },
+  "evidenceSha256": "bce12b6118b9f7a5161a7d589b970bd666c79fb9e71993589f77eac3119eada3"
+}
