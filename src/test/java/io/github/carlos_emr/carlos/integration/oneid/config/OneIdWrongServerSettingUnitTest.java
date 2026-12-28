@@ -26,6 +26,8 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdBrowserGrantDao;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdExactBytes;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService;
+import io.github.carlos_emr.carlos.integration.smart.dao.SmartAuthorizationDao;
+import io.github.carlos_emr.carlos.integration.smart.dao.SmartLaunchContextDao;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartDirectOneIdVerifier;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.utility.EncryptionUtils;
@@ -73,7 +75,7 @@ import static org.mockito.Mockito.verify;
 /**
  * A mistake in a ONE ID server setting takes ONE ID away, not CARLOS. The shipped bean files are
  * loaded, and the two web filters of the server that reach ONE ID are started the way Tomcat starts
- * them. Beans of other files are mocks. FAKE values only.
+ * them. External beans and SMART persistence are mocks. FAKE values only.
  */
 @Tag("unit")
 @Tag("oneid")
@@ -162,6 +164,9 @@ class OneIdWrongServerSettingUnitTest {
 
             verify(carlos.getBean(OneIdBrowserGrantDao.class)).revokeByDeploymentAndSecurityNo(
                     eq(OneIdExactBytes.toUtf8Bytes(CLINIC)), eq(990001), any());
+            verify(carlos.getBean(SmartLaunchContextDao.class)).invalidateBySecurityNo(eq(990001), any());
+            verify(carlos.getBean(SmartAuthorizationDao.class)).revokeBySecurityNo(
+                    eq(990001), eq("PASSWORD_CHANGED"), any());
         }
     }
 
@@ -201,6 +206,8 @@ class OneIdWrongServerSettingUnitTest {
         // SMART resolves Ontario enforcement lazily through an autowired ObjectProvider.
         carlos.registerBean(AutowiredAnnotationBeanPostProcessor.class);
         registerMock(carlos, "entityManagerFactory", EntityManagerFactory.class);
+        registerMock(carlos, "smartLaunchContextDao", SmartLaunchContextDao.class);
+        registerMock(carlos, "smartAuthorizationDao", SmartAuthorizationDao.class);
         for (String name : carlos.getBeanDefinitionNames()) {
             mockReferencesToOtherFiles(carlos, carlos.getBeanDefinition(name));
         }
