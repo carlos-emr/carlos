@@ -21,12 +21,14 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
@@ -225,7 +227,7 @@ class MobilePersistenceIntegrationTest {
             assertThat(mismatch.enrolmentAllowed()).isFalse();
             assertThat(mismatch.rows()).hasSize(2);
             props.setProperty("mobile.redirect", config.redirect());
-            String withoutMfa = tx.execute(s -> service.start(config, request, staff.getIp()));
+            String withoutMfa = tx.execute(s -> service.start(config, request, staff.getIp()).id());
             staff.setSession(new org.springframework.mock.web.MockHttpSession());
             assertThat(tx.execute(s -> service.decide(withoutMfa, config, staff, true)).code()).isNull();
             assertThat(dao.flow(withoutMfa)).isNull();
@@ -233,7 +235,7 @@ class MobilePersistenceIntegrationTest {
 
             exerciseMidConsentEligibilityLoss(tx, service, dao, config, identity, staff, request, log);
 
-            String id = tx.execute(s -> service.start(config, request, staff.getIp()));
+            String id = tx.execute(s -> service.start(config, request, staff.getIp()).id());
             exerciseExpiryDuringConsent(tx, sql, dao, key, id, mariaDb);
             exerciseBusyExpiry(tx, sql, dao, key, mariaDb);
             exerciseCascadeBudget(tx, sql, dao);
@@ -493,7 +495,7 @@ class MobilePersistenceIntegrationTest {
                                                           MobileIdentity identity, LoggedInInfo staff,
                                                           Map<String, String> request,
                                                           org.mockito.MockedStatic<LogAction> log) {
-        String flowId = tx.execute(s -> service.start(config, request, staff.getIp()));
+        String flowId = tx.execute(s -> service.start(config, request, staff.getIp()).id());
         when(identity.resolve(any(), anyString())).thenThrow(new MobileError(401, "invalid_token"));
         try {
             var denied = tx.execute(s -> service.decide(flowId, config, staff, true));
@@ -772,7 +774,7 @@ class MobilePersistenceIntegrationTest {
             MobileSettings.Config config, LoggedInInfo staff, String key, MobileAdministrationService admin,
             Map<String, String> request, MobileDao dao, JdbcTemplate sql) throws Exception {
         var fixture = new GrantFixture(tx, service, config, staff, key);
-        String attempt = tx.execute(status -> service.start(config, request, staff.getIp()));
+        String attempt = tx.execute(status -> service.start(config, request, staff.getIp()).id());
         var reading = fixture.access(fixture.issue(fixture.approve()));
         exerciseProfileEligibility(tx, dao, sql, reading);
         String assignment = admin.dashboard(staff, "/carlos").rows().getFirst().assignment();
@@ -875,7 +877,7 @@ class MobilePersistenceIntegrationTest {
             var request = Map.of("client_id", MobileSettings.CLIENT, "redirect_uri", config.redirect(),
                     "scope", "profile.read", "state", MobileProof.random(), "response_type", "code",
                     "dpop_jkt", key, "code_challenge", MobileProof.digest(verifier), "code_challenge_method", "S256");
-            String flow = tx.execute(status -> service.start(config, request, actor.getIp()));
+            String flow = tx.execute(status -> service.start(config, request, actor.getIp()).id());
             var decision = tx.execute(status -> service.decide(flow, config, actor, true));
             return Map.of("client_id", MobileSettings.CLIENT, "redirect_uri", config.redirect(),
                     "code", decision.code(), "code_verifier", verifier, "grant_type", "authorization_code");
@@ -1178,6 +1180,53 @@ class MobilePersistenceIntegrationTest {
                 assertThat(bench.sql().queryForObject("SELECT COUNT(*) FROM mobile_device", Integer.class)).isZero();
                 assertThat(bench.dao().deliveries()).anyMatch(event -> kind.equals(event.operation()));
             }
+        });
+    }
+
+    @Test
+    void shouldDropTheSameAttemptInTheBrowser_whenDeviceStartsShareATimestamp() throws Exception {
+        onDisposableDatabase((source, mariaDb) -> {
+            var bench = Bench.on(source, mariaDb);
+            bench.activate();
+            String key = MobileProof.random();
+            String otherKey = MobileProof.random();
+            bench.enrol(key, 17);
+            bench.enrol(otherKey, 17);
+            when(bench.identity().allowed(any(), any())).thenAnswer(call -> call.getArgument(1));
+            var grants = new MobileGrantsService(bench.dao(), bench.identity(), bench.admin(), new MobileMetrics());
+            var browser = new MockHttpServletRequest();
+            long now = Instant.now().getEpochSecond();
+
+            // First tab belongs to another device. H is open on the same device in a different browser.
+            String other = "Z".repeat(43);
+            bench.dao().begin(other, otherKey, MobileProof.random(), MobileProof.random(), "profile.read", now - 20);
+            MobileBrowser.stage(browser, () -> new MobileGrantsService.Started(other, Set.of()), now - 20);
+            for (char letter = 'H'; letter >= 'A'; letter--) {
+                String id = String.valueOf(letter).repeat(43);
+                bench.dao().begin(id, key, MobileProof.random(), MobileProof.random(), "profile.read", now - 10);
+                if (letter != 'H') {
+                    MobileBrowser.stage(browser, () -> new MobileGrantsService.Started(id, Set.of()), now - 10);
+                }
+            }
+
+            var params = Map.of("client_id", bench.config().clientId(), "redirect_uri", bench.config().redirect(),
+                    "state", MobileProof.random(), "scope", "profile.read", "response_type", "code",
+                    "dpop_jkt", key, "code_challenge", MobileProof.random(), "code_challenge_method", "S256");
+            var started = bench.tx().execute(status -> grants.start(bench.config(), params, bench.staff().getIp()));
+            assertThat(started.evictedIds()).containsExactly("A".repeat(43));
+            assertThat(started.toString()).isEqualTo("Started[protected]");
+            MobileBrowser.stage(browser, () -> started, now);
+
+            var remaining = MobileBrowser.pending(browser.getSession(false));
+            assertThat(remaining).extracting(MobileBrowser.Attempt::id).hasSize(8)
+                    .contains(other, started.id()).doesNotContain("A".repeat(43), "H".repeat(43));
+            bench.tx().executeWithoutResult(status -> {
+                assertThat(bench.dao().flow("A".repeat(43))).isNull();
+                assertThat(bench.dao().flow("H".repeat(43))).isNotNull();
+                for (var attempt : remaining) {
+                    assertThat(grants.pending(attempt.id(), bench.config())).isNotNull();
+                }
+            });
         });
     }
 

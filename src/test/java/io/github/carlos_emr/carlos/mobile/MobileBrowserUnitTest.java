@@ -43,6 +43,10 @@ import static org.mockito.Mockito.when;
 
 @Tag("unit")
 class MobileBrowserUnitTest extends CarlosUnitTestBase {
+    private static String stage(MockHttpServletRequest request, String id, long started) {
+        return MobileBrowser.stage(request, () -> new MobileGrantsService.Started(id, Set.of()), started);
+    }
+
     @Test
     void shouldRejectStaffPages_whenDisabledOrMissingASession() throws Exception {
         var properties = new Properties();
@@ -71,7 +75,26 @@ class MobileBrowserUnitTest extends CarlosUnitTestBase {
         request.getSession().setAttribute(SessionConstants.LOGGED_IN_SECURITY, login);
         MobileBrowser.recordMfa(request.getSession(), 17);
         String id = MobileProof.random();
-        assertThat(MobileBrowser.stage(request, id, Instant.now().getEpochSecond())).isEqualTo("/?mobileRequest=" + id);
+        assertThat(stage(request, id, Instant.now().getEpochSecond())).isEqualTo("/?mobileRequest=" + id);
+    }
+
+    @Test
+    void shouldStopBeforeCreatingAGrant_whenTheBrowserSessionChangesBeforeTheLock() {
+        var request = mock(jakarta.servlet.http.HttpServletRequest.class);
+        var original = new MockHttpSession();
+        var replacement = new MockHttpSession();
+        when(request.getSession(false)).thenReturn(original, replacement);
+        assertThrows(MobileBrowser.SessionRotated.class, () -> MobileBrowser.stage(request,
+                () -> { throw new AssertionError("The session changed while waiting for the lock"); },
+                Instant.now().getEpochSecond()));
+        assertThat(MobileBrowser.pending(replacement)).isEmpty();
+
+        original.invalidate();
+        when(request.getSession(false)).thenReturn(original);
+        assertThrows(MobileBrowser.SessionRotated.class, () -> MobileBrowser.stage(request,
+                () -> { throw new AssertionError("The session expired before mutex lookup"); },
+                Instant.now().getEpochSecond()));
+        verify(request, never()).getSession(true);
     }
 
     @Test
@@ -80,7 +103,7 @@ class MobileBrowserUnitTest extends CarlosUnitTestBase {
 
         // Newly created pre-auth session gets 300s maxInactiveInterval
         var unauthRequest = new MockHttpServletRequest();
-        MobileBrowser.stage(unauthRequest, MobileProof.random(), now);
+        stage(unauthRequest, MobileProof.random(), now);
         assertThat(unauthRequest.getSession(false)).isNotNull();
         assertThat(unauthRequest.getSession(false).getMaxInactiveInterval()).isEqualTo(300);
 
@@ -89,7 +112,7 @@ class MobileBrowserUnitTest extends CarlosUnitTestBase {
         var existingSession = authRequest.getSession(true);
         existingSession.setMaxInactiveInterval(3600);
         for (int i = 0; i < 9; i++) {
-            MobileBrowser.stage(authRequest, MobileProof.random(), now);
+            stage(authRequest, MobileProof.random(), now);
         }
         assertThat(existingSession.getMaxInactiveInterval()).isEqualTo(3600);
         var pending = MobileBrowser.pending(existingSession);
@@ -109,8 +132,8 @@ class MobileBrowserUnitTest extends CarlosUnitTestBase {
         String first = MobileProof.random();
         String second = MobileProof.random();
         String third = MobileProof.random();
-        assertThat(MobileBrowser.stage(request, first, now)).isEqualTo("/?mobileRequest=" + first);
-        MobileBrowser.stage(request, second, now);
+        assertThat(stage(request, first, now)).isEqualTo("/?mobileRequest=" + first);
+        stage(request, second, now);
         var rotated = new MockHttpSession();
         MobileBrowser.restore(rotated, MobileBrowser.pending(request.getSession()));
         request.getSession().invalidate();
@@ -121,18 +144,18 @@ class MobileBrowserUnitTest extends CarlosUnitTestBase {
         var login = new Security();
         login.setId(17);
         rotated.setAttribute(SessionConstants.LOGGED_IN_SECURITY, login);
-        assertThat(MobileBrowser.stage(request, third, now)).isEqualTo("/?mobileRequest=" + third);
+        assertThat(stage(request, third, now)).isEqualTo("/?mobileRequest=" + third);
         assertThat(MobileBrowser.current(request)).isEqualTo(first);
         MobileBrowser.discard(request);
         assertThat(MobileBrowser.pending(rotated)).extracting(MobileBrowser.Attempt::id).containsExactly(second, third);
         MobileBrowser.recordMfa(rotated, 17);
         String fourth = MobileProof.random();
-        assertThat(MobileBrowser.stage(request, fourth, now)).isEqualTo("/oauth2/consent?request=" + fourth);
+        assertThat(stage(request, fourth, now)).isEqualTo("/oauth2/consent?request=" + fourth);
         request.setParameter("mobileRequest", second, third);
         assertThat(MobileBrowser.current(request)).isNull();
         request.setParameter("mobileRequest", first);
         assertThat(MobileBrowser.current(request)).isNull();
-        MobileBrowser.stage(request, first, now - 301);
+        stage(request, first, now - 301);
         assertThat(MobileBrowser.current(request)).isNull();
         assertThat(MobileBrowser.handle(request, "request")).isNull();
         request.setParameter("request", second);
@@ -184,7 +207,7 @@ class MobileBrowserUnitTest extends CarlosUnitTestBase {
         when(settings.read()).thenReturn(config);
         var request = new MockHttpServletRequest("GET", MobileBrowser.CONSENT);
         String id = MobileProof.random();
-        MobileBrowser.stage(request, id, Instant.now().getEpochSecond());
+        stage(request, id, Instant.now().getEpochSecond());
         request.setParameter("request", id);
         var staff = new LoggedInInfo();
         var sec = new Security();
@@ -250,7 +273,7 @@ class MobileBrowserUnitTest extends CarlosUnitTestBase {
         when(settings.read()).thenReturn(config);
         var request = new MockHttpServletRequest(method, MobileBrowser.CONSENT);
         String id = MobileProof.random();
-        MobileBrowser.stage(request, id, Instant.now().getEpochSecond());
+        stage(request, id, Instant.now().getEpochSecond());
         request.setParameter("request", id);
         request.setParameter("CSRF", "tok");
         request.setParameter("decision", "approve");
@@ -297,7 +320,7 @@ class MobileBrowserUnitTest extends CarlosUnitTestBase {
             verify(grants, never()).decide(any(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean());
 
             // An attempt that is no longer open has no state to return: the staff page says so.
-            MobileBrowser.stage(request, id, Instant.now().getEpochSecond());
+            stage(request, id, Instant.now().getEpochSecond());
             when(grants.abandon(id, config)).thenReturn(null);
             var gone = new MockHttpServletResponse();
             filter.doFilter(request, gone, (a, b) -> { });

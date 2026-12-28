@@ -6,14 +6,15 @@ package io.github.carlos_emr.carlos.mobile;
 
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import java.time.Instant;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import org.springframework.web.util.WebUtils;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Supplier;
 
 /** Carry only random handles between the two staff session rotations. No OAuth credentials in URLs. */
 public final class MobileBrowser {
@@ -56,27 +57,51 @@ public final class MobileBrowser {
         if (!handles.isEmpty()) session.setAttribute(PENDING, List.copyOf(handles));
     }
 
-    static String stage(HttpServletRequest request, String id, long started) {
+    /** An interrupted browser update cannot confirm the callback for a paused registration. */
+    static final class SessionRotated extends RuntimeException {}
+
+    /** Keep the order of database evictions and browser updates identical across tabs. */
+    static String stage(HttpServletRequest request, Supplier<MobileGrantsService.Started> start, long started) {
         HttpSession session = request.getSession(false);
         if (session == null) {
+            // A failed authorization must not create a session. A new session has no other tabs yet.
+            var attempt = start.get();
             session = request.getSession(true);
             session.setMaxInactiveInterval(300);
+            return attach(session, attempt, started);
         }
+        Object mutex;
         try {
-            synchronized (WebUtils.getSessionMutex(session)) {
-                var ids = new ArrayList<>(pending(session));
-                if (ids.size() >= 8) ids.removeFirst();
-                ids.add(new Attempt(id, started + 300));
-                restore(session, ids);
-                if (!(session.getAttribute(SessionConstants.LOGGED_IN_SECURITY) instanceof Security login)
-                        || login.getId() == null || !login.getId().equals(session.getAttribute(VERIFIED_LOGIN))) {
-                    return "/?mobileRequest=" + id;
-                }
-                return CONSENT + "?request=" + id;
+            mutex = WebUtils.getSessionMutex(session);
+        } catch (IllegalStateException rotated) {
+            throw new SessionRotated();
+        }
+        synchronized (mutex) {
+            if (request.getSession(false) != session) throw new SessionRotated();
+            // Start takes the device lock and releases it at commit. Consent also releases
+            // that lock before calling consume(), so it never waits on us with the lock held.
+            return attach(session, start.get(), started);
+        }
+    }
+
+    private static String attach(HttpSession session, MobileGrantsService.Started attempt, long started) {
+        String id = attempt.id();
+        try {
+            var ids = new ArrayList<>(pending(session));
+            // Database order can differ from tab order for starts in the same second.
+            // Drop any evicted handle before applying the browser-wide FIFO limit.
+            ids.removeIf(existing -> attempt.evictedIds().contains(existing.id()));
+            if (ids.size() >= MobileGrantsService.MAX_PENDING_ATTEMPTS) ids.removeFirst();
+            ids.add(new Attempt(id, started + 300));
+            restore(session, ids);
+            if (!(session.getAttribute(SessionConstants.LOGGED_IN_SECURITY) instanceof Security login)
+                    || login.getId() == null || !login.getId().equals(session.getAttribute(VERIFIED_LOGIN))) {
+                return "/?mobileRequest=" + id;
             }
+            return CONSENT + "?request=" + id;
         } catch (IllegalStateException rotated) {
             // Never attach a stale concurrent request to the replacement authenticated session.
-            throw new MobileError(503, "temporarily_unavailable");
+            throw new SessionRotated();
         }
     }
 

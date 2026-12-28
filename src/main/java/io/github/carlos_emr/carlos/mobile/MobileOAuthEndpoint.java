@@ -95,10 +95,13 @@ class MobileOAuthEndpoint {
                 : config;
         try {
             long started = Instant.now().getEpochSecond();
-            String id = grants.start(admission, parameters, req.getRemoteAddr());
-            String target = stage(req, res, id, started);
+            String target = MobileBrowser.stage(req,
+                    () -> grants.start(admission, parameters, req.getRemoteAddr()), started);
             res.setStatus(303);
             res.setHeader("Location", ContainerRequestPath.localPath(req, target));
+        } catch (MobileBrowser.SessionRotated rotated) {
+            res.setHeader("Retry-After", "1");
+            throw new MobileError(503, "temporarily_unavailable");
         } catch (MobileError error) {
             boolean paused = !admission.issuance() && error.status == 503 && "temporarily_unavailable".equals(error.code);
             if ("invalid_client".equals(error.code) || error.status >= 500 && !paused) throw error;
@@ -146,15 +149,6 @@ class MobileOAuthEndpoint {
             return grants.refresh(config, params, proof, req.getRemoteAddr());
         }
         throw new MobileError(400, "unsupported_grant_type");
-    }
-
-    private static String stage(HttpServletRequest req, HttpServletResponse res, String id, long started) {
-        try {
-            return MobileBrowser.stage(req, id, started);
-        } catch (MobileError interrupted) {
-            res.setHeader("Retry-After", "1");
-            throw interrupted;
-        }
     }
 
     private static Object methodNotAllowed(HttpServletResponse res, String allow) {

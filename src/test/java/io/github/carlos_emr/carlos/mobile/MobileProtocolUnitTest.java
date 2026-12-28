@@ -28,7 +28,9 @@ import org.mockito.Mockito;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.transaction.CannotCreateTransactionException;
+import org.springframework.web.util.WebUtils;
 
 import java.sql.SQLException;
 import java.time.Instant;
@@ -331,7 +333,8 @@ class MobileProtocolUnitTest extends CarlosUnitTestBase {
         request.setParameter("redirect_uri", "https://app.example/return");
         request.setParameter("response_mode", "query");
         request.setParameter("state", "example schedule");
-        when(registration.start(any(), any(), any())).thenReturn(MobileProof.random());
+        when(registration.start(any(), any(), any()))
+                .thenReturn(new MobileGrantsService.Started(MobileProof.random(), Set.of()));
 
         var settings = new MobileSettings(properties);
         settings.initialized();
@@ -381,6 +384,70 @@ class MobileProtocolUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldSerializeGrantCreationWithStaging_whenTwoTabsShareTheLastSlot() {
+        Object mutex = new Object();
+        var session = new MockHttpSession();
+        session.setAttribute(WebUtils.SESSION_MUTEX_ATTRIBUTE, mutex);
+        long expiry = Instant.now().getEpochSecond() + 300;
+        var existing = "BCDEFGH".chars().mapToObj(c ->
+                new MobileBrowser.Attempt(String.valueOf((char) c).repeat(43), expiry)).toList();
+        MobileBrowser.restore(session, existing);
+        String eighth = "A".repeat(43);
+        String ninth = "I".repeat(43);
+        var config = new MobileSettings.Config("https://clinic.example", "https://app.example/return", true);
+        var endpoint = new MobileOAuthEndpoint(registration, null);
+        when(registration.start(any(), any(), any())).thenAnswer(call -> {
+            // Verify the critical section directly, without relying on thread scheduling.
+            assertThat(Thread.holdsLock(mutex)).isTrue();
+            return new MobileGrantsService.Started(eighth, Set.of());
+        }).thenAnswer(call -> {
+            assertThat(Thread.holdsLock(mutex)).isTrue();
+            assertThat(MobileBrowser.pending(session)).extracting(MobileBrowser.Attempt::id).contains(eighth);
+            // The tie-breaker for eight starts in one second can evict the latest tab.
+            return new MobileGrantsService.Started(ninth, Set.of(eighth));
+        });
+        for (String id : List.of(eighth, ninth)) {
+            var tab = new MockHttpServletRequest("GET", MobileOAuthEndpoint.AUTHORIZE_PATH);
+            tab.setSession(session);
+            tab.setParameter("client_id", config.clientId());
+            tab.setParameter("redirect_uri", config.redirect());
+            tab.setParameter("state", MobileProof.random());
+            var response = new MockHttpServletResponse();
+            endpoint.handle(tab, response, MobileOAuthEndpoint.AUTHORIZE_PATH, config);
+            assertThat(response.getHeader("Location")).isEqualTo("/?mobileRequest=" + id);
+        }
+        assertThat(MobileBrowser.pending(session)).hasSize(8).containsAll(existing)
+                .extracting(MobileBrowser.Attempt::id).contains(ninth).doesNotContain(eighth);
+    }
+
+    @Test
+    void shouldRetryWithoutAttachingToTheReplacement_whenTheSessionExpiresDuringStart() throws Exception {
+        configureClinic();
+        properties.setProperty("mobile.issuance", "true");
+        var settings = new MobileSettings(properties);
+        settings.initialized();
+        request.setMethod("GET");
+        request.setSecure(true);
+        request.setServletPath(MobileOAuthEndpoint.AUTHORIZE_PATH);
+        request.setParameter("client_id", MobileSettings.CLIENT);
+        request.setParameter("redirect_uri", "https://app.example/return");
+        request.setParameter("state", MobileProof.random());
+        var original = request.getSession(true);
+        var replacement = new MockHttpSession();
+        when(registration.start(any(), any(), any())).thenAnswer(call -> {
+            original.invalidate();
+            request.setSession(replacement);
+            return new MobileGrantsService.Started(MobileProof.random(), Set.of());
+        });
+        var response = new MockHttpServletResponse();
+        new MobileProtocol(settings, registration).doFilter(request, response, (a, b) -> fail());
+        assertThat(response.getStatus()).isEqualTo(503);
+        assertThat(response.getHeader("Retry-After")).isEqualTo("1");
+        assertThat(response.getHeader("Location")).isNull();
+        assertThat(MobileBrowser.pending(replacement)).isEmpty();
+    }
+
+    @Test
     void shouldIgnoreUnrecognizedAndEmptyParameters_whenAuthorizeStarts() throws Exception {
         configureClinic();
         properties.setProperty("mobile.issuance", "true");
@@ -392,7 +459,8 @@ class MobileProtocolUnitTest extends CarlosUnitTestBase {
         request.setParameter("nonce", "added-by-a-library");
         request.setParameter("utm_source", "x".repeat(2000), "sent-twice");
         request.setParameter("response_mode", "");
-        when(registration.start(any(), any(), any())).thenReturn(MobileProof.random());
+        when(registration.start(any(), any(), any()))
+                .thenReturn(new MobileGrantsService.Started(MobileProof.random(), Set.of()));
         var settings = new MobileSettings(properties);
         settings.initialized();
         request.setMethod("GET");

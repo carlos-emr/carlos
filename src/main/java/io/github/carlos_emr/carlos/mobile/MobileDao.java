@@ -298,8 +298,8 @@ public class MobileDao {
         return lockDevice(MobileSettings.DEFAULT_CLIENT, key);
     }
 
-    /** Evicts expired pending attempts and trims the oldest excess so a device keeps at most {@code maxPending} open rows. */
-    void trimPending(String key, long now, int maxPending) {
+    /** Reserve one slot for a new attempt and return the still-live handles evicted from this device. */
+    Set<String> trimPending(String key, long now, int maxPending) {
         db.update("""
                 DELETE FROM mobile_authorization
                 WHERE jkt = ? AND consent_at IS NULL AND code_hash IS NULL AND token_hash IS NULL AND expires_at <= ?
@@ -309,10 +309,11 @@ public class MobileDao {
                 WHERE jkt = ? AND consent_at IS NULL AND code_hash IS NULL AND token_hash IS NULL
                 ORDER BY issued_at ASC, flow_id ASC
                 """, String.class, key);
-        int excess = open.size() - (maxPending - 1);
-        for (int i = 0; i < excess; i++) {
-            db.update("DELETE FROM mobile_authorization WHERE flow_id = ?", open.get(i));
+        var evicted = open.subList(0, Math.max(0, open.size() - (maxPending - 1)));
+        for (String id : evicted) {
+            db.update("DELETE FROM mobile_authorization WHERE flow_id = ?", id);
         }
+        return Set.copyOf(evicted);
     }
 
     void begin(String id, String key, String state, String challenge, String scopes, long now) {
