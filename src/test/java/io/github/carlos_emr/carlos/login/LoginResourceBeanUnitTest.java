@@ -141,6 +141,7 @@ class LoginResourceBeanUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {
             "https://example.org",
             "http://clinic.example.org:8443/support?lang=en",
+            "https://santé.example.ca:8443/aide?q=%20#contact",
             "  https://trimmed.example.org/help  "
     })
     @DisplayName("should accept trimmed http and https URLs with non-blank hosts")
@@ -159,7 +160,10 @@ class LoginResourceBeanUnitTest extends CarlosUnitTestBase {
             "//evil.example/path",
             "/relative/path",
             "http:///no-host",
-            "https://bad host/with spaces"
+            "https://bad host/with spaces",
+            "https://bad_host.example.ca/",
+            "https://santé.example.ca:invalid/",
+            "https://-santé.example.ca/"
     })
     @DisplayName("should reject non-http schemes, relative URLs, and malformed URIs")
     void shouldRejectDisallowedOrMalformedUrls_inSanitizeHttpUrl(String candidate) {

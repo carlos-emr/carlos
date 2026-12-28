@@ -28,8 +28,13 @@
  */
 package io.github.carlos_emr.carlos.login;
 
+import com.google.common.base.CharMatcher;
+import com.google.common.net.HostAndPort;
+import com.ibm.icu.text.IDNA;
+
 import java.io.File;
 import java.io.FileInputStream;
+import java.net.URI;
 import java.util.Properties;
 
 import io.github.carlos_emr.carlos.commn.service.AcceptableUseAgreementManager;
@@ -206,16 +211,30 @@ public class LoginResourceBean {
             return null;
         }
         try {
-            java.net.URI uri = java.net.URI.create(trimmed);
+            URI uri = URI.create(trimmed);
             String scheme = uri.getScheme();
-            if (scheme == null || (!"https".equalsIgnoreCase(scheme) && !"http".equalsIgnoreCase(scheme))
-                    || uri.getHost() == null || uri.getHost().isBlank()) {
+            if (!"https".equalsIgnoreCase(scheme) && !"http".equalsIgnoreCase(scheme)) {
                 return null;
             }
-            return trimmed;
+            return uri.getHost() != null || hasInternationalHost(uri) ? trimmed : null;
         } catch (IllegalArgumentException e) {
             return null;
         }
+    }
+
+    // URI.getHost() only recognizes ASCII domains. Validate the international name
+    // separately, leaving the original path, query and fragment for the browser.
+    private static boolean hasInternationalHost(URI uri) {
+        String authority = uri.getRawAuthority();
+        if (authority == null || CharMatcher.ascii().matchesAllOf(authority)) {
+            return false;
+        }
+        String host = HostAndPort.fromString(authority).getHost();
+        var info = new IDNA.Info();
+        var idna = IDNA.getUTS46Instance(IDNA.USE_STD3_RULES | IDNA.CHECK_BIDI
+                | IDNA.CHECK_CONTEXTJ | IDNA.NONTRANSITIONAL_TO_ASCII);
+        idna.nameToASCII(host, new StringBuilder(), info);
+        return !info.hasErrors();
     }
 
     /**
