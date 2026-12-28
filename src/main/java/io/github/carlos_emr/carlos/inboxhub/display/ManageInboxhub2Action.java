@@ -184,7 +184,10 @@ public class ManageInboxhub2Action extends ActionSupport {
             return "unauthorized";
         }
 
-        InboxViewModelAssembler.preloadListFlags(fetchLabData(request));
+        var items = fetchLabData(request);
+        InboxViewModelAssembler.preloadListFlags(items);
+        String providerNo = java.util.Objects.toString(request.getSession().getAttribute("user"), null);
+        request.setAttribute("unreadMarkers", InboxViewModelAssembler.unreadMarkers(items, providerNo));
         return "displayList";
     }
 

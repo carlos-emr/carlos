@@ -56,7 +56,7 @@ public class QueueDocumentLinkDaoIntegrationTest extends CarlosTestBase {
     private QueueDocumentLinkDao dao;
 
     @Test
-    void shouldPreserveTheLegacyInboxQueue_whenDocumentHasMultipleLinks() {
+    void shouldPreserveEveryInboxQueue_whenDocumentHasMultipleLinks() {
         int document = 754501;
         for (int queue : List.of(6, 1)) {
             QueueDocumentLink link = new QueueDocumentLink();
@@ -66,13 +66,8 @@ public class QueueDocumentLinkDaoIntegrationTest extends CarlosTestBase {
             dao.persist(link);
         }
 
-        // The inbox retains the last queue for each document. The installed covering
-        // index and a primary-key scan can yield opposite orders for this pair.
-        var original = dao.getQueueDocLinks().stream().filter(link -> link.getDocId() == document).toList();
-        var scoped = dao.findQueueLinksByDocumentIds(List.of(document, document));
-        assertThat(original).hasSize(2);
-        assertThat(scoped).hasSize(2);
-        assertThat(scoped.getLast().getQueueId()).isEqualTo(original.getLast().getQueueId());
+        assertThat(dao.findQueueLinksByDocumentIds(List.of(document, document)))
+                .extracting(QueueDocumentLink::getQueueId).containsExactlyInAnyOrder(1, 6);
     }
 
     private QueueDocumentLink createLink() throws Exception {

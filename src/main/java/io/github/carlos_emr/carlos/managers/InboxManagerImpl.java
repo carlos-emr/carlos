@@ -31,6 +31,9 @@
  */
 package io.github.carlos_emr.carlos.managers;
 
+import io.github.carlos_emr.carlos.lab.service.InboxReportAccessService;
+import java.util.Set;
+import java.util.function.Function;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
@@ -40,17 +43,10 @@ import java.util.Hashtable;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
-import java.util.Vector;
 
 import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
-import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
 import io.github.carlos_emr.carlos.PMmodule.utility.UtilDateUtilities;
-import io.github.carlos_emr.carlos.commn.dao.DocumentResultsDao;
 import io.github.carlos_emr.carlos.commn.dao.InboxResultsDao;
-import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
-import io.github.carlos_emr.carlos.commn.model.Queue;
-import io.github.carlos_emr.carlos.commn.model.QueueDocumentLink;
 import io.github.carlos_emr.carlos.inbox.InboxManagerQuery;
 import io.github.carlos_emr.carlos.inbox.InboxManagerResponse;
 import io.github.carlos_emr.carlos.commn.dao.InboxDocumentResults;
@@ -64,7 +60,6 @@ import org.springframework.stereotype.Service;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.lab.ca.on.HRMResultsData;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
-import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 @Service
@@ -73,10 +68,7 @@ public class InboxManagerImpl implements InboxManager {
     private Logger logger = MiscUtils.getLogger();
 
     @Autowired
-    private QueueDocumentLinkDao queueDocumentLinkDAO;
-    @Autowired
-    private SecUserRoleDao secUserRoleDao;
-
+    private InboxReportAccessService reportAccess;
 
     @Override
     public int countUnsignedHospitalReports(LoggedInInfo loggedInInfo) {
@@ -132,14 +124,6 @@ public class InboxManagerImpl implements InboxManager {
         if (searchProviderNo == null) {
             searchProviderNo = providerNo;
         }
-        List<String> activeRoleNames = new ArrayList<>();
-        List<SecUserRole> roles = secUserRoleDao.getUserRoles(providerNo);
-        for (SecUserRole r : roles) {
-            if (r.getActive() && r.getRoleName() != null) {
-                activeRoleNames.add(r.getRoleName());
-            }
-        }
-
         InboxResultsDao inboxResultsDao = (InboxResultsDao) SpringUtils.getBean(InboxResultsDao.class);
         String patientFirstName = query.getPatientFirstName();
         String patientLastName = query.getPatientLastName();
@@ -150,64 +134,13 @@ public class InboxManagerImpl implements InboxManager {
 
         if (!LABS.equals(view) && !ABNORMAL.equals(view)) {
             String providerFilter = searchProviderNo;
-            String effectiveProviderNo = providerNo;
             String statusFilter = ackStatus;
             Boolean abnormalFilter = isAbnormal;
-            DocumentResultsDao documentResultsDao = SpringUtils.getBean(DocumentResultsDao.class);
-            HashMap<String, String> docQueue = new HashMap<String, String>();
-            java.util.Set<Integer> loadedQueueDocIds = new java.util.HashSet<>();
-            HashMap<String, Boolean> queueReadCache = new HashMap<>();
-            InboxDocumentResults documents = visibleDocuments(page, pageSize, offset -> {
-                InboxDocumentResults batch = inboxResultsDao.readDocumentResults(providerFilter, demographicNo,
-                        patientFirstName, patientLastName, patientHealthNumber, statusFilter, true, offset, pageSize,
-                        mixLabsAndDocs, abnormalFilter, null, null, null);
-                java.util.LinkedHashSet<Integer> batchDocIds = new java.util.LinkedHashSet<>();
-                for (LabResultData row : batch.items()) {
-                    if (row == null) {
-                        continue;
-                    }
-                    String segId = row.getSegmentID();
-                    if (segId != null && IncomingDocumentCapacityResponse.positiveId(segId)) {
-                        Integer parsedDocId = Integer.valueOf(segId.trim());
-                        if (loadedQueueDocIds.add(parsedDocId)) {
-                            batchDocIds.add(parsedDocId);
-                        }
-                    }
-                }
-                if (!batchDocIds.isEmpty()) {
-                    List<QueueDocumentLink> links = queueDocumentLinkDAO.findQueueLinksByDocumentIds(batchDocIds);
-                    if (links != null) {
-                        for (QueueDocumentLink qdl : links) {
-                            if (qdl != null) {
-                                docQueue.put(Integer.toString(qdl.getDocId()), Integer.toString(qdl.getQueueId()));
-                            }
-                        }
-                    }
-                }
-                return batch;
-            }, data -> {
-                String docId = data.getSegmentID();
-                String queueId = docQueue.get(docId);
-                boolean allowed = documentResultsDao.isSentToProvider(docId, effectiveProviderNo);
-                if (!allowed && queueId != null && Integer.parseInt(queueId.trim()) != Queue.DEFAULT_QUEUE_ID) {
-                    allowed = queueReadCache.computeIfAbsent("_queue." + queueId.trim(), key -> {
-                        Vector<Object> rows = OscarRoleObjectPrivilege.getPrivilegeProp(key);
-                        return OscarRoleObjectPrivilege.evaluateRows(
-                                OscarRoleObjectPrivilege.extractRows(rows, key), key,
-                                effectiveProviderNo, activeRoleNames, false, SecurityInfoManager.READ);
-                    });
-                }
-                if (!allowed || !IncomingDocumentCapacityResponse.positiveId(docId)) {
-                    return false;
-                }
-                try {
-                    IncomingDocumentCapacityResponse.requireStoredDocumentListReadAccess(
-                            SpringUtils.getBean(SecurityInfoManager.class), loggedInInfo, Integer.parseInt(docId));
-                } catch (SecurityException denied) {
-                    return false;
-                }
-                return true;
-            });
+            InboxDocumentResults documents = visibleDocuments(page, pageSize, offset ->
+                    inboxResultsDao.readDocumentResults(providerFilter, demographicNo,
+                            patientFirstName, patientLastName, patientHealthNumber, statusFilter, true, offset, pageSize,
+                            mixLabsAndDocs, abnormalFilter, null, null, null),
+                    ids -> reportAccess.readableInboxDocuments(loggedInInfo, ids));
             labdocs.addAll(documents.items());
             omittedDocumentRows = documents.omittedRows();
         }
@@ -457,17 +390,27 @@ public class InboxManagerImpl implements InboxManager {
     /** Apply the page offset to authorized rows, preserving the DAO's stable date and ID order. */
     static InboxDocumentResults visibleDocuments(int page, int size,
             java.util.function.IntFunction<InboxDocumentResults> read,
-            java.util.function.Predicate<LabResultData> authorized) {
+            Function<Set<Integer>, Set<Integer>> authorized) {
         if (page < 0 || size <= 0) throw new IllegalArgumentException("Invalid inbox page");
         long skip = (long) page * size;
         int omitted = 0;
         var visible = new ArrayList<LabResultData>();
-        var seen = new java.util.HashSet<String>();
+        var seen = new java.util.HashSet<Integer>();
         for (int sourcePage = 0; ; sourcePage++) {
             var batch = read.apply(sourcePage);
             omitted = Math.addExact(omitted, batch.omittedRows());
+            // A raw page may contain repeats, omitted documents and hidden rows. Keep
+            // its original length for pagination and its first occurrence for display.
+            var candidates = new LinkedHashMap<Integer, LabResultData>();
             for (LabResultData row : batch.items()) {
-                if (!seen.add(row.getSegmentID()) || !authorized.test(row)) continue;
+                if (!IncomingDocumentCapacityResponse.positiveId(row.getSegmentID())) continue;
+                int id = Integer.parseInt(row.getSegmentID());
+                if (seen.add(id)) candidates.put(id, row);
+            }
+            Set<Integer> readable = candidates.isEmpty() ? Set.of() : authorized.apply(candidates.keySet());
+            for (var candidate : candidates.entrySet()) {
+                if (!readable.contains(candidate.getKey())) continue;
+                LabResultData row = candidate.getValue();
                 if (skip > 0) {
                     skip--;
                 } else {

@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.documentManager.inbox;
 
+import io.github.carlos_emr.carlos.lab.service.InboxReportAccessService;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -16,7 +17,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedConstruction;
 import org.springframework.mock.web.MockHttpServletRequest;
 
-import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao;
 import io.github.carlos_emr.carlos.commn.dao.ConsultResponseDocDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDocsDao;
@@ -235,16 +235,103 @@ class InboxBatchLoadingUnitTest extends CarlosUnitTestBase {
         verify(logDao, never()).hasRead("999998", "document", "201");
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldKeepHubReadStatusSeparateByTypeAndRetryOnlyTheFailedBatch(boolean retrySucceeds) {
+        OscarLogDao logs = createAndRegisterMock(OscarLogDao.class);
+        LabResultData lab = new LabResultData(LabResultData.HL7TEXT);
+        LabResultData doc = new LabResultData(LabResultData.DOCUMENT);
+        LabResultData hrm = new LabResultData(LabResultData.HRM);
+        doc.labType = LabResultData.DOCUMENT;
+        for (var item : List.of(lab, doc, hrm)) item.setSegmentID("10");
+        when(logs.findReadContentIds("74", "lab", Set.of("10"))).thenReturn(Set.of("10"));
+        when(logs.findReadContentIds("74", "document", Set.of("10"))).thenReturn(Set.of());
+        when(logs.findReadContentIds("74", "hrm", Set.of("10"))).thenThrow(new IllegalStateException());
+        if (retrySucceeds) {
+            when(logs.hasRead("74", "hrm", "10")).thenReturn(true);
+        } else {
+            when(logs.hasRead("74", "hrm", "10")).thenThrow(new IllegalStateException());
+        }
+
+        assertThat(InboxViewModelAssembler.unreadMarkers(List.of(lab, doc, hrm, lab), "74"))
+                .containsExactly("", "*", retrySucceeds ? "" : "*", "");
+        verify(logs).findReadContentIds("74", "lab", Set.of("10"));
+        verify(logs).findReadContentIds("74", "document", Set.of("10"));
+        verify(logs).findReadContentIds("74", "hrm", Set.of("10"));
+        verify(logs).hasRead("74", "hrm", "10");
+        org.mockito.Mockito.verifyNoMoreInteractions(logs);
+    }
+
+    @Test
+    void shouldPreserveHubPositionsWhenSomeIdsAreMissingAndAvoidQueryingWithoutAnIdentity() {
+        var logs = createAndRegisterMock(OscarLogDao.class);
+        var missing = new LabResultData(LabResultData.MDS);
+        var valid = new LabResultData(LabResultData.HRM);
+        valid.setSegmentID("24");
+        assertThat(InboxViewModelAssembler.unreadMarkers(null, "74")).isEmpty();
+        assertThat(InboxViewModelAssembler.unreadMarkers(List.of(), "74")).isEmpty();
+        assertThat(InboxViewModelAssembler.unreadMarkers(List.of(missing), "74")).containsExactly("*");
+        assertThat(InboxViewModelAssembler.unreadMarkers(List.of(valid), " ")).containsExactly("*");
+        assertThat(InboxViewModelAssembler.unreadMarkers(List.of(valid), null)).containsExactly("*");
+        verifyNoInteractions(logs);
+        when(logs.findReadContentIds("74", "hrm", Set.of("24"))).thenReturn(Set.of("24"));
+        assertThat(InboxViewModelAssembler.unreadMarkers(java.util.Arrays.asList(missing, null, valid), "74"))
+                .containsExactly("*", "*", "");
+        verify(logs).findReadContentIds("74", "hrm", Set.of("24"));
+    }
+
+    @Test
+    void shouldKeepTheRowAndUseDisplayDefaultsIfIndividualFlagAndCountLookupsFail() {
+        var assembler = new InboxViewModelAssembler();
+        var item = mock(LabResultData.class);
+        when(item.isMatchedToPatient()).thenThrow(new IllegalStateException("match unavailable"));
+        when(item.getAckCount()).thenThrow(new IllegalStateException("acknowledgements unavailable"));
+        when(item.getMultipleAckCount()).thenThrow(new IllegalStateException("versions unavailable"));
+        when(item.getDuplicateLabIds()).thenReturn(new java.util.ArrayList<>(java.util.Arrays.asList(2, null, 3)));
+        var row = assembler.toRowViewModel(item, "74", null);
+        assertThat(row.matchedToPatient()).isFalse();
+        assertThat(row.ackCount()).isZero();
+        assertThat(row.multipleAckCount()).isEqualTo(-1);
+        assertThat(row.duplicateLabIdsCsv()).isEqualTo("2,3");
+        assertThat(row.unreadMarker()).isEmpty();
+        assertThat(row.itemKind()).isEqualTo(InboxPageRowViewModel.ItemKind.BC_LAB);
+    }
+
+    @Test
+    void shouldDeferCountsOnMalformedIdsUnavailableBatchesAndInconsistentHistories() {
+        var routes = createAndRegisterMock(ProviderLabRoutingDao.class);
+        var items = new java.util.ArrayList<LabResultData>();
+        for (String id : java.util.Arrays.asList(null, "", "invalid", "1", "2", "3", "4")) {
+            var item = new LabResultData(LabResultData.MDS);
+            item.setSegmentID(id);
+            items.add(item);
+        }
+        when(routes.countByLabNosAndTypeAndStatus(Set.of(1, 2, 3, 4), "MDS", "A"))
+                .thenThrow(new IllegalStateException("offline"));
+        try (var labs = mockConstruction(CommonLabResultData.class, (reader, context) -> {
+            when(reader.getMatchingLabs("1", "MDS")).thenReturn("1");
+            when(reader.getMatchingLabs("2", "MDS")).thenReturn("2,invalid");
+            when(reader.getMatchingLabs("3", "MDS")).thenThrow(new IllegalStateException("offline"));
+        })) {
+            InboxViewModelAssembler.preloadListFlags(items);
+            assertThat(items).noneMatch(LabResultData::hasPreloadedAckCount);
+            assertThat(items.get(3).hasPreloadedMultipleAckCount()).isTrue();
+            assertThat(items.get(3).getMultipleAckCount()).isEqualTo(-1);
+            assertThat(items.get(4).hasPreloadedMultipleAckCount()).isFalse();
+            assertThat(items.get(5).hasPreloadedMultipleAckCount()).isFalse();
+            assertThat(items.get(6).hasPreloadedMultipleAckCount()).isFalse();
+            verify(routes).countByLabNosAndTypeAndStatus(Set.of(1, 2, 3, 4), "MDS", "A");
+            InboxViewModelAssembler.preloadListFlags(items.subList(0, 3));
+            org.mockito.Mockito.verifyNoMoreInteractions(routes);
+        }
+    }
+
     @Test
     void shouldSkipQueueDocumentLinkQueries_whenInboxViewIsLabsOrAbnormal() {
-        QueueDocumentLinkDao queueDao = mock(QueueDocumentLinkDao.class);
-        SecUserRoleDao roleDao = mock(SecUserRoleDao.class);
+        var access = mock(InboxReportAccessService.class);
         InboxResultsDao inboxResultsDao = createAndRegisterMock(InboxResultsDao.class);
-        when(roleDao.getUserRoles("999998")).thenReturn(List.of());
-
         InboxManagerImpl manager = new InboxManagerImpl();
-        ReflectionTestUtils.setField(manager, "queueDocumentLinkDAO", queueDao);
-        ReflectionTestUtils.setField(manager, "secUserRoleDao", roleDao);
+        ReflectionTestUtils.setField(manager, "reportAccess", access);
 
         LoggedInInfo info = mock(LoggedInInfo.class);
         when(info.getLoggedInProviderNo()).thenReturn("999998");
@@ -265,7 +352,7 @@ class InboxBatchLoadingUnitTest extends CarlosUnitTestBase {
             }
         }
 
-        verifyNoInteractions(queueDao);
+        verifyNoInteractions(access);
         verifyNoInteractions(inboxResultsDao);
     }
 

@@ -247,22 +247,14 @@ public class InboxViewModelAssembler {
         OscarLogDao logDao = resolveOptionalOscarLogDao();
 
         preloadListFlags(labdocs);
-        Map<String, Set<String>> readIdsByType =
-                preloadReadContentIds(labdocs, providerNo, logDao);
-
+        List<String> markers = unreadMarkers(labdocs, providerNo, logDao, "");
         List<InboxPageRowViewModel> rows = new ArrayList<>();
         if (labdocs != null) {
+            int index = 0;
             for (LabResultData data : labdocs) {
-                if (data == null) {
-                    continue;
-                }
-                Set<String> readIds = readIdsByType.get(contentTypeOf(data));
-                if (readIds == null) {
-                    // Retry only the failed type, preserving the original per-row error isolation.
-                    rows.add(toRowViewModel(data, providerNo, logDao));
-                } else {
-                    String id = coalesce(data.getSegmentID());
-                    rows.add(toRowViewModelWithUnread(data, id, id.isEmpty() || readIds.contains(id) ? "" : "*"));
+                String marker = markers.get(index++);
+                if (data != null) {
+                    rows.add(toRowViewModelWithUnread(data, coalesce(data.getSegmentID()), marker));
                 }
             }
         }
@@ -293,7 +285,7 @@ public class InboxViewModelAssembler {
      */
     InboxPageRowViewModel toRowViewModel(LabResultData data, String providerNo, OscarLogDao logDao) {
         String segmentId = coalesce(data.getSegmentID());
-        String unreadMarker = resolveUnreadMarker(data, providerNo, segmentId, logDao);
+        String unreadMarker = resolveUnreadMarker(data, providerNo, segmentId, logDao, "");
         return toRowViewModelWithUnread(data, segmentId, unreadMarker);
     }
 
@@ -388,7 +380,33 @@ public class InboxViewModelAssembler {
         });
     }
 
-    private Map<String, Set<String>> preloadReadContentIds(
+    /** Read markers in the same order as the Inbox Hub links, using the signed-in provider. */
+    public static List<String> unreadMarkers(List<LabResultData> items, String providerNo) {
+        if (items == null || items.isEmpty()) return List.of();
+        // Hub marks an item unread until a successful audit lookup confirms it was read.
+        return unreadMarkers(items, providerNo, SpringUtils.getBean(OscarLogDao.class), "*");
+    }
+
+    private static List<String> unreadMarkers(List<LabResultData> items, String providerNo,
+                                              OscarLogDao logDao, String unavailable) {
+        if (items == null || items.isEmpty()) return List.of();
+        var readByType = preloadReadContentIds(items, providerNo, logDao);
+        List<String> markers = new ArrayList<>(items.size());
+        for (LabResultData item : items) {
+            String id = item == null ? "" : coalesce(item.getSegmentID());
+            if (id.isEmpty()) {
+                markers.add(unavailable);
+                continue;
+            }
+            Set<String> read = readByType.get(contentTypeOf(item));
+            // Retry only the failed type, preserving the original per-row error isolation.
+            markers.add(read == null ? resolveUnreadMarker(item, providerNo, id, logDao, unavailable)
+                    : read.contains(id) ? "" : "*");
+        }
+        return markers;
+    }
+
+    private static Map<String, Set<String>> preloadReadContentIds(
             List<LabResultData> labdocs, String providerNo, OscarLogDao logDao) {
         if (labdocs == null || labdocs.isEmpty() || logDao == null || providerNo == null || providerNo.isBlank()) {
             return Map.of();
@@ -568,16 +586,16 @@ public class InboxViewModelAssembler {
         return data.isDocument() ? "document" : "lab";
     }
 
-    private String resolveUnreadMarker(
-            LabResultData data, String providerNo, String segmentId, OscarLogDao logDao) {
+    private static String resolveUnreadMarker(
+            LabResultData data, String providerNo, String segmentId, OscarLogDao logDao, String unavailable) {
         if (logDao == null || providerNo == null || providerNo.isBlank() || segmentId.isEmpty()) {
-            return "";
+            return unavailable;
         }
         try {
             return logDao.hasRead(providerNo, contentTypeOf(data), segmentId) ? "" : "*";
         } catch (RuntimeException failure) {
-            logger.warn("Unable to read inbox item status, omitting the unread marker ({})", failure.getClass().getSimpleName());
-            return "";
+            logger.warn("Unable to read inbox item status ({})", failure.getClass().getSimpleName());
+            return unavailable;
         }
     }
 
@@ -619,7 +637,8 @@ public class InboxViewModelAssembler {
         }
         try {
             return SpringUtils.getBean(OscarLogDao.class);
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException failure) {
+            logger.warn("Inbox read status is unavailable ({})", failure.getClass().getSimpleName());
             return null;
         }
     }

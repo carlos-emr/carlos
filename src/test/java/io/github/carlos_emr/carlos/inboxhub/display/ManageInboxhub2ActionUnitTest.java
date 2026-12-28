@@ -56,6 +56,8 @@ class ManageInboxhub2ActionUnitTest extends CarlosUnitTestBase {
              MockedConstruction<LabDataController> controllers = mockConstruction(LabDataController.class,
                 (mock, context) -> when(mock.getLabData(eq(info), any())).thenReturn(items))) {
             servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            var markers = java.util.List.of("*");
+            flags.when(() -> InboxViewModelAssembler.unreadMarkers(items, "999998")).thenReturn(markers);
             ManageInboxhub2Action action = new ManageInboxhub2Action();
             assertThat(action.execute()).isEqualTo(result);
             assertThat(action.getQuery().getPage()).isEqualTo(2); assertThat(action.getQuery().getPageSize()).isEqualTo(10);
@@ -63,6 +65,7 @@ class ManageInboxhub2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(request.getAttribute("pageSize")).isEqualTo("10");
             assertThat(request.getAttribute("hasMoreData")).isEqualTo(omitted || hasVisibleItem);
             assertThat(request.getAttribute("labDocs")).isSameAs(items);
+            assertThat(request.getAttribute("unreadMarkers")).isSameAs(method.equals("displayInboxList") ? markers : null);
             flags.verify(() -> InboxViewModelAssembler.preloadListFlags(items),
                     times(method.equals("displayInboxList") ? 1 : 0));
             verify(controllers.constructed().get(0)).sanitizeInboxFormQuery(info, action.getQuery(), "770001", "DOC");

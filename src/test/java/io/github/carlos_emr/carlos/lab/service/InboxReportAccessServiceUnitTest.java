@@ -1,21 +1,175 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.lab.service;
 
+import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
+import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
+import io.github.carlos_emr.carlos.commn.dao.DocumentResultsDao.InboxDocument;
+import io.github.carlos_emr.carlos.commn.dao.DocumentResultsDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
+import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
+import io.github.carlos_emr.carlos.commn.model.CtlDocument;
+import io.github.carlos_emr.carlos.commn.model.CtlDocumentPK;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
+import io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel;
+import io.github.carlos_emr.carlos.commn.model.QueueDocumentLink;
+import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
+import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
+import io.github.carlos_emr.carlos.daos.security.SecuserroleDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
+import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManagerImpl;
+import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.test.util.ReflectionTestUtils;
+
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.anyCollection;
+import static org.mockito.Mockito.anyList;
+import static org.mockito.Mockito.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 @Tag("unit")
 class InboxReportAccessServiceUnitTest extends CarlosUnitTestBase {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldEvaluateEveryActiveQueueAndProviderOverrideInOneBatch(boolean reversed) {
+        var user = mock(LoggedInInfo.class);
+        when(user.getLoggedInProviderNo()).thenReturn("74");
+        var security = new SecurityInfoManagerImpl();
+        var roles = mock(SecuserroleDao.class);
+        ReflectionTestUtils.setField(security, "secUserRoleDao", roles);
+        var doctor = new Secuserrole();
+        doctor.setRoleName("doctor");
+        doctor.setActiveyn(1);
+        when(roles.findActiveByProviderNo("74")).thenReturn(List.of(doctor));
+        var privileges = createAndRegisterMock(SecObjPrivilegeDao.class);
+        when(privileges.findByObjectNames(anyList())).thenReturn(List.of(
+                privilege("doctor", "_edoc", "r"), privilege("doctor", "_queue.5", "r"),
+                privilege("doctor", "_queue.6", "x"), privilege("74", "_queue.6", "o")));
+        var routes = mock(PatientLabRoutingDao.class);
+        var access = new InboxReportAccessService(security, routes, mock(HRMDocumentToDemographicDao.class));
+        var links = createAndRegisterMock(CtlDocumentDao.class);
+        var docs = createAndRegisterMock(DocumentResultsDao.class);
+        var queues = createAndRegisterMock(QueueDocumentLinkDao.class);
+        var ids = List.of(60, 61, 62, 63, 64, 65, 66, 67, 68);
+        var docsInStore = ids.stream().filter(id -> id != 68).map(id -> new InboxDocument(id, null, false)).toList();
+        when(docs.findInboxAccess(ids)).thenReturn(docsInStore);
+        when(docs.findSentToProvider(ids, "74")).thenReturn(Set.of(64, 65, 66, 68));
+        var queueLinks = List.of(queue(60, 5, "A"), queue(60, 6, "A"), queue(61, 6, "A"),
+                queue(62, 5, "I"), queue(63, 1, "A"), queue(64, 6, "A"), queue(66, 1, "A"),
+                queue(67, 5, "A"), queue(67, 1, "A"));
+        when(queues.findQueueLinksByDocumentIds(ids)).thenReturn(reversed ? queueLinks.reversed() : queueLinks);
+
+        // A direct delivery is still subject to stored queue restrictions. A default queue
+        // or an inactive grant alone never delivers an item to a different provider.
+        assertThat(access.readableInboxDocuments(user, new java.util.LinkedHashSet<>(ids)))
+                .containsExactlyInAnyOrder(60, 65, 66, 67);
+        verify(roles).findActiveByProviderNo("74");
+        verify(privileges).findByObjectNames(anyList());
+        verify(docs).findInboxAccess(ids);
+        verify(links).findDemographicLinksByDocumentNos(ids);
+        verify(routes).findDocRoutesByDocumentNos(ids);
+        verify(queues).findQueueLinksByDocumentIds(ids);
+        verify(docs).findSentToProvider(ids, "74");
+        verifyNoMoreInteractions(roles, privileges, docs, links, routes, queues);
+    }
+
+    private static QueueDocumentLink queue(int document, int queue, String status) {
+        var link = new QueueDocumentLink();
+        link.setDocId(document);
+        link.setQueueId(queue);
+        link.setStatus(status);
+        return link;
+    }
+
+    private static SecObjPrivilege privilege(String role, String object, String rights) {
+        var row = new SecObjPrivilege();
+        row.setId(new SecObjPrivilegePrimaryKey(role, object));
+        row.setPrivilege(rights);
+        row.setPriority(0);
+        return row;
+    }
+
+    @Test
+    void shouldCheckAllChartLinksDisplayedPatientAndProgramsAndPropagateFailures() {
+        var user = mock(LoggedInInfo.class);
+        when(user.getLoggedInProviderNo()).thenReturn("74");
+        var security = mock(SecurityInfoManager.class);
+        var policy = mock(SecurityInfoManager.PrivilegeSnapshot.class);
+        when(security.readOnlySnapshot(eq(user), anyCollection())).thenReturn(policy);
+        when(policy.hasPrivilegeOrThrow("_edoc", "r", null)).thenReturn(true);
+        when(policy.isAllowedAccessToPatientRecord(10)).thenReturn(true);
+        when(policy.hasPrivilegeOrThrow("_edoc", "r", "10")).thenReturn(true);
+        var routes = mock(PatientLabRoutingDao.class);
+        var access = new InboxReportAccessService(security, routes, mock(HRMDocumentToDemographicDao.class));
+        var links = createAndRegisterMock(CtlDocumentDao.class);
+        var docs = createAndRegisterMock(DocumentResultsDao.class);
+        createAndRegisterMock(QueueDocumentLinkDao.class);
+        var programs = createAndRegisterMock(ProgramManager2.class);
+        var membership = new ProgramProvider();
+        membership.setProgramId(2L);
+        when(programs.getProgramDomain(user, "74")).thenReturn(List.of(membership));
+        when(docs.findInboxAccess(anyCollection())).thenReturn(List.of(
+                new InboxDocument(60, 2, true), new InboxDocument(61, 3, true),
+                new InboxDocument(62, null, false), new InboxDocument(63, null, false),
+                new InboxDocument(64, null, false)));
+        var link = new CtlDocument();
+        link.setId(new CtlDocumentPK("demographic", 11, 62));
+        when(links.findDemographicLinksByDocumentNos(anyCollection())).thenReturn(List.of(link));
+        when(routes.findDocRoutesByDocumentNos(anyCollection())).thenReturn(List.of(
+                new PatientLabRouting(63, "DOC", 10), new PatientLabRouting(63, "DOC", 11)));
+        when(docs.findSentToProvider(anyCollection(), eq("74"))).thenReturn(Set.of(60, 61, 62, 63, 64));
+        var displayed = Map.of(60, 10, 61, -1, 62, 10, 63, 10, 64, 11);
+        assertThat(access.readableDisplayedDocuments(user, displayed)).containsExactly(60);
+        verify(programs).getProgramDomain(user, "74");
+
+        when(policy.isAllowedAccessToPatientRecord(11)).thenReturn(true);
+        assertThat(access.readableDisplayedDocuments(user, displayed)).containsExactly(60);
+        when(policy.hasPrivilegeOrThrow("_edoc", "r", "11")).thenReturn(true);
+        assertThat(access.readableDisplayedDocuments(user, displayed)).containsExactly(60, 62, 63, 64);
+        when(policy.hasPrivilegeOrThrow("_edoc", "r", null)).thenReturn(false);
+        assertThat(access.readableDisplayedDocuments(user, displayed)).isEmpty();
+        when(policy.hasPrivilegeOrThrow("_edoc", "r", null)).thenThrow(new IllegalStateException("offline"));
+        assertThatThrownBy(() -> access.readableDisplayedDocuments(user, displayed))
+                .isInstanceOf(IllegalStateException.class).hasMessage("offline");
+    }
+
+    @Test
+    void shouldCountEveryPendingDeliveryWithoutLookingUpTheProviderAgain() {
+        var user = mock(LoggedInInfo.class);
+        when(user.getLoggedInProviderNo()).thenReturn("74");
+        var security = mock(SecurityInfoManager.class);
+        var policy = mock(SecurityInfoManager.PrivilegeSnapshot.class);
+        when(security.readOnlySnapshot(eq(user), anyCollection())).thenReturn(policy);
+        when(policy.hasPrivilegeOrThrow("_edoc", "r", null)).thenReturn(true);
+        var access = new InboxReportAccessService(security, mock(PatientLabRoutingDao.class),
+                mock(HRMDocumentToDemographicDao.class));
+        createAndRegisterMock(CtlDocumentDao.class);
+        var docs = createAndRegisterMock(DocumentResultsDao.class);
+        createAndRegisterMock(QueueDocumentLinkDao.class);
+        when(docs.findInboxAccess(List.of(60))).thenReturn(List.of(new InboxDocument(60, null, false)));
+        var pending = new ProviderLabRoutingModel();
+        pending.setLabType("DOC");
+        pending.setLabNo(60);
+        assertThat(access.countVisible(user, List.of(pending, pending))).isEqualTo(2);
+        verify(docs).findInboxAccess(List.of(60));
+        verifyNoMoreInteractions(docs);
+    }
+
     @Test
     void shouldCheckAllStoredPatients_evenWhenTheCountHasNoDisplayPatient() {
         var user = mock(LoggedInInfo.class);
