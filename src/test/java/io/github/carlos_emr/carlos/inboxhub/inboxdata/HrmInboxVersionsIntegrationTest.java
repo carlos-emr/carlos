@@ -17,6 +17,8 @@ import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.InboxCategoryDao;
+import io.github.carlos_emr.carlos.commn.dao.InboxCategoryDao.DateSearchType;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil;
@@ -85,6 +87,7 @@ class HrmInboxVersionsIntegrationTest extends CarlosTestBase {
     @Autowired private HRMDocumentToProviderDao routes;
     @Autowired private HRMDocumentToDemographicDao patientLinks;
     @Autowired private InboxCategoryDao categoryDao;
+    @Autowired private SystemPreferencesDao systemPreferencesDao;
     @Autowired private PlatformTransactionManager transactions;
     @PersistenceContext(unitName = "entityManagerFactory") private EntityManager em;
     @TempDir private Path documentDirectory;
@@ -343,11 +346,12 @@ class HrmInboxVersionsIntegrationTest extends CarlosTestBase {
         route(late, PROVIDER, 0);
         route(prompt, PROVIDER, 0);
 
+        searchByDate(DateSearchType.SERVICE_OBSERVATION);
         assertDatedRows("2026-12-01", "2026-12-01", late + " 2026-12-01 08:30:00");
         assertDatedRows("2026-12-20", "2026-12-20");
         assertDatedRows("", "", prompt + " 2026-12-09 08:30:00", late + " 2026-12-01 08:30:00");
 
-        searchByDateReceived();
+        searchByDate(DateSearchType.RECEIVED_CREATED);
 
         assertDatedRows("2026-12-01", "2026-12-01");
         assertDatedRows("2026-12-20", "2026-12-20", late + " 2026-12-20 23:45:00");
@@ -360,6 +364,7 @@ class HrmInboxVersionsIntegrationTest extends CarlosTestBase {
         dates(undated, null, "2026-12-20 23:45:00");
         route(undated, PROVIDER, 0);
 
+        searchByDate(DateSearchType.SERVICE_OBSERVATION);
         assertDatedRows("", "", undated + " 2026-12-05 00:00:00");
         assertDatedRows("2026-12-20", "2026-12-20");
     }
@@ -389,11 +394,12 @@ class HrmInboxVersionsIntegrationTest extends CarlosTestBase {
         em.flush();
     }
 
-    private void searchByDateReceived() {
-        em.createQuery("DELETE FROM SystemPreferences p WHERE p.name = :name")
-                .setParameter("name", "inboxDateSearchType").executeUpdate();
-        em.persist(new SystemPreferences("inboxDateSearchType", "receivedCreated"));
+    private void searchByDate(DateSearchType type) {
+        // Use the DAO so a cached preference cannot override this transaction's change.
+        systemPreferencesDao.upsertPreference(
+                SystemPreferences.LAB_DISPLAY_PREFERENCE_KEYS.inboxDateSearchType, type.preferenceValue());
         em.flush();
+        em.clear();
     }
 
     private List<String> chartList() {
