@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/util/CarlosPropertiesCheck.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 42,
-    "lines": 83.33,
-    "instructions": 75.0,
-    "branches": 44.44,
-    "sourceBlob": "af8b07aaa0a38a3b75cd516210e266fc314379b9"
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "executableLines": 6,
+    "sourceBlob": "d65b1a8e142cc496535aaabedab13783c434dd91"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "97e7027011190ee78fcb96f7c49d123529658634613a9dbcf7f223cf6eeef00c"
 }

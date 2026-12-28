@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/data/MeasurementTypes.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 34,
     "lines": 97.06,
     "instructions": 97.59,
     "branches": 83.33333333333333,
-    "sourceBlob": "c5822a48ebca91589b3747b9edde2c21aa4e89c1"
+    "executableLines": 37,
+    "sourceBlob": "5be6c78bc1a7b608c1293495e898f7dfe72782b6"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "97e7027011190ee78fcb96f7c49d123529658634613a9dbcf7f223cf6eeef00c"
 }

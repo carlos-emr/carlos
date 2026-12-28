@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/utility/LoggedInInfo.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 52,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "c598d34ef9ae876531ffc6f83438d21b0102c3ea"
+    "executableLines": 11,
+    "sourceBlob": "b229ae4cd14e699b659f47b87053dd01db14feb5"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "97e7027011190ee78fcb96f7c49d123529658634613a9dbcf7f223cf6eeef00c"
 }

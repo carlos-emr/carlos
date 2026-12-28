@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/fax/core/FaxStatusUpdater.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 57,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "43ec0744fdb1dc1e0f8f0c401a259c6b55aa38e6"
+    "executableLines": 23,
+    "sourceBlob": "64526b998f62e9be27ba901e68052c54c414fdc7"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "97e7027011190ee78fcb96f7c49d123529658634613a9dbcf7f223cf6eeef00c"
 }

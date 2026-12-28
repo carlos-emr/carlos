@@ -1,0 +1,158 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "386f49bb99e48a568951e887c6c6bcf823e69fd5",
+  "comparisonSha256": "39a6c588fd829617797332f5a68fc2a9479266f0403bd9684bcbe1b47d3e9e12",
+  "baselineCommit": "2dd364dc86f14c9ec41e82e40d07d24c0b74508d",
+  "baselineSourceTree": "386f49bb99e48a568951e887c6c6bcf823e69fd5",
+  "baselineReportSha256": "68fb31d5c8bf0845aa9d35ba896efc0c39fbb57eeed91549795ee1ff479c9000",
+  "baselineLane": "Focused JDK 25 Maven unit, H2 and JSP integration tests for runtime, filters, fax, DrugRef and flowsheets (PR 7535)",
+  "baselineTests": {
+    "tests": 1392,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "files": {
+    "src/main/java/io/github/carlos_emr/CarlosProperties.java": {
+      "lines": 68.6046511627907,
+      "instructions": 70.3125,
+      "branches": 58.42696629213483,
+      "executableLines": 172,
+      "sourceBlob": "e97d5526f9e3be6c9d6986a663a517e66c56db20"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/app/HttpMethodGuardFilter.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 88.0952380952381,
+      "executableLines": 79,
+      "sourceBlob": "2cf0b023e955a5f87ab11b4ee6142c006efb2192"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/app/XforwardHeaderFilter.java": {
+      "lines": 98.54014598540147,
+      "instructions": 96.83544303797468,
+      "branches": 85.5072463768116,
+      "executableLines": 137,
+      "sourceBlob": "c0b1fc56ba65b5ffe5076b64a7bb7001fcddcefb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/printing/PrivacyStatementAppendingFilter.java": {
+      "lines": 99.63235294117646,
+      "instructions": 98.93442622950819,
+      "branches": 97.82608695652173,
+      "executableLines": 272,
+      "sourceBlob": "40279bb557b552fe7de52baa5af9c30335821e86"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/ConvertToEdoc.java": {
+      "lines": 86.15384615384616,
+      "instructions": 83.92156862745098,
+      "branches": 64.28571428571429,
+      "executableLines": 65,
+      "sourceBlob": "bf137546be92a11d2e9909c9095bde0add1aa5ad"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/drools/DroolsHelper.java": {
+      "lines": 73.91304347826087,
+      "instructions": 63.44086021505376,
+      "branches": 75.0,
+      "executableLines": 23,
+      "sourceBlob": "239724722fac7f5557bcf7d40595f27e23db5aaa"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/MeasurementFlowSheet.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 97.61904761904762,
+      "executableLines": 64,
+      "sourceBlob": "0f74d57f2de48e91230807a4e6a4eb00eeab2866"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/MeasurementTemplateFlowSheetConfig.java": {
+      "lines": 88.54415274463007,
+      "instructions": 88.66731517509727,
+      "branches": 82.57575757575758,
+      "executableLines": 419,
+      "sourceBlob": "6e051469bf0c1e5dda66b3937e52f591f3a29d81"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/data/MeasurementTypes.java": {
+      "lines": 89.1891891891892,
+      "instructions": 88.30409356725146,
+      "branches": 50.0,
+      "executableLines": 37,
+      "sourceBlob": "5be6c78bc1a7b608c1293495e898f7dfe72782b6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/core/FaxStatusUpdater.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 92.85714285714286,
+      "executableLines": 23,
+      "sourceBlob": "64526b998f62e9be27ba901e68052c54c414fdc7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxUpdateDrugref2Action.java": {
+      "lines": 100.0,
+      "instructions": 97.94871794871794,
+      "branches": 77.77777777777777,
+      "executableLines": 30,
+      "sourceBlob": "1c7ea58c52ea1a1c6d5646eef0bfa0aef3d7638f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxDrugRef.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 92.85714285714286,
+      "executableLines": 34,
+      "sourceBlob": "131108cf211bc4ba4b9b06665dc2ce800b301724"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/SimpleXmlRpcClient.java": {
+      "lines": 100.0,
+      "instructions": 98.38709677419355,
+      "branches": 62.5,
+      "executableLines": 12,
+      "sourceBlob": "62023bab181c6093be877642a0cfaa2feeff27a0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/sec/LoginFilter.java": {
+      "lines": 97.5,
+      "instructions": 97.6608187134503,
+      "branches": 92.24137931034483,
+      "executableLines": 120,
+      "sourceBlob": "0564b3c4f07ab2a0a7869f23779d52d64313fe65"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/sec/SecurityTokenManager.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 75.0,
+      "executableLines": 17,
+      "sourceBlob": "f9360253f54b7ccfca38c9df3485e6ee8c269a99"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/util/CarlosPropertiesCheck.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 6,
+      "sourceBlob": "d65b1a8e142cc496535aaabedab13783c434dd91"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/LoggedInInfo.java": {
+      "lines": 81.81818181818181,
+      "instructions": 82.3529411764706,
+      "branches": 100.0,
+      "executableLines": 11,
+      "sourceBlob": "b229ae4cd14e699b659f47b87053dd01db14feb5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/QueueCache.java": {
+      "lines": 89.36170212765957,
+      "instructions": 93.6241610738255,
+      "branches": 92.85714285714286,
+      "executableLines": 47,
+      "sourceBlob": "c9da3b9f9113de2b6400175b911963d441f7c34c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/QueueCacheValueCloner.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "1cfdcbbfc3fa104e40e7bfc1d85700f17da6ffd6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/UserActivityFilter.java": {
+      "lines": 88.88888888888889,
+      "instructions": 88.70967741935483,
+      "branches": 87.5,
+      "executableLines": 18,
+      "sourceBlob": "468320d69e00bb512d8e7396483ea84fc6c80da3"
+    }
+  }
+}
