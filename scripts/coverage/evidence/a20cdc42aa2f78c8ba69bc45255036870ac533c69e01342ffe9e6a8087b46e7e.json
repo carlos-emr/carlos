@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "6cd359990e28d3d49f5f05319957bb1ae71d82dc",
+  "comparisonSha256": "146cb1dcab3b02e07fd96086735ff90665c094efd9bf83a5de89e2575ae1aa89",
+  "baselineCommit": "69343ae425158042fc29e39b8b806fc117465851",
+  "baselineSourceTree": "6cd359990e28d3d49f5f05319957bb1ae71d82dc",
+  "baselineReportSha256": "e2ac95f3171faa6b48deb3351548838ae9f07733ce1fb859dc0f0862a7fad754",
+  "baselineLane": "JDK 25 complete H2 suite (83,824 tests)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/utility/ReportConnectionGate.java": {
+      "executableLines": 170,
+      "lines": 92.3529411764706,
+      "instructions": 90.08620689655173,
+      "branches": 77.63157894736842,
+      "sourceBlob": "db3de946e7aace2e7ca6c05f4aed144101001fd5"
+    }
+  }
+}
