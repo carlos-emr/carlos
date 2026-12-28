@@ -788,6 +788,21 @@ class SmartSecurityPersistenceIntegrationTest {
                 .containsExactly("FAKE-Disabled-Client", "FAKE-MixedCase-Client");
     }
 
+    @Test
+    void shouldReportNoUpdate_whenTheRegistrationDisappearsAfterLookup() {
+        SmartClient removed = new SmartClient();
+        removed.setId(101L);
+        removed.setClientId("FAKE-removed");
+        SmartClientDao clients = wireDao(new SmartClientDao() {
+            @Override
+            public Optional<SmartClient> findByClientId(String clientId) {
+                // Model another transaction deleting the row between this read and the bulk update.
+                return Optional.of(removed);
+            }
+        }, em1);
+        assertThat(inTx(em1, () -> clients.setEnabled(removed.getClientId(), false, "999998", T0))).isFalse();
+    }
+
     private static <T> T wireDao(T dao, EntityManager em) {
         ReflectionTestUtils.setField(dao, "entityManager", em);
         return dao;

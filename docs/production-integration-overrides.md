@@ -39,7 +39,15 @@ a colon and Base64-encoding the result. A 128-byte alphanumeric ID and a
 250-byte alphanumeric secret produce 514 bytes. Coordinate rotation of
 over-limit credentials with the client operator before the upgrade. Existing
 registrations are not rewritten. Test both code exchange and refresh without
-recording the header. For clients using remote signing keys, publish new keys
+recording the header.
+
+For SMART `private_key_jwt` clients, check both inline and remote JWKS before
+upgrading. RS384 signing keys must be 2,048 to 8,192 bits inclusive. Replace
+any larger key with a supported key and confirm the client has switched to it
+before the upgrade. Otherwise token exchanges and refreshes signed with the old
+key fail with HTTP 401. ES384 continues to use P-384.
+
+For clients using remote signing keys, publish new keys
 alongside the previous ones ahead of rotation. Concurrent requests with an
 uncached key can receive HTTP 401 while the first request refreshes the key set.
 

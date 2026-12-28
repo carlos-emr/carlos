@@ -30,9 +30,15 @@ import io.github.carlos_emr.carlos.commn.service.AcceptableUseAgreementManager;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportMaintenanceService;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdDeploymentTrustRoots;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdProfileStatus;
+import io.github.carlos_emr.carlos.integration.oneid.crypto.OneIdKeyring;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdProfileConfigDao;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig;
+import io.github.carlos_emr.carlos.integration.oneid.session.OneIdLoginPageBootstrap;
+import io.github.carlos_emr.carlos.integration.oneid.web.OneIdLogin2Action;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.apache.struts2.ServletActionContext;
 import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -42,11 +48,14 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import java.nio.file.Path;
+import java.security.SecureRandom;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -57,13 +66,13 @@ import java.util.Set;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 /**
- * The ONE ID button of a login page that has stood open longer than its anonymous session lives,
- * which is the normal state of a workstation nobody is using. The press cannot start a sign-in,
- * because its token went with the session: the user is taken to a fresh login page that says so.
- * Real CSRF filter with the shipped configuration, real login page. FAKE data only.
+ * A workstation left on the login page past the ONE ID launch nonce lifetime. The shipped
+ * CSRF filter passes the form to the login action, which redirects to a fresh login page.
+ * The legacy filter fallback is tested separately. FAKE data only.
  */
 @Tag("integration")
 @Tag("security")
@@ -72,6 +81,8 @@ import static org.mockito.Mockito.when;
 class ExpiredOneIdLoginPageIntegrationTest {
 
     private static final String LOGIN_PAGE = "/WEB-INF/jsp/login/index.jsp";
+    private static final String DEPLOYMENT = "synthetic-deployment";
+    private static final OneIdKeyring KEYRING = OneIdKeyring.generate(1, new SecureRandom());
 
     @TempDir
     static Path directory;
@@ -86,7 +97,7 @@ class ExpiredOneIdLoginPageIntegrationTest {
         setProperty("BASE_DOCUMENT_DIR", directory.toString());
         csrfGuard = CsrfGuardFixture.loadShippedConfiguration();
         OneIdDeploymentTrustRoots roots = mock(OneIdDeploymentTrustRoots.class);
-        when(roots.getDeploymentId()).thenReturn("synthetic-deployment");
+        when(roots.getDeploymentId()).thenReturn(DEPLOYMENT);
         OneIdProfileConfigDao profiles = mock(OneIdProfileConfigDao.class);
         when(profiles.findByDeploymentId(any())).thenReturn(Optional.of(profile));
         profile.setProfileStatus(OneIdProfileStatus.ACTIVE.name());
@@ -98,16 +109,13 @@ class ExpiredOneIdLoginPageIntegrationTest {
                 .bean(CdsImportMaintenanceService.class, mock(CdsImportMaintenanceService.class))
                 .bean(OneIdDeploymentTrustRoots.class, roots)
                 .bean(OneIdProfileConfigDao.class, profiles)
-                .bean("oneIdKeyring", new io.github.carlos_emr.carlos.integration.oneid.crypto.OneIdKeyring(
-                        1, Map.of(1, new byte[]{
-                                1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
-                                17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32})))
+                .bean("oneIdKeyring", KEYRING)
                 .start();
     }
 
     @AfterAll
     static void stop() throws Exception {
-        io.github.carlos_emr.carlos.integration.oneid.session.OneIdLoginPageBootstrap.invalidateCache();
+        OneIdLoginPageBootstrap.invalidateCache();
         if (server != null) {
             server.close();
         }
@@ -124,9 +132,37 @@ class ExpiredOneIdLoginPageIntegrationTest {
     }
 
     @Test
-    @DisplayName("should send the user to a fresh login page, and start neither a sign-in nor a session")
+    @DisplayName("should pass an expired stateless launch nonce through CSRFGuard to the ONE ID login action")
+    void shouldRedirectWithoutCreatingASession_whenTheLaunchNonceHasExpired() throws Exception {
+        // Without the servlet context listener, the fixture expands %servletContext% to the root.
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/oneId/login");
+        request.setContextPath("");
+        request.setServletPath("/oneId/login");
+        request.setContentType("application/x-www-form-urlencoded");
+        request.addHeader("Sec-Fetch-Site", "same-origin");
+        request.addHeader("Origin", "null");
+        Instant issued = Instant.now().minus(OneIdLoginPageBootstrap.LAUNCH_TOKEN_TTL).minusSeconds(10);
+        request.setParameter(OneIdLoginPageBootstrap.LAUNCH_TOKEN_PARAM, KEYRING.mintLaunchNonce(DEPLOYMENT, issued));
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        MockFilterChain chain = new MockFilterChain();
+
+        new CarlosCsrfGuardFilter().doFilter(request, response, chain);
+
+        assertThat(chain.getRequest()).as("the shipped exemption must reach the action").isNotNull();
+        try (MockedStatic<ServletActionContext> struts = mockStatic(ServletActionContext.class)) {
+            struts.when(ServletActionContext::getRequest).thenReturn((HttpServletRequest) chain.getRequest());
+            struts.when(ServletActionContext::getResponse).thenReturn((HttpServletResponse) chain.getResponse());
+            new OneIdLogin2Action().execute();
+        }
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_SEE_OTHER);
+        assertThat(response.getHeader("Location")).isEqualTo("/index?login=oneIdExpired");
+        assertThat(request.getSession(false)).isNull();
+    }
+
+    @Test
+    @DisplayName("should use the legacy filter fallback when CSRFGuard still protects the launch route")
     void shouldOpenAFreshLoginPage_whenItsSessionHasEnded() throws Exception {
-        MockHttpServletRequest press = press("/oneId/login", "same-origin", false);
+        MockHttpServletRequest press = legacyPress("/oneId/login", "same-origin", false);
         MockHttpServletResponse answer = new MockHttpServletResponse();
         MockFilterChain chain = new MockFilterChain();
 
@@ -143,13 +179,13 @@ class ExpiredOneIdLoginPageIntegrationTest {
             "/oneId/login, cross-site, false", "/oneId/login, same-site, false", "/oneId/login, none, false",
             "/oneId/login, , false", "/oneId/login, same-origin, true",
             "/oneId/start, same-origin, false", "/tickler/addTickler, same-origin, false"})
-    @DisplayName("should go on refusing every other request without a valid token")
+    @DisplayName("should limit the legacy filter fallback to same-origin launches without a session")
     void shouldRefuseTheRequest_whenItIsNotTheButtonOfAnExpiredPage(String path, String from, boolean session)
             throws Exception {
         MockHttpServletResponse answer = new MockHttpServletResponse();
         MockFilterChain chain = new MockFilterChain();
 
-        new CarlosCsrfGuardFilter().doFilter(press(path, from, session), answer, chain);
+        new CarlosCsrfGuardFilter().doFilter(legacyPress(path, from, session), answer, chain);
 
         assertThat(answer.getStatus()).isEqualTo(403);
         assertThat(answer.getHeader("Location")).isNull();
@@ -159,7 +195,7 @@ class ExpiredOneIdLoginPageIntegrationTest {
     @Test
     @DisplayName("should say in the user's language that the page was open too long, beside a button that works")
     void shouldExplainWhatHappened_onTheFreshLoginPage() throws Exception {
-        io.github.carlos_emr.carlos.integration.oneid.session.OneIdLoginPageBootstrap.invalidateCache();
+        OneIdLoginPageBootstrap.invalidateCache();
         profile.setDirectLoginEnabled(true);
         Set<String> texts = new HashSet<>();
         List<String> languages = List.of("en", "fr", "es", "pl", "pt-BR");
@@ -180,11 +216,11 @@ class ExpiredOneIdLoginPageIntegrationTest {
     @Test
     @DisplayName("should not mention an expired page on an ordinary login page or where the button is not offered")
     void shouldShowNoMessage_whenNoOneIdSignInExpired() throws Exception {
-        io.github.carlos_emr.carlos.integration.oneid.session.OneIdLoginPageBootstrap.invalidateCache();
+        OneIdLoginPageBootstrap.invalidateCache();
         profile.setDirectLoginEnabled(true);
         assertThat(loginPage("somethingElse", "en").select(".login-error")).isEmpty();
         profile.setDirectLoginEnabled(false);
-        io.github.carlos_emr.carlos.integration.oneid.session.OneIdLoginPageBootstrap.invalidateCache();
+        OneIdLoginPageBootstrap.invalidateCache();
         Document withoutOneId = loginPage("oneIdExpired", "en");
         assertThat(withoutOneId.select(".login-error")).isEmpty();
         assertThat(withoutOneId.getElementById("oneIdSignInBtn")).isNull();
@@ -195,7 +231,9 @@ class ExpiredOneIdLoginPageIntegrationTest {
                 .render(request -> { }).assertOk().document();
     }
 
-    private static MockHttpServletRequest press(String path, String from, boolean withSession) {
+    // The /carlos prefix deliberately misses the fixture's root-context exemption, exercising
+    // the fallback for a deployment whose CSRFGuard configuration still protects /oneId/login.
+    private static MockHttpServletRequest legacyPress(String path, String from, boolean withSession) {
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/carlos" + path);
         request.setContextPath("/carlos");
         request.setServletPath(path);

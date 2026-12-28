@@ -474,7 +474,7 @@ public class SmartAdminService {
             if (keys.stream().noneMatch(SmartJwtAssertionVerifier::supportsClientAssertion)) {
                 throw new SmartProtocolException(
                         400, "invalid_request", "Inline JWKS must include a public key for verifying "
-                                + "ES384 (P-384) or RS384 (>= 2048-bit) signatures");
+                                + "ES384 (P-384) or RS384 (2048 to 8192 bits) signatures");
             }
         }
     }

@@ -300,6 +300,10 @@ class SmartSecurityHardeningUnitTest {
                 new SmartOriginValidator(), sec, mock(SmartAuditService.class), mutableClock);
         adminSvc.setAuthorizationService(authSvc);
 
+        assertThatThrownBy(() -> adminSvc.savePlatformConfig(admin, true, "  "))
+                .isInstanceOf(SmartProtocolException.class).hasMessage("FHIR base URL required");
+        assertThat(authSvc.resolveRegisteredCorsOrigins()).containsExactly("https://app2.example.test");
+
         // Inside active transaction synchronization: fires on afterCommit().
         TransactionSynchronizationManager.initSynchronization();
         try {
@@ -314,6 +318,16 @@ class SmartSecurityHardeningUnitTest {
         }
         assertThat(authSvc.resolveRegisteredCorsOrigins()).containsExactly("https://app3.example.test");
         verify(clientDao, times(3)).findEnabledRedirectUrisJson();
+    }
+
+    @Test
+    void shouldKeepCodesAndStateOutOfLogs_whenReportingConsentOutcomes() {
+        var approved = new SmartAuthorizationService.ConsentOutcome(
+                "https://app.example.test/return", "FAKE-state", "FAKE-code", null);
+        var refused = new SmartAuthorizationService.ConsentOutcome(
+                "https://app.example.test/return", "FAKE-state", null, "access_denied");
+        assertThat(approved.toString()).isEqualTo("ConsentOutcome[approved=true, errorCode=null]");
+        assertThat(refused.toString()).isEqualTo("ConsentOutcome[approved=false, errorCode=access_denied]");
     }
 
     @Test
@@ -606,6 +620,8 @@ class SmartSecurityHardeningUnitTest {
         // Cover launch-only session logout and >64-char reason truncation
         assertThat(realRevoker.revokeSessionOnLogout(List.of(), List.of("FAKE-launch-hash"))).isZero();
         verify(launchDao).invalidateByTokenHashes(List.of("FAKE-launch-hash"), T0);
+        realRevoker.revokeByClientId("FAKE-MixedCase", "  ");
+        verify(authDao).revokeByClientId("FAKE-MixedCase", "LIFECYCLE_REVOKED", T0);
         String longReason = "R".repeat(70);
         realRevoker.revokeByClientId("FAKE-MixedCase", longReason);
         verify(authDao).revokeByClientId("FAKE-MixedCase", "R".repeat(64), T0);

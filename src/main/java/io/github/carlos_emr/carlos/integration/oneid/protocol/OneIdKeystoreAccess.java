@@ -63,6 +63,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 
 /**
@@ -81,7 +82,6 @@ public class OneIdKeystoreAccess {
     private static final Logger logger = MiscUtils.getLogger();
     private static final Duration PUBLIC_JWKS_CACHE_TTL = Duration.ofSeconds(20);
     private static final Duration KEYSTORE_MATERIAL_CACHE_TTL = Duration.ofMinutes(5);
-    private static final String PUBLIC_JWKS_CACHE_KEY = "active";
 
     private final OneIdDeploymentTrustRoots trustRoots;
     private final Clock clock;
@@ -103,7 +103,8 @@ public class OneIdKeystoreAccess {
             long fileSize) {
     }
 
-    private final Cache<String, CachedPublicJwksSnapshot> publicJwksCache = Caffeine.newBuilder()
+    private final AtomicLong publicJwksGeneration = new AtomicLong();
+    private final Cache<Long, CachedPublicJwksSnapshot> publicJwksCache = Caffeine.newBuilder()
             .expireAfterWrite(PUBLIC_JWKS_CACHE_TTL)
             .maximumSize(4)
             .build();
@@ -208,7 +209,8 @@ public class OneIdKeystoreAccess {
      * instances (called upon admin profile save, activation, mode update, or keystore install).
      */
     public void invalidateCachedMaterials() {
-        publicJwksCache.invalidateAll();
+        // A load already in progress can only populate the previous generation.
+        publicJwksGeneration.incrementAndGet();
         decryptionKeyCache.invalidateAll();
         mtlsSslContextCache.invalidateAll();
     }
@@ -217,19 +219,20 @@ public class OneIdKeystoreAccess {
      * Returns the cached serialized public client JWKS JSON for {@code GET/HEAD /oneId/jwks}
      * without hitting the database or PKCS#12 keystore on warm cache hits, while refreshing
      * automatically after {@link #PUBLIC_JWKS_CACHE_TTL}, on file mtime/size change, or on explicit
-     * invalidation.
+     * invalidation. Other nodes can reuse a snapshot for 20 seconds after loading it.
      *
      * @param loader OneIdProfileRuntimeLoader active profile loader
      * @return Optional&lt;String&gt; serialized JWK Set JSON when active and publishing is enabled
      */
     public Optional<String> getOrLoadPublishedJwksJson(OneIdProfileRuntimeLoader loader) {
-        CachedPublicJwksSnapshot cached = publicJwksCache.getIfPresent(PUBLIC_JWKS_CACHE_KEY);
+        long generation = publicJwksGeneration.get();
+        CachedPublicJwksSnapshot cached = publicJwksCache.getIfPresent(generation);
         if (cached != null && isFileMetadataUnchanged(cached.keystorePath(), cached.fileLastModifiedMillis(), cached.fileSize())) {
             return cached.published() ? Optional.of(cached.jwksJson()) : Optional.empty();
         }
         Optional<OneIdProfileRuntimeLoader.LoadedProfile> loadedOpt = loader.loadActiveProfile();
         if (loadedOpt.isEmpty() || !loadedOpt.get().profile().isPublishClientJwks()) {
-            publicJwksCache.put(PUBLIC_JWKS_CACHE_KEY, new CachedPublicJwksSnapshot(false, "", null, -1L, -1L));
+            publicJwksCache.put(generation, new CachedPublicJwksSnapshot(false, "", null, -1L, -1L));
             return Optional.empty();
         }
         OneIdRegistrationProfile profile = loadedOpt.get().profile();
@@ -242,7 +245,7 @@ public class OneIdKeystoreAccess {
             JWKSet publicJwks = buildPublicSigningJwkSet(
                     ks, profile.getActiveSigningKeyAlias(), profile.getPreviousPublicKeyAliases());
             String body = publicJwks.toString(true);
-            publicJwksCache.put(PUBLIC_JWKS_CACHE_KEY,
+            publicJwksCache.put(generation,
                     new CachedPublicJwksSnapshot(true, body, profile.getSigningKeystorePath(), meta[0], meta[1]));
             return Optional.of(body);
         } finally {

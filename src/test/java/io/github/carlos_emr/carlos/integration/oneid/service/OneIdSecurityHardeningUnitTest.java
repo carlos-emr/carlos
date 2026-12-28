@@ -299,9 +299,7 @@ class OneIdSecurityHardeningUnitTest {
 
     // ---- OneIdKeystoreAccess caching & invalidation ----
 
-    @Test
-    @DisplayName("should cache public JWKS, decryption keys, and mTLS SSLContext and reload after invalidation")
-    void shouldCacheKeystoreMaterials_andReloadAfterInvalidation(@TempDir Path tempDir) throws Exception {
+    private static OneIdKeystoreAccess testKeystoreAccess(Path tempDir) throws Exception {
         Path p12 = tempDir.resolve("oneid-test.p12");
         Process proc = new ProcessBuilder(
                 "keytool", "-genkeypair", "-alias", "k1",
@@ -318,8 +316,41 @@ class OneIdSecurityHardeningUnitTest {
 
         OneIdDeploymentTrustRoots roots = mock(OneIdDeploymentTrustRoots.class);
         when(roots.resolveValidatedKeystoreFile("oneid-test.p12")).thenReturn(p12.toFile());
-        OneIdKeystoreAccess ksAccess = new OneIdKeystoreAccess(roots, Clock.systemUTC());
+        return new OneIdKeystoreAccess(roots, Clock.systemUTC());
+    }
 
+    @Test
+    @DisplayName("should discard an in-flight JWKS snapshot when the administrator stops publication")
+    void shouldReloadPublishedJwks_whenPublicationChangesDuringLoad(@TempDir Path tempDir) throws Exception {
+        OneIdKeystoreAccess ksAccess = testKeystoreAccess(tempDir);
+        OneIdProfileConfig cfg = activeConfig();
+        OneIdRegistrationProfile active = OneIdRegistrationProfile.defaultDraft(DEPLOY, OneIdEnvironment.PST);
+        active.setPublishClientJwks(true);
+        active.setSigningKeystorePath("oneid-test.p12");
+        active.setActiveSigningKeyAlias("k1");
+        OneIdRegistrationProfile updated = OneIdRegistrationProfile.defaultDraft(DEPLOY, OneIdEnvironment.PST);
+        updated.setPublishClientJwks(false);
+
+        OneIdProfileRuntimeLoader loader = mock(OneIdProfileRuntimeLoader.class);
+        when(loader.loadActiveProfile())
+                .thenReturn(Optional.of(new OneIdProfileRuntimeLoader.LoadedProfile(cfg, active)))
+                .thenReturn(Optional.of(new OneIdProfileRuntimeLoader.LoadedProfile(cfg, updated)));
+        when(loader.decryptSecrets(cfg)).thenAnswer(invocation -> {
+            // Simulate the admin commit after reading the old profile but before caching its JWKS.
+            ksAccess.invalidateCachedMaterials();
+            return new OneIdProfileRuntimeLoader.ProfileSecrets("changeit-test", null, null, null, null, null, null);
+        });
+
+        assertThat(ksAccess.getOrLoadPublishedJwksJson(loader)).isPresent();
+        assertThat(ksAccess.getOrLoadPublishedJwksJson(loader)).isEmpty();
+        assertThat(ksAccess.getOrLoadPublishedJwksJson(loader)).isEmpty();
+        verify(loader, times(2)).loadActiveProfile();
+    }
+
+    @Test
+    @DisplayName("should cache public JWKS, decryption keys, and mTLS SSLContext and reload after invalidation")
+    void shouldCacheKeystoreMaterials_andReloadAfterInvalidation(@TempDir Path tempDir) throws Exception {
+        OneIdKeystoreAccess ksAccess = testKeystoreAccess(tempDir);
         OneIdProfileConfig cfg = activeConfig();
         OneIdRegistrationProfile profile = OneIdRegistrationProfile.defaultDraft(DEPLOY, OneIdEnvironment.PST);
         profile.setPublishClientJwks(true);

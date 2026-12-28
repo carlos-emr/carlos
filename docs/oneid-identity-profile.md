@@ -177,6 +177,8 @@ All of this is on the ONE ID settings page (`admin/oneId/settings`, needs `_admi
 2. Enter the new alias as **Active Signing Key Alias** and the former one under **Earlier signing keys that stay published**, one alias per line and at most four. Save, validate and activate the draft. Activation ends the ONE ID connections that are open.
 3. Once sign-ins work with the new key, empty that field, save, validate and activate again, and delete the former key from the file.
 
+After activation, check that every CARLOS node publishes the new key. The node handling the change refreshes its local key set after commit. Other nodes may cache the previous set for up to 20 seconds. The public response also allows downstream caches to retain a key set for five minutes. Confirm ONE ID has refreshed its copy before retiring the former key.
+
 If Ontario Health holds a copy of the public key instead of reading `/oneId/jwks`, send them the new one and wait for their confirmation before step 2.
 
 **Changing the decryption key.** Only for a clinic whose sign-in answers Ontario Health encrypts (`jweMode=REQUIRED`). The steps are the same, with **Active Decryption Key Alias** and **Earlier decryption keys**; `/oneId/jwks` publishes signing keys only, so Ontario Health has to be given the new public key. An earlier decryption key whose certificate has expired is passed over and does not stop a sign-in. An earlier key that is no longer in the file does stop it, so take its alias out of the field before you delete the key.
