@@ -333,7 +333,9 @@ abstract class EbsSoapClient<F extends Exception> implements java.io.Closeable {
         private void sign(SOAPMessage message) throws WSSecurityException, SOAPException {
             // HCV distinguishes missing local settings (Server) from a configured but unknown alias (Client).
             String alias = config.getKeystoreUser();
-            if (alias == null || alias.isEmpty() || config.getUserNameTokenPassword() == null) {
+            if (alias == null || alias.isEmpty()
+                    || config.getUserNameTokenUser() == null || config.getUserNameTokenPassword() == null
+                    || config.getConformanceKey() == null || config.getAuditId() == null || config.getServiceId() == null) {
                 throw securityFault("Server");
             }
             var envelope = message.getSOAPPart().getEnvelope();

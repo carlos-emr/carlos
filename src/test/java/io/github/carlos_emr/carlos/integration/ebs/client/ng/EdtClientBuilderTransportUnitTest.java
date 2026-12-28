@@ -271,7 +271,9 @@ class EdtClientBuilderTransportUnitTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"unknown-alias, Client", "absent-alias, Server", "empty-alias, Server", "absent-token-password, Server",
+    @CsvSource({"unknown-alias, Client", "absent-alias, Server", "empty-alias, Server",
+            "absent-token-user, Server", "absent-token-password, Server", "absent-service-id, Server",
+            "absent-conformance-key, Server", "absent-audit-id, Server",
             "missing-properties, Client", "malformed-properties, Server",
             "missing-store, Client", "malformed-store, Client", "wrong-password, Client", "encrypted-setting, Client"})
     void shouldReturnHcvFault_whenSigningConfigurationIsUnusable(String scenario, String faultCode) throws Exception {
@@ -305,7 +307,11 @@ class EdtClientBuilderTransportUnitTest {
             case "unknown-alias" -> config.setKeystoreUser("missing-fixture-alias");
             case "absent-alias" -> config.setKeystoreUser(null);
             case "empty-alias" -> config.setKeystoreUser("");
+            case "absent-token-user" -> config.setUserNameTokenUser(null);
             case "absent-token-password" -> config.setUserNameTokenPassword(null);
+            case "absent-service-id" -> config.setServiceId(null);
+            case "absent-conformance-key" -> config.setConformanceKey(null);
+            case "absent-audit-id" -> config.setAuditId(null);
             case "missing-properties" -> { return file; }
             case "malformed-properties" -> { return Files.writeString(file, "key=\\uZZZZ"); }
             case "missing-store", "malformed-store" -> {
