@@ -165,3 +165,26 @@ test('editing an indication clears only that card’s submitted ICD-9 code', () 
         assert.equal(fields['#codeTxt_34'].val(), '34');
     }
 });
+
+test('a modified catalogue form stays on the original card when a custom product cannot retain it', () => {
+    const original = fieldset(false, false);
+    const choice = original.fields.drugForm_1;
+    choice.options[0].defaultSelected = true;
+    choice.value = 'capsule';
+    let focused = false;
+    let notice;
+    choice.focus = () => { focused = true; };
+    const context = {
+        document: {getElementById: id => id === original.id ? original : original.fields[id]},
+        jsMsg: {customFormConflict: 'Restore the original form'},
+        alert(text) { notice = text; },
+        stageCards() { assert.fail('must not replace the original draft'); },
+        confirm() { assert.fail('must resolve the conflict before conversion'); }
+    };
+    vm.runInNewContext(rename, context);
+    context.changeDrugName('1', 'Original');
+    assert.equal(notice, context.jsMsg.customFormConflict);
+    assert.ok(focused && original.isConnected);
+    assert.equal(choice.value, 'capsule');
+    assert.equal(original.fields.drugName_1.value, 'Original');
+});
