@@ -56,10 +56,8 @@
  *      script resolve to absolute URLs on the real origin under the app's
  *      context path. This is what the deleted <base> was (incorrectly) there to
  *      do, so it is the regression that a careless revert would cause.
- *   4. THE PAGE STILL WORKS. The errormsg is rendered and HTML-encoded, so a
- *      future "just delete the whole head" fix cannot pass by serving a blank
- *      or broken page. loginfailed.jsp's only dynamic output is errormsg, and
- *      it is reachable unauthenticated, so its encoding is worth pinning here.
+ *   4. THE PAGE STILL WORKS. An allowed errorCode displays the localized
+ *      message. The retired errormsg query parameter alone displays no alert.
  *
  * WHY RAW http/https AND NOT page.request FOR ASSERTION 1. Host is a forbidden
  * header for the browser's own fetch stack, and Playwright's APIRequestContext
@@ -109,6 +107,7 @@ const legacyHarness=require('./lib/legacy-check');
 const http = require('node:http');
 const https = require('node:https');
 const { chromium } = require('playwright');
+const { bundleMessage } = require('./lib/throwaway-login-fixture');
 const {
   appUrl,
   assert,
@@ -131,9 +130,10 @@ const config = {
 // appears in a served page it can only have come from the request's Host header.
 const SPOOFED_HOST = 'carlos-host-header-probe.invalid';
 
-// Distinctive enough that finding it in the body proves the page rendered the
-// message we supplied, and carries markup so the encoding assertion is real.
-const ERROR_MESSAGE = 'Probe <b>message</b> for host header check';
+const ERROR_CODE = 'login.errorAccountLocked';
+const ERROR_MESSAGE = bundleMessage(ERROR_CODE,
+  'Oops! Your account is now locked due to incorrect password attempts.');
+const LEGACY_MESSAGE = 'Unlisted login failure message';
 
 // This check's subject is what the packaged front door actually SERVES: nginx is in
 // scope precisely because a rewrite there could re-introduce a <base href> the
@@ -272,7 +272,7 @@ legacyHarness.runLegacyCheck('login-failure-host-header',async({cancellation})=>
   try {
     cancellation?.throwIfCancelled();
     const target = new URL(appUrl(config.baseUrl, '/loginfailed'));
-    target.searchParams.set('errormsg', ERROR_MESSAGE);
+    target.searchParams.set('errorCode', ERROR_CODE);
     const pathname = target.pathname;
     const search = target.search;
     const honestHost = config.baseUrl.port
@@ -349,13 +349,14 @@ legacyHarness.runLegacyCheck('login-failure-host-header',async({cancellation})=>
     }
 
     // --- 2-4: what a real browser parses -----------------------------------------
-    const context = await browser.newContext({ ignoreHTTPSErrors: isLoopbackTarget() });
+    const context = await browser.newContext({ ignoreHTTPSErrors: isLoopbackTarget(), locale: 'en-US' });
     cancellation?.throwIfCancelled();
     const page = await context.newPage();
     cancellation?.throwIfCancelled();
     wirePage(page, 'loginfailed', recorder);
     // nosemgrep: javascript.playwright.security.audit.playwright-goto-injection.playwright-goto-injection -- appUrl rejects non-root-relative paths and validateBaseUrl restricts hosts to loopback by default
-    await page.goto(target.toString(), { waitUntil: 'domcontentloaded', timeout: 30000 });
+    const openFailurePage = () => page.goto(target.toString(), { waitUntil: 'domcontentloaded', timeout: 30000 });
+    await openFailurePage();
     cancellation?.throwIfCancelled();
 
     const baseElementCount = await page.locator('base').count();
@@ -398,22 +399,25 @@ legacyHarness.runLegacyCheck('login-failure-host-header',async({cancellation})=>
       );
     }
 
-    // --- 4: the page still renders its message, encoded --------------------------
-    const bodyText = await page.locator('body').innerText();
+    // --- 4: only the allowlisted code produces an alert -------------------------
+    const alert = page.locator('.login-error[role="alert"]');
+    const message = await alert.innerText();
     cancellation?.throwIfCancelled();
     assert(
-      bodyText.includes(ERROR_MESSAGE),
-      `The failed-login page did not render the errormsg it was given. Body text was: ${bodyText}`,
+      message.trim() === ERROR_MESSAGE,
+      `Expected the localized message for ${ERROR_CODE}, got ${JSON.stringify(message)}`,
     );
-    assert(
-      (await page.locator('body b').count()) === 0,
-      'The errormsg rendered as live markup on the failed-login page: the <b> in the probe message '
-        + 'became a real element. carlos:encode is no longer encoding this value, which is a stored '
-        + 'reflected-XSS sink on a pre-authentication page.',
-    );
+    await screenshot(page, config.screenshotDir, 'login-failure-host-header');
     cancellation?.throwIfCancelled();
 
-    await screenshot(page, config.screenshotDir, 'login-failure-host-header');
+    target.searchParams.delete('errorCode');
+    target.searchParams.set('errormsg', LEGACY_MESSAGE);
+    const legacy = await openFailurePage();
+    cancellation?.throwIfCancelled();
+    assert(legacy?.status() === 200 && await page.locator('.login-card-title').isVisible(),
+      'The failed-login page did not render for the legacy query parameter.');
+    assert(await alert.count() === 0 && !(await page.locator('body').innerText()).includes(LEGACY_MESSAGE),
+      'The failed-login page displayed a message from the retired errormsg query parameter.');
     cancellation?.throwIfCancelled();
     await page.close();
     cancellation?.throwIfCancelled();
@@ -427,7 +431,7 @@ legacyHarness.runLegacyCheck('login-failure-host-header',async({cancellation})=>
       + 'Host'
       + (spoofRejectedAtFrontDoor ? ' (front door rejected the spoofed Host)' : '')
       + ', emits no <base> element, keeps favicon and global.js anchored to the servlet context '
-      + 'path, and still renders its error message HTML-encoded'
+      + 'path, displays the localized error, and ignores the retired errormsg query parameter'
       + (frontDoorObserved
         ? ' -- through the packaged nginx front door, so a front-door rewrite was in scope'
         : ' -- against bare Tomcat, so the front-door layer was NOT covered (see the warning above)'),

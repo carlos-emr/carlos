@@ -388,13 +388,12 @@ org.owasp.csrfguard.unprotected.IconFiles=*.ico
 Login, logout, SOAP/REST web service endpoints, and static icon files are excluded from
 CSRF validation. SOAP/REST endpoints use their own authentication (OAuth 1.0a).
 
-`/oneId/login`, the ONE ID button of the login page, **is** protected. Its token belongs to an
-anonymous session that the login page opens and that ends after five idle minutes
-(`OneIdLoginPageBootstrap`), while a login page may stand open for hours. When that session is gone,
-`CarlosCsrfGuardFilter` still refuses the request, but answers with a `303` to
-`/index?login=oneIdExpired`: a fresh login page that tells the user to press the button again. It does
-so only for a request that the browser marks as CARLOS's own (`Sec-Fetch-Site: same-origin`). A wrong
-token in a live session, and a request from anywhere else, get the `403`.
+`POST /oneId/login` uses its own CSRF protection. `OneIdLoginPageBootstrap` puts a signed
+`oneIdLaunchToken` in the login form without opening an anonymous session. The token is valid
+for 15 minutes. `OneIdLogin2Action` checks the browser's origin information and verifies the token
+using the shared ONE ID keyring. A same-origin submission with an expired token receives a
+`303` redirect to `/index?login=oneIdExpired`, where the user can start again. Missing or invalid
+tokens and failed origin checks receive `403`.
 
 ---
 
