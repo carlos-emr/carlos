@@ -27,6 +27,8 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
+import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData;
+import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData.ListingVersions;
 import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData.IncompleteCmlVersionChainException;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
@@ -34,6 +36,8 @@ import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.mds.data.CategoryData;
 import io.github.carlos_emr.carlos.mds.data.PatientInfo;
+import io.github.carlos_emr.carlos.utility.LogSafe;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import java.text.SimpleDateFormat;
@@ -46,6 +50,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.apache.logging.log4j.Logger;
 import org.springframework.stereotype.Service;
 
 /**
@@ -62,6 +67,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class InboxViewModelAssembler {
 
+    private static final Logger logger = MiscUtils.getLogger();
     private static final String DEFAULT_DATE_SEARCH_TYPE = "serviceObservation";
     private static final String RECEIVED_CREATED_DATE_SEARCH_TYPE = "receivedCreated";
 
@@ -369,8 +375,9 @@ public class InboxViewModelAssembler {
                 if (readIds != null) {
                     readByType.put(entry.getKey(), readIds);
                 }
-            } catch (RuntimeException ignored) {
-                // Leave this type absent so its rows use the single-item lookup.
+            } catch (RuntimeException failure) {
+                logger.warn("Unable to preload inbox read status, retrying per item: {}",
+                        LogSafe.exceptionTrace(failure));
             }
         }
         return readByType;
@@ -392,6 +399,7 @@ public class InboxViewModelAssembler {
 
     private void preloadAckCountsForType(String type, List<LabResultData> rows) {
         Set<Integer> ids = new LinkedHashSet<>();
+        ListingVersions hl7Versions = preloadHl7Versions(type, rows);
         Map<LabResultData, List<Integer>> versions = new IdentityHashMap<>();
         CommonLabResultData labs = null;
         for (LabResultData row : rows) {
@@ -406,11 +414,14 @@ public class InboxViewModelAssembler {
                 if (row.isHRM() || row.isDocument()) {
                     row.setMultipleAckCount(-1);
                 } else {
-                    if (labs == null) {
-                        labs = new CommonLabResultData();
+                    List<Integer> chain = hl7Versions.ordinaryIds(id);
+                    if (chain == null) {
+                        if (labs == null) labs = new CommonLabResultData();
+                        chain = versionIds(row, labs, hl7Versions, id);
                     }
-                    List<Integer> chain = versionIds(row, labs);
-                    if (!chain.isEmpty()) {
+                    if (chain.size() == 1) {
+                        row.setMultipleAckCount(-1);
+                    } else if (!chain.isEmpty()) {
                         versions.put(row, chain);
                         ids.addAll(chain);
                     }
@@ -431,9 +442,24 @@ public class InboxViewModelAssembler {
                 chain.stream().mapToInt(id -> counts.getOrDefault(id, 0)).sum()));
     }
 
-    private static List<Integer> versionIds(LabResultData row, CommonLabResultData labs) {
+    private static ListingVersions preloadHl7Versions(String type, List<LabResultData> rows) {
+        if (!LabResultData.HL7TEXT.equals(type)) return ListingVersions.EMPTY;
+        Set<Integer> ids = new LinkedHashSet<>();
+        for (LabResultData row : rows) {
+            if (row.hasPreloadedMultipleAckCount()) continue;
+            Integer id = parseIntOrNull(row.getSegmentID());
+            if (id != null) ids.add(id);
+        }
+        return Hl7textResultsData.preloadListingVersions(ids);
+    }
+
+    private static List<Integer> versionIds(LabResultData row, CommonLabResultData labs,
+                                            ListingVersions hl7Versions, int reportId) {
         try {
-            String matching = labs.getMatchingLabs(row.getSegmentID(), row.getLabType());
+            String matching = hl7Versions.specializedHistory(reportId);
+            if (matching == null) {
+                matching = labs.getMatchingLabs(row.getSegmentID(), row.getLabType());
+            }
             if (matching == null) {
                 return List.of();
             }
@@ -470,7 +496,9 @@ public class InboxViewModelAssembler {
             }
             ProviderLabRoutingDao dao = SpringUtils.getBean(ProviderLabRoutingDao.class);
             return dao == null ? null : dao.countByLabNosAndTypeAndStatus(ids, type, "A");
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException failure) {
+            logger.warn("Unable to preload inbox acknowledgement counts, retrying per item: {}",
+                    LogSafe.exceptionTrace(failure));
             return null;
         }
     }

@@ -23,6 +23,10 @@ package io.github.carlos_emr.carlos.commn.dao;
 
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.commn.model.ScheduleDate;
+import io.github.carlos_emr.carlos.commn.model.ScheduleTemplate;
+import io.github.carlos_emr.carlos.commn.model.ScheduleTemplatePrimaryKey;
+import io.github.carlos_emr.carlos.schedule.workspace.ScheduleWallClock;
+import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -55,6 +59,66 @@ public class ScheduleDateDaoIntegrationTest extends CarlosTestBase {
 
     @Autowired
     private ScheduleDateDao scheduleDateDao;
+
+    @jakarta.persistence.PersistenceContext
+    private jakarta.persistence.EntityManager entityManager;
+
+    @Test
+    void shouldProjectOnlyActiveTemplateMatchesInOneQuery_whenLoadingSeveralProvidersAndDays() {
+        Date first = createDate(2026, Calendar.APRIL, 5);
+        Date last = createDate(2026, Calendar.APRIL, 6);
+        for (String owner : List.of("Public", "111111")) {
+            ScheduleTemplate template = new ScheduleTemplate();
+            template.setId(new ScheduleTemplatePrimaryKey(owner, "Q7545"));
+            template.setTimecode(owner.equals("Public") ? "A" : "B");
+            entityManager.persist(template);
+        }
+        createScheduleDate("111111", first, 'a', "Q7545");
+        createScheduleDate("111111", last, 'b', "Q7545").setStatus('I');
+        createScheduleDate("222222", last, 'c', "Q7545");
+        createScheduleDate("333333", last, 'c', "Q7545");
+        createScheduleDate("222222", createDate(2026, Calendar.APRIL, 7), 'c', "Q7545");
+        entityManager.flush();
+        entityManager.clear();
+
+        var stats = entityManager.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();
+        boolean enabled = stats.isStatisticsEnabled();
+        stats.setStatisticsEnabled(true);
+        try {
+            long before = stats.getPrepareStatementCount();
+            long entities = stats.getEntityLoadCount();
+            assertThat(scheduleDateDao.findTemplateTimecodes(first, last, List.of("111111", "222222")))
+                    .extracting(ScheduleDateDao.TemplateTimecode::providerNo, row -> ScheduleWallClock.localDate(row.date()),
+                            ScheduleDateDao.TemplateTimecode::timecode)
+                    .containsExactlyInAnyOrder(
+                            tuple("111111", ScheduleWallClock.localDate(first), "A"),
+                            tuple("111111", ScheduleWallClock.localDate(first), "B"),
+                            tuple("222222", ScheduleWallClock.localDate(last), "A"));
+            assertThat(scheduleDateDao.findTemplateTimecodes(first, last, List.of())).isEmpty();
+            assertThat(stats.getPrepareStatementCount() - before).isEqualTo(1);
+            assertThat(stats.getEntityLoadCount()).isEqualTo(entities);
+        } finally {
+            stats.setStatisticsEnabled(enabled);
+        }
+    }
+
+    @Test
+    void shouldUseTheNewestHighestPriorityOverride_whenCheckingAvailability() {
+        Date day = createDate(2026, Calendar.APRIL, 5);
+        createScheduleDate("111111", day, 'a', "09:00");
+        createScheduleDate("111111", day, 'c', "13:00").setAvailable('0');
+        createScheduleDate("111111", day, 'b', "15:00");
+        createScheduleDate("222222", day, 'b', "09:00").setAvailable('0');
+        createScheduleDate("222222", day, 'b', "13:00");
+        createScheduleDate("222222", day, 'c', "17:00").setStatus('I');
+        createScheduleDate("333333", day, 'a', "09:00");
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(scheduleDateDao.findAvailableDays(day, day, List.of("111111", "222222")))
+                .extracting(ScheduleDateDao.AvailableDay::providerNo).containsExactly("222222");
+        assertThat(scheduleDateDao.findAvailableDays(day, day, List.of())).isEmpty();
+    }
 
     private Date createDate(int year, int month, int day) {
         Calendar cal = Calendar.getInstance();

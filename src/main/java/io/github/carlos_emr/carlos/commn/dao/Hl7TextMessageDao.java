@@ -32,8 +32,10 @@
 
 package io.github.carlos_emr.carlos.commn.dao;
 
+import java.util.Collection;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
 
@@ -55,4 +57,10 @@ public interface Hl7TextMessageDao extends AbstractDao<Hl7TextMessage>, CdsExpor
      * @return String message type (e.g. {@code "CML"}, {@code "CLS"}, {@code "GDML"}), or {@code null}
      */
     String findTypeById(Integer id);
+
+    /**
+     * @param ids selected HL7 message ids
+     * @return stored types keyed by id, omitting missing rows and never loading message payloads
+     */
+    Map<Integer, String> findTypesByIds(Collection<Integer> ids);
 }

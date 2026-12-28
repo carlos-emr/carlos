@@ -130,8 +130,8 @@ public class HRMDocumentDao extends AbstractDaoImpl<HRMDocument> {
     }
 
     /**
-     * Batch-loads {@link HRMDocument} entities for the given primary keys, chunked to avoid
-     * oversized {@code IN} clauses.
+     * Batch-loads report metadata and the subclasses used for chart display. Patient and
+     * provider links are read separately by the list callers and may remain uninitialized.
      *
      * @param ids java.util.Collection of HRM document primary keys
      * @return List of matching {@link HRMDocument} rows ordered by {@code id ASC}
@@ -140,16 +140,20 @@ public class HRMDocumentDao extends AbstractDaoImpl<HRMDocument> {
         if (ids == null || ids.isEmpty()) {
             return Collections.emptyList();
         }
-        List<Integer> distinctIds = ids.stream().filter(java.util.Objects::nonNull).distinct().toList();
+        List<Integer> distinctIds = ids.stream().filter(java.util.Objects::nonNull).distinct().sorted().toList();
         if (distinctIds.isEmpty()) {
             return Collections.emptyList();
         }
+        // Restrict this query's eager associations to avoid per-document routing queries.
+        var displayGraph = entityManager.createEntityGraph(HRMDocument.class);
+        displayGraph.addAttributeNodes("accompanyingSubClasses");
         List<HRMDocument> results = new java.util.ArrayList<>();
         final int batchSize = 500;
         for (int start = 0; start < distinctIds.size(); start += batchSize) {
             List<Integer> batch = distinctIds.subList(start, Math.min(start + batchSize, distinctIds.size()));
             TypedQuery<HRMDocument> query = entityManager.createQuery(
                     "SELECT d FROM HRMDocument d WHERE d.id IN :ids ORDER BY d.id ASC", HRMDocument.class);
+            query.setHint("jakarta.persistence.fetchgraph", displayGraph);
             query.setParameter("ids", batch);
             results.addAll(query.getResultList());
         }

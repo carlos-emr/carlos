@@ -810,6 +810,8 @@ class CommonLabResultDataAcknowledgeUnitTest extends CarlosUnitTestBase {
         LabResultData second = visibleLab("HL7", 42);
         var failure = mock(Hl7textResultsData.IncompleteCmlVersionChainException.class);
         try (var hl7 = mockStatic(Hl7textResultsData.class)) {
+            hl7.when(() -> Hl7textResultsData.preloadListingVersions(java.util.Set.of(41, 42)))
+                    .thenReturn(Hl7textResultsData.ListingVersions.EMPTY);
             hl7.when(() -> Hl7textResultsData.getMatchingLabs("41")).thenThrow(failure);
             hl7.when(() -> Hl7textResultsData.getMatchingLabs("42")).thenThrow(failure);
             assertThat(CommonLabResultData.latestVisibleVersions(List.of(first, second)))

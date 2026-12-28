@@ -30,7 +30,9 @@ import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.PMmodule.utility.ProgramAccessCache;
 import io.github.carlos_emr.carlos.PMmodule.utility.RoleCache;
 import io.github.carlos_emr.carlos.casemgmt.dao.RoleProgramAccessDAO;
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
+import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.commn.dao.CaisiAccessTypeDao;
 import io.github.carlos_emr.carlos.daos.security.SecroleDao;
 import io.github.carlos_emr.carlos.model.security.Secrole;
@@ -51,6 +53,8 @@ import org.mockito.MockedStatic;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -152,6 +156,36 @@ class CaseManagementNoteRoleFilterUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldDenyCrossRoleAccess_whenNeitherTheProgramNorDefaultGrantsIt() {
         assertThat(manager.filterNotes(null, "999998", List.of(note("8")), "100")).isEmpty();
+    }
+
+    @Test
+    void shouldReuseRoleDecisionOnlyWithinOneCall_whenManyNotesShareAReporterRole() {
+        var notes = List.of(note("8"), note("8"), note("8"));
+        when(defaults.hasAccess("read nurse notes", 7L)).thenReturn(false, true);
+
+        assertThat(manager.filterNotes(null, "999998", notes, "100")).isEmpty();
+        verify(defaults).hasAccess("read nurse notes", 7L);
+        assertThat(manager.filterNotes(null, "999998", notes, "100")).containsExactlyElementsOf(notes);
+        verify(defaults, times(2)).hasAccess("read nurse notes", 7L);
+    }
+
+    @Test
+    void shouldKeepReadAndWriteDecisionsSeparate_whenIssuesShareARole() {
+        ProgramAccessDAO program = mock(ProgramAccessDAO.class);
+        manager.setProgramAccessDAO(program);
+        when(program.getAccessListByProgramId(100L)).thenReturn(List.of());
+        when(defaults.hasAccess("read nurse issues", 7L)).thenReturn(true);
+        Issue issue = new Issue();
+        issue.setRole("nurse");
+        var first = new CaseManagementIssue();
+        first.setIssue(issue);
+        var second = new CaseManagementIssue();
+        second.setIssue(issue);
+        var issues = List.of(first, second);
+
+        assertThat(manager.filterIssues(null, "999998", issues, "100")).containsExactlyElementsOf(issues);
+        verify(defaults).hasAccess("write nurse issues", 7L);
+        verify(defaults).hasAccess("read nurse issues", 7L);
     }
 
     private static Secrole role(long id, String name) {

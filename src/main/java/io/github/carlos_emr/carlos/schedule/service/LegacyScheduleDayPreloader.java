@@ -7,21 +7,27 @@ package io.github.carlos_emr.carlos.schedule.service;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
-import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.TreeMap;
+import java.util.function.BiConsumer;
+import java.util.function.Function;
 
 import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.appointment.service.ScheduleTemplateLoader;
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
@@ -31,7 +37,8 @@ import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicCust;
-import io.github.carlos_emr.carlos.commn.model.ScheduleDate;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.model.ScheduleTemplate;
 import io.github.carlos_emr.carlos.commn.model.Tickler;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.managers.PreventionManager;
@@ -46,10 +53,9 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
  * prevention warnings, and optional MRP colours for the legacy provider day/week schedule JSP
  * ({@code appointmentprovideradminday.jsp}).
  *
- * <p>Only columns that are actually visible (honouring {@code viewall=0} availability rules) and
- * only appointments that fall within the rendered day/time window and multisite scope are
- * preloaded. Hidden columns and non-overlapping overnight rows are never checked for patient
- * directives or queried for patient data.</p>
+ * <p>Load visits for visible dates (including overnight carry-ins) so the column headings can
+ * count visits outside the grid. Only visits in the rendered time window and multisite scope
+ * are checked for patient directives and queried for patient data.</p>
  *
  * @since 2026-12-25
  */
@@ -58,10 +64,6 @@ public class LegacyScheduleDayPreloader {
 
     private static final Logger LOGGER = MiscUtils.getLogger();
     private static final int BATCH_SIZE = DemographicDao.MAX_SEARCH_RESULT_SIZE;
-
-    private static final Comparator<ScheduleDate> SCHEDULE_DATE_PRECEDENCE = Comparator
-            .comparing(ScheduleDate::getPriority)
-            .thenComparing(ScheduleDate::getId, Comparator.nullsFirst(Comparator.naturalOrder()));
 
     private final ScheduleDateDao scheduleDateDao;
     private final OscarAppointmentDao appointmentDao;
@@ -113,6 +115,8 @@ public class LegacyScheduleDayPreloader {
      * @param programId                 Integer optional program ID filter
      * @param startHour                 int first displayed schedule hour (inclusive)
      * @param endHour                   int last displayed schedule hour (inclusive)
+     * @param useTemplatePeriod         boolean whether the template determines the slot length
+     * @param everyMin                  int preferred slot length when template mode is off
      * @param multisites                boolean whether multisite mode is enabled
      * @param selectedSite              String active selected site name, or {@code null}
      * @param currentSiteMap            Map&lt;String, String&gt; sites offered to the current user
@@ -127,6 +131,8 @@ public class LegacyScheduleDayPreloader {
                                      Integer programId,
                                      int startHour,
                                      int endHour,
+                                     boolean useTemplatePeriod,
+                                     int everyMin,
                                      boolean multisites,
                                      String selectedSite,
                                      Map<String, String> currentSiteMap,
@@ -136,55 +142,43 @@ public class LegacyScheduleDayPreloader {
             return PreloadedSchedule.empty();
         }
 
-        Map<ColumnKey, ScheduleDate> scheduleDates = loadScheduleDates(candidateColumns);
+        Set<ColumnKey> available = hideUnavailableOthers ? loadAvailableDays(candidateColumns) : Set.of();
 
-        Set<ColumnKey> visibleColumns = new LinkedHashSet<>();
-        Set<String> visibleProviders = new LinkedHashSet<>();
-        LocalDate minVisibleDate = null;
-        LocalDate maxVisibleDate = null;
+        Map<ColumnKey, String> visible = new LinkedHashMap<>();
         for (ColumnRequest col : candidateColumns) {
             if (col.providerNo() == null || col.date() == null) {
                 continue;
             }
             ColumnKey key = col.key();
-            ScheduleDate sd = scheduleDates.get(key);
-            boolean hidden = hideUnavailableOthers
-                    && (sd == null || "0".equals(String.valueOf(sd.getAvailable())))
-                    && col.providerIndex() != meProviderIndex;
-            if (!hidden) {
-                visibleColumns.add(key);
-                visibleProviders.add(col.providerNo());
-                if (minVisibleDate == null || col.date().isBefore(minVisibleDate)) {
-                    minVisibleDate = col.date();
-                }
-                if (maxVisibleDate == null || col.date().isAfter(maxVisibleDate)) {
-                    maxVisibleDate = col.date();
-                }
+            if (!hideUnavailableOthers || col.providerIndex() == meProviderIndex || available.contains(key)) {
+                visible.putIfAbsent(key, col.providerNo());
             }
         }
 
-        if (visibleColumns.isEmpty() || minVisibleDate == null) {
-            return new PreloadedSchedule(scheduleDates, Map.of(), Set.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of());
+        if (visible.isEmpty()) {
+            return PreloadedSchedule.empty();
         }
 
-        List<Appointment> rangeAppointments = appointmentDao.findByProvidersAndDateRange(
-                visibleProviders,
-                ScheduleWallClock.date(minVisibleDate),
-                ScheduleWallClock.date(maxVisibleDate),
-                programId,
-                null);
-        Map<ColumnKey, List<Appointment>> appointmentsByColumn = bucketAppointments(rangeAppointments, visibleColumns);
+        List<String> providers = visible.values().stream().distinct().toList();
+        List<LocalDate> dates = visible.keySet().stream().map(ColumnKey::date).distinct().sorted().toList();
+        Map<ColumnKey, ColumnTemplate> templates = loadTemplates(visible, providers,
+                ScheduleWallClock.date(dates.getFirst()), ScheduleWallClock.date(dates.getLast()), useTemplatePeriod, everyMin);
+        Map<ColumnKey, List<Appointment>> appointmentsByColumn = loadAppointments(providers, dates, visible.keySet(), programId);
 
         int minMinute = startHour * 60;
-        int maxMinute = (endHour + 1) * 60 - 1;
         Set<Integer> displayedDemographicNos = new LinkedHashSet<>();
         boolean hasUnassignedDisplayed = false;
         LocalDate maxDisplayedDate = null;
 
-        for (ColumnKey colKey : visibleColumns) {
+        for (Map.Entry<ColumnKey, ColumnTemplate> column : templates.entrySet()) {
+            ColumnKey colKey = column.getKey();
+            int endMinute = column.getValue().endDrawnMinute(startHour, endHour);
+            if (endMinute <= minMinute) {
+                continue;
+            }
             List<Appointment> colAppts = appointmentsByColumn.getOrDefault(colKey, List.of());
             for (Appointment appt : colAppts) {
-                if (!isAppointmentDisplayed(appt, colKey.date(), minMinute, maxMinute, multisites, selectedSite, currentSiteMap)) {
+                if (!isAppointmentDisplayed(appt, colKey.date(), minMinute, endMinute, multisites, selectedSite, currentSiteMap)) {
                     continue;
                 }
                 if (maxDisplayedDate == null || colKey.date().isAfter(maxDisplayedDate)) {
@@ -209,13 +203,13 @@ public class LegacyScheduleDayPreloader {
                 loggedInInfo, readablePatients, hasUnassignedDisplayed, maxDisplayedDate);
         Map<Integer, Optional<String>> preventionWarnings = preventionWarningDisabled
                 ? Map.of()
-                : loadPreventionWarnings(demographics);
+                : loadPreventionWarnings(readablePatients, demographics);
         Map<String, String> doctorColors = loadDoctorColors
                 ? loadDoctorColors(demographics.values())
                 : Map.of();
 
         return new PreloadedSchedule(
-                scheduleDates,
+                Map.copyOf(templates),
                 appointmentsByColumn,
                 Set.copyOf(readablePatients),
                 demographics,
@@ -225,7 +219,7 @@ public class LegacyScheduleDayPreloader {
                 doctorColors);
     }
 
-    private Map<ColumnKey, ScheduleDate> loadScheduleDates(List<ColumnRequest> columns) {
+    private Set<ColumnKey> loadAvailableDays(List<ColumnRequest> columns) {
         Set<String> providerSet = new LinkedHashSet<>();
         LocalDate minDate = null;
         LocalDate maxDate = null;
@@ -243,67 +237,92 @@ public class LegacyScheduleDayPreloader {
             }
         }
         if (providerSet.isEmpty() || minDate == null) {
-            return Map.of();
+            return Set.of();
         }
         List<String> providers = new ArrayList<>(providerSet);
         Date start = ScheduleWallClock.date(minDate);
         Date end = ScheduleWallClock.date(maxDate);
-        Map<ColumnKey, ScheduleDate> byColumn = new HashMap<>();
-        for (int offset = 0; offset < providers.size(); offset += BATCH_SIZE) {
-            List<String> chunk = providers.subList(offset, Math.min(providers.size(), offset + BATCH_SIZE));
-            List<ScheduleDate> rows = scheduleDateDao.search_scheduledate_teamp(start, end, 'A', chunk);
-            if (rows == null) {
-                continue;
+        Set<ColumnKey> available = new LinkedHashSet<>();
+        forProviderRows(providers, ids -> scheduleDateDao.findAvailableDays(start, end, ids),
+                ScheduleDateDao.AvailableDay::providerNo,
+                (provider, row) -> available.add(new ColumnKey(provider, ScheduleWallClock.localDate(row.date()))));
+        return available;
+    }
+
+    private Map<ColumnKey, ColumnTemplate> loadTemplates(Map<ColumnKey, String> visible, List<String> providers,
+                                                         Date start, Date end, boolean useTemplatePeriod, int everyMin) {
+        Map<ColumnKey, String> timecodes = new HashMap<>();
+        Set<ColumnKey> ambiguous = new LinkedHashSet<>();
+        forProviderRows(providers, ids -> scheduleDateDao.findTemplateTimecodes(start, end, ids),
+                ScheduleDateDao.TemplateTimecode::providerNo, (provider, row) -> {
+            ColumnKey key = new ColumnKey(provider, ScheduleWallClock.localDate(row.date()));
+            if (!visible.containsKey(key)) {
+                return;
             }
-            for (ScheduleDate row : rows) {
-                LocalDate date = ScheduleWallClock.localDate(row.getDate());
-                if (date == null || row.getProviderNo() == null) {
-                    continue;
-                }
-                byColumn.merge(new ColumnKey(row.getProviderNo(), date), row,
-                        (kept, candidate) -> SCHEDULE_DATE_PRECEDENCE.compare(candidate, kept) > 0 ? candidate : kept);
+            if (timecodes.containsKey(key) && !Objects.equals(timecodes.get(key), row.timecode())) {
+                ambiguous.add(key);
             }
+            timecodes.put(key, row.timecode());
+        });
+
+        // The old query has no ORDER BY. A bulk query may return conflicting matches
+        // in a different order, so only those columns need the original last-row rule.
+        ScheduleTemplateLoader legacy = new ScheduleTemplateLoader(scheduleDateDao);
+        for (ColumnKey key : ambiguous) {
+            List<Object[]> rows = legacy.forColumn(visible.get(key), key.date().toString());
+            timecodes.put(key, rows.isEmpty() ? null : ((ScheduleTemplate) rows.getLast()[0]).getTimecode());
+        }
+        Map<ColumnKey, ColumnTemplate> templates = new LinkedHashMap<>();
+        for (ColumnKey key : visible.keySet()) {
+            templates.put(key, ColumnTemplate.forSchedule(timecodes.get(key), useTemplatePeriod, everyMin));
+        }
+        return templates;
+    }
+
+    private Map<ColumnKey, List<Appointment>> loadAppointments(List<String> providers, List<LocalDate> dates,
+                                                              Set<ColumnKey> visibleColumns, Integer programId) {
+        Map<ColumnKey, List<Appointment>> byColumn = new HashMap<>();
+        // A group day or an unbroken week takes one range. Each range already includes the
+        // preceding day's overnight visits, so a closed day between ranges needs no full read.
+        for (int first = 0; first < dates.size();) {
+            int last = first;
+            while (last + 1 < dates.size() && dates.get(last).plusDays(1).equals(dates.get(last + 1))) {
+                last++;
+            }
+            Date start = ScheduleWallClock.date(dates.get(first));
+            Date end = ScheduleWallClock.date(dates.get(last));
+            forProviderRows(providers, ids -> appointmentDao.findByProvidersAndDateRange(ids, start, end, programId, null),
+                    Appointment::getProviderNo, (provider, appt) -> bucketAppointment(byColumn, visibleColumns, provider, appt));
+            first = last + 1;
         }
         return byColumn;
     }
 
-    private static Map<ColumnKey, List<Appointment>> bucketAppointments(List<Appointment> rangeAppointments,
-                                                                        Set<ColumnKey> visibleColumns) {
-        Map<ColumnKey, List<Appointment>> byColumn = new HashMap<>();
-        if (rangeAppointments == null || rangeAppointments.isEmpty()) {
-            return byColumn;
+    private static void bucketAppointment(Map<ColumnKey, List<Appointment>> byColumn, Set<ColumnKey> visibleColumns,
+                                          String provider, Appointment appt) {
+        LocalDate visitDate = ScheduleWallClock.localDate(appt.getAppointmentDate());
+        if (visitDate == null) {
+            return;
         }
-        for (Appointment appt : rangeAppointments) {
-            if (appt == null || appt.getProviderNo() == null) {
-                continue;
-            }
-            LocalDate visitDate = ScheduleWallClock.localDate(appt.getAppointmentDate());
-            if (visitDate == null) {
-                continue;
-            }
-            LocalTime startTime = ScheduleWallClock.localTime(appt.getStartTime());
-            LocalTime endTime = ScheduleWallClock.localTime(appt.getEndTime());
+        LocalTime startTime = ScheduleWallClock.localTime(appt.getStartTime());
+        LocalTime endTime = ScheduleWallClock.localTime(appt.getEndTime());
 
-            ColumnKey sameDay = new ColumnKey(appt.getProviderNo(), visitDate);
-            if (visibleColumns.contains(sameDay)
-                    && ScheduleWallClock.occupied(visitDate, visitDate, startTime, endTime).isPresent()) {
-                byColumn.computeIfAbsent(sameDay, k -> new ArrayList<>()).add(appt);
-            }
-
-            LocalDate followingDay = visitDate.plusDays(1);
-            ColumnKey nextDay = new ColumnKey(appt.getProviderNo(), followingDay);
-            if (visibleColumns.contains(nextDay)
-                    && ScheduleWallClock.occupied(followingDay, visitDate, startTime, endTime).isPresent()) {
-                byColumn.computeIfAbsent(nextDay, k -> new ArrayList<>()).add(appt);
-            }
+        ColumnKey sameDay = new ColumnKey(provider, visitDate);
+        if (visibleColumns.contains(sameDay)) {
+            byColumn.computeIfAbsent(sameDay, k -> new ArrayList<>()).add(appt);
         }
-        return byColumn;
+        LocalDate followingDay = visitDate.plusDays(1);
+        ColumnKey nextDay = new ColumnKey(provider, followingDay);
+        if (visibleColumns.contains(nextDay)
+                && ScheduleWallClock.occupied(followingDay, visitDate, startTime, endTime).isPresent()) {
+            byColumn.computeIfAbsent(nextDay, k -> new ArrayList<>()).add(appt);
+        }
     }
 
     private static boolean isAppointmentDisplayed(Appointment appt,
                                                   LocalDate shownDate,
                                                   int minMinute,
-                                                  int maxMinute,
+                                                  int endMinute,
                                                   boolean multisites,
                                                   String selectedSite,
                                                   Map<String, String> currentSiteMap) {
@@ -313,7 +332,7 @@ public class LegacyScheduleDayPreloader {
                 visitDate,
                 ScheduleWallClock.localTime(appt.getStartTime()),
                 ScheduleWallClock.localTime(appt.getEndTime())).orElse(null);
-        if (taken == null || taken.lastMinute() < minMinute || taken.firstMinute() > maxMinute) {
+        if (taken == null || taken.lastMinute() < minMinute || taken.firstMinute() >= endMinute) {
             return false;
         }
         if (!multisites) {
@@ -336,7 +355,7 @@ public class LegacyScheduleDayPreloader {
                     ids.subList(offset, Math.min(ids.size(), offset + BATCH_SIZE)));
             if (chunk != null) {
                 for (Demographic demo : chunk) {
-                    if (demo != null && demo.getDemographicNo() != null) {
+                    if (demo != null && demo.getDemographicNo() != null && readablePatients.contains(demo.getDemographicNo())) {
                         demographics.put(demo.getDemographicNo(), demo);
                     }
                 }
@@ -411,23 +430,23 @@ public class LegacyScheduleDayPreloader {
         return byDemo;
     }
 
-    private Map<Integer, Optional<String>> loadPreventionWarnings(Map<Integer, Demographic> demographics) {
-        if (demographics.isEmpty()) {
+    private Map<Integer, Optional<String>> loadPreventionWarnings(
+            Set<Integer> readablePatients, Map<Integer, Demographic> demographics) {
+        if (readablePatients.isEmpty()) {
             return Map.of();
         }
-        Map<Integer, Optional<String>> warnings = HashMap.newHashMap(demographics.size());
-        for (Map.Entry<Integer, Demographic> entry : demographics.entrySet()) {
-            Demographic demo = entry.getValue();
-            if (demo == null) {
-                continue;
-            }
-            try {
-                String warning = preventionManager.getWarnings(demo);
-                warnings.put(entry.getKey(), Optional.ofNullable(warning));
-            } catch (RuntimeException e) {
-                LOGGER.error("Error computing prevention warnings during schedule preload {}", LogSafe.exceptionTrace(e));
-                warnings.put(entry.getKey(), Optional.empty());
-            }
+        Map<Integer, Optional<String>> loaded;
+        try {
+            loaded = demographics.isEmpty() ? Map.of() : preventionManager.getWarningsForPatients(demographics.values());
+        } catch (RuntimeException failure) {
+            LOGGER.error("Unable to load prevention warnings for the schedule: {}", LogSafe.exceptionTrace(failure));
+            loaded = Map.of();
+        }
+        Map<Integer, Optional<String>> warnings = HashMap.newHashMap(readablePatients.size());
+        for (Integer id : readablePatients) {
+            // Missing results must never appear to the clinician as a successful no-warning check.
+            Optional<String> warning = loaded == null || !demographics.containsKey(id) ? null : loaded.get(id);
+            warnings.put(id, warning == null ? Optional.empty() : warning);
         }
         return warnings;
     }
@@ -442,20 +461,10 @@ public class LegacyScheduleDayPreloader {
         if (mrpSet.isEmpty()) {
             return Map.of();
         }
-        List<String> mrps = new ArrayList<>(mrpSet);
-        Map<String, UserProperty> oldest = new TreeMap<>();
-        for (int offset = 0; offset < mrps.size(); offset += BATCH_SIZE) {
-            List<String> chunk = mrps.subList(offset, Math.min(mrps.size(), offset + BATCH_SIZE));
-            List<UserProperty> rows = userPropertyDao.getAllProperties(UserPropertyDAO.COLOR_PROPERTY, chunk);
-            if (rows == null) {
-                continue;
-            }
-            for (UserProperty row : rows) {
-                if (row != null && row.getProviderNo() != null && mrpSet.contains(row.getProviderNo())) {
-                    oldest.merge(row.getProviderNo(), row, LegacyScheduleDayPreloader::olderProperty);
-                }
-            }
-        }
+        Map<String, UserProperty> oldest = new HashMap<>();
+        forProviderRows(new ArrayList<>(mrpSet), ids -> userPropertyDao.getAllProperties(UserPropertyDAO.COLOR_PROPERTY, ids),
+                UserProperty::getProviderNo,
+                (provider, row) -> oldest.merge(providerKey(provider), row, LegacyScheduleDayPreloader::olderProperty));
         Map<String, String> colors = new HashMap<>(oldest.size());
         oldest.forEach((mrp, prop) -> {
             if (prop.getValue() != null) {
@@ -472,6 +481,70 @@ public class LegacyScheduleDayPreloader {
         return other.getId() != null && other.getId() < one.getId() ? other : one;
     }
 
+    /** Resolve group headers in picker order, keeping missing names in their original slots. */
+    public static String[] providerNames(ProviderDao providers, String[] numbers) {
+        List<String> ids = Arrays.stream(numbers).filter(Objects::nonNull).filter(id -> !id.isEmpty()).distinct().toList();
+        Map<String, String> names = new HashMap<>();
+        forProviderRows(ids, batch -> providers.getProviders(batch.toArray(String[]::new)), Provider::getProviderNo,
+                (id, provider) -> names.put(providerKey(id), provider.getFullName()));
+        return Arrays.stream(numbers).map(id -> id == null ? null : names.get(providerKey(id))).toArray(String[]::new);
+    }
+
+    // A database collation can equate spellings that differ even after case and padding
+    // normalization. For one requested provider the database already identified the owner.
+    // Otherwise retry only an unmatchable batch, before emitting any of its rows.
+    private static <T> void forProviderRows(List<String> providers, Function<List<String>, List<T>> query,
+                                            Function<T, String> providerOf, BiConsumer<String, T> consume) {
+        // Different spellings in the request can also name one provider (e.g. two
+        // patients' MRPs). Resolve non-ASCII IDs independently so one exact result
+        // cannot mask a second database-equivalent spelling in the same batch.
+        if (providers.size() > 1) {
+            var ascii = com.google.common.base.CharMatcher.ascii();
+            List<String> ordinary = new ArrayList<>(providers.size());
+            for (String id : providers) {
+                if (ascii.matchesAllOf(id)) {
+                    ordinary.add(id);
+                } else {
+                    forProviderRows(List.of(id), query, providerOf, consume);
+                }
+            }
+            providers = ordinary;
+        }
+        for (int offset = 0; offset < providers.size(); offset += BATCH_SIZE) {
+            List<String> batch = providers.subList(offset, Math.min(providers.size(), offset + BATCH_SIZE));
+            List<T> rows = query.apply(batch);
+            if (rows == null || rows.isEmpty()) {
+                continue;
+            }
+            if (batch.size() > 1) {
+                Set<String> keys = new LinkedHashSet<>();
+                batch.forEach(id -> keys.add(providerKey(id)));
+                if (rows.stream().filter(Objects::nonNull).map(providerOf).filter(Objects::nonNull)
+                        .anyMatch(id -> !keys.contains(providerKey(id)))) {
+                    for (String id : batch) {
+                        forProviderRows(List.of(id), query, providerOf, consume);
+                    }
+                    continue;
+                }
+            }
+            for (T row : rows) {
+                if (row != null && providerOf.apply(row) != null) {
+                    consume.accept(batch.size() == 1 ? batch.getFirst() : providerOf.apply(row), row);
+                }
+            }
+        }
+    }
+
+    // Match case and trailing space variants of legacy provider numbers without
+    // changing the original provider number passed to the DAO or shown on screen.
+    private static String providerKey(String providerNo) {
+        int end = providerNo.length();
+        while (end > 0 && providerNo.charAt(end - 1) == ' ') {
+            end--;
+        }
+        return providerNo.substring(0, end).toLowerCase(Locale.ROOT);
+    }
+
     /**
      * Identifies one rendered schedule column by provider and calendar date.
      *
@@ -479,6 +552,9 @@ public class LegacyScheduleDayPreloader {
      * @param date       LocalDate calendar date shown in the column
      */
     public record ColumnKey(String providerNo, LocalDate date) {
+        public ColumnKey {
+            providerNo = providerKey(providerNo);
+        }
     }
 
     /**
@@ -489,20 +565,63 @@ public class LegacyScheduleDayPreloader {
      * @param date          LocalDate calendar date for the column
      */
     public record ColumnRequest(int providerIndex, String providerNo, LocalDate date) {
-        /**
-         * Returns the {@link ColumnKey} for this request.
-         *
-         * @return ColumnKey provider and date key
-         */
         public ColumnKey key() {
             return new ColumnKey(providerNo, date);
         }
     }
 
     /**
+     * Slot settings shared by patient selection and the JSP for a visible column.
+     *
+     * @param depth minutes per drawn slot
+     * @param timecode template for this provider and day, or null when absent
+     */
+    public record ColumnTemplate(int depth, String timecode) {
+        public ColumnTemplate {
+            if (depth <= 0) {
+                throw new IllegalArgumentException("Schedule slot length must be positive");
+            }
+        }
+
+        static ColumnTemplate forSchedule(String timecode, boolean useTemplatePeriod, int everyMin) {
+            int period = timecode == null || timecode.isEmpty() ? 15 : Math.max(1, 1440 / timecode.length());
+            return new ColumnTemplate(useTemplatePeriod ? period : everyMin, timecode);
+        }
+
+        /**
+         * @param minute start of the drawn slot, in minutes from midnight
+         * @return the template code at this minute, or an empty string without a template
+         */
+        public String codeAt(int minute) {
+            if (timecode == null || timecode.isEmpty()) {
+                return "";
+            }
+            // As in ScheduleTemplateComposer, use the last slice starting on or before
+            // this minute. This also works for fractional and sub-minute templates.
+            int index = ((minute + 1) * timecode.length() - 1) / 1440;
+            return timecode.substring(index, index + 1);
+        }
+
+        /**
+         * The grid steps from the first hour through the last allowed slot start. For
+         * example, 45-minute slots from 08 through hour 17 end at 17:45, exclusive.
+         *
+         * @param startHour first displayed hour
+         * @param endHour last displayed hour
+         * @return the first minute after the final drawn slot
+         */
+        public int endDrawnMinute(int startHour, int endHour) {
+            int firstMinute = startHour * 60;
+            int lastStart = endHour * 60 + (60 / depth - 1) * depth;
+            int slots = Math.floorDiv(lastStart - firstMinute, depth) + 1;
+            return firstMinute + slots * depth;
+        }
+    }
+
+    /**
      * Immutable container of preloaded schedule data for one page render.
      *
-     * @param scheduleDates        Map&lt;ColumnKey, ScheduleDate&gt; active schedule dates by column
+     * @param visibleColumns       templates for columns to draw, including the viewer's own when unavailable
      * @param appointmentsByColumn Map&lt;ColumnKey, List&lt;Appointment&gt;&gt; bucketed appointments by column
      * @param readablePatients     Set&lt;Integer&gt; displayed patients whose appointments may show identifying details
      * @param demographics         Map&lt;Integer, Demographic&gt; authorized displayed demographics
@@ -511,7 +630,7 @@ public class LegacyScheduleDayPreloader {
      * @param preventionWarnings   evaluated patients only. An empty string means none due, an empty Optional means unavailable
      * @param doctorColors         Map&lt;String, String&gt; MRP colour value by provider number
      */
-    public record PreloadedSchedule(Map<ColumnKey, ScheduleDate> scheduleDates,
+    public record PreloadedSchedule(Map<ColumnKey, ColumnTemplate> visibleColumns,
                                     Map<ColumnKey, List<Appointment>> appointmentsByColumn,
                                     Set<Integer> readablePatients,
                                     Map<Integer, Demographic> demographics,
@@ -527,17 +646,6 @@ public class LegacyScheduleDayPreloader {
          */
         public static PreloadedSchedule empty() {
             return new PreloadedSchedule(Map.of(), Map.of(), Set.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of());
-        }
-
-        /**
-         * Returns the active schedule date row for a provider and calendar date, or {@code null}.
-         *
-         * @param providerNo String provider number
-         * @param date       LocalDate calendar date
-         * @return ScheduleDate active row or {@code null}
-         */
-        public ScheduleDate scheduleDate(String providerNo, LocalDate date) {
-            return scheduleDates.get(new ColumnKey(providerNo, date));
         }
 
         /**
@@ -618,7 +726,7 @@ public class LegacyScheduleDayPreloader {
          * @return String colour value or {@code null}
          */
         public String doctorColor(String providerNo) {
-            return providerNo == null ? null : doctorColors.get(providerNo);
+            return providerNo == null ? null : doctorColors.get(providerKey(providerNo));
         }
     }
 }

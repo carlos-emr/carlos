@@ -34,6 +34,7 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 
+import java.util.Collection;
 import java.util.Date;
 import java.util.List;
 
@@ -124,6 +125,15 @@ public interface Hl7TextInfoDao extends AbstractDao<Hl7TextInfo>, CdsExportPatie
     public List<Hl7TextInfo> findByLabId(Integer labNo);
 
     public List<Object[]> findByLabIdViaMagic(Integer labNo);
+
+    /** A lightweight history row. The group key uses the database's accession collation. */
+    record VersionCandidate(int labNumber, String obrDate, Long accessionGroup) { }
+
+    /**
+     * Fetches each candidate once per batch in the same order as findByLabIdViaMagic.
+     * Only for ordinary feeds, never those with their own matching rules.
+     */
+    List<VersionCandidate> findVersionCandidatesByLabIds(Collection<Integer> labNos);
 
     public List<Object[]> findByDemographicId(Integer demographicNo);
 

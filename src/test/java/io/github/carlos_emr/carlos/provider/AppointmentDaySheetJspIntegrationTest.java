@@ -66,6 +66,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
@@ -106,6 +107,9 @@ class AppointmentDaySheetJspIntegrationTest {
     @TempDir
     static Path directory;
     private static JspRenderServer server;
+    private static final ProviderDao PROVIDERS = mock(ProviderDao.class);
+    private static final ProviderPreference PREFERENCE = new ProviderPreference();
+    private static final Set<Integer> LOADED = new HashSet<>();
     private static final List<Appointment> VISITS = new ArrayList<>();
     private static final Map<Integer, Demographic> PATIENTS = new HashMap<>();
     /** The patients whose record is closed to the viewer. */
@@ -118,18 +122,15 @@ class AppointmentDaySheetJspIntegrationTest {
     @BeforeAll
     static void startServer() throws Exception {
         Provider viewer = provider(VIEWER, "FAKE-Viewer");
-        ProviderDao providers = mock(ProviderDao.class);
-        when(providers.getProvider(VIEWER)).thenReturn(viewer);
-        when(providers.getActiveProviders()).thenReturn(List.of(viewer));
-        when(providers.getProviders(any(String[].class))).thenReturn(List.of(viewer));
+        viewer.setOhipNo("222222");
+        when(PROVIDERS.getProvider(VIEWER)).thenReturn(viewer);
+        when(PROVIDERS.getActiveProviders()).thenReturn(List.of(viewer));
+        when(PROVIDERS.getProviders(any(String[].class))).thenReturn(List.of(viewer));
 
-        ProviderPreference preference = new ProviderPreference();
-        preference.setProviderNo(VIEWER);
-        preference.setStartHour(8);
-        preference.setEndHour(18);
-        preference.setEveryMin(15);
+        PREFERENCE.setProviderNo(VIEWER);
+        PREFERENCE.setStartHour(8);
         ProviderPreferenceDao preferences = mock(ProviderPreferenceDao.class);
-        when(preferences.find(VIEWER)).thenReturn(preference);
+        when(preferences.find(VIEWER)).thenReturn(PREFERENCE);
 
         AppointmentStatusDao statuses = mock(AppointmentStatusDao.class);
         List<AppointmentStatus> clinicStatuses = List.of(status("t", "#FDFEC7", "starbill.gif"),
@@ -146,6 +147,7 @@ class AppointmentDaySheetJspIntegrationTest {
         DemographicDao patients = mock(DemographicDao.class);
         when(patients.getDemographics(any())).thenAnswer(call -> {
             List<Integer> ids = call.getArgument(0);
+            LOADED.addAll(ids);
             for (int patient : ids) {
                 require(security, "_demographic", patient);
             }
@@ -174,10 +176,18 @@ class AppointmentDaySheetJspIntegrationTest {
         });
         PreventionManager preventions = mock(PreventionManager.class);
         // The rules read the birth date, which throws when it is not one.
-        when(preventions.getWarnings(any(Demographic.class))).thenAnswer(call -> {
-            Demographic patient = call.getArgument(0);
-            require(security, "_demographic", patient.getDemographicNo());
-            return patient.getBirthDay() == null ? "" : "[Flu=FAKE flu vaccine due]";
+        when(preventions.getWarningsForPatients(any())).thenAnswer(call -> {
+            Map<Integer, Optional<String>> warnings = new HashMap<>();
+            for (Demographic patient : call.<Collection<Demographic>>getArgument(0)) {
+                require(security, "_demographic", patient.getDemographicNo());
+                try {
+                    warnings.put(patient.getDemographicNo(), Optional.of(
+                            patient.getBirthDay() == null ? "" : "[Flu=FAKE flu vaccine due]"));
+                } catch (NumberFormatException invalidDate) {
+                    warnings.put(patient.getDemographicNo(), Optional.empty());
+                }
+            }
+            return warnings;
         });
         LegacyScheduleDayPreloader preloader = new LegacyScheduleDayPreloader(
                 scheduleDates, appointments, patients, alerts, ticklers, userProperties, security, preventions);
@@ -191,7 +201,7 @@ class AppointmentDaySheetJspIntegrationTest {
                 .isolateClass(ProviderPreferencesUIBean.class)
                 .bean(SecurityInfoManager.class, security)
                 .bean(SecObjPrivilegeDao.class, privileges())
-                .bean(ProviderDao.class, providers)
+                .bean(ProviderDao.class, PROVIDERS)
                 .bean(ProviderPreferenceDao.class, preferences)
                 .bean(EFormDao.class, mock(EFormDao.class))
                 .bean(EncounterFormDao.class, mock(EncounterFormDao.class))
@@ -204,7 +214,7 @@ class AppointmentDaySheetJspIntegrationTest {
                 .bean(ScheduleTemplateCodeDao.class, mock(ScheduleTemplateCodeDao.class))
                 .bean(SiteDao.class, sites)
                 .bean(ScheduleResourceResolver.class,
-                        new ScheduleResourceResolver(security, sites, groups, restrictions, providers))
+                        new ScheduleResourceResolver(security, sites, groups, restrictions, PROVIDERS))
                 .bean(UserPropertyDAO.class, userProperties)
                 .bean(AppManager.class, mock(AppManager.class))
                 .bean(ClinicMessageManager.class, mock(ClinicMessageManager.class))
@@ -223,12 +233,31 @@ class AppointmentDaySheetJspIntegrationTest {
 
     @BeforeEach
     void clearDay() {
+        PREFERENCE.setEndHour(18);
+        PREFERENCE.setEveryMin(15);
+        PREFERENCE.getAppointmentScreenQuickLinks().clear();
+        LOADED.clear();
         VISITS.clear();
         PATIENTS.clear();
         CLOSED.clear();
-        clearInvocations(AUDIT);
+        clearInvocations(AUDIT, PROVIDERS);
         generalRights = true;
         viewerLastName = "FAKE-Viewer";
+    }
+
+    @Test
+    @DisplayName("quick links use the provider's updated OHIP number for every visit with one lookup")
+    void shouldUseCurrentProviderOhipOnce_whenTheSessionHasAnOlderNumber() throws Exception {
+        PREFERENCE.getAppointmentScreenQuickLinks().add(new ProviderPreference.QuickLink(
+                "Lookup", "https://fake.example.invalid/${providerOhip}/${demographicId}"));
+        visit(11, 501, patient(501, "Firstchart"), "t", "09:00", "09:14");
+        visit(12, 502, patient(502, "Secondchart"), "t", "10:00", "10:14");
+
+        Document page = open("viewall", "0");
+
+        assertThat(cellOf(page, 11).select("a[title=Lookup]").attr("onclick")).contains("222222/501");
+        assertThat(cellOf(page, 12).select("a[title=Lookup]").attr("onclick")).contains("222222/502");
+        verify(PROVIDERS).getProvider(VIEWER);
     }
 
     @Test
@@ -308,6 +337,24 @@ class AppointmentDaySheetJspIntegrationTest {
         assertThat(cellOf(page, 13).text()).containsIgnoringCase("Reachingin");
         assertThat(cellOf(page, 14).text()).containsIgnoringCase("Lastchart");
         assertThat(page.select("td.appt")).hasSize(2);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"day of one provider, viewall, 0", "day of a group, viewall, 1", "week, weekView, true"})
+    @DisplayName("a 45-minute schedule counts later visits without loading their patients")
+    void shouldLoadOnlyPatientsInDrawnSlots_whenTheFinalHourIsPartial(String view, String parameter, String value)
+            throws Exception {
+        PREFERENCE.setEndHour(17);
+        PREFERENCE.setEveryMin(45);
+        visit(11, 501, patient(501, "Lastchart"), "t", "17:44", "17:44");
+        visit(12, 502, patient(502, "Latechart"), "t", "17:50", "17:59");
+
+        Document page = open(parameter, value);
+
+        assertThat(page.select(".outside-hours").eachText()).containsExactly("1 visit after 17:45");
+        assertThat(cellOf(page, 11).text()).containsIgnoringCase("Lastchart");
+        assertThat(page.select("td.appt")).hasSize(1);
+        assertThat(LOADED).containsExactly(501);
     }
 
     @Test
@@ -470,7 +517,9 @@ class AppointmentDaySheetJspIntegrationTest {
                     request.getSession().setAttribute("userfirstname", "Dana");
                     request.getSession().setAttribute("userlastname", viewerLastName);
                     LoggedInInfo info = new LoggedInInfo();
-                    info.setLoggedInProvider(provider(VIEWER, viewerLastName));
+                    Provider signedIn = provider(VIEWER, viewerLastName);
+                    signedIn.setOhipNo("111111");
+                    info.setLoggedInProvider(signedIn);
                     LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), info);
                 })
                 .assertOk()

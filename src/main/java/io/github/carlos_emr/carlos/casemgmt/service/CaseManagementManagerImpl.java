@@ -580,11 +580,6 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
     }
 
     @Override
-    public List<CaseManagementNoteExt> getExtByNotes(Collection<Long> noteIds) {
-        return this.caseManagementNoteExtDAO.getExtByNotes(noteIds);
-    }
-
-    @Override
     public List getExtByKeyVal(String keyVal) {
         return this.caseManagementNoteExtDAO.getExtByKeyVal(keyVal);
     }
@@ -1451,7 +1446,8 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         // @SuppressWarnings("unchecked")
         // Map programAccessMap = convertProgramAccessListToMap(programAccessList);
 
-        // iterate through the issue list
+        // One viewer role for this invocation. Never share a decision across users or requests.
+        Map<String, Boolean> defaultGrants = new HashMap<>();
         for (CaseManagementNote cmNote : notes) {
             if (cmNote == null) continue;
             String noteRole = cmNote.getReporter_caisi_role();
@@ -1490,9 +1486,7 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
             // global default role access
             if (!add) {
                 String accessName = "read " + noteRoleName + " notes";
-                if (roleProgramAccessDAO.hasAccess(accessName, role.getId())) {
-                    add = true;
-                }
+                add = defaultGrants.computeIfAbsent(accessName, key -> roleProgramAccessDAO.hasAccess(key, role.getId()));
             }
 
             // did it pass the test?
@@ -1837,7 +1831,8 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         List<ProgramAccess> programAccessList = programAccessDAO.getAccessListByProgramId(programKey);
         Map<String, ProgramAccess> programAccessMap = convertProgramAccessListToMap(programAccessList);
 
-        // iterate through the issue list
+        // One viewer role for this invocation. Never share a decision across users or requests.
+        Map<String, Boolean> defaultGrants = new HashMap<>();
         for (Iterator<CaseManagementIssue> iter = issues.iterator(); iter.hasNext(); ) {
             CaseManagementIssue cmIssue = iter.next();
             String issueRole = cmIssue.getIssue().getRole().toLowerCase();
@@ -1860,9 +1855,7 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
             // global default role access
             if (!add) {
                 String accessName = WRITE_PREFIX + issueRole + ISSUES_SUFFIX;
-                if (roleProgramAccessDAO.hasAccess(accessName, role.getId())) {
-                    add = true;
-                }
+                add = defaultGrants.computeIfAbsent(accessName, key -> roleProgramAccessDAO.hasAccess(key, role.getId()));
             }
 
             pa = null;
@@ -1884,9 +1877,7 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
             // global default role access
             if (!add) {
                 String accessName = "read " + issueRole + ISSUES_SUFFIX;
-                if (roleProgramAccessDAO.hasAccess(accessName, role.getId())) {
-                    add = true;
-                }
+                add = defaultGrants.computeIfAbsent(accessName, key -> roleProgramAccessDAO.hasAccess(key, role.getId()));
             }
 
             // apply defaults

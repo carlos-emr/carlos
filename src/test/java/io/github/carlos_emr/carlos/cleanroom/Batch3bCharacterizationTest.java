@@ -423,6 +423,7 @@ class Batch3bCharacterizationTest extends CarlosUnitTestBase {
 
             when(secMgr.isAllowedAccessToPatientRecord(any(), eq(777))).thenReturn(false);
             when(secMgr.isAllowedAccessToPatientRecord(any(), eq(888))).thenReturn(true);
+            when(secMgr.hasPrivilegeReadOnly(any(), eq("_demographic"), eq("r"), org.mockito.ArgumentMatchers.isNull())).thenReturn(true);
             when(secMgr.hasPrivilegeReadOnly(any(), eq("_demographic"), eq("r"), eq("888"))).thenReturn(true);
 
             HRMDocument doc20 = new HRMDocument() {

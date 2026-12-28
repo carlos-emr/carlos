@@ -1309,17 +1309,15 @@ public class CaseManagementView2Action extends ActionSupport {
         notes = caseManagementMgr.filterNotes(loggedInInfo, providerNo, notes, programId);
         this.caseManagementMgr.getEditors(notes);
 
-        List<Long> noteIds = new ArrayList<>(notes.size());
-        for (Object obj : notes) {
-            CaseManagementNote cmn = (CaseManagementNote) obj;
-            if (cmn != null && cmn.getId() != null) {
-                noteIds.add(cmn.getId());
+        // Keep visible note order and the newest-first order of getExtByNote within each set.
+        List<CaseManagementNoteExt> extensions = new ArrayList<>();
+        Comparator<CaseManagementNoteExt> newestFirst = Comparator.comparing(CaseManagementNoteExt::getId).reversed();
+        for (CaseManagementNote note : notes) {
+            if (note != null && note.getId() != null && note.getExtend() != null) {
+                note.getExtend().stream().sorted(newestFirst).forEachOrdered(extensions::add);
             }
         }
-        List<CaseManagementNoteExt> lcme = noteIds.isEmpty()
-                ? new ArrayList<CaseManagementNoteExt>()
-                : caseManagementMgr.getExtByNotes(noteIds);
-        request.setAttribute("NoteExts", lcme);
+        request.setAttribute("NoteExts", extensions);
         request.setAttribute("Notes", notes);
 
         boolean isJsonRequest = request.getParameter("json") != null && request.getParameter("json").equalsIgnoreCase("true");

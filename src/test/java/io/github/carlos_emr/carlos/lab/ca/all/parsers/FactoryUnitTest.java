@@ -318,8 +318,10 @@ class FactoryUnitTest extends CarlosUnitTestBase {
         CarlosProperties properties = mock(CarlosProperties.class);
         try (var settings = mockStatic(CarlosProperties.class, CALLS_REAL_METHODS)) {
             settings.when(CarlosProperties::getInstance).thenReturn(properties);
+            assertThat(Factory.readCacheableMapping()).isNotEmpty();
             assertThat(Factory.getHandler("PATHL7", body)).isInstanceOf(PATHL7Handler.class);
             when(properties.getProperty("LAB_TYPES")).thenReturn(override.toString());
+            assertThat(Factory.readCacheableMapping()).isNull();
             String xml = "<handlers><handler name='CUSTOM' className='PATHL7Handler'/></handlers>";
             Files.writeString(override, xml);
             assertThat(Factory.getHandler(" custom ", body)).isInstanceOf(PATHL7Handler.class);

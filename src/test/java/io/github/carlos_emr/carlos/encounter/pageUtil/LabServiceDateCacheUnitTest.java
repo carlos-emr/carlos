@@ -11,7 +11,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
+import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
+
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mockStatic;
 
 /**
  * Unit tests for {@link LabServiceDateCache}.
@@ -21,6 +24,22 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("unit")
 @DisplayName("LabServiceDateCache unit tests")
 class LabServiceDateCacheUnitTest {
+
+    @Test
+    void shouldReloadDates_whenMappingIsReplacedOverriddenOrRestored() {
+        LabServiceDateCache cache = new LabServiceDateCache();
+        try (var factory = mockStatic(Factory.class)) {
+            factory.when(Factory::readCacheableMapping).thenReturn(new byte[]{1});
+            assertThat(cache.getOrLoad("101", () -> new Date(1))).isEqualTo(new Date(1));
+            factory.when(Factory::readCacheableMapping).thenReturn(new byte[]{2});
+            assertThat(cache.getOrLoad("101", () -> new Date(2))).isEqualTo(new Date(2));
+            factory.when(Factory::readCacheableMapping).thenReturn((byte[]) null);
+            assertThat(cache.getOrLoad("101", () -> new Date(3))).isEqualTo(new Date(3));
+            assertThat(cache.getOrLoad("101", () -> new Date(4))).isEqualTo(new Date(4));
+            factory.when(Factory::readCacheableMapping).thenReturn(new byte[]{2});
+            assertThat(cache.getOrLoad("101", () -> new Date(5))).isEqualTo(new Date(5));
+        }
+    }
 
     @Test
     void shouldCacheResolvedDateAndReturnDefensiveCopy_whenQueriedRepeatedly() {

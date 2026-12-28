@@ -653,6 +653,40 @@ public class PreventionData {
      * @return the patient's preventions, with the sex and birth date the rules read
      */
     public static io.github.carlos_emr.carlos.prevention.Prevention getPreventionOf(Demographic dd, Integer demoNo) {
+        PreventionDao dao = SpringUtils.getBean(PreventionDao.class);
+        var records = new ArrayList<>(dao.findActiveByDemoId(demoNo));
+        return ruleHistory(dd, records, formatsOf(records));
+    }
+
+    /**
+     * One authorized batch. Read the date metadata together, but build each patient's
+     * rule input separately so a malformed record only affects its own chart.
+     */
+    public static final class RuleHistories {
+        private final Map<Integer, List<Prevention>> byPatient = new HashMap<>();
+        private final Map<Integer, String> formats;
+
+        /** @param patientIds authorized patient numbers, including those with no records
+         *  @param records active preventions from the same batch of patients */
+        public RuleHistories(List<Integer> patientIds, List<Prevention> records) {
+            for (Integer id : patientIds) {
+                byPatient.put(id, new ArrayList<>());
+            }
+            for (Prevention record : records) {
+                Objects.requireNonNull(byPatient.get(record.getDemographicId()),
+                        "Prevention outside requested patient batch").add(record);
+            }
+            formats = formatsOf(records);
+        }
+
+        /** Returns a fresh rule input, including sex and birth date even for an empty history. */
+        public io.github.carlos_emr.carlos.prevention.Prevention getPreventionOf(Demographic patient) {
+            return ruleHistory(patient, byPatient.get(patient.getDemographicNo()), formats);
+        }
+    }
+
+    private static io.github.carlos_emr.carlos.prevention.Prevention ruleHistory(
+            Demographic dd, List<Prevention> records, Map<Integer, String> partialDateFormats) {
         java.util.Date dob = null;
         String sex = null;
         if (dd != null) {
@@ -663,13 +697,10 @@ public class PreventionData {
 
         io.github.carlos_emr.carlos.prevention.Prevention p = new io.github.carlos_emr.carlos.prevention.Prevention(sex, dob);
 
-        PreventionDao dao = SpringUtils.getBean(PreventionDao.class);
         var config = PreventionDisplayConfig.getInstance();
-        // The DAO groups by stored name. Once labels share a rule key, the last item
+        // Once labels share a rule key, the last item
         // must still be the newest dose for next-date and never-again checks.
-        var records = new ArrayList<>(dao.findActiveByDemoId(demoNo));
         records.sort(OLDEST_FIRST);
-        Map<Integer, String> partialDateFormats = formatsOf(records);
         for (Prevention pp : records) {
             PreventionItem pi = new PreventionItem(pp, dateOf(pp, partialDateFormats));
             String confirmed = config.confirmedType(pp.getPreventionType(), pp.getSnomedId());

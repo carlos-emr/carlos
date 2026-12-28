@@ -31,13 +31,9 @@
 
 package io.github.carlos_emr.carlos.casemgmt.dao;
 
-import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
-import java.util.Objects;
 
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteExt;
 import io.github.carlos_emr.carlos.dao.AbstractJpaDao;
@@ -46,8 +42,6 @@ import io.github.carlos_emr.carlos.utility.JpqlQueryHelper;
 
 @Transactional
 public class CaseManagementNoteExtDAOImpl extends AbstractJpaDao implements CaseManagementNoteExtDAO {
-
-    private static final int BATCH_SIZE = 500;
 
     // The export caller owns authorization and one bounded read-only source snapshot. No managed note is loaded.
     @Override
@@ -88,31 +82,6 @@ public class CaseManagementNoteExtDAOImpl extends AbstractJpaDao implements Case
     public List<CaseManagementNoteExt> getExtByNote(Long noteId) {
         String hql = "from CaseManagementNoteExt cExt where cExt.noteId = ?1 order by cExt.id desc";
         return (List<CaseManagementNoteExt>) JpqlQueryHelper.find(entityManager(), hql, noteId);
-    }
-
-    @Override
-    public List<CaseManagementNoteExt> getExtByNotes(Collection<Long> noteIds) {
-        if (noteIds == null || noteIds.isEmpty()) {
-            return Collections.emptyList();
-        }
-        List<Long> distinctIds = noteIds.stream().filter(Objects::nonNull).distinct().toList();
-        if (distinctIds.isEmpty()) {
-            return Collections.emptyList();
-        }
-        List<CaseManagementNoteExt> results = new ArrayList<>();
-        for (int offset = 0; offset < distinctIds.size(); offset += BATCH_SIZE) {
-            List<Long> chunk = distinctIds.subList(offset, Math.min(distinctIds.size(), offset + BATCH_SIZE));
-            results.addAll(entityManager().createQuery(
-                            "from CaseManagementNoteExt cExt where cExt.noteId in (:noteIds) order by cExt.id desc",
-                            CaseManagementNoteExt.class)
-                    .setParameter("noteIds", chunk)
-                    .getResultList());
-        }
-        // ORDER BY applies to one query at a time. Restore the promised order across batches.
-        if (distinctIds.size() > BATCH_SIZE) {
-            results.sort(Comparator.comparing(CaseManagementNoteExt::getId).reversed());
-        }
-        return results;
     }
 
     @Override

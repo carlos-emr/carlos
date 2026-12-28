@@ -37,6 +37,7 @@ package io.github.carlos_emr.carlos.commn.dao;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.util.Base64;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
@@ -397,6 +398,24 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
         Query q = entityManager.createQuery(sql);
         q.setParameter(1, labNo);
         return q.getResultList();
+    }
+
+    @Override
+    public List<VersionCandidate> findVersionCandidatesByLabIds(Collection<Integer> labNos) {
+        if (labNos.isEmpty()) return List.of();
+        // An accession can have many visible revisions. A self-join of every selected
+        // report against all its siblings would return N squared pairs. The semi-join
+        // keeps one row per candidate. The window groups equal accessions in SQL.
+        return entityManager.createQuery("""
+                select a.labNumber, a.obrDate, cast(min(a.id) over (partition by a.accessionNumber) as Long)
+                  from Hl7TextInfo a left join Hl7TextMessage ma on ma.id = a.labNumber
+                 where coalesce(ma.type, '') not in ('ExcellerisON', 'GDML', 'OLIS_HL7')
+                   and a.accessionNumber in (
+                       select b.accessionNumber from Hl7TextInfo b
+                       where b.labNumber in :labNos and b.accessionNumber <> ''
+                   )
+                 order by a.finalResultCount, a.obrDate, a.labNumber
+                """, VersionCandidate.class).setParameter("labNos", labNos).getResultList();
     }
 
     @SuppressWarnings("unchecked")

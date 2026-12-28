@@ -62,7 +62,7 @@
 			}
 		}
 
-		Provider provider = loggedInInfo3 != null ? loggedInInfo3.getLoggedInProvider() : null;
+		Provider provider = (Provider) request.getAttribute("scheduleQuickLinkProvider");
 		if (providerPreference.getProviderNo() == null || provider == null
 				|| !providerPreference.getProviderNo().equals(provider.getProviderNo())) {
 			provider = null;

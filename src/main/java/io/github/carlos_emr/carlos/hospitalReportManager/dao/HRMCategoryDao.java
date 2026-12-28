@@ -114,7 +114,7 @@ public class HRMCategoryDao extends AbstractDaoImpl<HRMCategory> {
         if (ids == null || ids.isEmpty()) {
             return java.util.Collections.emptyList();
         }
-        List<Integer> distinctIds = ids.stream().filter(java.util.Objects::nonNull).distinct().toList();
+        List<Integer> distinctIds = ids.stream().filter(java.util.Objects::nonNull).distinct().sorted().toList();
         if (distinctIds.isEmpty()) {
             return java.util.Collections.emptyList();
         }

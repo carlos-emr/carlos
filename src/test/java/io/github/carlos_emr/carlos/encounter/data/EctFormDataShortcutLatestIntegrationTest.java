@@ -30,6 +30,7 @@ import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
 import io.github.carlos_emr.carlos.form.data.FrmData;
 import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -186,13 +187,35 @@ class EctFormDataShortcutLatestIntegrationTest {
         assertThat(history).extracting(EctFormData.PatientForm::getCreated)
                 .containsExactly(null, "09-03-2026", null);
 
-        // Unlike Growth, a registered physical form takes the single-row DAO path.
+        // Check the separate registered-table lookup for forms without a dedicated DAO.
         jdbc.update("INSERT INTO formBPMH VALUES (27,101,NULL,'2026-03-10'),(28,101,NULL,NULL)");
         var shortcut = EctFormData.getShortcutLatestPatientForm(PATIENT, table);
         assertThat(shortcut.getFormId()).isEqualTo("27");
         assertThat(shortcut.getTable()).isEqualTo(table);
         assertThat(shortcut.getEdited()).isEqualTo("10-03-2026 00:00:00");
         assertThat(EctFormData.getShortcutLatestPatientForm("303", table)).isNull();
+    }
+
+    @Test
+    void shouldReadOnlyOneGrowthVersion_whenResolvingTheLatestShortcut() {
+        insert(10, PATIENT, null, "2026-03-09 14:00:00");
+        insert(20, PATIENT, null, "2026-03-09 14:00:00");
+        insert(30, PATIENT, "2026-04-01", null);
+        var stats = entityManager.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();
+        boolean wasEnabled = stats.isStatisticsEnabled();
+        stats.setStatisticsEnabled(true);
+        try {
+            stats.clear();
+            var selected = EctFormData.getShortcutLatestPatientForm(PATIENT, " " + FORM_TABLE + " ");
+            assertThat(selected.getFormId()).isEqualTo("20");
+            assertThat(selected.getTable()).isEqualTo(FORM_TABLE);
+            assertThat(selected.getCreated()).isNull();
+            assertThat(stats.getQueryExecutionCount()).isOne();
+            assertThat(stats.getQueries()).singleElement().satisfies(query ->
+                    assertThat(stats.getQueryStatistics(query).getExecutionRowCount()).isOne());
+        } finally {
+            stats.setStatisticsEnabled(wasEnabled);
+        }
     }
 
     @Test

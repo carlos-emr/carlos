@@ -139,6 +139,35 @@ public final class Factory {
         }
     }
 
+    /**
+     * Read the current bundled mapping for caches of derived lab data. The caller owns the
+     * returned bytes. Overrides, unavailable files and oversized mappings require live parsing.
+     *
+     * @return the exact mapping bytes, or null to bypass caching
+     */
+    public static byte[] readCacheableMapping() {
+        String setting = CarlosProperties.getInstance().getProperty("LAB_TYPES");
+        if (setting != null && !setting.isEmpty()) {
+            return null;
+        }
+        Path configuration = bundledPath(Factory.class.getClassLoader());
+        if (configuration == null) {
+            return null;
+        }
+        try (InputStream input = openMapping(configuration)) {
+            byte[] xml = input.readNBytes(BundledMappings.MAX_CACHED_BYTES + 1);
+            return xml.length <= BundledMappings.MAX_CACHED_BYTES ? xml : null;
+        } catch (IOException | SecurityException unavailable) {
+            logger.warn("Cannot verify the HL7 mapping, bypassing derived data caches", unavailable);
+            return null;
+        }
+    }
+
+    private static InputStream openMapping(Path configuration) throws IOException {
+        return Files.newInputStream(PathValidationUtils.validateConfiguredFile(
+                configuration.toString(), "message configuration file").toPath());
+    }
+
     private static String qualifiedClass(XmlElement entry) {
         String name = entry.getAttributeValue("className");
         return name.indexOf('.') < 0 ? Factory.class.getPackageName() + "." + name : name;
@@ -267,8 +296,7 @@ public final class Factory {
             }
 
             String msgHandler;
-            try (InputStream input = Files.newInputStream(PathValidationUtils.validateConfiguredFile(
-                    configuration.toString(), "message configuration file").toPath())) {
+            try (InputStream input = openMapping(configuration)) {
                 if (type == null) {
                     MessageHandler handler = new DefaultGenericHandler();
                     handler.init(hl7Body);

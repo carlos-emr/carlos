@@ -3160,13 +3160,17 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
         if (demographicIds.size() > MAX_SELECT_SIZE)
             throw (new IllegalArgumentException("please chunk your requests to max : " + MAX_SELECT_SIZE));
 
-        String q = "FROM Demographic d WHERE d.demographicNo in (:ids)";
+        // Both associations are eager. Without fetch joins Hibernate reads merged records
+        // once per patient and providers separately. Keep charts with no matching provider.
+        String q = """
+                select d from Demographic d
+                left join fetch d.provider
+                left join fetch d.subRecord
+                where d.demographicNo in (:ids)
+                """;
         @SuppressWarnings("unchecked")
-        Map<String, Object> namedParams = new HashMap<>();
-        namedParams.put("ids", demographicIds);
-        List<Demographic> results = (List<Demographic>) JpqlQueryHelper.find(entityManager(), q, namedParams);
-        return (results);
-
+        List<Demographic> results = (List<Demographic>) JpqlQueryHelper.find(entityManager(), q, Map.of("ids", demographicIds));
+        return results;
     }
 
 

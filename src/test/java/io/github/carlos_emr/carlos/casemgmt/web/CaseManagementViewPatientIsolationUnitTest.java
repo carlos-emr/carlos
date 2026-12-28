@@ -28,6 +28,9 @@ import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartSessionKeys;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.IssueDAO;
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteExt;
+import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.service.ClientImageManager;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteService;
@@ -40,7 +43,6 @@ import io.github.carlos_emr.carlos.encounter.data.EctFormData;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.services.security.RolesManager;
-import io.github.carlos_emr.carlos.services.security.SecurityManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletResponse;
@@ -75,7 +77,6 @@ import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -559,6 +560,49 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         assertThat(request.getAttribute("Notes")).isNull();
         verify(manager, never()).getActiveNotes(anyString(), any(String[].class));
+    }
+
+    @Test
+    void shouldKeepVisibleNoteOrderAndNewestExtensionsPerNote_withoutReadingThemAgain() throws Exception {
+        request.setParameter("demographicNo", "101");
+        request.setParameter("issue_code", "SocHistory");
+        var privilegeDao = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao.class);
+        when(privilegeDao.findByObjectNames(any())).thenReturn(List.of());
+        var issue = new Issue();
+        issue.setId(73L);
+        issue.setCode("SocHistory");
+        issue.setDescription("Social history");
+        when(manager.getIssueInfoByCode(eq("4249"), any(String[].class))).thenReturn(List.of(issue));
+        var visible = new CaseManagementNote();
+        visible.setId(10L);
+        var hidden = new CaseManagementNote();
+        hidden.setId(20L);
+        var empty = new CaseManagementNote();
+        empty.setId(30L);
+        empty.setExtend(null);
+        var last = new CaseManagementNote();
+        last.setId(40L);
+        var older = extension(visible, 1L);
+        var newer = extension(visible, 2L);
+        extension(hidden, 3L);
+        var lastExtension = extension(last, 4L);
+        var candidates = List.of(visible, hidden, empty, last);
+        when(manager.getActiveNotes(eq("101"), any(String[].class))).thenReturn(candidates);
+        when(manager.filterNotes(eq(user), eq("4249"), same(candidates), anyString()))
+                .thenReturn(List.of(visible, empty, last));
+
+        assertThat(action.listNotes()).isEqualTo("listNotes");
+        assertThat(request.getAttribute("NoteExts")).isEqualTo(List.of(newer, older, lastExtension));
+        verify(manager, never()).getExtByNote(any());
+    }
+
+    private static CaseManagementNoteExt extension(CaseManagementNote note, long id) {
+        var extension = new CaseManagementNoteExt();
+        extension.setNoteId(note.getId());
+        extension.setId(id);
+        extension.setKeyVal(CaseManagementNoteExt.PROBLEMDESC);
+        note.getExtend().add(extension);
+        return extension;
     }
 
     @Test

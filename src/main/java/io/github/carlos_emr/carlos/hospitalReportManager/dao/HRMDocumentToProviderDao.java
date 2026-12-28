@@ -277,7 +277,8 @@ public class HRMDocumentToProviderDao extends AbstractDaoImpl<HRMDocumentToProvi
                 Integer docId = (Integer) row[0];
                 Number count = (Number) row[1];
                 if (docId != null && count != null) {
-                    counts.put(docId, count.intValue());
+                    // MariaDB can group the text IDs "012" and "12" separately for the same report.
+                    counts.merge(docId, count.intValue(), Integer::sum);
                 }
             }
         }

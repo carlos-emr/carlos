@@ -35,6 +35,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterEach;
@@ -395,6 +396,45 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         info.setLabNumber(labNumber);
         info.setFillerOrderNum(fillerOrderNumber);
         return info;
+    }
+
+    @Test
+    void shouldPreserveSingleReportOrdering_whenSourceSpellingVariesInLegacyRows() {
+        var messages = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class);
+        var infos = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.class);
+        var types = Map.of(51, "olis_hl7", 52, "Gdml ", 53, "EXCELLERISON");
+        when(messages.findTypesByIds(types.keySet())).thenReturn(types);
+        var first = new io.github.carlos_emr.carlos.commn.model.Hl7TextInfo();
+        first.setLabNumber(51);
+        first.setObrDate("2026-12-01 09:00:00");
+        var second = new io.github.carlos_emr.carlos.commn.model.Hl7TextInfo();
+        second.setLabNumber(54);
+        second.setObrDate(first.getObrDate());
+        when(infos.findByLabIdViaMagic(51)).thenReturn(List.of(new Object[]{first, first}, new Object[]{second, first}));
+
+        var listing = Hl7textResultsData.preloadListingVersions(types.keySet());
+        assertThat(listing.specializedTypes()).containsExactlyInAnyOrderEntriesOf(types);
+        assertThat(listing.history("51")).isEqualTo("51,54");
+        verify(infos, never()).findVersionCandidatesByLabIds(any());
+        verify(messages, never()).findTypeById(any());
+    }
+
+    @Test
+    void shouldLeaveSpecializedAndMissingSourcesForTheSingleReportResolver_whenPreloadingListingVersions() {
+        var messages = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class);
+        var infos = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.class);
+        var ids = Set.of(10, 11, 12, 13, 14, 15, 16, 17);
+        when(messages.findTypesByIds(ids)).thenReturn(Map.of(
+                10, "CML", 11, "CLS", 12, "GDML", 13, "ExcellerisON", 14, "OLIS_HL7", 15, " ", 16, "MDS"));
+
+        var versions = Hl7textResultsData.preloadListingVersions(ids);
+        assertThat(versions.ordinary()).containsOnlyKeys(16);
+        assertThat(versions.ordinaryIds(16)).containsExactly(16);
+        assertThat(versions.specializedTypes()).containsExactlyInAnyOrderEntriesOf(Map.of(
+                10, "CML", 11, "CLS", 12, "GDML", 13, "ExcellerisON", 14, "OLIS_HL7"));
+        verify(infos).findVersionCandidatesByLabIds(Set.of(16));
+        verify(messages, never()).find(anyInt());
+        verify(messages, never()).findTypeById(anyInt());
     }
 
     @Test

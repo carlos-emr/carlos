@@ -322,10 +322,9 @@ public class EctFormData {
      *
      * <p>The shortcut ({@code FrmData.getShortcutFormValue}) resolves "latest" with
      * {@code ORDER BY formEdited DESC, ID DESC}. A caller that labels a link to that shortcut,
-     * such as the eChart Forms module, must describe the same row, so it selects with
-     * {@link PatientForm#SHORTCUT_LATEST_COMPARATOR} rather than the creation-date order of
-     * {@link #getPatientFormsFromLocalAndRemote(LoggedInInfo, String, String)}. The two orders
-     * disagree for forms whose rows are updated in place (issue #4678).</p>
+     * such as the eChart Forms module, must describe the same row. The database selects one row
+     * in {@link PatientForm#SHORTCUT_LATEST_COMPARATOR} order. The creation-date order used for
+     * history can disagree when forms are updated in place (issue #4678).</p>
      *
      * <p>The legacy XML {@code form} table is not covered: its shortcut filters by form name and
      * orders by {@code form_no}, while this lookup reads every XML form of the patient.</p>
@@ -335,8 +334,7 @@ public class EctFormData {
      * @return the row the latest shortcut opens, or {@code null} when the patient has none
      */
     public static PatientForm getShortcutLatestPatientForm(String demoNo, String table) {
-        String trimmedTable = StringUtils.trimToNull(table);
-        if (GROWTH_FORM_TABLE.equals(trimmedTable) || "form".equals(trimmedTable)) {
+        if ("form".equals(StringUtils.trimToNull(table))) {
             return getPatientFormsAsArrayList(demoNo, null, table).stream()
                     .min(PatientForm.SHORTCUT_LATEST_COMPARATOR)
                     .orElse(null);
@@ -348,6 +346,11 @@ public class EctFormData {
         Integer demographicNo = parseDemographicNo(demoNo);
         if (demographicNo == null) {
             return null;
+        }
+        if (GROWTH_FORM_TABLE.equals(trustedTable)) {
+            var version = SpringUtils.getBean(FormGrowth0To36Dao.class).findLatestEdited(demographicNo);
+            return version == null ? null : new PatientForm(GROWTH_FORM_TABLE, null, version.id(),
+                    version.patient(), version.created(), version.edited());
         }
         EncounterFormDao.HistoryRow row;
         try {

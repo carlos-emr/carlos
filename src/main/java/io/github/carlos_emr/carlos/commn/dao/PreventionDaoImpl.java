@@ -215,6 +215,21 @@ public class PreventionDaoImpl extends AbstractDaoImpl<Prevention> implements Pr
     }
 
     @Override
+    public List<Prevention> findActiveByDemoIds(List<Integer> demoIds) {
+        if (demoIds.isEmpty()) {
+            return List.of();
+        }
+        // The rules need the import provenance in preventionExts. Sort each patient's
+        // records in PreventionData, where different stored names can share one rule.
+        return entityManager.createQuery("""
+                select p from Prevention p left join fetch p.preventionExts
+                where p.demographicId in :demoIds and p.deleted <> '1'
+                """, Prevention.class)
+                .setParameter("demoIds", demoIds)
+                .getResultList();
+    }
+
+    @Override
     public List<Prevention> findUniqueByDemographicId(Integer demographicId) {
         // Selecting one row by storage anchors would invent a latest event when intervals overlap.
         requireExactDates(DateScope.PATIENT, demographicId);

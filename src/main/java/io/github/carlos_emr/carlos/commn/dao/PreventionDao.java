@@ -67,6 +67,9 @@ public interface PreventionDao extends AbstractDao<Prevention>, CdsExportPatient
 
     List<Prevention> findActiveByDemoId(Integer demoId);
 
+    /** Active records and their extensions for one batch of already authorized patients. */
+    List<Prevention> findActiveByDemoIds(List<Integer> demoIds);
+
     List<Prevention> findUniqueByDemographicId(Integer demographicId);
 
     /** True if this patient's non-deleted imported history has uncertain timing.

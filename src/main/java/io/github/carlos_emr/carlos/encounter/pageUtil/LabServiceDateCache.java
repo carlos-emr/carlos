@@ -4,14 +4,16 @@
  */
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
+import java.util.Arrays;
 import java.util.Date;
-import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import org.springframework.stereotype.Service;
+
+import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 
 /**
  * Spring-managed bounded cache for parsed HL7 lab service dates resolved by
@@ -30,10 +32,21 @@ public class LabServiceDateCache {
     private static final int MAX_ENTRIES = 5_000;
     private static final long TTL_MINUTES = 10L;
 
-    private final Cache<String, Optional<Long>> cache = Caffeine.newBuilder()
-            .maximumSize(MAX_ENTRIES)
-            .expireAfterWrite(TTL_MINUTES, TimeUnit.MINUTES)
-            .build();
+    private byte[] mapping;
+    private Cache<String, Long> dates;
+
+    // Swap the entire cache so that an in-flight load for a previous deployment
+    // cannot publish its result into the current mapping. Never lock during parsing.
+    private synchronized Cache<String, Long> datesFor(byte[] current) {
+        if (!Arrays.equals(mapping, current)) {
+            mapping = current;
+            dates = current == null ? null : Caffeine.newBuilder()
+                    .maximumSize(MAX_ENTRIES)
+                    .expireAfterWrite(TTL_MINUTES, TimeUnit.MINUTES)
+                    .build();
+        }
+        return dates;
+    }
 
     /**
      * Returns the cached service date for {@code segmentId}, or computes and caches it via
@@ -47,14 +60,18 @@ public class LabServiceDateCache {
         if (segmentId == null || segmentId.isBlank()) {
             return loader.get();
         }
-        Optional<Long> epochMillis = cache.get(segmentId,
-                ignored -> Optional.ofNullable(loader.get()).map(Date::getTime));
-        if (epochMillis.isEmpty()) {
-            // A missing date can be a transient handler failure. Retry on the next
-            // render, without evicting a concurrent successful load for this ID.
-            cache.asMap().remove(segmentId, epochMillis);
+        byte[] current = Factory.readCacheableMapping();
+        Cache<String, Long> cache = datesFor(current);
+        if (cache == null) {
+            return loader.get();
         }
-        return epochMillis.map(Date::new).orElse(null);
+        // Caffeine does not retain nulls. Retry missing dates and transient failures
+        // on the next render, and never keep a date across a live mapping change.
+        Long millis = cache.get(segmentId, ignored -> {
+            Date date = loader.get();
+            return date == null ? null : date.getTime();
+        });
+        return millis == null ? null : new Date(millis);
     }
 
     /**
@@ -62,16 +79,17 @@ public class LabServiceDateCache {
      *
      * @param segmentId String HL7 lab segment identifier
      */
-    public void invalidate(String segmentId) {
-        if (segmentId != null) {
-            cache.invalidate(segmentId);
+    public synchronized void invalidate(String segmentId) {
+        if (segmentId != null && dates != null) {
+            dates.invalidate(segmentId);
         }
     }
 
     /**
      * Clears all entries from the cache (intended for administrative invalidation and tests).
      */
-    public void clear() {
-        cache.invalidateAll();
+    public synchronized void clear() {
+        mapping = null;
+        dates = null;
     }
 }

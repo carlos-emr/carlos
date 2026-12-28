@@ -23,6 +23,7 @@
  */
 package io.github.carlos_emr.carlos.lab.ca.on;
 
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.InboxCategoryDao.DateSearchType;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.service.InboxDateSearchTypeResolver;
@@ -290,18 +291,8 @@ public class HRMResultsData {
                     docId, uniqueRoutesByDocId.get(docId), doc, report, links, firstDemoId));
         }
 
-        Map<Integer, Demographic> demographicsById = new java.util.HashMap<>();
-        if (!linkedPatientIds.isEmpty()) {
-            List<Demographic> loadedPatients =
-                    demographicManager.getDemographics(loggedInInfo, new ArrayList<>(linkedPatientIds));
-            if (loadedPatients != null) {
-                for (Demographic patient : loadedPatients) {
-                    if (patient != null && patient.getDemographicNo() != null) {
-                        demographicsById.put(patient.getDemographicNo(), patient);
-                    }
-                }
-            }
-        }
+        Map<Integer, Demographic> demographicsById = loadLinkedPatients(
+                loggedInInfo, securityInfoManager, demographicManager, new ArrayList<>(linkedPatientIds));
 
         Map<HrmVersionService.ReportGroup, List<CandidateInboxEntry>> grouped = new LinkedHashMap<>();
         for (ParsedInboxEntry entry : parsedEntries) {
@@ -514,6 +505,35 @@ public class HRMResultsData {
         }
         String reportClass = report.getFirstReportClass();
         return reportClass == null ? "" : reportClass.trim();
+    }
+
+    /** Only receives patients whose entire report passed the read-only list filter. */
+    private static Map<Integer, Demographic> loadLinkedPatients(LoggedInInfo user, SecurityInfoManager security,
+                                                                DemographicManager manager, List<Integer> ids) {
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        Map<Integer, Demographic> patients = new java.util.HashMap<>();
+        // The bulk manager requires a general grant in addition to checking each patient.
+        // A patient-specific grant alone is sufficient for the original single-record read.
+        if (!security.hasPrivilegeReadOnly(user, "_demographic", SecurityInfoManager.READ, null)) {
+            for (Integer id : ids) {
+                Demographic patient = manager.getDemographic(user, id);
+                if (patient != null && id.equals(patient.getDemographicNo())) {
+                    patients.put(id, patient);
+                }
+            }
+            return patients;
+        }
+        for (int start = 0; start < ids.size(); start += DemographicDao.MAX_SEARCH_RESULT_SIZE) {
+            int end = Math.min(start + DemographicDao.MAX_SEARCH_RESULT_SIZE, ids.size());
+            for (Demographic patient : manager.getDemographics(user, ids.subList(start, end))) {
+                if (patient != null && patient.getDemographicNo() != null) {
+                    patients.put(patient.getDemographicNo(), patient);
+                }
+            }
+        }
+        return patients;
     }
 
     private static Integer findFirstLinkedPatientId(List<HRMDocumentToDemographic> links) {

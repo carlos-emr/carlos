@@ -38,6 +38,7 @@ import java.io.Serializable;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -52,6 +53,7 @@ import io.github.carlos_emr.carlos.commn.model.PreventionExt;
 import io.github.carlos_emr.carlos.commn.model.Property;
 import io.github.carlos_emr.carlos.prevention.dto.PreventionListItemDTO;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.springframework.transaction.annotation.Transactional;
@@ -101,6 +103,7 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
         this.securityInfoManager = securityInfoManager;
     }
     private static final String HIDE_PREVENTION_ITEM = "hide_prevention_item";
+    private static final int WARNING_BATCH_SIZE = 500;
     /** The stop-sign setting's value when the whole prevention module is turned off. */
     private static final String MODULE_DISABLED = "master";
 
@@ -325,7 +328,7 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
                 Integer.parseInt(demo));
         StringBuilder message = new StringBuilder();
         try {
-            appendWarnings(prev, message);
+            appendWarnings(prev, message, this::isPrevDisabled);
         } catch (Exception e) {
             MiscUtils.getLogger().error("Error", e);
         }
@@ -336,7 +339,8 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
     public String getWarnings(Demographic demographic) {
         StringBuilder message = new StringBuilder();
         try {
-            appendWarnings(PreventionData.getPreventionOf(demographic, demographic.getDemographicNo()), message);
+            appendWarnings(PreventionData.getPreventionOf(demographic, demographic.getDemographicNo()),
+                    message, this::isPrevDisabled);
         } catch (RuntimeException e) {
             throw e;
         } catch (Exception e) {
@@ -345,7 +349,47 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
         return message.toString();
     }
 
-    private void appendWarnings(io.github.carlos_emr.carlos.prevention.Prevention prev, StringBuilder message)
+    @Override
+    public Map<Integer, Optional<String>> getWarningsForPatients(Collection<Demographic> demographics) {
+        Map<Integer, Demographic> patients = new LinkedHashMap<>();
+        for (Demographic patient : demographics) {
+            Integer id = patient == null ? null : patient.getDemographicNo();
+            if (id != null && id > 0) {
+                patients.putIfAbsent(id, patient);
+            }
+        }
+
+        Map<Integer, Optional<String>> warnings = new HashMap<>();
+        List<Integer> ids = new ArrayList<>(patients.keySet());
+        for (int start = 0; start < ids.size(); start += WARNING_BATCH_SIZE) {
+            List<Integer> batch = ids.subList(start, Math.min(start + WARNING_BATCH_SIZE, ids.size()));
+            PreventionData.RuleHistories histories;
+            Set<String> disabled;
+            try {
+                histories = new PreventionData.RuleHistories(batch, preventionDao.findActiveByDemoIds(batch));
+                // Transactional callers cannot publish the shared settings cache.
+                disabled = getPreventionStopSigns();
+            } catch (RuntimeException failure) {
+                MiscUtils.getLogger().error("Failed to load prevention warning data {}", LogSafe.exceptionTrace(failure));
+                batch.forEach(id -> warnings.put(id, Optional.empty()));
+                continue;
+            }
+            for (Integer id : batch) {
+                try {
+                    StringBuilder message = new StringBuilder();
+                    appendWarnings(histories.getPreventionOf(patients.get(id)), message, disabled::contains);
+                    warnings.put(id, Optional.of(message.toString()));
+                } catch (Exception failure) {
+                    MiscUtils.getLogger().error("Failed to evaluate prevention warnings {}", LogSafe.exceptionTrace(failure));
+                    warnings.put(id, Optional.empty());
+                }
+            }
+        }
+        return warnings;
+    }
+
+    private void appendWarnings(io.github.carlos_emr.carlos.prevention.Prevention prev, StringBuilder message,
+                                Predicate<String> disabled)
             throws Exception {
         /*
          * Get defined messages for each prevention from Drools
@@ -362,7 +406,7 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
          * check if display of each warning message has been disabled
          */
         for (Map.Entry<String, Object> warning : warningMsgs.entrySet()) {
-            if (!isPrevDisabled(warning.getKey())) {
+            if (!disabled.test(warning.getKey())) {
                 message.append('[').append(warning.getKey()).append('=').append((String) warning.getValue())
                         .append("]\n");
             }

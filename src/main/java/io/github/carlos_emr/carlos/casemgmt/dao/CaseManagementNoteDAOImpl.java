@@ -491,44 +491,32 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
         return (List<CaseManagementNote>) JpqlQueryHelper.findWithLimit(entityManager(), hql, maxNotes, demographic_no);
     }
 
-    @SuppressWarnings("unchecked")
     @Override
     public List<CaseManagementNote> getActiveNotesByDemographic(String demographic_no, String[] issues) {
-        List<CaseManagementNote> issueListReturn = new ArrayList<CaseManagementNote>();
-
         if (issues == null || issues.length == 0) {
-            return issueListReturn;
+            return new ArrayList<>();
         }
 
-        if (issues.length > 1) {
-            List<Long> issueIdList = parseIssueIds(issues);
-            String hql = "select cmn from CaseManagementNote cmn join cmn.issues i where i.issue_id in (:issueIds) and cmn.demographic_no = :demoNo and cmn.archived = false and cmn.id = (select max(cmn2.id) from CaseManagementNote cmn2 where cmn.uuid = cmn2.uuid) ORDER BY cmn.position, cmn.observation_date desc";
-            Map<String, Object> params = new HashMap<>();
-            params.put("issueIds", issueIdList);
-            params.put("demoNo", demographic_no);
-            return (List<CaseManagementNote>) JpqlQueryHelper.find(entityManager(), hql, params);
-
-        } else {
-            long id = Long.parseLong(issues[0]);
-
-            String hql = "select cmn from CaseManagementNote cmn join cmn.issues i where i.issue_id = :issueId and cmn.demographic_no = :demoNo and cmn.archived=false order by cmn.position, cmn.observation_date desc";
-            Map<String, Object> params = new HashMap<>();
-            params.put("issueId", id);
-            params.put("demoNo", demographic_no);
-            List<CaseManagementNote> issueList = (List<CaseManagementNote>) JpqlQueryHelper.find(entityManager(), hql, params);
-
-            hql = "select max(cmn.id) from CaseManagementNote cmn where cmn.demographic_no = :demoNo group by cmn.uuid order by max(cmn.id)";
-            Map<String, Object> params2 = new HashMap<>();
-            params2.put("demoNo", demographic_no);
-            List<Long> currNoteList = (List<Long>) JpqlQueryHelper.find(entityManager(), hql, params2);
-
-            for (CaseManagementNote issueNote : issueList) {
-                if (currNoteList.contains(issueNote.getId())) {
-                    issueListReturn.add(issueNote);
-                }
-            }
-            return issueListReturn;
-        }
+        // Preserve the single-issue view's patient-scoped grouping (including a null UUID)
+        // and the multi-issue view's existing UUID equality test.
+        String latestRevision = issues.length == 1
+                ? "n.id in (select max(r.id) from CaseManagementNote r where r.demographic_no = :demoNo group by r.uuid)"
+                : "n.id = (select max(r.id) from CaseManagementNote r where r.uuid = n.uuid)";
+        // Test issue membership separately so matching two issues cannot multiply the
+        // extension rows. The eager issue sets are batch-loaded with all their members.
+        String hql = """
+                select n from CaseManagementNote n
+                left join fetch n.provider
+                left join fetch n.extend
+                where n.demographic_no = :demoNo and n.archived = false
+                  and exists (select 1 from CaseManagementNote linked join linked.issues i
+                              where linked.id = n.id and i.issue_id in (:issueIds))
+                  and
+                """ + latestRevision + " order by n.position, n.observation_date desc";
+        return entityManager().createQuery(hql, CaseManagementNote.class)
+                .setParameter("demoNo", demographic_no)
+                .setParameter("issueIds", parseIssueIds(issues))
+                .getResultList();
     }
 
     @SuppressWarnings("unchecked")

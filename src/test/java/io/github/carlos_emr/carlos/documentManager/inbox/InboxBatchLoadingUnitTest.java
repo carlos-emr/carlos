@@ -4,7 +4,6 @@
  */
 package io.github.carlos_emr.carlos.documentManager.inbox;
 
-import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -12,6 +11,8 @@ import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedConstruction;
 import org.springframework.mock.web.MockHttpServletRequest;
 
@@ -20,6 +21,9 @@ import io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao;
 import io.github.carlos_emr.carlos.commn.dao.ConsultResponseDocDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDocsDao;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
+import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
+import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
+import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.commn.dao.InboxResultsDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
@@ -78,8 +82,34 @@ class InboxBatchLoadingUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(EFormDocsDao.class);
     }
 
-    @Test
-    void shouldBatchReadStatusesAcrossAllThreeTypesAndPreloadAckCounts_whenBuildingPageViewModel() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldPreserveAcknowledgements_whenVersionBatchSucceedsOrNeedsRetry(boolean retry) {
+        Hl7TextMessageDao messages = createAndRegisterMock(Hl7TextMessageDao.class);
+        Hl7TextInfoDao infos = createAndRegisterMock(Hl7TextInfoDao.class);
+        Hl7TextInfo previous = new Hl7TextInfo();
+        previous.setLabNumber(100);
+        previous.setObrDate("2026-12-01 10:00:00");
+        Hl7TextInfo current = new Hl7TextInfo();
+        current.setLabNumber(101);
+        current.setObrDate("2026-12-01 10:00:00");
+        List<Object[]> candidates = List.of(new Object[]{previous, current}, new Object[]{current, current});
+        if (retry) {
+            when(messages.findTypesByIds(anyCollection())).thenThrow(new IllegalStateException("batch unavailable"));
+            when(messages.findTypeById(101)).thenReturn("MDS");
+            when(messages.findTypeById(102)).thenReturn("CML");
+            when(infos.findByLabIdViaMagic(101)).thenReturn(candidates);
+        } else {
+            when(messages.findTypesByIds(anyCollection())).thenReturn(Map.of(101, "MDS", 102, "CML"));
+            when(infos.findVersionCandidatesByLabIds(anyCollection())).thenReturn(List.of(
+                    new Hl7TextInfoDao.VersionCandidate(100, previous.getObrDate(), 1L),
+                    new Hl7TextInfoDao.VersionCandidate(101, current.getObrDate(), 1L)));
+        }
+        // The CML index has a candidate, but its stored source is unavailable.
+        Hl7TextInfo cml = new Hl7TextInfo();
+        cml.setLabNumber(102);
+        cml.setObrDate("2026-12-01 10:00:00");
+        when(infos.findByLabIdViaMagic(102)).thenReturn(List.<Object[]>of(new Object[]{cml, cml}));
         OscarLogDao logDao = createAndRegisterMock(OscarLogDao.class);
         SystemPreferencesDao prefDao = createAndRegisterMock(SystemPreferencesDao.class);
         ProviderLabRoutingDao routingDao = createAndRegisterMock(ProviderLabRoutingDao.class);
@@ -118,38 +148,39 @@ class InboxBatchLoadingUnitTest extends CarlosUnitTestBase {
         InboxViewModelAssembler assembler = new InboxViewModelAssembler(logDao, prefDao);
         MockHttpServletRequest request = new MockHttpServletRequest();
 
-        try (MockedConstruction<CommonLabResultData> commonMock = mockConstruction(CommonLabResultData.class,
-                (mockCommon, ctx) -> {
-                    when(mockCommon.getMatchingLabs("101", LabResultData.HL7TEXT)).thenReturn("100,101");
-                    when(mockCommon.getMatchingLabs("102", LabResultData.HL7TEXT))
-                            .thenThrow(mock(Hl7textResultsData.IncompleteCmlVersionChainException.class));
-                })) {
-            InboxPageViewModel vm = assembler.buildPageViewModel(
-                    request, List.of(hl7, cmlBroken, doc, hrm), 0, 20, "999998", "999998", "N", false, false);
+        InboxPageViewModel vm = assembler.buildPageViewModel(
+                request, List.of(hl7, cmlBroken, doc, hrm), 0, 20, "999998", "999998", "N", false, false);
 
-            assertThat(vm.rows()).hasSize(4);
-            assertThat(vm.rows().get(0).unreadMarker()).isEmpty();
-            assertThat(vm.rows().get(0).ackCount()).isEqualTo(1);
-            assertThat(vm.rows().get(0).multipleAckCount()).isEqualTo(4);
-            assertThat(vm.rows().get(0).multipleAckCountUnavailable()).isFalse();
+        assertThat(vm.rows()).hasSize(4);
+        assertThat(vm.rows().get(0).unreadMarker()).isEmpty();
+        assertThat(vm.rows().get(0).ackCount()).isEqualTo(1);
+        assertThat(vm.rows().get(0).multipleAckCount()).isEqualTo(4);
+        assertThat(vm.rows().get(0).multipleAckCountUnavailable()).isFalse();
 
-            assertThat(vm.rows().get(1).unreadMarker()).isEqualTo("*");
-            assertThat(vm.rows().get(1).ackCount()).isZero();
-            assertThat(vm.rows().get(1).multipleAckCount()).isEqualTo(-1);
-            assertThat(vm.rows().get(1).multipleAckCountUnavailable()).isTrue();
+        assertThat(vm.rows().get(1).unreadMarker()).isEqualTo("*");
+        assertThat(vm.rows().get(1).ackCount()).isZero();
+        assertThat(vm.rows().get(1).multipleAckCount()).isEqualTo(-1);
+        assertThat(vm.rows().get(1).multipleAckCountUnavailable()).isTrue();
 
-            assertThat(vm.rows().get(2).unreadMarker()).isEqualTo("*");
-            assertThat(vm.rows().get(2).ackCount()).isEqualTo(1);
-            assertThat(vm.rows().get(2).multipleAckCount()).isEqualTo(-1);
+        assertThat(vm.rows().get(2).unreadMarker()).isEqualTo("*");
+        assertThat(vm.rows().get(2).ackCount()).isEqualTo(1);
+        assertThat(vm.rows().get(2).multipleAckCount()).isEqualTo(-1);
 
-            assertThat(vm.rows().get(3).unreadMarker()).isEmpty();
-            assertThat(vm.rows().get(3).ackCount()).isEqualTo(2);
-            assertThat(vm.rows().get(3).multipleAckCount()).isEqualTo(-1);
+        assertThat(vm.rows().get(3).unreadMarker()).isEmpty();
+        assertThat(vm.rows().get(3).ackCount()).isEqualTo(2);
+        assertThat(vm.rows().get(3).multipleAckCount()).isEqualTo(-1);
 
-            verify(logDao, never()).hasRead(anyString(), anyString(), anyString());
-            verify(routingDao, never()).findByStatusANDLabNoType(any(), anyString(), anyString());
-            verify(hrmDao, never()).findSignedByHrmDocumentId(any());
-            assertThat(commonMock.constructed()).hasSize(1);
+        verify(logDao, never()).hasRead(anyString(), anyString(), anyString());
+        verify(routingDao, never()).findByStatusANDLabNoType(any(), anyString(), anyString());
+        verify(hrmDao, never()).findSignedByHrmDocumentId(any());
+        verify(messages).findTypesByIds(Set.of(101, 102));
+        verify(messages).find(102);
+        if (retry) {
+            verify(messages).findTypeById(101);
+            verify(messages).findTypeById(102);
+        } else {
+            verify(infos).findVersionCandidatesByLabIds(Set.of(101));
+            verify(messages, never()).findTypeById(any());
         }
     }
 
@@ -231,8 +262,9 @@ class InboxBatchLoadingUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(inboxResultsDao);
     }
 
-    @Test
-    void shouldBatchPopulateIsMatchedToPatient_inPagedHl7ResultsData() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldPreserveAllReports_whenPagedPatientMatchBatchSucceedsOrFails(boolean retry) {
         Hl7TextInfoDao infoDao = createAndRegisterMock(Hl7TextInfoDao.class);
         PatientLabRoutingDao patientRoutingDao = createAndRegisterMock(PatientLabRoutingDao.class);
 
@@ -251,9 +283,17 @@ class InboxBatchLoadingUnitTest extends CarlosUnitTestBase {
             when(infoDao.findLabAndDocsViaMagic(anyString(), any(), anyString(), anyString(), anyString(),
                     anyString(), eq(true), eq(0), eq(20), eq(true), any(), eq(true), eq(false), any(), any(), any()))
                     .thenReturn(List.of(rowMatched, rowUnmatched, rowZeroDemo));
-            when(patientRoutingDao.findFirstDemographicNosByLabTypeAndLabNos(
-                    eq(LabResultData.HL7TEXT), any(Collection.class)))
-                    .thenReturn(Map.of(501, 4242, 503, 0));
+            var lookup = when(patientRoutingDao.findFirstDemographicNosByLabTypeAndLabNos(
+                    eq(LabResultData.HL7TEXT), anyCollection()));
+            if (retry) {
+                lookup.thenThrow(new IllegalStateException("batch unavailable"));
+                when(patientRoutingDao.findDemographics(LabResultData.HL7TEXT, 501))
+                        .thenReturn(new PatientLabRouting(501, LabResultData.HL7TEXT, 4242));
+                when(patientRoutingDao.findDemographics(LabResultData.HL7TEXT, 503))
+                        .thenReturn(new PatientLabRouting(503, LabResultData.HL7TEXT, 0));
+            } else {
+                lookup.thenReturn(Map.of(501, 4242, 503, 0));
+            }
 
             List<LabResultData> results = Hl7textResultsData.populateHl7ResultsData(
                     "999998", null, "", "", "", "N", true, 0, 20, true, null, null, null, null);
@@ -264,7 +304,7 @@ class InboxBatchLoadingUnitTest extends CarlosUnitTestBase {
             assertThat(results.get(2).isMatchedToPatient()).isFalse();
             verify(patientRoutingDao).findFirstDemographicNosByLabTypeAndLabNos(
                     eq(LabResultData.HL7TEXT), eq(List.of(501, 502, 503)));
-            verify(patientRoutingDao, never()).findDemographics(anyString(), any());
+            verify(patientRoutingDao, org.mockito.Mockito.times(retry ? 3 : 0)).findDemographics(anyString(), any());
         } finally {
             ReflectionTestUtils.setField(Hl7textResultsData.class, "hl7TxtInfoDao", originalInfoDao);
         }

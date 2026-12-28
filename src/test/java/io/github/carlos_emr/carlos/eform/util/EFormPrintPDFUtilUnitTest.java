@@ -88,14 +88,9 @@ class EFormPrintPDFUtilUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should plot the latest edited Growth 0-36 version, not the newest created form")
     void shouldPlotLatestEditedGrowthVersion_whenOlderFormWasEditedSince() {
-        // Form A was created in February and last saved in June (rows 1 and 3, which share the
-        // form's creation date). Form B was created and saved once in March (row 2). Ordering by
-        // creation date picks row 2 and plots values the clinician has since replaced in row 3;
-        // the form's own "latest" shortcut opens row 3.
-        when(growthDao.findHistory(PATIENT)).thenReturn(List.of(
-                new FormGrowth0To36Dao.Version(3, PATIENT, date(2026, Calendar.FEBRUARY, 1), date(2026, Calendar.JUNE, 1)),
-                new FormGrowth0To36Dao.Version(2, PATIENT, date(2026, Calendar.MARCH, 1), date(2026, Calendar.MARCH, 1)),
-                new FormGrowth0To36Dao.Version(1, PATIENT, date(2026, Calendar.FEBRUARY, 1), date(2026, Calendar.FEBRUARY, 1))));
+        // The shortcut selects the February form that was edited in June.
+        when(growthDao.findLatestEdited(PATIENT)).thenReturn(
+                new FormGrowth0To36Dao.Version(3, PATIENT, date(2026, Calendar.FEBRUARY, 1), date(2026, Calendar.JUNE, 1)));
         Properties saved = new Properties();
         saved.setProperty("date_1", "2026/06/01");
         saved.setProperty("weight_1", "7.2");
@@ -106,6 +101,8 @@ class EFormPrintPDFUtilUnitTest extends CarlosUnitTestBase {
 
         Properties graph = EFormPrintPDFUtil.getFrmRourkeGraph(actor, graphRequest());
 
+        verify(growthDao).findLatestEdited(PATIENT);
+        verifyNoMoreInteractions(growthDao);
         verify(growthService).load(actor, PATIENT, 3);
         verifyNoMoreInteractions(growthService);
         assertThat(graph.getProperty("date_1")).isEqualTo("2026-06-01");
@@ -118,10 +115,9 @@ class EFormPrintPDFUtilUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should not load a Growth 0-36 record when the patient has none")
     void shouldSkipGrowthRecord_whenPatientHasNoSavedGrowthForm() {
-        when(growthDao.findHistory(PATIENT)).thenReturn(List.of());
-
         Properties graph = EFormPrintPDFUtil.getFrmRourkeGraph(actor, graphRequest());
 
+        verify(growthDao).findLatestEdited(PATIENT);
         verifyNoInteractions(growthService);
         assertThat(graph.getProperty("__startDate")).isEqualTo("2028-01-01");
         assertThat(graph.stringPropertyNames()).noneMatch(name -> name.startsWith("weight_"));
@@ -152,7 +148,6 @@ class EFormPrintPDFUtilUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should draw the head circumference graph's data for a known patient")
     void shouldCollectGraphData_whenGraphTypeIsHeadCircumference() {
-        when(growthDao.findHistory(PATIENT)).thenReturn(List.of());
         Properties request = graphRequest();
         request.setProperty("__graphType", "HEAD_CIRC");
         // A chart the form could choose: the name carries "Boys" or "Girls".

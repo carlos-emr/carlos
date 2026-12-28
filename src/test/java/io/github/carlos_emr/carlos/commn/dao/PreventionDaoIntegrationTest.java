@@ -108,6 +108,24 @@ public class PreventionDaoIntegrationTest extends CarlosTestBase {
     private DHIRSubmissionLogDao submissionDao;
 
     @Test
+    void shouldIncludeOnlyActiveHistoriesWithImportProvenance_whenLoadingPatientsTogether() {
+        Prevention imported = createSimplePrevention(DEMO_1, false);
+        markImported(imported);
+        createSimplePrevention(DEMO_1, true);
+        Prevention second = createSimplePrevention(DEMO_2, false);
+        createSimplePrevention(30001, false);
+        entityManager.flush();
+        entityManager.clear();
+
+        List<Prevention> rows = preventionDao.findActiveByDemoIds(List.of(DEMO_1, DEMO_2));
+        entityManager.clear();
+        assertThat(rows).extracting(Prevention::getId).containsExactlyInAnyOrder(imported.getId(), second.getId());
+        assertThat(rows).filteredOn(row -> row.getId().equals(imported.getId())).singleElement()
+                .satisfies(row -> assertThat(row.getPreventionExts()).hasSize(1));
+        assertThat(preventionDao.findActiveByDemoIds(List.of())).isEmpty();
+    }
+
+    @Test
     void shouldLockTheClinicalRecord_whenClaimingADhirSubmission() {
         var patientRecord = createSimplePrevention(DEMO_1, false);
         int id = patientRecord.getId();

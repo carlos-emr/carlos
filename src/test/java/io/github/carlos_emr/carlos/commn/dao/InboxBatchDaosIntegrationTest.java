@@ -7,16 +7,20 @@ package io.github.carlos_emr.carlos.commn.dao;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 
+import org.hibernate.Hibernate;
+import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
+import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel;
@@ -26,8 +30,12 @@ import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemogr
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMCategory;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentSubClass;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
+import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData;
+import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
+import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -49,6 +57,9 @@ class InboxBatchDaosIntegrationTest extends CarlosTestBase {
 
     @Autowired
     private Hl7TextMessageDao hl7TextMessageDao;
+
+    @Autowired
+    private Hl7TextInfoDao hl7TextInfoDao;
 
     @Autowired
     private PatientLabRoutingDao patientLabRoutingDao;
@@ -80,6 +91,114 @@ class InboxBatchDaosIntegrationTest extends CarlosTestBase {
         assertThat(hl7TextMessageDao.findTypeById(msg.getId())).isEqualTo("GDML");
         assertThat(hl7TextMessageDao.findTypeById(-999_999)).isNull();
         assertThat(hl7TextMessageDao.findTypeById(null)).isNull();
+    }
+
+    private int persistReport(String type, String accession, String date, int finals) {
+        Hl7TextMessage message = new Hl7TextMessage();
+        message.setType(type);
+        message.setBase64EncodedeMessage("RkFLRS1ITDc=");
+        entityManager.persist(message);
+        Hl7TextInfo info = new Hl7TextInfo();
+        info.setLabNumber(message.getId());
+        info.setAccessionNumber(accession);
+        info.setObrDate(date);
+        info.setReportStatus("F");
+        info.setFinalResultCount(finals);
+        entityManager.persist(info);
+        return message.getId();
+    }
+
+    @Test
+    void shouldKeepTheOriginalJoinForAmbiguousReports_whenOneLabHasTwoInfoRows() {
+        String date = "2026-12-01 09:00:00";
+        int first = persistReport("MDS", "FAKE-PRIMARY", date, 1);
+        int second = persistReport("MDS", "FAKE-SECONDARY", date, 2);
+        Hl7TextInfo alternate = new Hl7TextInfo();
+        alternate.setLabNumber(first);
+        alternate.setAccessionNumber("FAKE-SECONDARY");
+        alternate.setObrDate(date);
+        alternate.setReportStatus("F");
+        alternate.setFinalResultCount(1);
+        entityManager.persist(alternate);
+        entityManager.flush();
+        entityManager.clear();
+
+        var histories = Hl7textResultsData.preloadListingVersions(Set.of(first, second));
+        assertThat(histories.ordinaryIds(first)).isNull();
+        assertThat(histories.history(Integer.toString(first)))
+                .isEqualTo(Hl7textResultsData.getMatchingLabs(Integer.toString(first)));
+        assertThat(histories.ordinaryIds(second)).containsExactly(first, second);
+    }
+
+    @Test
+    void shouldReadOneRowPerRevision_whenManyVisibleReportsHaveTheSameAccession() {
+        var ids = new java.util.LinkedHashSet<Integer>();
+        for (int i = 0; i < 32; i++) {
+            ids.add(persistReport("MDS", "FAKE-ONE-CHAIN", "2026-12-01 09:00:00", i + 1));
+        }
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(hl7TextInfoDao.findVersionCandidatesByLabIds(ids)).hasSize(ids.size())
+                .extracting(Hl7TextInfoDao.VersionCandidate::labNumber).containsExactlyElementsOf(ids);
+        var visible = ids.stream().map(id -> {
+            var lab = new LabResultData(LabResultData.HL7TEXT);
+            lab.setSegmentID(id.toString());
+            return lab;
+        }).toList();
+        assertThat(CommonLabResultData.latestVisibleVersions(visible)).containsExactly(visible.getLast());
+    }
+
+    @Test
+    void shouldLoadOrdinaryHistoriesInTwoQueriesAndReuseSpecializedTypes_whenInboxRowsShareAnAccession() {
+        String accession = "FAKE-INBOX-VERSIONS";
+        int first = persistReport("MDS", accession, "2026-12-01 09:00:00", 2);
+        int correction = persistReport("MDS", accession, "2026-12-02 09:00:00", 1);
+        int recycled = persistReport("MDS", accession, "2025-01-01 09:00:00", 1);
+        int noAccession = persistReport("MDS", null, "2026-12-01 09:00:00", 1);
+        int otherFeed = persistReport("GDML", accession, "2026-12-01 09:00:00", 1);
+        entityManager.flush();
+        entityManager.clear();
+
+        var stats = entityManager.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();
+        boolean enabled = stats.isStatisticsEnabled();
+        stats.setStatisticsEnabled(true);
+        try {
+            long before = stats.getPrepareStatementCount();
+            var batch = Hl7textResultsData.preloadListingVersions(
+                    Set.of(first, correction, recycled, noAccession, otherFeed));
+            assertThat(stats.getPrepareStatementCount() - before).isEqualTo(2);
+            var versions = batch.ordinary();
+            assertThat(versions).containsOnlyKeys(first, correction, recycled, noAccession);
+            assertThat(batch.specializedTypes()).containsExactlyEntriesOf(Map.of(otherFeed, "GDML"));
+            assertThat(batch.ordinaryIds(first)).containsExactly(correction, first);
+            assertThat(batch.ordinaryIds(correction)).containsExactly(correction, first);
+            assertThat(batch.ordinaryIds(recycled)).containsExactly(recycled);
+            assertThat(batch.ordinaryIds(noAccession)).containsExactly(noAccession);
+
+            // GDML must run its own matching query, without another type lookup.
+            long beforeSpecialized = stats.getPrepareStatementCount();
+            assertThat(batch.specializedHistory(otherFeed)).isEqualTo(Integer.toString(otherFeed));
+            assertThat(stats.getPrepareStatementCount() - beforeSpecialized).isEqualTo(1);
+
+            // A chart uses the same history order while keeping only reports visible to this patient.
+            var visible = List.of(correction, first, recycled, noAccession).stream().map(id -> {
+                var lab = new LabResultData(LabResultData.HL7TEXT);
+                lab.setSegmentID(id.toString());
+                return lab;
+            }).toList();
+            long beforeChart = stats.getPrepareStatementCount();
+            assertThat(CommonLabResultData.latestVisibleVersions(visible))
+                    .containsExactly(visible.get(1), visible.get(2), visible.get(3));
+            assertThat(stats.getPrepareStatementCount() - beforeChart).isEqualTo(2);
+
+            for (var entry : versions.entrySet()) {
+                String chain = Hl7textResultsData.getMatchingLabs(entry.getKey().toString());
+                assertThat(chain.split(",")).containsExactlyElementsOf(
+                        batch.ordinaryIds(entry.getKey()).stream().map(String::valueOf).toList());
+            }
+        } finally {
+            stats.setStatisticsEnabled(enabled);
+        }
     }
 
     @Test
@@ -129,6 +248,11 @@ class InboxBatchDaosIntegrationTest extends CarlosTestBase {
         cat.setSubClassNameMnemonic("CARD");
         hrmCategoryDao.persist(cat);
 
+        HRMCategory otherCat = new HRMCategory();
+        otherCat.setCategoryName("FAKE-Neurology");
+        otherCat.setSubClassNameMnemonic("NEUR");
+        hrmCategoryDao.persist(otherCat);
+
         HRMDocument doc1 = new HRMDocument();
         doc1.setReportFile("fake-1.xml");
         doc1.setHrmCategoryId(cat.getId());
@@ -140,10 +264,22 @@ class InboxBatchDaosIntegrationTest extends CarlosTestBase {
         doc2.setTimeReceived(new Date());
         hrmDocumentDao.persist(doc2);
 
+        for (String name : List.of("CT", "MRI")) {
+            HRMDocumentSubClass subClass = new HRMDocumentSubClass();
+            subClass.setHrmDocumentId(doc1.getId());
+            subClass.setSubClass(name);
+            entityManager.persist(subClass);
+        }
+
         HRMDocumentToDemographic link1 = new HRMDocumentToDemographic();
         link1.setHrmDocumentId(doc1.getId());
         link1.setDemographicNo(4242);
         hrmDocumentToDemographicDao.persist(link1);
+
+        HRMDocumentToDemographic link2 = new HRMDocumentToDemographic();
+        link2.setHrmDocumentId(doc2.getId());
+        link2.setDemographicNo(4243);
+        hrmDocumentToDemographicDao.persist(link2);
 
         HRMDocumentToProvider signed1 = new HRMDocumentToProvider();
         signed1.setHrmDocumentId(doc1.getId());
@@ -169,15 +305,49 @@ class InboxBatchDaosIntegrationTest extends CarlosTestBase {
         assertThat(hrmCategoryDao.findByIds(List.of(cat.getId(), -1)))
                 .extracting(HRMCategory::getCategoryName)
                 .containsExactly("FAKE-Cardiology");
-        assertThat(hrmDocumentDao.findByIds(List.of(doc1.getId(), doc2.getId())))
-                .extracting(HRMDocument::getId)
-                .containsExactly(doc1.getId(), doc2.getId());
-        assertThat(hrmDocumentToDemographicDao.findByHrmDocumentIds(List.of(doc1.getId(), doc2.getId())))
-                .hasSize(1)
+        assertThat(hrmCategoryDao.findByIds(acrossBatches(cat.getId(), otherCat.getId())))
+                .extracting(HRMCategory::getId)
+                .containsExactly(cat.getId(), otherCat.getId());
+        assertDocumentBatch(List.of(doc1.getId(), doc2.getId()), 1, doc1.getId(), doc2.getId());
+        var documentIds = acrossBatches(doc1.getId(), doc2.getId());
+        assertDocumentBatch(documentIds, 2, doc1.getId(), doc2.getId());
+        assertThat(hrmDocumentToDemographicDao.findByHrmDocumentIds(documentIds))
                 .extracting(HRMDocumentToDemographic::getDemographicNo)
-                .containsExactly(4242);
+                .containsExactly(4242, 4243);
         assertThat(hrmDocumentToProviderDao.countSignedByHrmDocumentIds(List.of(doc1.getId(), doc2.getId())))
                 .containsEntry(doc1.getId(), 2)
                 .doesNotContainKey(doc2.getId());
+    }
+
+    private void assertDocumentBatch(List<Integer> ids, int expectedStatements, int first, int second) {
+        entityManager.clear();
+        var stats = entityManager.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();
+        boolean enabled = stats.isStatisticsEnabled();
+        stats.setStatisticsEnabled(true);
+        try {
+            long before = stats.getPrepareStatementCount();
+            var documents = hrmDocumentDao.findByIds(ids);
+            assertThat(stats.getPrepareStatementCount() - before).isEqualTo(expectedStatements);
+            entityManager.clear();
+            assertThat(documents).extracting(HRMDocument::getId).containsExactly(first, second);
+            assertThat(documents.getFirst().getAccompanyingSubClasses())
+                    .extracting(HRMDocumentSubClass::getSubClass).containsExactlyInAnyOrder("CT", "MRI");
+            assertThat(documents.getLast().getAccompanyingSubClasses()).isEmpty();
+            for (HRMDocument document : documents) {
+                assertThat(Hibernate.isInitialized(document.getMatchedDemographics())).isFalse();
+                assertThat(Hibernate.isInitialized(document.getMatchedProviders())).isFalse();
+            }
+        } finally {
+            stats.setStatisticsEnabled(enabled);
+        }
+    }
+
+    /** The smaller ID follows a full batch containing the larger ID and 499 absent keys. */
+    private static List<Integer> acrossBatches(int first, int second) {
+        List<Integer> ids = new java.util.ArrayList<>();
+        ids.add(second);
+        for (int i = 1; i < 500; i++) ids.add(-i);
+        ids.add(first);
+        return ids;
     }
 }

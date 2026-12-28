@@ -743,7 +743,7 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
                 PatientLabRouting link = new PatientLabRouting(); link.setDemographicNo(20); link.setLabType("DOC");
                 when(patients.findByLabNoAndLabType(42, "DOC")).thenReturn(List.of(link));
             }
-            case "program" -> {document.setRestrictToProgram(true); document.setProgramId(17);}
+            case "program" -> { document.setRestrictToProgram(true); document.setProgramId(17); }
             default -> throw new AssertionError();
         }
         fileQueue(false); assertThat(response.getStatus()).isEqualTo(403); assertThat(json().path("accepted").asBoolean()).isFalse(); noQueueMutation();
@@ -760,7 +760,7 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
 
     @Test void queueFilingReauthorizesAfterWaitingForDocumentLock() {
         Document document = prepareQueueFiling();
-        when(documents.findForPageMutation(42)).thenAnswer(call -> {document.setRestrictToProgram(true); document.setProgramId(99); return document;});
+        when(documents.findForPageMutation(42)).thenAnswer(call -> { document.setRestrictToProgram(true); document.setProgramId(99); return document; });
         fileQueue(false); assertThat(response.getStatus()).isEqualTo(403); noQueueMutation(); assertThat(transactions.rollbacks).isEqualTo(1);
     }
 
@@ -894,13 +894,13 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
 
     private static final class QueueTransactions extends org.springframework.transaction.support.AbstractPlatformTransactionManager {
         int commits, rollbacks; boolean failCommit, failBegin;
-        @Override protected Object doGetTransaction() {return new Object();}
+        @Override protected Object doGetTransaction() { return new Object(); }
         @Override protected void doBegin(Object transaction, org.springframework.transaction.TransactionDefinition definition) {
             if (failBegin) throw new org.springframework.transaction.CannotCreateTransactionException("Unavailable connection");
         }
         @Override protected void doCommit(org.springframework.transaction.support.DefaultTransactionStatus status) {
             if (failCommit) throw new org.springframework.transaction.TransactionSystemException("Unconfirmed commit"); commits++;
         }
-        @Override protected void doRollback(org.springframework.transaction.support.DefaultTransactionStatus status) {rollbacks++;}
+        @Override protected void doRollback(org.springframework.transaction.support.DefaultTransactionStatus status) { rollbacks++; }
     }
 }

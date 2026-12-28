@@ -10,8 +10,9 @@ import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestReporter;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Qualifier;
 
 import java.util.ArrayList;
 import java.util.Date;
@@ -26,7 +27,6 @@ class TimelineNoteDaoIntegrationTest extends CaseManagementNoteDaoBaseIntegratio
     private static final String FIRST = "t67A01";
     private static final String SECOND = "t67B02";
     @Autowired private CaseManagementIssueNotesDao issueReader;
-    @Autowired @Qualifier("CaseManagementNoteExtDAO") private CaseManagementNoteExtDAO extensions;
 
     @BeforeEach
     void addEditors() {
@@ -73,34 +73,81 @@ class TimelineNoteDaoIntegrationTest extends CaseManagementNoteDaoBaseIntegratio
     }
 
     @Test
-    void shouldKeepExtensionOrderAndIssueLinks_whenNoteIdsSpanMultipleBatches() {
+    void shouldKeepIssueLinks_whenNoteIdsSpanMultipleBatches() {
         var first = note("tl-batch-first", FIRST);
         var second = note("tl-batch-second", SECOND);
         var issue = linkedIssue("TLBATCH");
         second.getIssues().add(issue);
-        for (var current : List.of(first, second)) {
-            var extension = new CaseManagementNoteExt();
-            extension.setNoteId(current.getId());
-            extension.setKeyVal("timeline-test");
-            extension.setValue("Synthetic extension");
-            entityManager.persist(extension);
-        }
         entityManager.flush();
         entityManager.clear();
 
-        // Place the newer extension in the second batch. Duplicates must not repeat results.
+        // Place the linked note in the second batch. Duplicates must not repeat results.
         List<Long> ids = new ArrayList<>();
         ids.add(first.getId());
         for (long id = -1; id > -500; id--) ids.add(id);
         ids.add(second.getId());
         ids.add(first.getId());
         ids.add(second.getId());
-        assertThat(extensions.getExtByNotes(ids)).extracting(CaseManagementNoteExt::getNoteId)
-                .containsExactly(second.getId(), first.getId());
         var links = issueReader.getNoteIssuesByNoteIds(ids.stream().map(Long::intValue).toList());
         assertThat(links).containsOnlyKeys(second.getId().intValue());
         assertThat(links.get(second.getId().intValue())).extracting(CaseManagementIssue::getId)
                 .containsExactly(issue.getId());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldFetchActiveNoteExtensionsWithoutSecondarySelects_whenFilteringIssues(boolean multiple) {
+        var first = linkedIssue("TLA1");
+        var second = linkedIssue("TLA2");
+        String[] selected = multiple
+                ? new String[]{String.valueOf(first.getIssue_id()), String.valueOf(second.getIssue_id())}
+                : new String[]{String.valueOf(first.getIssue_id())};
+        var expected = new ArrayList<Long>();
+        var previous = note("tl-active-0", FIRST);
+        previous.getIssues().add(first);
+        for (int i = 0; i < 20; i++) {
+            var current = note("tl-active-" + i, SECOND);
+            current.setPosition(i + 1);
+            current.getIssues().add(first);
+            current.getIssues().add(second);
+            expected.add(current.getId());
+            for (String value : List.of("older", "newer")) {
+                var extension = new CaseManagementNoteExt();
+                extension.setNoteId(current.getId());
+                extension.setKeyVal("timeline-test");
+                extension.setValue(value);
+                entityManager.persist(extension);
+            }
+        }
+        var empty = note("tl-active-empty", FIRST);
+        empty.setPosition(21);
+        empty.getIssues().add(second);
+        if (multiple) expected.add(empty.getId());
+        entityManager.flush();
+        entityManager.clear();
+
+        var stats = entityManager.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();
+        boolean wasEnabled = stats.isStatisticsEnabled();
+        stats.setStatisticsEnabled(true);
+        try {
+            stats.clear();
+            var notes = caseManagementNoteDAO.getActiveNotesByDemographic(PATIENT, selected);
+            assertThat(notes).extracting(CaseManagementNote::getId).containsExactlyElementsOf(expected);
+            for (var current : notes) {
+                if (current.getId().equals(empty.getId())) {
+                    assertThat(current.getExtend()).isEmpty();
+                } else {
+                    assertThat(current.getIssues()).hasSize(2);
+                    assertThat(current.getExtend()).extracting(CaseManagementNoteExt::getValue)
+                            .containsExactlyInAnyOrder("older", "newer");
+                }
+            }
+            assertThat(stats.getCollectionStatistics(CaseManagementNote.class.getName() + ".extend")
+                    .getFetchCount()).isZero();
+            assertThat(stats.getPrepareStatementCount()).as("note bodies and one issue batch").isLessThanOrEqualTo(2);
+        } finally {
+            stats.setStatisticsEnabled(wasEnabled);
+        }
     }
 
     @Test
