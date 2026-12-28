@@ -315,7 +315,7 @@ class FlowsheetPagesJspIntegrationTest {
         reading.setDemographicId(Integer.valueOf(PATIENT));
         reading.setDataField("72.5");
         reading.setComments("FAKE lab result");
-        when(measurements.find(17)).thenReturn(reading);
+        when(measurements.find(Integer.valueOf(17))).thenReturn(reading);
 
         var page = popup("WT").parameter("id", "17").render(this::logIn).assertOk().document();
         assertThat(page.select("#inputValue-0").val()).isEqualTo("72.5");
@@ -337,7 +337,7 @@ class FlowsheetPagesJspIntegrationTest {
         reading.setDataField("72.5");
         reading.setComments("FAKE saved comment");
         reading.setProviderNo("0"); // Automatic lab readings need no matching provider row.
-        when(measurements.find(17)).thenReturn(reading);
+        when(measurements.find(Integer.valueOf(17))).thenReturn(reading);
 
         var page = popup("WT").parameter("id", "17").render(this::logIn).assertOk().document();
 

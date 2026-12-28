@@ -320,7 +320,7 @@ class EctMeasurementsDataBeanHandlerUnitTest extends CarlosUnitTestBase {
         reading.setDemographicId(123);
         reading.setType("AACP");
         reading.setProviderNo("0");
-        when(measurementDao.find(7)).thenReturn(reading);
+        when(measurementDao.find(Integer.valueOf(7))).thenReturn(reading);
 
         assertThat(EctMeasurementsDataBeanHandler.getSavedReading("7", 123, "AACP")).isSameAs(reading);
         assertThat(EctMeasurementsDataBeanHandler.getSavedReading("7", 124, "AACP")).isNull();
