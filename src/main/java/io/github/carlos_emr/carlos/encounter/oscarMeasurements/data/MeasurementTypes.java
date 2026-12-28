@@ -65,7 +65,7 @@ public class MeasurementTypes {
 
     // Serializes refreshes of this catalog only.
     private final Object reloadLock = new Object();
-    private volatile Long retryAfterNanos;
+    private Long retryAfterNanos; // Guarded by reloadLock.
 
     /**
      * Creates a new instance of MeasurementTypes
@@ -74,25 +74,24 @@ public class MeasurementTypes {
     }
 
     /**
-     * Callers with a single-row fallback can skip repeated full loads during a
-     * cold outage. Explicit refreshes and callers requiring the catalog can retry immediately.
+     * Prepare the catalog for a handler that can read a single row instead.
+     * Once published, the catalog stays available even during a failed refresh.
      */
-    public boolean isLookupDeferred() {
-        Long deadline = retryAfterNanos;
-        return deadline != null && catalog.get() == null && System.nanoTime() - deadline < 0;
+    public boolean shouldUseDirectLookup() {
+        return currentCatalog(true) == null;
     }
 
     public EctMeasurementTypesBean getByType(String type) {
-        return currentCatalog().byType().get(type);
+        return currentCatalog(false).byType().get(type);
     }
 
     /** A missed lookup may be a newly saved type if the last refresh failed. */
     public boolean isStale() {
-        return currentCatalog().stale();
+        return currentCatalog(false).stale();
     }
 
     public EctMeasurementTypesBean getById(String type) {
-        return currentCatalog().byId().get(type);
+        return currentCatalog(false).byId().get(type);
     }
 
     /** Returns the shared registry. Post-write refreshes need no preliminary database read. */
@@ -101,10 +100,10 @@ public class MeasurementTypes {
     }
 
     /**
-     * Load on the first lookup. A failed read propagates and leaves the next lookup
-     * free to retry. Once initialized, readers never queue behind a refresh.
+     * Load on the first lookup. Explicit catalog reads may retry immediately.
+     * Once initialized, readers never queue behind a refresh.
      */
-    private Catalog currentCatalog() {
+    private Catalog currentCatalog(boolean allowDirectLookup) {
         Catalog current = catalog.get();
         if (current != null) {
             return current;
@@ -112,6 +111,11 @@ public class MeasurementTypes {
         synchronized (reloadLock) {
             current = catalog.get();
             if (current == null) {
+                // A waiting chart must observe a failed load by the preceding reader.
+                // Check the deadline under the same lock that protects initial loading.
+                if (allowDirectLookup && retryAfterNanos != null && System.nanoTime() - retryAfterNanos < 0) {
+                    return null;
+                }
                 try {
                     current = loadCatalog();
                     catalog.set(current);

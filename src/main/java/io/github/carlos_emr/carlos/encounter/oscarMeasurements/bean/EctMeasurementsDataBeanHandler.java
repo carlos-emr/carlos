@@ -234,7 +234,7 @@ public class EctMeasurementsDataBeanHandler {
         EctMeasurementTypesBean cached = null;
         try {
             MeasurementTypes types = MeasurementTypes.getInstance();
-            if (!types.isLookupDeferred()) {
+            if (!types.shouldUseDirectLookup()) {
                 cached = types.getByType(type);
             }
         } catch (RuntimeException unavailable) {

@@ -216,6 +216,54 @@ class MeasurementTypesSnapshotUnitTest {
     }
 
     @Test
+    void shouldShareOneFailedColdRead_whenTwoChartsArriveTogether() throws Exception {
+        var types = mock(MeasurementTypeDao.class);
+        var weight = type(101, "WT");
+        weight.setTypeDisplayName("Weight");
+        when(types.findAll()).thenReturn(List.of(weight));
+        when(types.findByType("WT")).thenReturn(List.of(weight));
+        var rules = mock(ValidationsDao.class);
+        var loading = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        when(rules.findAll()).thenAnswer(call -> {
+            loading.countDown();
+            assertThat(release.await(10, TimeUnit.SECONDS)).isTrue();
+            throw new org.springframework.dao.QueryTimeoutException("FAKE validation timeout");
+        });
+
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var second = new AtomicReference<Thread>();
+            java.util.concurrent.Callable<String> lookup = () -> {
+                try (var spring = beans(types)) {
+                    spring.when(() -> SpringUtils.getBean(ValidationsDao.class)).thenReturn(rules);
+                    second.set(Thread.currentThread());
+                    return new EctMeasurementTypeBeanHandler().getMeasurementDisplayName("WT");
+                }
+            };
+            var first = pool.submit(lookup);
+            try {
+                assertThat(loading.await(5, TimeUnit.SECONDS)).isTrue();
+                second.set(null);
+                var queued = pool.submit(lookup);
+                // Hold the first query until the second lookup is waiting on the registry lock.
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+                while ((second.get() == null || second.get().getState() != Thread.State.BLOCKED)
+                        && System.nanoTime() - deadline < 0) {
+                    java.util.concurrent.locks.LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(1));
+                }
+                assertThat(second.get().getState()).isEqualTo(Thread.State.BLOCKED);
+                release.countDown();
+                assertThat(queued.get(5, TimeUnit.SECONDS)).isEqualTo("Weight");
+            } finally {
+                release.countDown();
+            }
+            assertThat(first.get(5, TimeUnit.SECONDS)).isEqualTo("Weight");
+        }
+        verify(rules).findAll();
+        verify(types, times(2)).findByType("WT");
+    }
+
+    @Test
     void shouldRetryFirstLoad_whenValidationLookupRecovers() {
         MeasurementTypeDao types = mock(MeasurementTypeDao.class);
         when(types.findAll()).thenReturn(List.of(type(101, "WT")));

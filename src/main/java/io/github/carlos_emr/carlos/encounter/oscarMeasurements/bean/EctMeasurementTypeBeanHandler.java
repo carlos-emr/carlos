@@ -94,7 +94,7 @@ public class EctMeasurementTypeBeanHandler {
     private EctMeasurementTypesBean lookup(String mType, boolean includeValidationName) {
         try {
             MeasurementTypes types = MeasurementTypes.getInstance();
-            if (!types.isLookupDeferred()) {
+            if (!types.shouldUseDirectLookup()) {
                 // Check staleness first so a concurrent recovery cannot turn a miss
                 // from the old catalog into a definitive "unknown type" result.
                 boolean stale = types.isStale();

@@ -194,7 +194,7 @@ class EctMeasurementsDataBeanHandlerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldShowFlowsheetReadingsUnderTheirCode_whenTheStoredTypeLookupTimesOut() {
         MeasurementTypes catalog = mock(MeasurementTypes.class);
-        when(catalog.isLookupDeferred()).thenReturn(true);
+        when(catalog.shouldUseDirectLookup()).thenReturn(true);
         var timeout = new org.springframework.dao.QueryTimeoutException("FAKE type lookup timeout");
         when(measurementTypeDao.findByType("ECGT")).thenThrow(timeout);
         when(measurementDao.findByType(3, "ECGT")).thenReturn(List.of(ecgReading(5, new Date(0), new Date(0))));
