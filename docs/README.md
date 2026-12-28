@@ -86,6 +86,9 @@ records the staged persistence migration and module follow-ups.
 | Document | Description |
 |----------|-------------|
 | [Runtime Directories](runtime-directories.md) | Required filesystem directories and permissions |
+| [Login page customization](CustomizeLoginPage.md) | Clinic and support contact details, logos and the acceptable use agreement |
+| [Historical OSCAR audit requirements](AuditRequirements.md) | Background on the Infoway, OntarioMD, CPSO and OLIS requirements that informed the audit trail. Check current specifications before using these for compliance. |
+| Interior Health Physician Office Integration (IHAPOI) | The `docs/lab_interfaces/IHAPOI/` directory contains the original LAB and OE version 2.0 specifications and the RAD version 2.1 specification. |
 | [Response-filter lifecycle](response-filter-lifecycle.md) | Response capture ownership, nested forwards, error sanitization, and the Tomcat compatibility contract |
 | [Resources Directory](resources-directory.md) | Application resources structure |
 | [Container-provided Jakarta APIs](container-provided-apis.md) | Which web-tier Jakarta APIs Tomcat 11 supplies (`provided`), why JSTL still ships in the WAR, and the checks that hold it |
@@ -98,7 +101,7 @@ records the staged persistence migration and module follow-ups.
 | [Database Schema Management](database-schema-management.md) | Flyway baseline, forward migrations, where migrations run |
 | [MariaDB JDBC connector](mariadb-connector-migration.md) | Connector migration, legacy configuration compatibility, packaging and physical database validation |
 | [Database Index Review (2026-09-04)](database-index-review-2026-09-04.md) | Index state vs. DAO query patterns; rationale for the V1.0.18/V1.0.19 index migrations |
-| [Testing Exclusions](Testing_Exclusion_of_MCEDT_and_HinValidator_tests.md) | Excluded test documentation |
+| [MCEDT and health number validation tests](Testing_Exclusion_of_MCEDT_and_HinValidator_tests.md) | Running the offline Ontario SOAP checks and understanding the former JUnit 4 exclusions |
 
 ## Quick Links
 
