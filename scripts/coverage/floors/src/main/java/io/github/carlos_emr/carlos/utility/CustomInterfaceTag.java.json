@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/utility/CustomInterfaceTag.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 149,
-    "lines": 24.16,
+    "lines": 25.0,
     "instructions": 23.03,
     "branches": 100.0,
-    "sourceBlob": "4b8cb757c09c6afb73ff826179700c04ea443225"
+    "executableLines": 4,
+    "sourceBlob": "c77d1a6fca92319e34030b0fd60c12a85efbb46c"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "7e6a0b2dd5bb56315e961c7e3c6bfe2717d48173f6b77aa0b0aeb6dc6592d6fd"
 }

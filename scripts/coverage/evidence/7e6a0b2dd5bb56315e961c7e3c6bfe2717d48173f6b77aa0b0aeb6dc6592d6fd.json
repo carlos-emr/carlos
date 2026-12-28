@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "956d8a0c7aa78f507c7c505c4a16acbf45f0a92b",
+  "comparisonSha256": "aa32d9713f314885ca31f104c773b92904fe9f610cadd4e384a254e90056866a",
+  "baselineCommit": "0df81e13646b5d628b17932a2b57921aa9bc28e1",
+  "baselineSourceTree": "956d8a0c7aa78f507c7c505c4a16acbf45f0a92b",
+  "baselineReportSha256": "823833d9cd4e3656c1bf4e8ae2e37f1a6d4941744bcf6f48ba0db7721eb70f65",
+  "baselineLane": "JDK 25 Maven PR 7535 regressions, merged release custom tag and JSP tests",
+  "baselineTests": {
+    "tests": 1934,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/utility/CustomInterfaceTag.java": {
+      "lines": 25.0,
+      "instructions": 18.181818181818183,
+      "branches": 100.0,
+      "executableLines": 4,
+      "sourceBlob": "c77d1a6fca92319e34030b0fd60c12a85efbb46c"
+    }
+  }
+}
