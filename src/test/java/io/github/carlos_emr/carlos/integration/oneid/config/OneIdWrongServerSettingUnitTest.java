@@ -40,9 +40,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import jakarta.persistence.EntityManagerFactory;
 import org.springframework.beans.BeanUtils;
-import org.springframework.beans.factory.annotation.AutowiredAnnotationBeanPostProcessor;
 import org.springframework.beans.PropertyValue;
 import org.springframework.beans.factory.BeanCreationException;
 import org.springframework.beans.factory.config.BeanDefinition;
@@ -50,6 +48,7 @@ import org.springframework.beans.factory.config.BeanDefinitionHolder;
 import org.springframework.beans.factory.config.ConstructorArgumentValues.ValueHolder;
 import org.springframework.beans.factory.config.RuntimeBeanReference;
 import org.springframework.beans.factory.xml.XmlBeanDefinitionReader;
+import org.springframework.context.annotation.AnnotationConfigUtils;
 import org.springframework.mock.web.MockFilterConfig;
 import org.springframework.mock.web.MockServletContext;
 import org.springframework.web.context.WebApplicationContext;
@@ -75,7 +74,7 @@ import static org.mockito.Mockito.verify;
 /**
  * A mistake in a ONE ID server setting takes ONE ID away, not CARLOS. The shipped bean files are
  * loaded, and the two web filters of the server that reach ONE ID are started the way Tomcat starts
- * them. Beans of other files are mocks. FAKE values only.
+ * them. DAOs and beans from other files are mocks. FAKE values only.
  */
 @Tag("unit")
 @Tag("oneid")
@@ -165,7 +164,7 @@ class OneIdWrongServerSettingUnitTest {
             verify(carlos.getBean(OneIdBrowserGrantDao.class)).revokeByDeploymentAndSecurityNo(
                     eq(OneIdExactBytes.toUtf8Bytes(CLINIC)), eq(990001), any());
             verify(carlos.getBean(SmartLaunchContextDao.class)).invalidateBySecurityNo(eq(990001), any());
-            verify(carlos.getBean(SmartAuthorizationDao.class)).revokeBySecurityNo(eq(990001), any(), any());
+            verify(carlos.getBean(SmartAuthorizationDao.class)).revokeBySecurityNo(eq(990001), eq("PASSWORD_CHANGED"), any());
         }
     }
 
@@ -199,21 +198,25 @@ class OneIdWrongServerSettingUnitTest {
 
     private static GenericWebApplicationContext shipped() {
         GenericWebApplicationContext carlos = new GenericWebApplicationContext(new MockServletContext());
+        // SMART uses @Autowired to obtain the lazy ONE ID verifier dependency.
+        AnnotationConfigUtils.registerAnnotationConfigProcessors(carlos);
         XmlBeanDefinitionReader reader = new XmlBeanDefinitionReader(carlos);
-        reader.loadBeanDefinitions("classpath:applicationContextOneId.xml", "classpath:applicationContextEReferral.xml",
-                "classpath:applicationContextSmart.xml");
-        carlos.registerBean(AutowiredAnnotationBeanPostProcessor.class);
-        registerMock(carlos, "entityManagerFactory", EntityManagerFactory.class);
-        // Keep the shipped filters, verifier and revocation service, replacing only persistence.
-        carlos.getBeanFactory().registerSingleton("smartLaunchContextDao", mock(SmartLaunchContextDao.class));
-        carlos.getBeanFactory().registerSingleton("smartAuthorizationDao", mock(SmartAuthorizationDao.class));
+        reader.loadBeanDefinitions("classpath:applicationContextOneId.xml", "classpath:applicationContextSmart.xml",
+                "classpath:applicationContextEReferral.xml");
         for (String name : carlos.getBeanDefinitionNames()) {
-            mockReferencesToOtherFiles(carlos, carlos.getBeanDefinition(name));
+            BeanDefinition bean = carlos.getBeanDefinition(name);
+            String type = bean.getBeanClassName();
+            if (type != null && type.startsWith(INTEGRATION + ".") && type.contains(".dao.")) {
+                // SMART and eReferral declare their DAOs in the same files as their services.
+                carlos.getBeanFactory().registerSingleton(name, mock(typeOf(bean)));
+            } else {
+                mockReferencesToOtherFiles(carlos, bean);
+            }
         }
         return carlos;
     }
 
-    /** A bean defined outside these files becomes a mock of the type its place asks for. */
+    /** A bean defined outside these three files becomes a mock of the type its place asks for. */
     private static void mockReferencesToOtherFiles(GenericWebApplicationContext carlos, BeanDefinition bean) {
         if (bean.getBeanClassName() == null || bean.getFactoryMethodName() != null) {
             return;

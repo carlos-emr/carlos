@@ -332,56 +332,37 @@ class SmartAuthorizationDaoMariaDbIntegrationTest {
                 .isInstanceOf(SmartProtocolException.class);
     }
 
-    /** Race the second request against the first request's final check and commit. */
+    /** Two requests with the same refresh token: the second to arrive ends the grant of the first. */
     @Test
     @DisplayName("should end the whole family when two requests bring the same refresh token")
     void shouldRevokeFamily_whenRefreshTokenIsUsedTwiceAtOnce() throws Exception {
         String code = issueCode("launch offline_access user/ServiceRequest.cruds");
         Map<String, Object> token = exchange(code);
         String refreshToken = (String) token.get("refresh_token");
-        AtomicReference<CompletableFuture<Map<String, Object>>> second = new AtomicReference<>();
         authorizationDao.setBeforeRenewedGrant(() -> {
             authorizationDao.setBeforeRenewedGrant(null);
-            second.set(CompletableFuture.supplyAsync(() -> refresh(refreshToken, null)));
-        });
-
-        Map<String, Object> renewed = null;
-        try {
-            renewed = refresh(refreshToken, null);
-            assertThat(renewed).isNotNull();
-        } catch (SmartProtocolException denied) {
-            assertThat(denied).hasMessage("Refresh grant was concurrently revoked");
-        }
-        assertReuseDenied(second.get());
-        assertFamilyRevoked(code, renewed == null ? 1 : 2);
-        if (renewed != null) {
-            assertRenewedTokensDenied(renewed);
-        }
-    }
-
-    /** Force reuse to finish between the first request's committed claim and its renewal insert. */
-    @Test
-    @DisplayName("should roll back the renewed grant when reuse revokes its parent before insert")
-    void shouldRollBackRenewedGrant_whenOriginalRefreshTokenIsReusedBeforeInsert() throws Exception {
-        String code = issueCode("launch offline_access user/ServiceRequest.cruds");
-        Map<String, Object> token = exchange(code);
-        String refreshToken = (String) token.get("refresh_token");
-        authorizationDao.setBeforeRenewedGrant(() -> {
-            authorizationDao.setBeforeRenewedGrant(null);
-            assertReuseDenied(CompletableFuture.supplyAsync(() -> refresh(refreshToken, null)));
+            // Complete the replay while the first request is between claiming the token
+            // and persisting its replacement. Revocation must win the final grant check.
+            var second = CompletableFuture.supplyAsync(() -> refresh(refreshToken, null));
+            assertThatThrownBy(() -> second.get(20, TimeUnit.SECONDS))
+                    .isInstanceOf(ExecutionException.class)
+                    .cause().isInstanceOf(SmartProtocolException.class)
+                    .hasMessage("Refresh token reuse detected; family revoked");
         });
 
         assertThatThrownBy(() -> refresh(refreshToken, null))
                 .isInstanceOf(SmartProtocolException.class)
                 .hasMessage("Refresh grant was concurrently revoked");
         assertFamilyRevoked(code, 1);
-        assertThatThrownBy(() -> service.authenticateBearerToken((String) token.get("access_token"), "corr-twice"))
+        String accessToken = (String) token.get("access_token");
+        assertThat(accessToken).isNotBlank();
+        assertThatThrownBy(() -> service.authenticateBearerToken(accessToken, "corr-twice"))
                 .isInstanceOf(SmartProtocolException.class);
     }
 
     @Test
-    @DisplayName("should revoke the renewed grant when the same refresh token returns after renewal")
-    void shouldRevokeRenewedGrant_whenOriginalRefreshTokenIsReusedAfterCommit() throws Exception {
+    @DisplayName("should revoke a committed replacement when the original refresh token is reused")
+    void shouldRevokeReplacement_whenReplayFollowsRenewal() throws Exception {
         String code = issueCode("launch offline_access user/ServiceRequest.cruds");
         Map<String, Object> token = exchange(code);
         String refreshToken = (String) token.get("refresh_token");
@@ -391,15 +372,14 @@ class SmartAuthorizationDaoMariaDbIntegrationTest {
                 .isInstanceOf(SmartProtocolException.class)
                 .hasMessage("Refresh token reuse detected; family revoked");
         assertFamilyRevoked(code, 2);
-        assertRenewedTokensDenied(renewed);
-    }
-
-    private static void assertReuseDenied(CompletableFuture<Map<String, Object>> request) {
-        assertThat(request).isNotNull();
-        assertThatThrownBy(() -> request.get(20, TimeUnit.SECONDS))
-                .isInstanceOf(ExecutionException.class)
-                .cause().isInstanceOf(SmartProtocolException.class)
-                .hasMessage("Refresh token reuse detected; family revoked");
+        String renewedAccess = (String) renewed.get("access_token");
+        String renewedRefresh = (String) renewed.get("refresh_token");
+        assertThat(renewedAccess).isNotBlank();
+        assertThat(renewedRefresh).isNotBlank();
+        assertThatThrownBy(() -> service.authenticateBearerToken(renewedAccess, "corr-twice"))
+                .isInstanceOf(SmartProtocolException.class);
+        assertThatThrownBy(() -> refresh(renewedRefresh, null))
+                .isInstanceOf(SmartProtocolException.class);
     }
 
     private void assertFamilyRevoked(String code, int grantCount) {
@@ -410,17 +390,6 @@ class SmartAuthorizationDaoMariaDbIntegrationTest {
                     .hasSize(grantCount)
                     .containsOnly(SmartAuthorization.STATUS_REVOKED);
         }
-    }
-
-    private void assertRenewedTokensDenied(Map<String, Object> renewed) {
-        String accessToken = (String) renewed.get("access_token");
-        String refreshToken = (String) renewed.get("refresh_token");
-        assertThat(accessToken).isNotBlank();
-        assertThat(refreshToken).isNotBlank();
-        assertThatThrownBy(() -> service.authenticateBearerToken(accessToken, "corr-twice"))
-                .isInstanceOf(SmartProtocolException.class);
-        assertThatThrownBy(() -> refresh(refreshToken, null))
-                .isInstanceOf(SmartProtocolException.class);
     }
 
     @Test

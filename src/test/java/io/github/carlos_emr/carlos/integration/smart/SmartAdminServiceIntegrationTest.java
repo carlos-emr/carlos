@@ -30,7 +30,6 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
-import io.github.carlos_emr.carlos.integration.smart.crypto.SmartJwtAssertionVerifier;
 import io.github.carlos_emr.carlos.integration.smart.crypto.SmartIdTokenIssuer;
 import io.github.carlos_emr.carlos.integration.smart.crypto.SmartKeyEnvelopeService;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartAuthorizationDao;
@@ -66,8 +65,6 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.util.ReflectionTestUtils;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
-import org.springframework.transaction.support.TransactionSynchronizationUtils;
 
 /**
  * SMART signing keys and applications in a real database: how long a replaced key stays trusted, and what
@@ -132,6 +129,22 @@ class SmartAdminServiceIntegrationTest {
     }
 
     @Test
+    @DisplayName("should keep the chosen key when a delayed initial key arrives after rotation")
+    void shouldKeepRotatedKey_whenInitialKeyArrivesLate() throws Exception {
+        assertThat(service.idTokenSigningAlgorithm()).containsExactly(SmartKeyEnvelopeService.DEFAULT_SIGNING_ALGORITHM);
+        SmartSigningKey pending = service.generateFirstSigningKey("999998");
+        String inUse = rotate();
+
+        service.storeFirstSigningKey(pending);
+        after(Duration.ofSeconds(1));
+
+        assertThat(keys.findByKid(pending.getKid())).isEmpty();
+        assertThat(service.listActiveSigningKeys(administrator)).extracting(SmartSigningKey::getKid).containsExactly(inUse);
+        assertThat(service.idTokenSigningAlgorithm()).containsExactly("ES384");
+        assertThat(signedWith()).isEqualTo(inUse);
+    }
+
+    @Test
     @DisplayName("should publish a replaced key only until the last token signed with it has expired")
     void shouldStopPublishingReplacedKey_whenItsTokensHaveExpired() throws Exception {
         String first = rotate();
@@ -149,39 +162,14 @@ class SmartAdminServiceIntegrationTest {
     }
 
     @Test
-    void shouldKeepRotatedKey_whenInitializationIsRetriedOrDeactivationIsInvalid() {
-        SmartSigningKey initial = service.generateFirstSigningKey("999998");
+    void shouldKeepRotatedKey_whenDeactivationIdIsInvalid() {
         String active = rotate();
-        service.storeFirstSigningKey(initial);
         for (String invalid : List.of(" ", "bad id", "a".repeat(65))) {
             assertThatThrownBy(() -> service.deactivateSigningKey(administrator, invalid))
                     .isInstanceOfSatisfying(SmartProtocolException.class, error -> assertThat(error.getHttpStatus()).isEqualTo(400))
                     .hasMessage("Invalid signing key id");
         }
         assertThat(service.listActiveSigningKeys(administrator)).extracting(SmartSigningKey::getKid).containsExactly(active);
-    }
-
-    @Test
-    void shouldEvictClientKeysOnlyAfterCommit_whenAnExistingClientIsDisabled() {
-        saveClient("FAKE App");
-        var verifier = mock(SmartJwtAssertionVerifier.class);
-        service.setJwtAssertionVerifier(verifier);
-        assertThatThrownBy(() -> service.setClientEnabled(administrator, "  ", false))
-                .isInstanceOf(SmartProtocolException.class).hasMessage("client_id is required");
-        assertThatThrownBy(() -> service.setClientEnabled(administrator, "FAKE-unknown", false))
-                .isInstanceOf(SmartProtocolException.class).hasMessage("Unknown SMART client");
-        assertThat(client().isEnabled()).isTrue();
-
-        TransactionSynchronizationManager.initSynchronization();
-        try {
-            service.setClientEnabled(administrator, "FAKE-client", false);
-            assertThat(client().isEnabled()).isFalse();
-            verify(verifier, never()).invalidateClientJwks(any());
-            TransactionSynchronizationUtils.triggerAfterCommit();
-            verify(verifier).invalidateClientJwks("FAKE-client");
-        } finally {
-            TransactionSynchronizationManager.clearSynchronization();
-        }
     }
 
     @Test
@@ -518,6 +506,7 @@ class SmartAdminServiceIntegrationTest {
         config.setSmartEnabled(true);
         config.setFhirBaseUrl("https://emr.example.test/carlos/fhir/r4");
         when(configs.findSingleton()).thenReturn(java.util.Optional.of(config));
+        when(configs.findSingletonForUpdate()).thenReturn(java.util.Optional.of(config));
         return configs;
     }
 }

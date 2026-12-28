@@ -138,7 +138,7 @@ public class SmartAdminService {
     }
 
     /** Changes the SMART issuer and switch independently of provincial integrations. */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void savePlatformConfig(LoggedInInfo admin, boolean enabled, String fhirBaseUrl) {
         requireAdmin(admin, "w");
         String base = trimToNull(fhirBaseUrl);
@@ -156,8 +156,7 @@ public class SmartAdminService {
         } else if (enabled) {
             throw new SmartProtocolException(400, "invalid_request", "FHIR base URL required");
         }
-        SmartPlatformConfig config = configDao.findSingletonForUpdate().orElseThrow(() -> new SmartProtocolException(
-                503, "temporarily_unavailable", "SMART platform configuration row missing"));
+        SmartPlatformConfig config = lockPlatformConfig();
         if (enabled && !hasSigningKey()) {
             storeFirstSigningKey(generateFirstSigningKey(admin.getLoggedInProviderNo()));
         }
@@ -483,9 +482,8 @@ public class SmartAdminService {
     /**
      * Generates and activates a new server JWK signing key ({@code ES384} or {@code RS384}) and
      * marks all prior active keys as retired so they leave JWKS after the OIDC verification grace
-     * window. Serializes concurrent rotations via the singleton configuration row lock.
-     * As in withdrawal, read committed keeps the initial key lookup from pinning a stale snapshot
-     * while another administrator retires the oldest key (MariaDB error 1020).
+     * window. A permission lookup can read the database before rotation acquires the locks.
+     * Read committed isolation lets the rotation see changes committed while it waited.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public SmartSigningKey rotateSigningKey(LoggedInInfo admin, String algorithm) {
@@ -697,8 +695,14 @@ public class SmartAdminService {
         return trusted;
     }
 
+    // The common migration seeds this row even when the first signing key has yet to be created.
+    private SmartPlatformConfig lockPlatformConfig() {
+        return configDao.findSingletonForUpdate().orElseThrow(() -> new SmartProtocolException(
+                503, "temporarily_unavailable", "SMART platform configuration row missing"));
+    }
+
     private void beginKeyChange(String actor) {
-        configDao.findSingletonForUpdate();
+        lockPlatformConfig();
         signingKeyDao.lockForChange();
         Instant now = clock.instant();
         for (TrustedKey trusted : trustedKeys()) {
