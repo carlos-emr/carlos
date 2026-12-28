@@ -282,6 +282,10 @@ class SigParserUnitTest {
         "Instiller une goutte 2 fois par jour pendant 7 jours dans l’œil gauche et le droit",
         "1 goutte dans l'oeil droit et le gauche matin et soir pendant 7 jours",
         "1 gtt L & R eyes BID x 7j",
+        "1 gtt L. & R. eyes BID x 7j",
+        "1 gtt R. & L. eyes BID x 7j",
+        "1 drop Lt. and Rt. eyes BID x 7 days",
+        "5 mg/2 mL OU 1 goutte BID x 7 jours",
         "1 gtt R & L eyes BID x 7j"
     })
     void shouldCountBothEyes_whenSidesShareAnOrgan(String directions) {
@@ -290,6 +294,15 @@ class SigParserUnitTest {
         assertThat(answer.route()).isEqualTo("OU");
         assertThat(answer.suggestionSites()).isEqualTo(2);
         assertThat(answer.saveBlocker()).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"1 gtt L. or R. eyes BID x 7 days", "1 gtt L. or R. eyes BID x 7j"})
+    void shouldNotTreatAnAlternativeAsBothEyes_whenTheSideAbbreviationsEndWithPeriods(String text) {
+        ParsedSig answer = SigParser.parse(text, ProductContext.ofForm(EYE_DROPS));
+        assertThat(answer.suggestedQuantityText()).isEmpty();
+        assertThat(answer.saveBlocker()).isEqualTo(SigClarification.SEPARATE_EYES);
+        assertThat(answer.route()).isEmpty();
     }
 
     @ParameterizedTest

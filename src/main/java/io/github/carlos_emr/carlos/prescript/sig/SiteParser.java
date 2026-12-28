@@ -249,8 +249,13 @@ final class SiteParser {
         return place;
     }
 
+    // Treat the period in either side abbreviation alike, including "L. & R. eyes".
+    private int afterSide(int at) {
+        return tokens.is(at + 1, ".") ? at + 2 : at + 1;
+    }
+
     private PhraseMatch<Site> siteAfterExplicitSide(int i, int at, Side side) {
-        int next = tokens.is(at + 1, ".") ? at + 2 : at + 1;                       // "R. eye"
+        int next = afterSide(at);
         PhraseMatch<Site> pair = side.isCertain() ? pair(side, next) : null;
         if (pair != null) {
             return pair;
@@ -343,12 +348,13 @@ final class SiteParser {
         boolean disjunctive = tokens.is(at, "or");
         int other = tokens.skip(at + 1, "the", "in");
         Side second = SIDES.get(tokens.at(other).word());
-        Organ organ = ORGANS.get(tokens.at(other + 1).word());
+        int place = afterSide(other);
+        Organ organ = ORGANS.get(tokens.at(place).word());
         if (second == null || !second.isCertain() || second == side || organ == null) {
             return null;
         }
         Site site = disjunctive ? new Site(organ, Site.UNKNOWN, Side.EITHER) : new Site(organ, 2, Side.BOTH);
-        return new PhraseMatch<>(site, other + 2);
+        return new PhraseMatch<>(site, place + 1);
     }
 
     private boolean isEndOfPlace(int at) {
