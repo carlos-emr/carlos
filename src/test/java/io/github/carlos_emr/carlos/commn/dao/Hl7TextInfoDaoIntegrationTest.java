@@ -71,7 +71,7 @@ public class Hl7TextInfoDaoIntegrationTest extends CarlosTestBase {
     private Hl7TextInfoDao hl7TextInfoDao;
 
     @Autowired
-    private SystemPreferencesDao systemPreferencesDao;
+    private SystemPreferencesDao preferences;
 
     @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;
@@ -554,10 +554,7 @@ public class Hl7TextInfoDaoIntegrationTest extends CarlosTestBase {
     @ParameterizedTest
     @CsvSource({"serviceObservation,true", "serviceObservation,false", "receivedCreated,true", "receivedCreated,false"})
     void shouldIncludeWholeEndDay_whenInboxHasObservationAndReceivedTimestamps(String mode, boolean mixed) {
-        // The DAO invalidates the default date mode cached by earlier inbox queries.
-        systemPreferencesDao.upsertPreference(SystemPreferences.LAB_DISPLAY_PREFERENCE_KEYS.inboxDateSearchType, mode);
-        entityManager.flush();
-        entityManager.clear();
+        preferences.upsertPreference(SystemPreferences.LAB_DISPLAY_PREFERENCE_KEYS.inboxDateSearchType, mode);
         List<Integer> expected = new ArrayList<>();
         List<String> timestamps = List.of("2026-03-02 23:59:59", "2026-03-03", "2026-03-03 00:00:00",
                 "2026-03-05 14:30:00", "2026-03-05 23:59:59", "2026-03-06", "2026-03-06 00:00:00");

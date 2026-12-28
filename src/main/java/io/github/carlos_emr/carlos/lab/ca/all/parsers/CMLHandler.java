@@ -49,6 +49,8 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
+import java.util.IdentityHashMap;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -70,6 +72,7 @@ import ca.uhn.hl7v2.model.v23.datatype.XCN;
 import ca.uhn.hl7v2.model.v23.message.ORU_R01;
 import ca.uhn.hl7v2.model.v23.segment.OBR;
 import ca.uhn.hl7v2.parser.EncodingCharacters;
+import ca.uhn.hl7v2.parser.Parser;
 import ca.uhn.hl7v2.parser.PipeParser;
 import ca.uhn.hl7v2.util.Terser;
 import ca.uhn.hl7v2.validation.impl.NoValidation;
@@ -83,6 +86,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 public class CMLHandler implements MessageHandler {
 
     ORU_R01 msg = null;
+    private final Map<FT, String> displayedNotes = new IdentityHashMap<>();
     Logger logger = MiscUtils.getLogger();
 
     /** Creates a new instance of CMLHandler */
@@ -91,58 +95,58 @@ public class CMLHandler implements MessageHandler {
 
     @Override
     public void init(String hl7Body) throws HL7Exception {
-        PipeParser p = new CommentParser();
+        displayedNotes.clear();
+        Parser p = new PipeParser() {
+            @Override
+            public void parse(Type field, String wire, EncodingCharacters encoding) throws HL7Exception {
+                super.parse(field, wire, encoding);
+                if (field instanceof FT note && wire != null && wire.contains(".br")) {
+                    // Keep display markers out of the original message and its encoded form.
+                    var displayed = new FT(note.getMessage());
+                    // The display marker itself can contain a sender's field delimiters.
+                    String marker = getParserConfiguration().getEscaping().escape("<br />", encoding);
+                    super.parse(displayed, noteBreaks(wire, encoding.getEscapeCharacter(), marker), encoding);
+                    displayedNotes.put(note, displayed.getValue());
+                }
+            }
+        };
         p.setValidationContext(new NoValidation());
         msg = (ORU_R01) p.parse(hl7Body.replaceAll( "\n", "\r\n" ));
     }
 
     /**
-     * Recognize an NTE formatting command on the wire. Once HAPI unescapes the text,
-     * a typed backslash on either side of ".br" is indistinguishable from a real break.
+     * Read whole escape sequences before HAPI decodes them. A literal {@code \.br\}
+     * entered in a note arrives as {@code \E\.br\E\}, two escaped backslashes.
      */
-    private static final class CommentParser extends PipeParser {
-        @Override
-        public void parse(Type field, String wire, EncodingCharacters encoding) throws HL7Exception {
-            // HAPI has split NTE-3 repetitions here. An unfinished escape cannot consume
-            // the first break of the next comment. Component splitting still follows.
-            super.parse(field, field instanceof FT ? renderBreaks(wire, encoding) : wire, encoding);
-        }
-
-        private String renderBreaks(String wire, EncodingCharacters encoding) {
-            if (wire == null || !wire.contains(".br")) {
-                return wire;
+    private static String noteBreaks(String wire, char escape, String marker) {
+        StringBuilder result = new StringBuilder(wire.length());
+        int copied = 0;
+        int start = wire.indexOf(escape);
+        while (start >= 0) {
+            int end = wire.indexOf(escape, start + 1);
+            if (end < 0) {
+                // HAPI drops an unmatched escape character. Retain it as literal note text.
+                result.append(wire, copied, start).append(escape).append('E').append(escape);
+                copied = start + 1;
+                break;
             }
-            char escape = encoding.getEscapeCharacter();
-            String marker = getParserConfiguration().getEscaping().escape("<br />", encoding);
-            StringBuilder result = new StringBuilder(wire.length());
-            int copied = 0;
-            int start = wire.indexOf(escape);
-            while (start >= 0) {
-                int end = wire.indexOf(escape, start + 1);
-                if (end < 0) {
-                    // HAPI drops an unmatched escape character. Retain it as literal note text.
-                    result.append(wire, copied, start).append(escape).append('E').append(escape);
-                    copied = start + 1;
-                    break;
-                }
-                if (end == start + 4 && wire.startsWith(".br", start + 1)) {
-                    result.append(wire, copied, start).append(marker);
-                    copied = end + 1;
-                }
-                // HAPI consumes the closing delimiter only for a known escape. For
-                // unknown codes it skips the opener, so the next delimiter can start a break.
-                char code = wire.charAt(start + 1);
-                boolean paired = ".CMXZ".indexOf(code) >= 0
-                        || (end == start + 2 && "FSTREHN".indexOf(code) >= 0);
-                start = paired ? wire.indexOf(escape, end + 1) : end;
+            if (end == start + 4 && wire.startsWith(".br", start + 1)) {
+                result.append(wire, copied, start).append(marker);
+                copied = end + 1;
             }
-            return result.append(wire, copied, wire.length()).toString();
+            // HAPI consumes the closing delimiter only for a known escape. For
+            // unknown codes it skips the opener, so the next delimiter can start a break.
+            char code = wire.charAt(start + 1);
+            boolean paired = ".CMXZ".indexOf(code) >= 0
+                    || (end == start + 2 && "FSTREHN".indexOf(code) >= 0);
+            start = paired ? wire.indexOf(escape, end + 1) : end;
         }
+        return result.append(wire, copied, wire.length()).toString();
     }
 
-    private static String commentText(FT[] comments) {
-        return Arrays.stream(comments).map(FT::getValue)
-                .filter(org.apache.commons.lang3.StringUtils::isNotEmpty)
+    private String commentText(FT[] comments) {
+        return Arrays.stream(comments).map(note -> displayedNotes.getOrDefault(note, note.getValue()))
+                .filter(text -> text != null && !text.isEmpty())
                 .collect(Collectors.joining("\n"));
     }
 
