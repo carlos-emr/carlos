@@ -664,9 +664,9 @@ public class RxDrugRef {
         params.addElement(searchStr);
         params.addElement(catVec);
         if (wildcardRightOnly) {
-            return (Vector) callWebservice("list_search_element_select_categories_right", params);
+            return (Vector) callWebservice("list_search_element_select_categories_right", params, new Vector<>());
         } else {
-            return (Vector) callWebservice("list_search_element_select_categories", params);
+            return (Vector) callWebservice("list_search_element_select_categories", params, new Vector<>());
         }
     }
 
@@ -680,7 +680,7 @@ public class RxDrugRef {
     public Vector list_drug_class(Vector classVec) {
         Vector params = new Vector();
         params.addElement(classVec);
-        return (Vector) callWebservice("list_drug_class", params);
+        return (Vector) callWebservice("list_drug_class", params, new Vector<>());
     }
 
     /**
@@ -786,6 +786,11 @@ public class RxDrugRef {
      * @return Object the deserialized response value, or null if any error occurs
      */
     private Object callWebservice(String procedureName, Vector params) {
+        return callWebservice(procedureName, params, null);
+    }
+
+    /** Category and class searches distinguish an explicit no-match fault from an unavailable lookup. */
+    private Object callWebservice(String procedureName, Vector params, Object noResult) {
         MiscUtils.getLogger().debug("#CALLDRUGREF-" + procedureName);
         Object object = null;
         try {
@@ -795,6 +800,9 @@ public class RxDrugRef {
             Thread.currentThread().interrupt();
             logger.error("DrugRef: call interrupted for procedure '{}'", procedureName);
         } catch (XmlRpcFaultException exception) {
+            if (exception.code == 0 && noResult != null) {
+                return noResult;
+            }
             logger.error("DrugRef: XML-RPC fault code={} calling '{}'", exception.code, procedureName);
         } catch (Exception exception) {
             logger.error("DrugRef: failed to call '{}'; failureType={}", procedureName, exception.getClass().getSimpleName());

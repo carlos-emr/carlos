@@ -94,7 +94,6 @@ public final class RxSearchAllergy2Action extends ActionSupport {
         ///Search a drug like another one
         RxDrugRef drugRef = new RxDrugRef();
 
-        java.util.Vector vec = new java.util.Vector();
         java.util.Vector catVec = new java.util.Vector();
 
         /**
@@ -136,10 +135,16 @@ public final class RxSearchAllergy2Action extends ActionSupport {
 
         String wildcardRightOnly = CarlosProperties.getInstance().getProperty("allergies.search_right_wildcard_only", "false");
         
-        vec = drugRef.list_search_element_select_categories(this.getSearchString(), catVec, Boolean.valueOf(wildcardRightOnly));
+        Vector<?> vec = drugRef.list_search_element_select_categories(this.getSearchString(), catVec, Boolean.valueOf(wildcardRightOnly));
+        if (vec == null) {
+            // AJAX reports the failed status. The standalone form needs the localized chooser page too.
+            response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+            request.setAttribute("allergySearchUnavailable", Boolean.TRUE);
+            return SUCCESS;
+        }
 
         //  'id':'0','category':'','name'
-        Allergy[] arr = new Allergy[vec == null ? 0 : vec.size()];
+        Allergy[] arr = new Allergy[vec.size()];
 
         String includeClassesStr = CarlosProperties.getInstance().getProperty("allergies.include_ahfs_class_in_results", "true");
         boolean includeClasses = Boolean.valueOf(includeClassesStr);
@@ -159,7 +164,7 @@ public final class RxSearchAllergy2Action extends ActionSupport {
         Map<Integer, Allergy> classResults = new HashMap<Integer, Allergy>();
 
         Vector classVec = new Vector();
-        for (int i = 0; vec != null && i < vec.size(); i++){
+        for (int i = 0; i < vec.size(); i++) {
             java.util.Hashtable hash = (java.util.Hashtable) vec.get(i);
             if (!hash.get("name").equals("None found")) {
                 arr[i] = new Allergy();
@@ -196,7 +201,9 @@ public final class RxSearchAllergy2Action extends ActionSupport {
                 String compString = null;
                 Vector strVec = null;
 
-                if (classVec2 != null) {
+                if (classVec2 == null) {
+                    request.setAttribute("allergyClassesUnavailable", Boolean.TRUE);
+                } else {
                     for (int j = 0; j < classVec2.size(); j++) {
 
                         MiscUtils.getLogger().debug("LOOPING");

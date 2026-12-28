@@ -286,6 +286,18 @@ class RxPageOutputEncodingJspIntegrationTest {
         assertThat(page.select("[name=clinicPhone]").val()).isEqualTo("555-0102 \"" + SCRIPT);
     }
 
+    @Test
+    void shouldDistinguishAnUnavailableAllergySearchFromNoMatches() throws Exception {
+        Document unavailable = render("ChooseAllergy2.jsp",
+                request -> request.setAttribute("allergySearchUnavailable", Boolean.TRUE));
+        assertThat(unavailable.select("#searchResultsContainer [role=alert]").text()).contains("DrugRef is unavailable");
+        assertThat(unavailable.text()).doesNotContain("Search returned no results");
+
+        Document empty = render("ChooseAllergy2.jsp", request -> {});
+        assertThat(empty.select("#searchResultsContainer").text()).contains("Search returned no results");
+        assertThat(empty.select("#searchResultsContainer [role=alert]")).isEmpty();
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"true", "false"})
     void shouldShowDrugRefNamesAsText_inTheAllergySearch(String flat) throws Exception {
@@ -301,9 +313,12 @@ class RxPageOutputEncodingJspIntegrationTest {
             request.setAttribute("allergies", new Allergy[]{found});
             request.setAttribute("allergyResults", Map.of("13", List.of(found)));
             request.setAttribute("flatMap", Map.of("FAKE", found));
+            request.setAttribute("allergyClassesUnavailable", Boolean.TRUE);
         });
 
         assertShownAsText(page, "FAKE allergy " + SCRIPT);
+        assertThat(page.select("#searchResultsContainer [role=alert]").text()).contains("Drug classes");
+        assertThat(page.select("#searchResultsContainer a[data-id=9]").text()).contains("FAKE allergy");
     }
 
     @Test

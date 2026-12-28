@@ -402,6 +402,7 @@ function allergyPageContext({ iNKDA = '0' } = {}) {
         selector,
         removeClass() { calls.removedLoader++; return this; },
         addClass(name) { calls.highlighted.push({ selector, name }); return this; },
+        empty() { calls.emptied = selector; return this; },
         replaceWith(found) { calls.replaced.push({ selector, found }); return this; },
         bindActionEvents() {},
     });
@@ -424,7 +425,6 @@ function allergyPageContext({ iNKDA = '0' } = {}) {
     vm.runInNewContext(loadAllergyPageScript(), context);
     return { context, calls };
 }
-
 test('the allergy page reports a refused dialogue request instead of spinning silently (#3355)', () => {
     const { context, calls } = allergyPageContext();
 
@@ -567,4 +567,20 @@ test('the script, allergyDialog.jspf and every locale bundle carry the same mess
             assert.notEqual(bundle[name], english[name], `${locale} ${name} is untranslated`);
         }
     }
+});
+
+test('a failed allergy search clears previous matches and permits a retry', () => {
+    const { context, calls } = allergyPageContext();
+    const url = '/carlos/rx/searchAllergy2';
+    const target = '#searchResultsContainer';
+    context.sendSearchRequest(url, 'searchString=Synthetic', target);
+    calls.ajax[0].error({ status: 503 });
+    assert.deepEqual(calls.reports, [{ url, status: 503 }]);
+    assert.equal(calls.emptied, target);
+    assert.ok(calls.removedLoader > 0);
+
+    context.sendSearchRequest(url, 'searchString=Synthetic', target);
+    calls.ajax[1].success('<td data-target="#searchResultsContainer"></td>');
+    assert.equal(calls.replaced[0].selector, target);
+    assert.equal(calls.cleared, 1);
 });

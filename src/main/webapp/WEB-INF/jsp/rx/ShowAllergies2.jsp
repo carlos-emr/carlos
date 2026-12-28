@@ -393,6 +393,9 @@
                     <%-- A refused request (#3355: a 403 from CSRFGuard) used to leave the spinner
                          turning with nothing said. Say which step failed instead. --%>
                     error: function (xhr) {
+                        if (target === "#searchResultsContainer") {
+                            $(target).empty();
+                        }
                         reportAllergyRequestFailure(path, xhr ? xhr.status : 0);
                     }
                 });

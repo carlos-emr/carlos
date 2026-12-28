@@ -282,10 +282,16 @@
                                              cannot see, so no class link ever appeared (#6915). --%>
                                         <div class="LeftMargin">
                                             <c:choose>
+                                                <c:when test="${requestScope.allergySearchUnavailable}">
+                                                    <div role="alert"><fmt:message key="RxDrugInfo.unavailable"/></div>
+                                                </c:when>
                                                 <c:when test="${empty allergies}">
                                                     Search returned no results. Revise your search and try again.
                                                 </c:when>
                                                 <c:otherwise>
+                                                    <c:if test="${requestScope.allergyClassesUnavailable}">
+                                                        <div role="alert"><fmt:message key="ChooseAllergy.classesUnavailable"/></div>
+                                                    </c:if>
                                                     <c:set var="flatResults" value="${oscarProperties.getProperty('allergies.flat_results', 'false') == 'true'}" />
 
                                                     <!-- 判断是否为平铺结果显示 -->
