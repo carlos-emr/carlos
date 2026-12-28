@@ -262,6 +262,15 @@ class SigParserUnitTest {
         assertThat(answer.pairedPlace()).isEqualTo(place);
     }
 
+    @Test
+    void shouldDistinguishAComplaintFromABrandOrBodyPart_beforeAnEyeDose() {
+        assertThat(ComplaintWords.isComplaintInName("redness")).isTrue();
+        assertThat(ComplaintWords.isComplaintInName("conjunctivitis")).isTrue();
+        assertThat(ComplaintWords.isComplaintInName("eye")).isFalse();
+        assertThat(ComplaintWords.isComplaintInName("dacudoses")).isFalse();
+        assertThat(ComplaintWords.isComplaintInName("tobramycin")).isFalse();
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {
         "Tobramycin in both eyes 1 drop BID x 7 days",
