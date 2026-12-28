@@ -99,7 +99,8 @@ final class QuestionResolver {
         if (has(SigDoubt.REVERSED_RANGE)) {
             return SigClarification.REVERSED_BOUNDS;
         }
-        return has(SigDoubt.DISPENSED_DIFFERS) && !DispenseCountParser.ordered(tokens).isEmpty()
+        return has(SigDoubt.DISPENSED_DIFFERS)
+                && !DispenseCountParser.ordered(tokens, DispenseCountParser.Evidence.DISPENSING_DISCREPANCY).isEmpty()
                 ? SigClarification.DISPENSING : null;
     }
 

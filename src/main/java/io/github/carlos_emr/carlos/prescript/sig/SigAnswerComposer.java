@@ -189,7 +189,8 @@ final class SigAnswerComposer {
         }
         int count = written.amount().wholeValue();
         return count > 0 && matchesCalculatedCount(written.amount()) && proposed.compareTo(BigDecimal.valueOf(count)) != 0
-                && DispenseCountParser.ordered(tokens, true).stream().anyMatch(written.amount()::sameValue);
+                && DispenseCountParser.ordered(tokens, DispenseCountParser.Evidence.COUNTED_COURSE)
+                .stream().anyMatch(written.amount()::sameValue);
     }
 
     /** Selects the highest-severity doubt (Tier 1 unread > Tier 2 contradiction > Tier 3 ambiguity > Tier 4 open). */

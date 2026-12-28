@@ -37,6 +37,10 @@ import java.util.List;
  */
 public final class DispenseCountParser {
 
+    enum Evidence {
+        TEXT_ONLY, DISPENSING_DISCREPANCY, COUNTED_COURSE
+    }
+
     private DispenseCountParser() {
     }
 
@@ -57,7 +61,7 @@ public final class DispenseCountParser {
                 && !isCounted(DoseUnit.of(SigLexer.tokenize(unit).at(0).word()))) {
             return false;
         }
-        List<ExactAmount> counts = ordered(SigLexer.tokenize(text.text()));
+        List<ExactAmount> counts = ordered(SigLexer.tokenize(text.text()), Evidence.TEXT_ONLY);
         if (counts.isEmpty()) {
             return false;
         }
@@ -69,17 +73,16 @@ public final class DispenseCountParser {
     }
 
     /**
-     * The numbers of tablets or capsules that the directions order.
+     * A confirmed tablet course supplies the missing unit in "Dispense 60" or "#60".
+     * A fractional Qty label may introduce the dose itself. Only ask about it when the parser
+     * has independently established a dispensing discrepancy.
      *
      * @param tokens SigTokens the directions
+     * @param evidence Evidence available from parsing the course
      * @return List of ExactAmount the numbers in written order
      */
-    static List<ExactAmount> ordered(SigTokens tokens) {
-        return ordered(tokens, false);
-    }
-
-    /** A confirmed tablet or capsule course supplies the missing unit in "Dispense 60" or "#60". */
-    static List<ExactAmount> ordered(SigTokens tokens, boolean courseConfirmsUnit) {
+    static List<ExactAmount> ordered(SigTokens tokens, Evidence evidence) {
+        boolean courseConfirmsUnit = evidence == Evidence.COUNTED_COURSE;
         List<ExactAmount> counts = new ArrayList<>();
         for (int i = 0; !tokens.isEnd(i); i++) {
             if (!tokens.is(i, "dispense", "dispensed", "disp", "mitte", "qty", "quantity")
@@ -87,7 +90,8 @@ public final class DispenseCountParser {
                 continue;
             }
             int count = tokens.skip(i + 1, ".", ":");
-            if (!tokens.isNumber(count) || SupplyParser.isFractionalDose(tokens, i, tokens.at(count).value())) {
+            if (!tokens.isNumber(count) || evidence != Evidence.DISPENSING_DISCREPANCY
+                    && SupplyParser.isFractionalDose(tokens, i, tokens.at(count).value())) {
                 continue;
             }
             boolean counted = isCounted(DoseUnit.of(tokens.at(count + 1).word()));
