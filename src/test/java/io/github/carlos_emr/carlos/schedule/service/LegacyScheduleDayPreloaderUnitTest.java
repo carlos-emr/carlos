@@ -88,6 +88,17 @@ class LegacyScheduleDayPreloaderUnitTest {
     }
 
     @Test
+    void shouldNotWarnAboutTicklers_whenThereAreNoScheduleColumns() {
+        PreloadedSchedule result = preloader.preload(loggedInInfo, List.of(),
+                0, true, 0, 8, 17, false, 15, false, null, Map.of(), false, false);
+
+        assertThat(result.visibleColumns()).isEmpty();
+        assertThat(result.ticklersUnavailable()).isFalse();
+        assertThat(result.ticklersByDemo()).isEmpty();
+        verifyNoMoreInteractions(securityInfoManager, ticklerDao);
+    }
+
+    @Test
     void shouldPreserveGroupOrderAndMissingSlots_whenLoadingProviderNames() {
         var providers = mock(io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao.class);
         var first = new io.github.carlos_emr.carlos.commn.model.Provider("AB12");
