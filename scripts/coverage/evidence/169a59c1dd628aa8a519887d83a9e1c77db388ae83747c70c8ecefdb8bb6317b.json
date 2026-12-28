@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "95757c5c0e462edeba1af3a3bfa313144e2a6d50",
+  "comparisonSha256": "83444918b950a58b90668faeb143b79747ec1ba1bd8b0fc609cc6703e8f6133c",
+  "baselineCommit": "b24b4515b219591db333a124d3ca153f26e84e6f",
+  "baselineSourceTree": "95757c5c0e462edeba1af3a3bfa313144e2a6d50",
+  "baselineReportSha256": "a29f1a1355ffed54d05e39641c8f77e8a0f06fb97c3144bffe61e6ae369c2e5b",
+  "baselineLane": "JDK 25 focused Maven unit and integration tests for PR 7535 review fixes",
+  "baselineTests": {
+    "tests": 1607,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/jobs/OscarJobUtils.java": {
+      "lines": 90.74074074074075,
+      "instructions": 91.20370370370371,
+      "branches": 95.45454545454545,
+      "executableLines": 54,
+      "sourceBlob": "fd6941a0fe731f0c619469b9a4869b3284c94094"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/MeasurementFlowSheet.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 97.61904761904762,
+      "executableLines": 66,
+      "sourceBlob": "a2938278a5fc27c9c29d334e936d4881b984a0bc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/MeasurementTemplateFlowSheetConfig.java": {
+      "lines": 90.66666666666667,
+      "instructions": 90.27052681537731,
+      "branches": 83.33333333333333,
+      "executableLines": 450,
+      "sourceBlob": "88a9fb237d1a937f390687696fb8384211f94fe3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxUpdateDrugref2Action.java": {
+      "lines": 100.0,
+      "instructions": 98.28326180257511,
+      "branches": 100.0,
+      "executableLines": 40,
+      "sourceBlob": "6bcb96bdc51c194bb1f9eaa22415b926945c6728"
+    }
+  }
+}
