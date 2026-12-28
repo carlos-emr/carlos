@@ -234,4 +234,31 @@ class ViewUpdateForm2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(404);
         assertThat(request.getAttribute("reviewedDrug")).isNull();
     }
+
+    @Test
+    void shouldRejectMedicationDetailsBeforeLookup_whenReadPrivilegeIsMissing() {
+        when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_rx"), eq("r"), isNull())).thenReturn(false);
+        ViewDisplayRxRecord2Action action = new ViewDisplayRxRecord2Action();
+        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        verifyNoInteractions(drugDao);
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.NullAndEmptySource
+    @ValueSource(strings = {"not-a-number", "1234567890"})
+    void shouldRejectMissingOrInvalidIds_beforeLookingUpDetails(String value) throws Exception {
+        if (value == null) request.removeParameter("id");
+        else request.setParameter("id", value);
+        assertThat(new ViewDisplayRxRecord2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+        verifyNoInteractions(drugDao);
+    }
+
+    @Test
+    void shouldReturnNotFound_whenTheMedicationHasNoOwner() throws Exception {
+        drug.setDemographicId(null);
+        assertThat(new ViewDisplayRxRecord2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(404);
+        assertThat(request.getAttribute("reviewedDrug")).isNull();
+    }
 }
