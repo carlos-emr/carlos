@@ -23,6 +23,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * What staff type into the Create Lab form is written as an HL7 message and read back by the parser of
@@ -70,6 +71,35 @@ class ManualLabRoundTripUnitTest extends CarlosUnitTestBase {
         assertThat(report.getOBXAbnormalFlag(0, 0)).isEqualTo("A");
         assertThat(report.getOBXCommentCount(0, 0)).isEqualTo(1);
         assertThat(report.getOBXComment(0, 0, 0)).isEqualTo("CML".equals(type) ? "NOTE: " + note : note);
+    }
+
+    @Test
+    void shouldReportAnInvalidMessage_whenCmlHeaderIsTruncated() {
+        var parser = new CMLHandler();
+        assertThatThrownBy(() -> parser.init("MSH")).isInstanceOf(ca.uhn.hl7v2.HL7Exception.class);
+    }
+
+    @Test
+    void shouldKeepPatientAndOrderNotesSeparate_whenCmlCommentsHaveBlankRepetitions() throws Exception {
+        var parser = new CMLHandler();
+        parser.init(String.join("\r", "MSH|^~\\&|Reports|CML|||202603101200||ORU^R01|FAKE|P|2.3",
+                "PID|1||||FAKE^Patient", "NTE|1||Fasting~~sample\\.br\\taken", "NTE|2|L|",
+                "ORC|RE", "OBR|1|||Panel", "NTE|1||Repeat\\.br\\today", "NTE|2|\\.br\\",
+                "OBX|1|NM|Sodium||140|mmol/L|||||F", "NTE|1||"));
+        assertThat(parser.getNteForPID()).isEqualTo("Fasting\nsample<br />taken");
+        assertThat(parser.getOBRCommentCount(0)).isEqualTo(2);
+        assertThat(parser.getOBRComment(0, 0)).isEqualTo("Repeat<br />today");
+        assertThat(parser.getOBRComment(0, 1)).isEmpty();
+        assertThat(parser.getOBXCommentCount(0, 0)).isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(chars = {'|', ';'})
+    void shouldDistinguishFormattingFromLiteralText_whenCmlNotesContainBoth(char separator) throws Exception {
+        String body = CMLLabHL7Generator.generate(lab("CML", labTest("Sodium", "140", "mmol/L", "N", "a\\.br\\b")));
+        var parser = new CMLHandler();
+        parser.init(body.replace('|', separator).replace("NOTE: ", "NOTE: line\\.br\\two~"));
+        assertThat(parser.getOBXComment(0, 0, 0)).isEqualTo("NOTE: line<br />two\na\\.br\\b");
     }
 
     @ParameterizedTest
