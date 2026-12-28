@@ -38,6 +38,27 @@ Report refused: Report capacity exhausted (4 running, 20 waiting). Limits: db_re
 
 "Report timed out in line" is the other form. The page layers write nothing more. Neither line names the report, its SQL, a parameter, a user or a patient.
 
+### Why this design, and why four sessions
+
+A second connection pool with a fixed size would also keep reports away from charts. It was not chosen: it keeps sessions open all day, it does not limit how many reports wait, and it needs its own rules for a session whose cancellation is uncertain. A new login for every job avoids all three. It is far too slow for clinical reports, though, so configured queries share a session for a moment.
+
+These runs compare the designs. The web server, MariaDB 10.11 and the browsers shared one 4-core machine with 2,818 FAKE patients, so do not read them as what a clinic will see.
+
+| Test | Reports in the clinical pool (before) | A login for every query, 2 sessions | This design, 4 sessions |
+|---|---|---|---|
+| One clinical report with 12 columns | 14.1 s | 73.0 s, 33,818 logins | 13.8 s, 2 logins |
+| Five people run a one-column report at once | All five in 13.5 to 15.5 s | Two finish, three refused | All five in 13.5 to 16.0 s |
+| A report on 201 patients, database at least 1 ms away each way | 16.8 s | 23.0 s | 16.9 s |
+
+| Five people run a 12-column report at once, a sixth prints labels | Slowest report | Labels |
+|---|---|---|
+| Reports in the clinical pool (before) | 27.3 s | 0.2 to 0.3 s |
+| 2 sessions | 40.3 s | at most 0.2 s |
+| 4 sessions | 24.9 s | at most 0.2 s |
+| 8 sessions | 28.4 s | at most 0.4 s |
+
+Four was the fastest, so it is the default. A larger database server may do better with more.
+
 ### Sizing, observing and reversing deployment
 
 * Add up every client of the database server. A packaged single server can open 32 clinical connections, 4 report sessions, 6 for the restricted reporting account and 32 for DrugRef. That is 74 of the packaged `max_connections = 100`, before CDS maintenance, backups and administrators. A second web server on the same database, including one that overlaps during an upgrade, adds 36. Raise `max_connections` or lower the pools first.

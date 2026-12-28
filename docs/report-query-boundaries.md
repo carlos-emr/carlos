@@ -44,15 +44,15 @@ SQL through the clinical EntityManager:
 | Workflow | Execution boundary and limits |
 | --- | --- |
 | Query by Example | Unchanged `RptByExampleData` and `ReportingConnectionService`: separate least-privileged reporting account, `QueryByExampleSqlValidator` SQL-shape, schema and sensitive-table checks before execution (including favourites); column restrictions enforced by the reporting-account grant audit and database privileges, 15 second timeout, 1,000 rows, 1,000,000 output characters, cancellation and audit. It fails closed when that account is unavailable. |
-| Configured form/antenatal exports and clinical denominator/numerator SQL | `ConfiguredReportQuery`: validated report SELECT, bound values, managed legacy JDBC datasource, 30 seconds, 10,000 rows, 5 Mi characters per query. Results detach before returning; excess rows/output fail instead of returning partial results. Internal identifier sets use a separate 100,000-ID limit and the same 30 second timeout; the rendered row budget is applied only to result rows. The CSV servlet also rejects downloads exceeding 5 MiB in UTF-8. These five values are defaults: administrators can change them in `carlos.properties` (`configured_report.*`, see [Configured report limits](#configured-report-limits)). Existing form-table/column validation and configuration permissions remain in their callers. |
+| Configured form/antenatal exports and clinical denominator/numerator SQL | `ConfiguredReportQuery`: validated report SELECT, bound values, a [report session](architecture/persistence-boundaries.md#how-the-line-works) of the application account outside the clinical pool, 30 seconds, 10,000 rows, 5 Mi characters per query. Results detach before returning; excess rows/output fail instead of returning partial results. Internal identifier sets use a separate 100,000-ID limit and the same 30 second timeout; the rendered row budget is applied only to result rows. The CSV servlet also rejects downloads exceeding 5 MiB in UTF-8. These five values are defaults: administrators can change them in `carlos.properties` (`configured_report.*`, see [Configured report limits](#configured-report-limits)). Existing form-table/column validation and configuration permissions remain in their callers. |
 | Report by Template | `ReportTemplateQueryService` executes both report statements and parameter-choice queries on the dedicated reporting account through `ReportingConnectionService`. It fails closed if that account is unavailable. `QueryByExampleSqlValidator.validateTemplateStatement` checks the schema, tables, columns and functions at save and at execution. Only template reports may use set operations. Template authoring requires `_admin` or `_admin.reporting` write. Parameter choice queries share one deadline, row limit and query-count budget per template open. Report parameters are bound separately from statement text. `SQLReporter` uses streaming `ReportResultBudget`: one shared deadline (30 seconds), row limit (10,000), 32 queries and HTML limit (10 MiB) per report, including all queries in a sequence. Each query result is limited to 256 columns and each cell to 64 Ki characters. Administrators can change the deadline, rows, HTML, columns and cell size in `carlos.properties` (`report_by_template.*`, up to 300 seconds, 100,000 rows, 50 MiB, 2,000 columns and 1 Mi characters; see [Report by Template budgets](test/report-template-budgets.md)). Each query's CSV download is limited to 5 MiB (`report_by_template.max_csv_mb`, up to 50 MiB); a larger CSV is held back and the result is still shown with a note. The CSV and XLSX downloads are built on the server from the CSV kept in the session for 30 minutes (the three most recent reports), and the result page carries only a token, never the CSV ([CSV and XLSX downloads](test/report-template-budgets.md#csv-and-xlsx-downloads)). Failed sequences discard earlier output. Resources are released on success, timeout, limit rejection and rendering failure. |
 | Form column discovery | The existing encounterForm table allowlist and bare-identifier validation remain; a zero-row metadata query returns column names without reading field values, including for empty tables. Query failures propagate instead of presenting empty fields. |
 
-Configured clinical and legacy form reports continue using their existing managed
-legacy datasource. Moving those templates to the restricted reporting account
+Configured clinical and legacy form reports continue using the application's own
+database account. Moving those templates to the restricted reporting account
 requires a separate compatibility and grant review; the Query by Example policy
 must not be widened to accommodate them. Configured JDBC queries use a monotonic deadline established before connection acquisition.
-The pool's configured timeout governs a blocking acquisition; that wait consumes the query budget,
+Each query waits in line for one of a few report sessions; that wait consumes the query budget,
 and an expired budget prevents statement execution. Once acquired, connection cancellation covers
 statement setup, execution and streaming reads; a rounded-up JDBC `setQueryTimeout` is a fallback.
 Closing an unread streaming cursor aborts it before asynchronous resource release so cleanup does
@@ -86,7 +86,7 @@ value switches a limit off. Query by Example keeps its own fixed limits.
 | --- | ---: | --- |
 | Rows one report or export may return | 10,000 | `configured_report.max_rows` (100,000) |
 | Patients or records one internal selection may hold (clinical denominators, form-report sub-queries, the birth-summary cohort) | 100,000 | `configured_report.max_identifier_rows` (1,000,000) |
-| Deadline of each query, including the wait for a connection | 30 seconds | `configured_report.timeout_seconds` (300) |
+| Deadline of each query, including the wait in line for a report session | 30 seconds | `configured_report.timeout_seconds` (300) |
 | Characters of text one query may return | 5,242,880 | `configured_report.max_output_chars` (52,428,800) |
 | Form-report CSV download, UTF-8 | 5 MiB | `configured_report.max_csv_mb` (50) |
 
@@ -104,6 +104,12 @@ message in the user's language that names the limit and its value and, while the
 limit is below its maximum, ends with "An administrator can raise this limit with
 the setting `configured_report.…` in carlos.properties.". Only a bundle key, the
 number and the setting's name are published: never the exception, SQL or a value.
+
+A report that never got a report session has not breached a limit, and a higher limit
+would not help it. It is answered with status 503 and a message to try again in a
+minute (bundle key `report.busy`), also when its time ran out while it waited in line.
+See [what the user sees](architecture/persistence-boundaries.md#what-the-user-sees) and
+the settings `db_report_max_active` and `db_report_max_waiting`.
 
 ## Jasper and remaining legacy APIs
 

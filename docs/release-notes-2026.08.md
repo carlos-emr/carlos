@@ -1014,8 +1014,8 @@ connections besides `db_max_active`. The packaged single server fits within the 
 
 Labels, a clinic's own day sheet and the British Columbia remittance summary keep the time
 limit on each of their queries. The whole printout now gets five minutes, or longer if its
-template allows one query more. A remittance CSV gets five minutes as well. A day sheet or
-label that fails shows an error page instead of a blank window.
+template allows one query more. A remittance CSV gets five minutes as well. A day sheet that
+fails shows an error page instead of a blank window.
 
 See [report sessions](architecture/persistence-boundaries.md) for the details, the log
 messages and advice on sizing.
