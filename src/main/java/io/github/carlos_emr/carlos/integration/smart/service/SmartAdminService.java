@@ -483,9 +483,10 @@ public class SmartAdminService {
     /**
      * Generates and activates a new server JWK signing key ({@code ES384} or {@code RS384}) and
      * marks all prior active keys as retired so they leave JWKS after the OIDC verification grace
-     * window. Serializes concurrent rotations via the singleton configuration row lock.
+     * window. A permission lookup can read the database before rotation acquires the locks.
+     * Read committed isolation lets the rotation see changes committed while it waited.
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public SmartSigningKey rotateSigningKey(LoggedInInfo admin, String algorithm) {
         requireAdmin(admin, "w");
         beginKeyChange(admin.getLoggedInProviderNo());

@@ -143,7 +143,11 @@ class SmartSigningKeyConcurrentChangeIntegrationTest {
         @Bean SmartAdminService adminService(
                 SmartClientDao clientDao, SmartSigningKeyDao signingKeyDao, SmartKeyEnvelopeService envelopes) {
             SecurityInfoManager security = mock(SecurityInfoManager.class);
-            when(security.hasPrivilege(any(), eq(SmartPrivileges.SMART_ADMIN), any(), isNull())).thenReturn(true);
+            when(security.hasPrivilege(any(), eq(SmartPrivileges.SMART_ADMIN), any(), isNull())).thenAnswer(invocation -> {
+                // Model the ordinary database read on a permission cache miss before the key lock.
+                clientDao.findByClientId("permission-read");
+                return true;
+            });
             return new SmartAdminService(
                     org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao.class),
                     clientDao, signingKeyDao, envelopes, null, security, null, Clock.systemUTC());
