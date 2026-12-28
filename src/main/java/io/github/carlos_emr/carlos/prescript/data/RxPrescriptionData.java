@@ -574,6 +574,7 @@ public class RxPrescriptionData {
         if (!rx.isReprinted()) prescription.setNumPrints(1);
         else prescription.setNumPrints(rx.getReprintCount() + 1);
 
+        prescription.voidedOrder = MedicationTimeline.isVoidedOrder(drug);
         prescription.scriptEnteredDate = rx.getDatePrescribed();
         prescription.setPrintDate(rx.getDatePrinted());
         prescription.setDatesReprinted(rx.getDatesReprinted());
@@ -586,6 +587,15 @@ public class RxPrescriptionData {
         return toPatientScripts(demographicNo, dao.findDrugsAndPrescriptionsByScriptNumber(script_no, demographicNo), Set.of(demographicNo));
     }
 
+    /**
+     * A long-term toggle saves a replacement on the same script. Exclude only the superseded
+     * version so independently prescribed lines survive even if they have identical directions.
+     */
+    public static boolean isSupersededScriptLine(Drug drug) {
+        return drug.isArchived() && (Drug.ARCHIVED_REASON_LT_ENABLED.equals(drug.getArchivedReason())
+                || Drug.ARCHIVED_REASON_LT_DISABLED.equals(drug.getArchivedReason()));
+    }
+
     private List<Prescription> toPatientScripts(int demographicNo, List<Object[]> pairs, Set<Integer> owners) {
         // Conversion assigns the requested patient to the result. Verify both stored owners before
         // reading import receipts or attaching print and signature details to a medication.
@@ -593,7 +603,8 @@ public class RxPrescriptionData {
             Drug drug = (Drug) pair[0];
             var script = (io.github.carlos_emr.carlos.commn.model.Prescription) pair[1];
             Integer owner = drug.getDemographicId();
-            return owner != null && owners.contains(owner) && owner.equals(script.getDemographicId());
+            return owner != null && owners.contains(owner) && owner.equals(script.getDemographicId())
+                    && !isSupersededScriptLine(drug);
         }).toList();
         var dispensing = resolveDispenseUnits(owned.stream().map(pair -> (Drug) pair[0]).toList());
         List<Prescription> prescriptions = new ArrayList<>(owned.size());
@@ -625,10 +636,18 @@ public class RxPrescriptionData {
     }
 
     public Prescription[] getActivePrescriptionsByPatient(int demographicNo) {
-        List<Prescription> lst = new ArrayList<Prescription>();
-        DrugDao dao = SpringUtils.getBean(DrugDao.class);
+        return activePrescriptions(demographicNo, SpringUtils.getBean(DrugDao.class).findByDemographicId(demographicNo));
+    }
 
-        var drugs = dao.findByDemographicId(demographicNo);
+    /** Interaction checks from a linked chart need the primary and every linked course. */
+    public Prescription[] getActivePrescriptionsForReview(LoggedInInfo caller, int demographicNo) {
+        var dao = SpringUtils.getBean(DrugDao.class);
+        return activePrescriptions(demographicNo, RxMedicationReview.complete(caller, demographicNo,
+                dao.findByDemographicId(demographicNo), dao::findByDemographicId));
+    }
+
+    private Prescription[] activePrescriptions(int demographicNo, List<Drug> drugs) {
+        List<Prescription> lst = new ArrayList<>();
         var dispensing = CdsImportedDispenseUnitResolver.resolveWithHistory(drugs, patient -> drugs);
         for (Drug drug : drugs) {
             Prescription p = toPrescription(drug, demographicNo, dispensing);
@@ -913,6 +932,7 @@ public class RxPrescriptionData {
             copy.cdsProjectionIncomplete = cdsProjectionIncomplete;
             copy.cdsSubstitutionNotAllowed = cdsSubstitutionNotAllowed;
             copy.cdsNonAuthoritative = cdsNonAuthoritative;
+            copy.voidedOrder = voidedOrder;
             copy.scriptEnteredDate = scriptEnteredDate;
             copy.printDate = printDate;
             copy.numPrints = numPrints;
@@ -1175,6 +1195,7 @@ public class RxPrescriptionData {
         private boolean durationFromMitte = false;
         private boolean durationEstimatedFromQuantity;
         private boolean customNote = false;
+        private boolean voidedOrder;
         boolean nonAuthoritative = false;
         String eTreatmentType = null;
         private boolean hideCpp = false;
@@ -1346,6 +1367,11 @@ public class RxPrescriptionData {
 
         public void setRxStatus(String status) {
             rxStatus = status;
+        }
+
+        /** A correction remains in the signed history but must not be faxed again. */
+        public boolean isVoidedOrder() {
+            return voidedOrder;
         }
 
         public boolean isCustomNote() {
@@ -2485,8 +2511,11 @@ public class RxPrescriptionData {
         }
 
         public boolean AddToFavorites(String providerNo, String favoriteName) {
-            Favorite fav = new Favorite(0, providerNo, favoriteName, this.getBrandName(), this.getGCN_SEQNO(), this.getCustomName(), this.getTakeMin(), this.getTakeMax(), this.getFrequencyCode(), this.getDuration(), this.getDurationUnit(), this.getRecordedQuantity(), this.getRepeat(), this.getNosubsInt(), this.getPrnInt(), this.getSpecial(), this.getGenericName(), this.getAtcCode(), this.getRegionalIdentifier(), this.getUnit(), this.getRecordedUnitName(), this.getMethod(), this.getRoute(), this.getDrugForm(),
-                    this.getCustomInstr(), this.getRecordedDosage());
+            Favorite fav = new Favorite(0, providerNo, favoriteName, getBrandName(), getGCN_SEQNO(),
+                    getCustomName(), getTakeMin(), getTakeMax(), getFrequencyCode(), getDuration(), getDurationUnit(),
+                    getRecordedQuantity(), getRepeat(), getNosubsInt(), getPrnInt(), editableDirections(),
+                    getGenericName(), getAtcCode(), getRegionalIdentifier(), getUnit(), getRecordedUnitName(),
+                    getMethod(), getRoute(), getDrugForm(), getCustomInstr(), getRecordedDosage());
             fav.setRecordedRepeat(this.getRecordedRepeat());
             fav.special = PrescriptionDispensingFooter.favoriteDirections(fav.special, fav.quantity, fav.unitName,
                     fav.repeat, fav.nosubs, carriedPackageUnit);

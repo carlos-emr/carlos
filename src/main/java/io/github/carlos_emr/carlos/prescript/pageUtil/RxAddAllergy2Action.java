@@ -219,7 +219,14 @@ public final class RxAddAllergy2Action extends ActionSupport {
                                String severityOfReaction, String onSetOfReaction, String lifeStage,
                                Integer archiveId, Allergy original, String nonDrug, String saveToken) throws IOException {
         Allergy allergy = new Allergy();
-        int typeCode = Integer.parseInt(type);
+        int typeCode;
+        try {
+            typeCode = Integer.parseInt(type);
+        } catch (NumberFormatException invalidType) {
+            // An old amendment dialog can submit the literal "null" for an untyped record.
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
         // An ATC class allergen is filed under its class code and no DrugRef id (#4576). The old
         // Penicillin and Sulfa shortcuts posted a fixed DrugRef id that names another product in
         // current DrugRef data; that exact identity, sent by a page loaded before the fix or by the

@@ -137,9 +137,12 @@ public final class UniqueMedicationList {
                 .collect(Collectors.joining("\n"));
     }
 
-    /** Text for chart views, including legacy records without written instructions. */
+    /** Include separately stored substitution and refill restrictions in each view of the regimen. */
     public static String displayText(Drug drug) {
-        return MedicationDisplay.text(drug);
+        String text = MedicationDisplay.text(drug);
+        if (Boolean.TRUE.equals(drug.isCustomNote())) return text;
+        return RxPrescriptionData.Prescription.withDispensingRestrictions(text, drug.isNoSubs(),
+                drug.getRefillQuantity(), drug.getRefillDuration(), drug.getCdsCurrentness() != null);
     }
 
     /** Whether the chart and prescribing views should treat this row as current. */

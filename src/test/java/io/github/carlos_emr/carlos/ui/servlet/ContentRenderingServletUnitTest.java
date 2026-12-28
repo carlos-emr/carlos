@@ -42,6 +42,7 @@ import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.PrescriptionDao;
 import io.github.carlos_emr.carlos.commn.exception.PatientDirectiveException;
 import io.github.carlos_emr.carlos.commn.model.Prescription;
+import io.github.carlos_emr.carlos.managers.RxSourceVersionValidator;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -290,6 +291,30 @@ class ContentRenderingServletUnitTest extends CarlosUnitTestBase {
         assertThatCode(() -> servlet.doGet(request, goneClient)).doesNotThrowAnyException();
         assertThat(attempted).as("one attempt, with the status this refusal earns").containsExactly(status);
         qrCodes.verifyNoInteractions();
+    }
+
+    @Test
+    @DisplayName("should render only the prescription notes confirmed in the CARLOS Rx preview")
+    void shouldRequireReviewedComments_whenThePreviewRequestsItsQrCode() {
+        grantPrescriptionRead();
+        Prescription prescription = new Prescription();
+        prescription.setDemographicId(1373);
+        prescription.setComments("Hold until Friday");
+        when(prescriptions.find(5)).thenReturn(prescription);
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("r"), eq("1373"))).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(1373))).thenReturn(true);
+        request.addHeader("X-Carlos-Rx-Comment-Hash", RxSourceVersionValidator.commentDigest(prescription.getComments()));
+        qrCodes.when(() -> PrescriptionQrCodeUIBean.getReviewedQrCodeImage(prescription)).thenReturn(QR_PNG);
+
+        servlet.doGet(request, response);
+        assertThat(response.getContentAsByteArray()).isEqualTo(QR_PNG);
+
+        prescription.setComments("Hold until Tuesday");
+        var stale = new MockHttpServletResponse();
+        servlet.doGet(request, stale);
+        assertThat(stale.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
+        assertThat(stale.getContentAsByteArray()).isEmpty();
+        qrCodes.verify(() -> PrescriptionQrCodeUIBean.getReviewedQrCodeImage(prescription));
     }
 
     @Test

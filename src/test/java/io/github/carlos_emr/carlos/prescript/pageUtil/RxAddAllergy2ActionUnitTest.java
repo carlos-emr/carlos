@@ -15,7 +15,9 @@ package io.github.carlos_emr.carlos.prescript.pageUtil;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyWrite;
 import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
+import io.github.carlos_emr.carlos.commn.model.DemographicMerged;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -25,6 +27,8 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletRequest;
+
+import java.util.List;
 
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -104,9 +108,7 @@ class RxAddAllergy2ActionUnitTest extends CarlosUnitTestBase {
         registerMock(AllergyDao.class, mock(AllergyDao.class));
 
         mocks = MockitoAnnotations.openMocks(this);
-        var merges = mock(DemographicMergeResolver.class);
-        when(merges.findHead(123)).thenReturn(123);
-        registerMock(DemographicMergeResolver.class, merges);
+        registerLinkedCharts();
         mockRequest = new MockHttpServletRequest();
         mockResponse = new MockHttpServletResponse();
         mockRequest.setMethod("POST");
@@ -157,6 +159,19 @@ class RxAddAllergy2ActionUnitTest extends CarlosUnitTestBase {
         return registerAllergyTransaction();
     }
 
+    private DemographicMergeResolver registerLinkedCharts(int... children) {
+        var merges = mock(DemographicMergeResolver.class);
+        when(merges.findHead(123)).thenReturn(123);
+        var tail = new java.util.ArrayList<String>();
+        for (int child : children) {
+            when(merges.findHead(child)).thenReturn(123);
+            tail.add(Integer.toString(child));
+        }
+        when(merges.getTail(123)).thenReturn(tail);
+        registerMock(DemographicMergeResolver.class, merges);
+        return merges;
+    }
+
     private DemographicDao registerAllergyTransaction() {
         var transactions = mock(PlatformTransactionManager.class);
         when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
@@ -171,6 +186,7 @@ class RxAddAllergy2ActionUnitTest extends CarlosUnitTestBase {
     void shouldRejectStaleDrugAllergy_afterNkdaInEitherWorkspace(boolean carlosRx) throws Exception {
         if (carlosRx) mockRequest.setAttribute(CarlosRxFilter.class.getName(), Boolean.TRUE);
         var nkda = new Allergy();
+        nkda.setDemographicNo(123);
         nkda.setId(42);
         nkda.setTypeCode(0);
         nkda.setDescription("No Known Drug Allergies");
@@ -186,6 +202,7 @@ class RxAddAllergy2ActionUnitTest extends CarlosUnitTestBase {
     @ValueSource(booleans = {true, false})
     void shouldRequireLinkedNkdaResolutionOnItsOwnChart_beforeAddingDrugAllergy(boolean carlosRx) throws Exception {
         if (carlosRx) mockRequest.setAttribute(CarlosRxFilter.class.getName(), Boolean.TRUE);
+        registerLinkedCharts(456);
         var linked = new Allergy();
         linked.setId(42);
         linked.setDemographicNo(456);
@@ -210,13 +227,25 @@ class RxAddAllergy2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(linked.getArchived()).isFalse();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"null", "", "2147483648"})
+    void shouldRejectAnAmendmentBeforeWriting_whenTypeIsInvalid(String type) throws Exception {
+        var original = new Allergy();
+        original.setId(42);
+        when(mockRxPatient.getAllergy(42)).thenReturn(original);
+        mockRequest.setParameter("allergyToArchive", "42");
+        mockRequest.setParameter("type", type);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(mockResponse.getStatus()).isEqualTo(400);
+        verify(mockRxPatient, never()).amendActiveAllergy(any(), any(), anyInt());
+        verify(mockRxPatient, never()).addAllergy(any(), any());
+    }
+
     @Test
     void shouldWarnAndRetainKnownReactions_whenALinkedChartCannotBeRead() {
         openCarlosRx();
-        var merges = mock(DemographicMergeResolver.class);
-        when(merges.findHead(123)).thenReturn(123);
-        when(merges.getTail(123)).thenReturn(new java.util.ArrayList<>(java.util.List.of("456", "789")));
-        registerMock(DemographicMergeResolver.class, merges);
+        var merges = registerLinkedCharts(456, 789);
         var dao = mock(AllergyDao.class);
         registerMock(AllergyDao.class, dao);
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 789)).thenReturn(false);
@@ -228,12 +257,17 @@ class RxAddAllergy2ActionUnitTest extends CarlosUnitTestBase {
         var reaction = new Allergy();
         reaction.setDemographicNo(123);
         reaction.setTypeCode(14);
+        var linked = new Allergy();
+        linked.setDemographicNo(456);
+        linked.setTypeCode(14);
+        linked.setSeverityOfReaction("3");
+        when(dao.findActiveAllergies(456)).thenReturn(java.util.List.of(linked));
         Allergy[] visible = {nkda, reaction};
 
         var sidebar = CarlosRxAllergyWrite.forSidebar(mockLoggedInInfo, 123, visible);
 
         assertThat(sidebar.complete()).isFalse();
-        assertThat(sidebar.entries()).containsExactly(reaction);
+        assertThat(sidebar.entries()).containsExactly(linked, reaction);
         org.assertj.core.api.Assertions.assertThatThrownBy(
                 () -> CarlosRxAllergyWrite.forReview(mockLoggedInInfo, 123, visible))
                 .isInstanceOf(SecurityException.class);
@@ -242,6 +276,117 @@ class RxAddAllergy2ActionUnitTest extends CarlosUnitTestBase {
         var unresolved = CarlosRxAllergyWrite.forSidebar(mockLoggedInInfo, 123, new Allergy[]{nkda});
         assertThat(unresolved.complete()).isFalse();
         assertThat(unresolved.entries()).isEmpty();
+    }
+
+    @Test
+    void shouldDiscardDetachedReactions_whenMembershipChangesDuringReview() {
+        var merges = registerLinkedCharts(456);
+        when(merges.getTail(123)).thenReturn(new java.util.ArrayList<>(java.util.List.of("456")), new java.util.ArrayList<>());
+        var dao = mock(AllergyDao.class);
+        registerMock(AllergyDao.class, dao);
+        var linked = new Allergy();
+        linked.setDemographicNo(456);
+        when(dao.findActiveAllergies(456)).thenReturn(java.util.List.of(linked));
+        var local = new Allergy();
+        local.setDemographicNo(123);
+
+        var sidebar = CarlosRxAllergyWrite.forSidebar(mockLoggedInInfo, 123, new Allergy[]{local});
+
+        assertThat(sidebar.complete()).isFalse();
+        assertThat(sidebar.entries()).containsExactly(local);
+        verify(dao).findActiveAllergies(456);
+    }
+
+    private static DemographicMerged merge(int child, int primary) {
+        var link = new DemographicMerged();
+        link.setDemographicNo(child);
+        link.setMergedTo(primary);
+        return link;
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRefuseAmbiguousCharts_evenWhenTheMergedDaoPreloadedThem(boolean preloaded) throws Exception {
+        var links = mock(DemographicMergedDao.class);
+        var valid = merge(456, 123);
+        var ambiguous = merge(789, 123);
+        when(links.findCurrentByMergedTo(123)).thenReturn(List.of(ambiguous, valid));
+        when(links.findCurrentByDemographicNo(456)).thenReturn(List.of(valid));
+        when(links.findCurrentByDemographicNo(789)).thenReturn(List.of(ambiguous, merge(789, 999)));
+        registerMock(DemographicMergeResolver.class, new DemographicMergeResolver(links));
+        var dao = createAndRegisterMock(AllergyDao.class);
+        var reaction = new Allergy();
+        reaction.setId(1);
+        reaction.setDemographicNo(456);
+        reaction.setTypeCode(14);
+        when(dao.findActiveAllergies(456)).thenReturn(List.of(reaction));
+        var other = new Allergy();
+        other.setId(2);
+        other.setDemographicNo(789);
+        other.setTypeCode(14);
+        Allergy[] visible = preloaded ? new Allergy[]{other} : new Allergy[0];
+        when(mockRxPatient.getActiveAllergies()).thenReturn(visible);
+
+        var sidebar = CarlosRxAllergyWrite.forSidebar(mockLoggedInInfo, 123, visible);
+        assertThat(sidebar.complete()).isFalse();
+        assertThat(sidebar.entries()).containsExactly(reaction);
+        assertThatThrownBy(() -> CarlosRxAllergyWrite.forReview(mockLoggedInInfo, 123, visible))
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> CarlosRxAllergyWrite.history(mockLoggedInInfo, 123, visible))
+                .isInstanceOf(IllegalStateException.class);
+        mockRequest.setParameter("name", "Penicillin");
+        mockRequest.setParameter("type", "14");
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(mockResponse.getStatus()).isEqualTo(409);
+        verify(mockRxPatient, never()).addAllergy(any(), any());
+        verify(dao, never()).findActiveAllergies(789);
+        verify(dao, never()).findAllergies(789);
+    }
+
+    @Test
+    void shouldDropRowsDetachedBeforeTheFirstMembershipRead_andWithholdNkda() {
+        registerLinkedCharts(456);
+        var local = new Allergy();
+        local.setId(1);
+        local.setDemographicNo(123);
+        local.setTypeCode(0);
+        local.setDescription("NKDA");
+        var retained = new Allergy();
+        retained.setId(2);
+        retained.setDemographicNo(456);
+        retained.setNonDrug(true);
+        var detached = new Allergy();
+        detached.setId(3);
+        detached.setDemographicNo(789);
+        Allergy[] visible = {local, retained, detached};
+        when(mockRxPatient.getActiveAllergies()).thenReturn(visible);
+
+        var sidebar = CarlosRxAllergyWrite.forSidebar(mockLoggedInInfo, 123, visible);
+        assertThat(sidebar.complete()).isFalse();
+        assertThat(sidebar.entries()).containsExactly(retained);
+        assertThatThrownBy(() -> CarlosRxAllergyWrite.summary(mockLoggedInInfo, 123, visible))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(CarlosRxAllergyWrite.apply(mockLoggedInInfo, mockRxPatient, retained, null,
+                () -> { throw new AssertionError("incomplete review must block the write"); })).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldKeepOtherReactions_whenAChildBecomesAmbiguousOrUnavailableDuringReview(boolean ambiguousLink) {
+        var merges = registerLinkedCharts(456, 789);
+        var initial = when(merges.findHead(789)).thenReturn(123);
+        if (ambiguousLink) initial.thenReturn(null);
+        else initial.thenThrow(new IllegalStateException("lookup unavailable"));
+        var retained = new Allergy();
+        retained.setId(1);
+        retained.setDemographicNo(456);
+        var ambiguous = new Allergy();
+        ambiguous.setId(2);
+        ambiguous.setDemographicNo(789);
+
+        var sidebar = CarlosRxAllergyWrite.forSidebar(mockLoggedInInfo, 123, new Allergy[]{retained, ambiguous});
+        assertThat(sidebar.complete()).isFalse();
+        assertThat(sidebar.entries()).containsExactly(retained);
     }
 
     @Test
@@ -270,11 +415,8 @@ class RxAddAllergy2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldIncludeNewlyLinkedAllergy_whenMergeCompletesAfterTheInitialRead() {
         var patients = openCarlosRx();
-        var merges = mock(DemographicMergeResolver.class);
-        when(merges.findHead(123)).thenReturn(123);
-        when(merges.getTail(123)).thenReturn(new java.util.ArrayList<>(java.util.List.of("456")));
+        registerLinkedCharts(456);
         when(patients.getMergedDemographics(123)).thenReturn(java.util.List.of(456));
-        registerMock(DemographicMergeResolver.class, merges);
         var dao = mock(AllergyDao.class);
         registerMock(AllergyDao.class, dao);
         var reaction = new Allergy();
@@ -294,10 +436,7 @@ class RxAddAllergy2ActionUnitTest extends CarlosUnitTestBase {
     void shouldRejectNkda_whenTheMergedDaoIncludesADirectChildReaction() {
         var patients = openCarlosRx();
         when(patients.findForUpdate(123)).thenReturn(new Demographic());
-        var merges = mock(DemographicMergeResolver.class);
-        when(merges.findHead(123)).thenReturn(123);
-        when(merges.getTail(123)).thenReturn(new java.util.ArrayList<>(java.util.List.of("456")));
-        registerMock(DemographicMergeResolver.class, merges);
+        registerLinkedCharts(456);
         var reaction = new Allergy();
         reaction.setDemographicNo(456);
         reaction.setTypeCode(14);
@@ -317,10 +456,7 @@ class RxAddAllergy2ActionUnitTest extends CarlosUnitTestBase {
     void shouldIncludeNestedChartsAndRefuseConflictingNkda_underThePrimaryLock() throws Exception {
         var patients = openCarlosRx();
         when(patients.findForUpdate(123)).thenReturn(new Demographic());
-        var merges = mock(DemographicMergeResolver.class);
-        when(merges.findHead(123)).thenReturn(123);
-        when(merges.getTail(123)).thenReturn(new java.util.ArrayList<>(java.util.List.of("456", "789")));
-        registerMock(DemographicMergeResolver.class, merges);
+        var merges = registerLinkedCharts(456, 789);
         var allergies = mock(AllergyDao.class);
         registerMock(AllergyDao.class, allergies);
         var drug = new Allergy();
@@ -364,6 +500,7 @@ class RxAddAllergy2ActionUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("type", "0");
         mockRequest.setParameter("name", "No Known Drug Allergies");
         Allergy drug = new Allergy();
+        drug.setDemographicNo(123);
         drug.setTypeCode(14);
         when(mockRxPatient.getActiveAllergies()).thenReturn(new Allergy[]{drug});
 
@@ -390,10 +527,12 @@ class RxAddAllergy2ActionUnitTest extends CarlosUnitTestBase {
         var patients = openCarlosRx();
         when(patients.findForUpdate(123)).thenReturn(new Demographic());
         var nkda = new Allergy();
+        nkda.setDemographicNo(123);
         nkda.setId(42);
         nkda.setTypeCode(0);
         nkda.setDescription("No Known Drug Allergies");
         var other = new Allergy();
+        other.setDemographicNo(123);
         other.setId(43);
         other.setTypeCode(0);
         other.setDescription(anotherNkda ? "No Known Drug Allergies" : "Latex");

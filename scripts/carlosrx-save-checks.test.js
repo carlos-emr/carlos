@@ -131,7 +131,7 @@ test('a late or failed favourite refresh leaves the newest list and draft in pla
     assert.deepEqual(notices, ['refresh failed', 'refresh failed']);
 });
 
-function startSave({settled = false} = {}) {
+function startSave({settled = false, confirmSelection} = {}) {
     const notice = {dataset: {}};
     const pharmacy = {value: 'one'};
     const fields = [
@@ -154,7 +154,7 @@ function startSave({settled = false} = {}) {
             }
             if (selector === '[data-rx-allergy]') return [];
             if (selector.includes('textarea')) return fields.filter(field => !field.name);
-            if (selector.includes('interactingDrugErrorMsg')) return [check];
+            if (selector === '[data-check-status]' || selector.includes('interactingDrugErrorMsg')) return [check];
             throw new Error(selector);
         },
         contains: node => node === check
@@ -179,7 +179,7 @@ function startSave({settled = false} = {}) {
         refreshes++;
         check.dataset.checkStatus = 'pending';
     });
-    const save = () => afterChecks(() => saves++);
+    const save = () => afterChecks(() => saves++, confirmSelection);
     save();
     return {
         notice, fields, pharmacy, save, change: afterChecks.change, saves: () => saves, expire: () => timeout(),
@@ -263,6 +263,32 @@ test('leaving the tab during checks cancels the save and any pending timeout con
             assert.equal(state.notice.dataset.state, 'waiting');
         }
     }
+});
+
+test('legacy Save requires a fresh check after leaving during unstaged renewal removal', () => {
+    const legacy = fs.readFileSync(path.join(web, 'WEB-INF/jsp/rx/SearchDrug3.jsp'), 'utf8');
+    const requests = [];
+    const context = {
+        selectedReRxIDs: [12], confirm: () => true, buildConfirmationMessage: String,
+        removeReRxDrugId(id, success) { requests.push(success); },
+        getReRxCheckboxByUiRefId: () => null, updateReRxStageConfirmBoxVisibility() {}
+    };
+    vm.runInNewContext(legacy.slice(legacy.indexOf('function cancelAndClearSelection('),
+        legacy.indexOf('function stageSelectedReRxMedications(')) +
+        legacy.slice(legacy.indexOf('function showUnstagedReRxConfirmation('),
+            legacy.indexOf('function buildConfirmationMessage(')), context);
+    const state = startSave({confirmSelection: context.showUnstagedReRxConfirmation});
+    state.finish();
+    assert.equal(requests.length, 1);
+    assert.equal(state.saves(), 0);
+    state.blur();
+    requests.shift()();
+    assert.equal(state.saves(), 0, 'a late response must not save in the background');
+    assert.equal(state.notice.dataset.state, 'review');
+    state.save();
+    assert.equal(state.refreshes(), 2);
+    state.finish();
+    assert.equal(state.saves(), 1);
 });
 
 test('retrying a timed-out save still waits for a terminal result', () => {
@@ -723,5 +749,29 @@ test('a pending favourite keeps its card inert until the reviewed calculation su
         } else {
             assert.equal(new URLSearchParams(requests[0].parameters).get('calculationAck'), '3');
         }
+    }
+});
+
+test('a favourite never copies the previous product after an unacknowledged custom rename', () => {
+    const classic = require('./lib/read-rx-card-page')(path.join(web, 'WEB-INF/jsp/rx/SearchDrug3.jsp'), 'utf8');
+    for (const source of [page, classic]) {
+        const {editor, fields, requests, notices, add} = favoriteEditor();
+        const field = fields.drugName_42 = {
+            dataset: {customNote: 'false'}, defaultValue: 'Previous product', value: 'New product',
+            focus() {}, removeAttribute() {}, setAttribute() {}
+        };
+        vm.runInNewContext(source.slice(source.indexOf('function addFav('), source.indexOf('var resHidden2')), editor);
+        // A valid new spelling after a failed request is still unsaved.
+        editor.validateCustomName = () => true;
+        add();
+        assert.deepEqual(notices, ['refused']);
+        assert.equal(requests.length, 0);
+        assert.equal(fields.set_42._rxSavingFavorite, false);
+        assert.ok(!fields.set_42.inert);
+        field._rxAcceptedName = field.value;
+        fields.calculationAck_42.value = '3';
+        add();
+        assert.equal(requests.length, 1);
+        assert.equal(new URLSearchParams(requests[0].parameters).get('calculationAck'), '3');
     }
 });

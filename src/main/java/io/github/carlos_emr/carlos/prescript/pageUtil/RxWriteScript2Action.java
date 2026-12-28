@@ -54,6 +54,7 @@ import io.github.carlos_emr.carlos.prescript.data.RxDrugData.DrugMonograph.DrugC
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.prescript.util.DrugPriceEstimate;
 import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter;
+import io.github.carlos_emr.carlos.prescript.util.RxInstructionPolicy;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import io.github.carlos_emr.carlos.util.StringUtils;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -420,7 +421,7 @@ public final class RxWriteScript2Action extends ActionSupport {
                 if (!rx.isCustomNote()) {
                     // The legacy form includes the product heading and dispensing footer in the text area.
                     String clarification = RxUtil.eyeDirectionClarification(RxUtil.trimSpecial(rx), rx.getDrugForm());
-                    if (clarification != null) return reportEyeDirectionClarification(clarification);
+                    if (clarification != null) return reportDirectionClarification(clarification);
                     PrescriptionDispensingFooter.requireConsistentDispensing(rx.getSpecial(), rx.getRecordedQuantity(),
                             rx.getRecordedUnitName(), rx.getRecordedRepeat());
                 }
@@ -434,7 +435,7 @@ public final class RxWriteScript2Action extends ActionSupport {
                                 return reportLegacyFavoriteEndDate();
                             }
                             String clarification = RxUtil.eyeDirectionClarification(RxUtil.trimSpecial(other), other.getDrugForm());
-                            if (clarification != null) return reportEyeDirectionClarification(clarification);
+                            if (clarification != null) return reportDirectionClarification(clarification);
                             other.requireOrderedDose();
                             PrescriptionDispensingFooter.requireConsistentDispensing(other.getSpecial(), other.getRecordedQuantity(),
                                     other.getRecordedUnitName(), other.getRecordedRepeat());
@@ -1854,7 +1855,7 @@ public final class RxWriteScript2Action extends ActionSupport {
             }
         }
 
-        if (!validateSubmittedStash(bean, randNum)) {
+        if (!validateSubmittedStash(bean, randNum, renderedDraftKeys().size())) {
             return NONE;
         }
         // Reject malformed numeric fields before changing any card. Previously a parse failure
@@ -2151,7 +2152,7 @@ public final class RxWriteScript2Action extends ActionSupport {
                             special += newline + rx.getSpecialInstruction();
                     } else {
                         String clarification = RxUtil.eyeDirectionClarification(rx.getSpecial(), rx.getDrugForm());
-                        if (clarification != null) return reportEyeDirectionClarification(clarification);
+                        if (clarification != null) return reportDirectionClarification(clarification);
                         String name = rx.getPrescribingName();
                         String dispenseAmount = org.apache.commons.lang3.StringUtils.isBlank(rx.getRecordedQuantity()) ? null : rx.getQuantity();
                         String directions = PrescriptionDispensingFooter.directionsForIssue(rx.getSpecial(), dispenseAmount, rx.getUnitName(), rx.getRecordedRepeat());
@@ -2165,6 +2166,10 @@ public final class RxWriteScript2Action extends ActionSupport {
                         if (!footer.isEmpty()) special += newline + footer;
                     }
 
+                    // Check only the editable directions. The product heading, special instructions
+                    // and dispensing footer in the issued text are not part of the instruction policy.
+                    List<String> warnings = directionsForReview(current, rx);
+                    if (!warnings.isEmpty()) return reportDirectionClarification(String.join(" ", warnings));
                     rx.retainStructuredDirections();
                     draftInstructions.put(current, rx.getSpecial());
                     rx.useIssuedText(special.trim(), editorText);
@@ -2350,6 +2355,12 @@ public final class RxWriteScript2Action extends ActionSupport {
 
     /** Validates the complete workspace rendered by a legacy save or preview form. Call under its lock. */
     boolean validateRenderedStash(RxSessionBean bean) throws IOException {
+        List<String> keys = renderedDraftKeys();
+        if (keys.isEmpty()) return refuseStaleStash();
+        return validateSubmittedStash(bean, keys, keys.size());
+    }
+
+    private List<String> renderedDraftKeys() {
         List<String> keys = new ArrayList<>();
         Enumeration<String> names = request.getParameterNames();
         while (names.hasMoreElements()) {
@@ -2358,8 +2369,7 @@ public final class RxWriteScript2Action extends ActionSupport {
                 keys.add(name.substring("draftRevision_".length()));
             }
         }
-        if (keys.isEmpty()) return refuseStaleStash();
-        return validateSubmittedStash(bean, keys);
+        return keys;
     }
 
     /**
@@ -2368,7 +2378,8 @@ public final class RxWriteScript2Action extends ActionSupport {
      * Explicit close requests remove cards from the shared stash before acknowledging the UI.
      * Called while holding the bean monitor, together with the subsequent updates and save.
      */
-    private boolean validateSubmittedStash(RxSessionBean bean, List<String> submittedKeys) throws IOException {
+    private boolean validateSubmittedStash(RxSessionBean bean, List<String> submittedKeys, int renderedCount)
+            throws IOException {
         for (var card : bean.getStash()) {
             String pending = card.getPendingSubmission();
             if (pending == null) continue;
@@ -2414,7 +2425,10 @@ public final class RxWriteScript2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return false;
         }
-        if (submittedIndexes.size() != bean.getStashSize()) {
+        // Each match above consumed one distinct draftRevision field. Check both directions:
+        // a card closed in another tab still appears in the submitting tab's rendered set.
+        // Legacy forms can also include leftover drugName fields without a card revision.
+        if (submittedIndexes.size() != bean.getStashSize() || submittedIndexes.size() != renderedCount) {
             return refuseStaleStash();
         }
         return true;
@@ -2561,7 +2575,25 @@ public final class RxWriteScript2Action extends ActionSupport {
         return NONE;
     }
 
-    private String reportEyeDirectionClarification(String message) throws IOException {
+    private static List<String> directionsForReview(RxPrescriptionData.Prescription current,
+                                                     RxPrescriptionData.Prescription submitted) {
+        String directions = Objects.toString(submitted.getSpecial(), "").trim();
+        if (submitted.getPolicyViolations().isEmpty()) {
+            return RxInstructionPolicy.checkInstructions(directions);
+        }
+        // A restored card can still have a parser warning, including a dose or count conflict.
+        // A correction may arrive with Save itself. Recheck it without replacing the reviewed
+        // dose, quantity or duration with the parser's suggestions.
+        String reviewed = Objects.toString(current.editableDirections(), "").trim().replace("\r\n", "\n").replace('\r', '\n');
+        if (!directions.equals(reviewed)) {
+            var check = submitted.copyForCalculation();
+            RxUtil.instrucParser(check);
+            submitted.setPolicyViolations(check.getPolicyViolations());
+        }
+        return submitted.getPolicyViolations();
+    }
+
+    private String reportDirectionClarification(String message) throws IOException {
         response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
         response.setContentType("application/json");
         objectMapper.writeValue(response.getWriter(), Map.of("error", "AMBIGUOUS_RX_DIRECTIONS", "message", message));

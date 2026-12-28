@@ -1461,8 +1461,9 @@ function renderRxStage() {
    function hideMedHistory(){
        mb.hide();
    }
+    <%@ include file="/WEB-INF/jspf/rx-card-history.jspf" %>
    var modalBox=function(){
-       this.show=function(randomId, displaySRC, H){
+       this.show=function(randomId, displaySRC, H, selection){
            if(!document.getElementById("xmaskframe")){
                var divFram=document.createElement('iframe');
                divFram.setAttribute("id","xmaskframe");
@@ -1481,6 +1482,8 @@ function renderRxStage() {
                //divSty.cursor="move";
            }
            this.waitifrm=document.getElementById("xmaskframe");
+           if (selection) selection.guard(this.waitifrm);
+           else this.waitifrm.onload = null;
 
            // An iframe src is not tagged by rx-patient-context.js, so name the patient here (#3908).
            this.waitifrm.setAttribute("src",RxPatientContext.withPatient(displaySRC+"?randomId="+encodeURIComponent(randomId)));
@@ -1500,10 +1503,13 @@ function renderRxStage() {
     }
     var mb=new modalBox();
     function displayMedHistory(randomId){
+           const selection = rxHistorySelection(randomId);
+           // Preserve the legacy unavailable-history response for an unknown row.
+           if (!selection && document.getElementById('set_' + randomId)) return reportRefusedRequest({status: 409});
            var data="randomId="+randomId;
            CarlosAjax.request(ctx + "/rx/WriteScript?parameterValue=listPreviousInstructions",
            {method: 'post',parameters:data,synchronous:true,onSuccess:function(transport){
-                 mb.show(randomId, ctx + '/rx/ViewDisplayMedHistory', '200px');
+                 mb.show(randomId, ctx + '/rx/ViewDisplayMedHistory', '200px', selection);
                 }});
     }
 
@@ -1525,10 +1531,19 @@ function renderRxStage() {
     function changeDrugName(randomId, origDrugName) {
         const card = document.getElementById('set_' + randomId);
         const input = document.getElementById('drugName_' + randomId);
-        if (!card || !input || card._rxCalculationConflict) return;
+        if (!card || !input || card._rxCalculationConflict || input.value === origDrugName) return;
         if (card._rxCalculationPending) {
             card._rxPendingPropertyEdits = card._rxPendingPropertyEdits || {};
             card._rxPendingPropertyEdits[input.id] = () => changeDrugName(randomId, origDrugName);
+            return;
+        }
+        // Conversion replaces the card with server values. Keep rejected edits visible for correction.
+        const invalid = card.querySelector?.('[aria-invalid="true"]');
+        if (invalid || Object.keys(card._rxFailedPropertyEdits || {}).length
+                || Object.keys(card._rxCalculationErrors || {}).length) {
+            input.value = origDrugName;
+            reportRefusedRequest({status: 409});
+            invalid?.focus?.();
             return;
         }
         if (!input.value.trim() || Array.from(input.value).length > 120 || !confirm(jsMsg.confirmChangeDrugName)) {
@@ -2157,7 +2172,8 @@ function popForm2(scriptId, saveAndPrint){
 
 function addFav(randomId, brandName) {
     const field = document.getElementById('drugName_' + randomId);
-    if (field?.dataset.customNote !== undefined && !validateCustomName(field)) return;
+    // Local syntax validation cannot confirm that the server accepted a rename.
+    const reviewedName = field?.value;
     const suggested = Array.from(field?.value ?? brandName ?? '').slice(0, 50).join('');
     const name = window.prompt('Please enter a name for the Favorite:', suggested);
     if (name == null || !name.trim()) return;
@@ -2188,6 +2204,14 @@ function addFav(randomId, brandName) {
         if (card._rxCalculationPending || card._rxNeedsReconciliation || card._rxDrainingPropertyEdits || card._rxTypingProperties?.size
                 || Object.keys(card._rxPendingPropertyEdits || {}).length) {
             window.setTimeout(saveReviewedCard, 50);
+            return;
+        }
+        // The queued rename must have completed on the same card before we copy it.
+        if (field?.value !== reviewedName || (field?.dataset.customNote !== undefined
+                && reviewedName !== (field._rxAcceptedName ?? field.defaultValue))) {
+            card._rxSavingFavorite = false;
+            reportRefusedRequest({status: 409});
+            field?.focus();
             return;
         }
         const acknowledgement = document.getElementById('calculationAck_' + randomId)?.value;

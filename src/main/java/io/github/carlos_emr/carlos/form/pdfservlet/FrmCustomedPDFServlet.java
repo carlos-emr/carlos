@@ -309,7 +309,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
         }
 
         try (ByteArrayOutputStream baosPDF = generatePDFDocumentBytesOrReportFaxFailure(
-                render.request, loggedInInfo, render.signatureImage, isFax, res)) {
+                render, loggedInInfo, isFax, res)) {
             if (baosPDF == null) {
                 return;
             }
@@ -334,7 +334,8 @@ public class FrmCustomedPDFServlet extends HttpServlet {
             }
             logger.error("PDF generation error in FrmCustomedPDFServlet ({})", dex.getClass().getSimpleName());
 
-            // Return generic error message to user
+            // The PDF was never produced. Do not acknowledge this as a successful print.
+            res.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             res.setContentType("text/html");
             PrintWriter writer = res.getWriter();
             writer.println("<html><body>");
@@ -639,11 +640,23 @@ public class FrmCustomedPDFServlet extends HttpServlet {
         return faxJob;
     }
 
-    private ByteArrayOutputStream generatePDFDocumentBytesOrReportFaxFailure(HttpServletRequest request,
-            LoggedInInfo loggedInInfo, byte[] signatureImage, boolean isFax, HttpServletResponse response)
+    private ByteArrayOutputStream generatePDFDocumentBytesOrReportFaxFailure(PreparedRender render,
+            LoggedInInfo loggedInInfo, boolean isFax, HttpServletResponse response)
             throws DocumentException, IOException {
         try {
-            return generatePDFDocumentBytes(request, loggedInInfo, signatureImage);
+            boolean printQr = PrescriptionQrCodeUIBean.isPrescriptionQrCodeEnabledForProvider(
+                    loggedInInfo.getLoggedInProviderNo());
+            // The browser posts the displayed notes with form line endings. A second window
+            // may have saved a different version since this preview was opened.
+            if (printQr && !isFax && "/carlosrx/createcustomedpdf".equals(render.request.getServletPath())
+                    && !normalizedNotes(render.prescription.getComments())
+                            .equals(normalizedNotes(render.request.getParameter("additNotes")))) {
+                response.setStatus(HttpServletResponse.SC_CONFLICT);
+                response.setContentType("text/plain;charset=UTF-8");
+                response.getWriter().println("Prescription notes changed. Review the saved notes before printing.");
+                return null;
+            }
+            return generatePDFDocumentBytes(render, loggedInInfo, printQr);
         } catch (IOException | RuntimeException failure) {
             // org.openpdf.text.DocumentException in OpenPDF 3 is a RuntimeException,
             // so this includes it (unlike the separate legacy com.lowagie API).
@@ -800,8 +813,31 @@ public class FrmCustomedPDFServlet extends HttpServlet {
                                  String hin, String chartNo) {
     }
 
-    private record PrescriptionHeader(String doctorName, String practitionerNo, String date, String originalPrintDate,
-                                      String printCount) {
+    private record PrescriptionHeader(String doctorName, String practitionerNo, String date, PdfPTable reprintFooter) {
+    }
+
+    /** The signed-in clinician may be reprinting another provider's signed prescription. */
+    private static PdfPTable reprintFooter(HttpServletRequest request, LoggedInInfo caller, Locale locale, BaseFont font) {
+        if (!"true".equals(request.getParameter(PARAM_RX_REPRINT))) return null;
+        String name = RxReprintWorkspace.reprintedBy(caller);
+        String date = request.getParameter(PARAM_ORIGINAL_PRINT_DATE);
+        String count = request.getParameter(PARAM_PRINT_COUNT);
+        if (name.isEmpty() || date == null || count == null) {
+            throw new DocumentException("Incomplete prescription reprint details");
+        }
+        if (date.isEmpty()) date = LocaleUtils.getMessage(locale, "WriteScript.msgUnknown");
+        String text = LocaleUtils.getMessage(locale, "RxPreview.msgReprintBy") + " " + name
+                + "; " + LocaleUtils.getMessage(locale, "RxPreview.msgOrigPrinted") + ": " + date
+                + "; " + LocaleUtils.getMessage(locale, "RxPreview.msgTimesPrinted") + ": " + count;
+        // Wrap within the prescription frame, leaving the page number clear even on A6.
+        PdfPTable footer = new PdfPTable(1);
+        footer.setTotalWidth(236f);
+        PdfPCell cell = new PdfPCell(PdfFonts.phrase(text, new Font(font, 6)));
+        cell.setBorder(Rectangle.NO_BORDER);
+        cell.setPadding(0);
+        cell.setLeading(7f, 0);
+        footer.addCell(cell);
+        return footer;
     }
 
     /**
@@ -836,8 +872,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
         private String pracNo;
         private String sigDoctorName;
         private String rxDate;
-        private String origPrintDate = null;
-        private String numPrint = null;
+        private PdfPTable reprintFooter;
         private byte[] signatureImage;
         private final PdfPTable disclaimer = new PdfPTable(1);
         private Paragraph overflowDisclaimer;
@@ -874,8 +909,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
             this.patientDOB = patient.dob();
             this.sigDoctorName = nz(prescription.doctorName());
             this.rxDate = prescription.date();
-            this.origPrintDate = prescription.originalPrintDate();
-            this.numPrint = prescription.printCount();
+            this.reprintFooter = prescription.reprintFooter();
             this.signatureImage = signatureImage;
             this.patientHIN = nz(patient.hin());
             this.patientChartNo = nz(patient.chartNo());
@@ -1013,8 +1047,13 @@ public class FrmCustomedPDFServlet extends HttpServlet {
             return signatureImage == null ? 30f : SIGNATURE_HEIGHT + 8f;
         }
 
+        private float belowSignatureLine() {
+            return reprintFooter == null ? BELOW_SIGNATURE_LINE
+                    : Math.max(BELOW_SIGNATURE_LINE, 16f + reprintFooter.getTotalHeight());
+        }
+
         private float fixedFooterHeight() {
-            return signatureLineOffset() + BELOW_SIGNATURE_LINE + BOTTOM_CLEARANCE;
+            return signatureLineOffset() + belowSignatureLine() + BOTTOM_CLEARANCE;
         }
 
         /** Reserve the signature and footer on every page, including pages ending with a QR code. */
@@ -1119,7 +1158,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
                 // Use the reserved margin for overflow pages so the final line stays clear.
                 float signatureLine = (overflowDisclaimer == null ? writer.getVerticalPosition(true) : document.bottom())
                         - signatureLineOffset();
-                float frameBottom = signatureLine - BELOW_SIGNATURE_LINE;
+                float frameBottom = signatureLine - belowSignatureLine();
                 cb.setRGBColorStrokeF(0f, 0f, 0f);
                 cb.setLineWidth(0.5f);
                 cb.rectangle(13f, frameBottom, 272f, height - 15f - frameBottom);
@@ -1134,15 +1173,15 @@ public class FrmCustomedPDFServlet extends HttpServlet {
                 }
                 PdfFonts.showTextAligned(cb, PdfContentByte.ALIGN_LEFT, sigDoctorName, new Font(bf, 10),
                         90, signatureLine - 10f, 0);
-                if (origPrintDate != null && numPrint != null) {
-                    String rePrintStr = geti18nTagValue(locale, "RxPreview.msgReprintBy") + " " + this.sigDoctorName + "; " + geti18nTagValue(locale, "RxPreview.msgOrigPrinted") + ": " + origPrintDate + "; " + geti18nTagValue(locale, "RxPreview.msgTimesPrinted") + ": " + numPrint;
-                    PdfFonts.showTextAligned(cb, PdfContentByte.ALIGN_LEFT, rePrintStr, new Font(bf, 6), 50, signatureLine - 18f, 0);
+                if (reprintFooter != null) {
+                    reprintFooter.writeSelectedRows(0, -1, 18f, signatureLine - 13f, cb);
                 }
                 PdfFonts.showTextAligned(cb, PdfContentByte.ALIGN_RIGHT, String.valueOf(writer.getPageNumber()),
                         new Font(bf, 10), 280, frameBottom + 3f, 0);
                 disclaimer.writeSelectedRows(0, -1, 13f, disclaimer.getTotalHeight() + BOTTOM_CLEARANCE, cb);
             } catch (Exception e) {
-                logger.error("Prescription PDF field population failed ({})", e.getClass().getSimpleName());
+                // Never release a partially drawn prescription as a completed print or fax.
+                throw new DocumentException(e);
             }
         }
     }
@@ -1216,6 +1255,9 @@ public class FrmCustomedPDFServlet extends HttpServlet {
         List<RxPrescriptionData.Prescription> recordDrugs =
                 new RxPrescriptionData().getPrescriptionsByScriptNo(scriptNo, prescription.getDemographicId());
         for (RxPrescriptionData.Prescription drug : recordDrugs) {
+            // Voiding an order can leave its text unchanged. Refuse the entire signed
+            // prescription instead of silently removing a line from the reviewed fax.
+            if (drug.isVoidedOrder()) throw new StaleFaxPreview();
             String line = recordBlock(drug, newline);
             if (line == null || line.isBlank()) {
                 logger.warn("Refusing to fax prescription with an incomplete drug line");
@@ -1256,8 +1298,10 @@ public class FrmCustomedPDFServlet extends HttpServlet {
         // Preview2 omits all three fields on a first print. Compare the preview only, never
         // use its values to render the footer in place of the server's print history.
         String reviewed = java.util.Objects.toString(req.getParameter(PARAM_RX_REPRINT), "false");
+        // A reprint with no recorded original date still submits an explicit empty field.
+        String reviewedDate = req.getParameter(PARAM_ORIGINAL_PRINT_DATE);
         if (!reviewed.equals(bound.get(PARAM_RX_REPRINT))
-                || !nz(req.getParameter(PARAM_ORIGINAL_PRINT_DATE)).equals(bound.get(PARAM_ORIGINAL_PRINT_DATE))
+                || !bound.get(PARAM_ORIGINAL_PRINT_DATE).equals("true".equals(reviewed) ? reviewedDate : nz(reviewedDate))
                 || !nz(req.getParameter(PARAM_PRINT_COUNT)).equals(bound.get(PARAM_PRINT_COUNT))) {
             throw new StaleFaxPreview();
         }
@@ -1365,9 +1409,8 @@ public class FrmCustomedPDFServlet extends HttpServlet {
      *       ({@link RxSatelliteClinicAddress#blocksFor}); anything else falls back to the main
      *       clinic and is logged, because {@code parseSCAddress} would otherwise print whatever the
      *       caller sent as the clinic.</li>
-     *   <li>Reprint annotation: present only when this session is reprinting this record's patient
-     *       (the same per-patient reprint state the preview keys on) and the record has a print history, with the record's own first
-     *       print date and count; blank otherwise.</li>
+     *   <li>Reprint annotation: present only when this session is reprinting this prescription,
+     *       with the record's print count and original date when known.</li>
      * </ul>
      */
     private void bindFaxHeaderToRecord(HttpServletRequest req, Prescription prescription,
@@ -1434,9 +1477,9 @@ public class FrmCustomedPDFServlet extends HttpServlet {
         boolean reprinting = reprint != null && reprint.bean().getStashSize() > 0
                 && String.valueOf(prescription.getId()).equals(reprint.bean().getStashItem(0).getScript_no());
         RxPrescriptionData.Prescription first = recordDrugs.isEmpty() ? null : recordDrugs.get(0);
-        if (reprinting && first != null && first.getPrintDate() != null) {
+        if (reprinting && first != null) {
             bound.put(PARAM_RX_REPRINT, "true");
-            bound.put(PARAM_ORIGINAL_PRINT_DATE, String.valueOf(first.getPrintDate()));
+            bound.put(PARAM_ORIGINAL_PRINT_DATE, java.util.Objects.toString(first.getPrintDate(), ""));
             bound.put(PARAM_PRINT_COUNT, String.valueOf(first.getNumPrints()));
         } else {
             bound.put(PARAM_RX_REPRINT, "false");
@@ -1889,28 +1932,22 @@ public class FrmCustomedPDFServlet extends HttpServlet {
      * prescription entries as paragraphs with an {@link EndPage} event handler for the
      * page frame rendering.
      *
-     * @param req HttpServletRequest containing all prescription form parameters
+     * @param render the reviewed prescription, form parameters and optional signature image
      * @param loggedInInfo authorized caller's session context
-     * @param signatureImage decoded signature image bytes to draw above the signature line, or
-     *                       {@code null} to leave the line blank (see {@link #resolveSignatureImage})
+     * @param printQr whether the caller has enabled prescription QR codes
      * @return ByteArrayOutputStream containing the generated PDF bytes
      * @throws DocumentException if an OpenPDF document error occurs during PDF generation
      * @throws IOException if an I/O error occurs during PDF generation
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    private ByteArrayOutputStream generatePDFDocumentBytes(final HttpServletRequest req,
-            final LoggedInInfo loggedInInfo, final byte[] signatureImage) throws DocumentException, IOException {
+    private ByteArrayOutputStream generatePDFDocumentBytes(PreparedRender render,
+            LoggedInInfo loggedInInfo, boolean printQr) throws DocumentException, IOException {
+        HttpServletRequest req = render.request;
+        byte[] signatureImage = render.signatureImage;
         logger.debug("***in generatePDFDocumentBytes2 FrmCustomedPDFServlet.java***");
 
         String newline = System.getProperty(LINE_SEPARATOR_PROPERTY);
-        String origPrintDate = null;
-        String numPrint = null;
-        if ("true".equals(req.getParameter(PARAM_RX_REPRINT))) {
-            origPrintDate = req.getParameter(PARAM_ORIGINAL_PRINT_DATE);
-            numPrint = req.getParameter(PARAM_PRINT_COUNT);
-        }
-
         String clinicName;
         String clinicTel;
         String clinicFax;
@@ -1926,7 +1963,9 @@ public class FrmCustomedPDFServlet extends HttpServlet {
             // parameters need to be passed to header and footer
             clinicName = req.getParameter(PARAM_CLINIC_NAME);
             clinicTel = req.getParameter("clinicPhone");
-            clinicFax = req.getParameter(PARAM_CLINIC_FAX);
+            // The main clinic's display setting is independent of the outgoing fax account.
+            clinicFax = "yes".equals(CarlosProperties.getInstance().getProperty("RXFAX"))
+                    ? req.getParameter(PARAM_CLINIC_FAX) : "";
         }
         String patientPhone = req.getParameter(PARAM_PATIENT_PHONE);
         String patientCityPostal = req.getParameter(PARAM_PATIENT_CITY_POSTAL);
@@ -1937,7 +1976,10 @@ public class FrmCustomedPDFServlet extends HttpServlet {
         String rx = req.getParameter("rx");
         String patientDOB = req.getParameter(PARAM_PATIENT_DOB);
         String showPatientDOB = req.getParameter("showPatientDOB");
-        String patientHIN = req.getParameter(PARAM_PATIENT_HIN);
+        // Apply the same display preference as Preview2 to both printed and faxed pages.
+        // The bound request still carries the patient's recorded identity.
+        String patientHIN = "false".equals(CarlosProperties.getInstance().getProperty("showRxHin", ""))
+                ? "" : req.getParameter(PARAM_PATIENT_HIN);
         String patientChartNo = req.getParameter(PARAM_PATIENT_CHART_NO);
         String pracNo = req.getParameter("pracNo");
         Locale locale = LocaleUtils.resolveBundleLocale(req);
@@ -1964,14 +2006,14 @@ public class FrmCustomedPDFServlet extends HttpServlet {
 
         document.setPageSize(pageSize);
 
+        BaseFont bf = PdfFonts.createFont(BaseFont.HELVETICA, BaseFont.CP1252, BaseFont.NOT_EMBEDDED);
         EndPage pageHeader = new EndPage(new ClinicHeader(clinicName, clinicTel, clinicFax),
                 new PatientHeader(patientName, patientDOB, patientPhone, patientAddress, patientCityPostal,
                         patientHIN, patientChartNo),
-                new PrescriptionHeader(sigDoctorName, pracNo, rxDate, origPrintDate, numPrint),
+                new PrescriptionHeader(sigDoctorName, pracNo, rxDate, reprintFooter(req, loggedInInfo, locale, bf)),
                 signatureImage, locale, pharmacyInfo);
         // The prescription body is 270 points wide; narrow paper places the pharmacy below
         // the patient header instead of outside the page, and reserves that block's full height.
-        BaseFont bf = PdfFonts.createFont(BaseFont.HELVETICA, BaseFont.CP1252, BaseFont.NOT_EMBEDDED);
         float topMargin = pageHeader.bodyTopMargin(pageSize);
         document.setMargins(15, pageSize.getWidth() - 285f + 5f, topMargin,
                 pageHeader.prepareFooter(pageSize, bf, topMargin));
@@ -1992,7 +2034,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
         renderPrescriptions(document, bf, listRx, additNotes);
         // A short final QR chunk must never overtake a larger deferred chunk.
         writer.setStrictImageSequence(true);
-        renderQrCode(document, req, loggedInInfo);
+        if (printQr) renderQrCode(document, render.prescription);
         if (pageHeader.overflowDisclaimer != null) {
             // Finish the last prescription with its signature. The separate notice
             // must never create a signed, otherwise empty prescription sheet.
@@ -2028,15 +2070,15 @@ public class FrmCustomedPDFServlet extends HttpServlet {
         }
     }
 
-    private static void renderQrCode(Document document, HttpServletRequest req, LoggedInInfo loggedInInfo)
+    private static String normalizedNotes(String notes) {
+        return nz(notes).replace("\r\n", "\n").replace('\r', '\n');
+    }
+
+    private static void renderQrCode(Document document, Prescription prescription)
             throws DocumentException, IOException {
-        if (!PrescriptionQrCodeUIBean.isPrescriptionQrCodeEnabledForProvider(loggedInInfo.getLoggedInProviderNo())) {
-            return;
-        }
-        int scriptId = Integer.parseInt(req.getParameter(PARAM_SCRIPT_ID));
-        byte[] qrCodeImage = PrescriptionQrCodeUIBean.getPrescriptionHl7QrCodeImage(scriptId);
+        byte[] qrCodeImage = PrescriptionQrCodeUIBean.getReviewedQrCodeImage(prescription);
         if (qrCodeImage == null) {
-            return;
+            throw new DocumentException("Could not generate the prescription QR code");
         }
 
         // QrCodeUtils stacks opaque squares with transparent gaps. Add each square to

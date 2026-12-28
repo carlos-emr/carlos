@@ -84,39 +84,74 @@ test('custom conversion restores only applicable save-only fields after the veri
     }
 });
 
-test('instruction examples use the requested prescription and refuse a replaced draft', () => {
+test('instruction examples use the requested prescription', () => {
     const history = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/carlosrx/displayMedHistory.jsp'), 'utf8');
     assert.doesNotMatch(history, /getListMedHistory/);
     assert.match(history, /revision.equals\(rx.getDraftRevision\(\)\)[^]*RxUtil.getPreviousInstructions\(rx,\s*bean.getDemographicNo\(\), LoggedInInfo/);
-    const field = {value: 'original', isConnected: true};
-    let frame, refused = 0, stopped = 0;
+});
+
+for (const editor of ['carlosrx/SearchDrug.jsp', 'rx/SearchDrug3.jsp']) {
+test(editor + ' binds instruction examples to the accepted product and draft revision', () => {
+    const source = require('./lib/read-rx-card-page')(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp', editor));
+    const revision = {value: 'original', isConnected: true};
+    const name = {id: 'drugName_7', value: 'A', defaultValue: 'A', isConnected: true,
+        dataset: {customNote: 'false'}, getAttribute() { return null; }};
+    const card = {};
+    const fields = {draftRevision_7: revision, drugName_7: name, set_7: card};
+    let frame, refused = 0, stopped = 0, opened = 0;
     const state = {
         URLSearchParams, ctx: '', RxPatientContext: {withPatient: url => url + '&demographicNo=2'},
+        CarlosAjax: {request(url, options) { options.onSuccess(); }},
+        setTimeout(fn) { fn(); },
         reportRefusedRequest() { refused++; },
         document: {
+            body: {appendChild(child) { frame = child; }},
             getElementById(id) {
-                if (id === 'dragifm') return {replaceChildren(child) { frame = child; }};
-                return id === 'xmaskframe' ? frame : field;
+                if (id === 'dragifm') return {replaceChildren(child) { opened++; frame = child; }, appendChild() { opened++; }};
+                return id === 'xmaskframe' ? frame : fields[id];
             },
             createElement() {
-                return {style: {}, remove() { frame = null; }, addEventListener(name, fn) { this[name] = fn; },
+                return {style: {}, remove() { frame = null; }, setAttribute(key, value) { this[key] = value; },
+                    classList: {add() {}, remove() {}},
                     contentDocument: {addEventListener(name, fn, capture) { assert.ok(capture); this[name] = fn; }}};
             }
         }
     };
-    vm.runInNewContext(page.slice(page.indexOf('var mb = {'), page.indexOf('function displayInstructions(')), state);
+    vm.runInNewContext(source.slice(source.indexOf('function rxHistorySelection('), source.indexOf('function displayInstructions(')), state);
     state.displayMedHistory('7');
-    assert.equal(frame.src, '/carlosrx/ViewDisplayMedHistory?randomId=7&draftRevision=original&demographicNo=2');
-    frame.load();
+    assert.equal(frame.src, editor.startsWith('carlosrx')
+        ? '/carlosrx/ViewDisplayMedHistory?randomId=7&draftRevision=original&demographicNo=2'
+        : '/rx/ViewDisplayMedHistory?randomId=7&demographicNo=2');
+    frame.onload();
     const click = () => frame.contentDocument.click({stopImmediatePropagation() { stopped++; }});
+    card._rxObservedSequence = 4;
     click();
     assert.equal(stopped, 0);
-    field.value = 'replaced';
+    name.value = 'B';
+    card._rxPendingPropertyEdits = {drugName_7() {}};
+    state.displayMedHistory('7');
+    assert.equal(opened, 1);
     click();
     assert.equal(stopped, 1);
-    assert.equal(refused, 1);
-    assert.equal(frame, null);
+    delete card._rxPendingPropertyEdits.drugName_7;
+    state.displayMedHistory('7');
+    assert.equal(opened, 1, 'unacknowledged name must not open history');
+    name._rxAcceptedName = 'B';
+    state.displayMedHistory('7');
+    frame.onload();
+    click();
+    assert.equal(stopped, 1);
+    name.value = name._rxAcceptedName = 'C';
+    click();
+    assert.equal(stopped, 2, 'an accepted rename keeps the same revision but changes the medication');
+    state.displayMedHistory('7');
+    frame.onload();
+    revision.value = 'replaced';
+    click();
+    assert.equal(stopped, 3);
+    assert.equal(refused, 5);
 });
+}
 
 test('custom conversion cannot replace a card with a refused edit or failed calculation', () => {
     for (const failure of [{_rxFailedPropertyEdits: {siInput: true}}, {_rxCalculationErrors: {updateQty: {}}},

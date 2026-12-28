@@ -22,6 +22,7 @@ import io.github.carlos_emr.carlos.commn.model.DrugReason;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsSourceFieldPresenceResolver;
 import io.github.carlos_emr.carlos.managers.CodingSystemManager;
+import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean;
@@ -75,6 +76,10 @@ class RxMedicationListJspIntegrationTest {
         DemographicManager demographics = mock(DemographicManager.class);
         when(demographics.getDemographic(any(), any(Integer.class))).thenReturn(patient);
         when(demographics.getDemographic(any(), anyString())).thenReturn(patient);
+        var merges = mock(DemographicMergeResolver.class);
+        when(merges.findHead(PATIENT)).thenReturn(PATIENT);
+        when(merges.findHead(42)).thenReturn(PATIENT);
+        when(merges.getTail(PATIENT)).thenReturn(new ArrayList<>(List.of("42")));
         server = JspRenderServer.builder(directory)
                 .jsp(PAGE)
                 .grantRole("doctor", "x", security)
@@ -84,6 +89,7 @@ class RxMedicationListJspIntegrationTest {
                 .bean(AllergyDao.class, mock(AllergyDao.class))
                 .bean(PartialDateDao.class, mock(PartialDateDao.class))
                 .bean(DemographicManager.class, demographics)
+                .bean(DemographicMergeResolver.class, merges)
                 .bean(CdsSourceFieldPresenceResolver.class, mock(CdsSourceFieldPresenceResolver.class))
                 .start();
     }
@@ -156,6 +162,18 @@ class RxMedicationListJspIntegrationTest {
                 .containsExactly("rxDate_1", "rxDate_2", "rxDate_3", "rxDate_4");
         assertThat(arrows(page)).containsExactly("moveDrugDown(1,2,41)", "moveDrugDown(2,3,41)",
                 "moveDrugUp(2,1,41)", "moveDrugDown(3,4,41)", "moveDrugUp(3,2,41)", "moveDrugUp(4,3,41)");
+    }
+
+    @Test
+    void shouldOfferOnlyTheOwningChartLinkForLinkedRows() throws Exception {
+        stored(1, LATER, 2);
+        stored(2, LATER, 1).setDemographicId(42);
+        Document page = list();
+        Element linked = page.selectFirst("tr:has(#rxDate_2)");
+        assertThat(linked.select("a[href]").eachAttr("href"))
+                .singleElement().asString().endsWith("/rx/choosePatient?demographicNo=42");
+        assertThat(linked.select("[id^=reRxCheckBox_], a[onclick], img[onclick], input:not([disabled])")).isEmpty();
+        assertThat(page.select("#reRxCheckBox_1:not([disabled])")).hasSize(1);
     }
 
     @Test

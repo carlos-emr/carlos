@@ -212,7 +212,14 @@ public final class RxAddFavorite2Action extends ActionSupport {
         }
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         RxRequestedPatientAccess.requirePatient(securityInfoManager, loggedInInfo, drug.getDemographicId(), "_rx", "w");
+        if (Boolean.TRUE.equals(drug.isCustomNote())) return refuseNote();
         return saveFavorite(() -> RxPrescriptionData.addToFavorites(loggedInInfo.getLoggedInProviderNo(), favoriteName, drug));
+    }
+
+    /** A favourite has no note type. Reusing it would silently create a medication. */
+    private boolean refuseNote() throws IOException {
+        response.sendError(HttpServletResponse.SC_CONFLICT, "A prescription note cannot be saved as a medication favourite");
+        return false;
     }
 
     private boolean saveFavorite(java.util.function.BooleanSupplier save) throws IOException {
@@ -247,6 +254,7 @@ public final class RxAddFavorite2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_CONFLICT);
             return false;
         }
+        if (card.isCustomNote()) return refuseNote();
         if (!org.springframework.util.CollectionUtils.isEmpty(card.getPolicyViolations())) {
             response.setHeader("X-Carlos-Rx-Review", "policy");
             response.sendError(HttpServletResponse.SC_CONFLICT);

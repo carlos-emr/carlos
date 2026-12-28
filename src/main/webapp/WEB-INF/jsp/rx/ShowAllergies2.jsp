@@ -187,10 +187,9 @@
 
                     //--> modify allergy.
                     $(".modifyAllergyLink").on("click", function (event) {
-                        var ids = this.id.split("_");
-                        var param = ids[1].trim();
+                        event.preventDefault();
                         sendSearchRequest("${ pageContext.servletContext.contextPath }/rx/addReaction2",
-                            param, "#addAllergyDialogue");
+                            this.dataset.params, "#addAllergyDialogue");
                     });
 
 
@@ -756,10 +755,14 @@
                                                     </a>
                                                     <% if (intArchived == 0) { %>
                                                     |
+                                                    <% if (allergy.getTypeCode() == null) { %>
+                                                    <fmt:message key="carlosrx.allergyTypeMissing"/>
+                                                    <% } else { %>
                                                     <a href="#" class="modifyAllergyLink"
-                                                       id="modifyAllergy:<%= labelAction %>_ID=<%=allergy.getDrugrefId() %>&name=<carlos:encode value='<%= allergy.getDescription() %>' context="htmlAttribute"/>&type=<%=allergy.getTypeCode() %>&allergyToArchive=<%=allergy.getId() %>">
+                                                       data-params="ID=<%= SafeEncode.forUriComponent(allergy.getDrugrefId()) %>&amp;name=<%= SafeEncode.forUriComponent(allergy.getDescription()) %>&amp;type=<%= allergy.getTypeCode() %>&amp;allergyToArchive=<%= allergy.getId() %>">
                                                         Modify
                                                     </a>
+                                                    <% } %>
                                                     <% } %>
                                                     <% } %>
                                                 </td>

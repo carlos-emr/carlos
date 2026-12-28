@@ -21,10 +21,13 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+
 import java.io.Serializable;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
 
 import jakarta.servlet.http.HttpSession;
 import jakarta.servlet.http.HttpServletRequest;
@@ -69,6 +72,13 @@ public final class RxReprintWorkspace {
     }
 
     private RxReprintWorkspace() {
+    }
+
+    /** Name on the reprint annotation, independent of the original prescription's signature. */
+    public static String reprintedBy(LoggedInInfo caller) {
+        var actor = caller.getLoggedInProvider();
+        return actor == null ? "" : (Objects.toString(actor.getFirstName(), "") + " "
+                + Objects.toString(actor.getLastName(), "")).trim();
     }
 
     /**

@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.prescript.data;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
+import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.commn.model.PartialDate;
@@ -1126,9 +1127,62 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldPreserveAllDosesOnce_whenReviewingNestedAndPreloadedCharts() {
+        var merges = mock(DemographicMergeResolver.class);
+        registerMock(DemographicMergeResolver.class, merges);
+        var security = mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
+        registerMock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class, security);
+        var caller = new LoggedInInfo();
+        var local = drug(1, "Local");
+        var child = drug(2, "Child");
+        child.setDemographicId(1002);
+        var nested = drug(3, "Nested");
+        nested.setDemographicId(1003);
+        when(merges.findHead(1001)).thenReturn(1001);
+        when(merges.getTail(1001)).thenReturn(new ArrayList<>(List.of("1002", "1003")));
+        for (int chart : List.of(1002, 1003)) {
+            when(merges.findHead(chart)).thenReturn(1001);
+            when(security.hasPrivilege(caller, "_rx", "r", chart)).thenReturn(true);
+            when(security.isAllowedAccessToPatientRecord(caller, chart)).thenReturn(true);
+        }
+        var manager = mock(CaseManagementManager.class);
+        registerMock(CaseManagementManager.class, manager);
+        when(manager.getCurrentPrescriptions(1001)).thenReturn(List.of(local, child));
+        when(manager.getCurrentPrescriptions(1003)).thenReturn(List.of(nested));
+
+        assertThat(RxPatientData.getMedicationProfile(caller, 1001, false, null, null, null))
+                .containsExactly(local, child, nested);
+        org.mockito.Mockito.verify(manager, org.mockito.Mockito.never()).getCurrentPrescriptions(1002);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"missing", "ambiguous", "detached", "changed", "unresolved"})
+    void shouldRefuseIncompleteMedicationLists_whenMembershipIsUncertain(String problem) {
+        var merges = mock(DemographicMergeResolver.class);
+        registerMock(DemographicMergeResolver.class, merges);
+        when(merges.findHead(1001)).thenReturn(1001);
+        var row = drug(1, "Local");
+        switch (problem) {
+            case "missing" -> when(merges.findHead(1001)).thenReturn(1002);
+            case "ambiguous" -> when(merges.getTail(1001)).thenReturn(new ArrayList<>(List.of("1002")));
+            case "detached" -> row.setDemographicId(1002);
+            case "unresolved" -> when(merges.findHead(1001)).thenReturn(null);
+            case "changed" -> {
+                when(merges.findHead(1002)).thenReturn(1001);
+                when(merges.getTail(1001)).thenReturn(new ArrayList<>()).thenReturn(new ArrayList<>(List.of("1002")));
+            }
+        }
+        org.assertj.core.api.Assertions.assertThatIllegalStateException().isThrownBy(() ->
+                RxMedicationReview.complete(new LoggedInInfo(), 1001, List.of(row), ignored -> List.of()));
+    }
+
+    @Test
     void shouldIncludeSuspendedImportsInInactive_withoutChangingCurrentOrArchivedVisibility() {
         var manager = mock(CaseManagementManager.class);
         registerMock(CaseManagementManager.class, manager);
+        var merges = mock(DemographicMergeResolver.class);
+        when(merges.findHead(1001)).thenReturn(1001);
+        registerMock(DemographicMergeResolver.class, merges);
         var caller = new LoggedInInfo();
         Drug current = drug(1, "Current");
         Drug suspended = drug(2, "Suspended import");
@@ -1152,6 +1206,9 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
     void shouldPlaceEachUnarchivedMedicationOnce_inTheCombinedProfile() {
         var manager = mock(CaseManagementManager.class);
         registerMock(CaseManagementManager.class, manager);
+        var merges = mock(DemographicMergeResolver.class);
+        when(merges.findHead(1001)).thenReturn(1001);
+        registerMock(DemographicMergeResolver.class, merges);
         var caller = new LoggedInInfo();
         Drug active = drug(1, "Current acute");
         Drug longTerm = drug(2, "Suspended long term");

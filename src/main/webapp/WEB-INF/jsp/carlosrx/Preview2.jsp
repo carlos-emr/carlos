@@ -62,7 +62,7 @@
 <%@ taglib uri="/WEB-INF/oscarProperties-tag.tld" prefix="oscar" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 
-<%@ page import="io.github.carlos_emr.carlos.providers.data.ProSignatureData, io.github.carlos_emr.carlos.providers.data.ProviderData" %>
+<%@ page import="io.github.carlos_emr.carlos.providers.data.ProSignatureData" %>
 
 <%@ page import="io.github.carlos_emr.*,
                  java.lang.*,
@@ -296,6 +296,11 @@
         String rePrint = previewSnapshot != null
                 ? ("true".equals(request.getParameter("rePrint")) ? "true" : "")
                 : reprintEntry != null ? "true" : null;
+        String reprintedBy = RxReprintWorkspace.reprintedBy(loggedInInfo);
+        if ("true".equals(rePrint) && reprintedBy.isEmpty()) {
+            response.sendError(500, "Incomplete prescription reprint details");
+            return;
+        }
         RxProviderData.Provider provider;
         String signingProvider;
         if (previewSnapshot != null || reprintEntry != null) {
@@ -419,8 +424,6 @@
         CarlosProperties props = CarlosProperties.getInstance();
 
         String pracNo = provider.getPractitionerNo();
-        String strUser = (String) session.getAttribute("user");
-        ProviderData user = new ProviderData(strUser);
         String pharmaFax = "";
         String pharmaFax2 = "";
         String pharmaName = "";
@@ -532,7 +535,8 @@
                                                value="<carlos:encode value='<%= clinicTitle.replace("<br>", "\n") %>' context="htmlAttribute"/>"/>
                                         <input type="hidden" name="clinicPhone"
                                                value="<carlos:encode value='<%= finalPhone %>' context="htmlAttribute"/>"/>
-                                        <input type="hidden" id="finalFax" name="clinicFax" value=""/>
+                                        <input type="hidden" id="finalFax" name="clinicFax"
+                                               value="<carlos:encode value='<%= provider.getClinicFax() %>' context="htmlAttribute"/>"/>
                                     </c:when>
                                     <c:otherwise>
                                         <%
@@ -554,7 +558,8 @@
                                         <input type="hidden" name="clinicName"
                                                value="${carlos:forHtmlAttribute(infirmaryView_programAddress)}"/>
                                         <input type="hidden" name="clinicPhone" value="<%= SafeEncode.forHtmlAttribute(finalPhone) %>"/>
-                                        <input type="hidden" id="finalFax" name="clinicFax" value=""/>
+                                        <input type="hidden" id="finalFax" name="clinicFax"
+                                               value="<carlos:encode value='<%= finalFax %>' context="htmlAttribute"/>"/>
                                     </c:otherwise>
                                 </c:choose>
                                 <input type="hidden" name="patientName"
@@ -670,9 +675,10 @@
                                         <carlos:encode value='<%= patientPhone %>' context="html"/><br>
                                         <oscar:oscarPropertiesCheck value="true" property="showRxBandNumber">
                                             <c:if test="${ not empty bandNumber }">
-                                                <br/>
-                                                <b><fmt:message key="io.github.carlos_emr.carlos.rx.bandNumber"/></b>
-                                                ${carlos:forHtml(bandNumber)}
+                                                <span class="rx-paper-only"><br/>
+                                                    <b><fmt:message key="io.github.carlos_emr.carlos.rx.bandNumber"/></b>
+                                                    ${carlos:forHtml(bandNumber)}
+                                                </span>
                                             </c:if>
                                         </oscar:oscarPropertiesCheck>
                                         <b>
@@ -743,15 +749,20 @@
                             if (bean.getStashSize() > 0) {
                                 rx = bean.getStashItem(0);
                                 if (rePrint.equalsIgnoreCase("true") && rx != null) {
+                                    String originalPrintDate = Objects.toString(rx.getPrintDate(), "");
                         %>
                         <tr>
                             <td colspan="2">
                                         <span style="float:right; font-size:10px;">
-                                            <fmt:message key="RxPreview.msgReprintBy"/> <carlos:encode value='<%= ProviderData.getProviderName(strUser) %>' context="html"/> <br>
-                                            <fmt:message key="RxPreview.msgOrigPrinted"/>:&nbsp;<%=rx.getPrintDate()%> <br>
+                                            <fmt:message key="RxPreview.msgReprintBy"/> <carlos:encode value='<%= reprintedBy %>' context="html"/> <br>
+                                            <fmt:message key="RxPreview.msgOrigPrinted"/>:&nbsp;<% if (originalPrintDate.isEmpty()) { %>
+                                                <fmt:message key="WriteScript.msgUnknown"/>
+                                            <% } else { %>
+                                                <carlos:encode value='<%= originalPrintDate %>' context="html"/>
+                                            <% } %><br>
                                             <fmt:message key="RxPreview.msgTimesPrinted"/>:&nbsp;<%=String.valueOf(rx.getNumPrints())%>
                                         </span>
-                                <input type="hidden" name="origPrintDate" value="<%=rx.getPrintDate()%>"/>
+                                <input type="hidden" name="origPrintDate" value="<carlos:encode value='<%= originalPrintDate %>' context="htmlAttribute"/>"/>
                                 <input type="hidden" name="numPrints" value="<%=String.valueOf(rx.getNumPrints())%>"/>
                                 <input type="hidden" name="rxReprint" value="true"/>
                             </td>
@@ -790,7 +801,7 @@
                                 <% if (lastDrug && PrescriptionQrCodeUIBean.isPrescriptionQrCodeEnabledForProvider(providerNo)) {
                                     String scriptId = SafeEncode.forUriComponent(bean.getStashItem(0).getScript_no());
                                 %>
-                                <img src="<%=request.getContextPath()%>/contentRenderingServlet/prescription_qr_code_<%=scriptId%>.png?source=prescriptionQrCode&amp;prescriptionId=<%=scriptId%>"
+                                <img id="prescriptionQr" hidden data-url="<%=request.getContextPath()%>/contentRenderingServlet/prescription_qr_code_<%=scriptId%>.png?source=prescriptionQrCode&amp;prescriptionId=<%=scriptId%>"
                                      alt="qr_code"/>
                                 <% } %>
                                 <%-- Keep each reviewed line separate, even if its instructions contain blank lines. --%>

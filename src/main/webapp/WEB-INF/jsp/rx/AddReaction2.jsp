@@ -323,12 +323,18 @@
                                     </select></td>
                                 </tr>
 
-                                <%-- Free text only: a class allergen (it has an ATC class and no DrugRef id) is a drug. --%>
-                                <%if ((drugrefId == null || "0".equals(drugrefId) || "null".equals(drugrefId)) && atc == null) { %>
+                                <%-- Modify encodes a missing DrugRef id as an empty value. ATC shortcuts also
+                                     have an empty id and remain drug allergens. --%>
+                                <% if (atc == null && (drugrefId == null || drugrefId.isBlank()
+                                        || "0".equals(drugrefId) || "null".equals(drugrefId))) { %>
                                 <tr valign="center">
                                     <td><span class="label">Non Drug Indicator:</span>
                                         <select name="nonDrug" id="nonDrug">
+                                            <% if (editing && nonDrug == null && ("0".equals(type) || "8".equals(type))) { %>
+                                            <option value="unchanged">Keep unknown</option>
+                                            <% } else { %>
                                             <option value="">Select Below</option>
+                                            <% } %>
                                             <option value="on" <%=nonDrug != null && nonDrug.booleanValue() == true ? " selected=\"selected\" " : ""%>>
                                                 Allergy to non-drug substance
                                             </option>

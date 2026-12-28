@@ -930,3 +930,61 @@ test('both fax previews tell clinicians to save after insertion into the live en
         }
     }
 });
+
+test('a fax uses the selected sender for submission and restores the clinic callback for printing', async () => {
+    const { controls, state, form, calls, confirmSave } = faxWaitingForNotes();
+    form.elements.clinicFax = {value: 'clinic callback'};
+    controls.faxNumber = {value: 'outgoing line'};
+    form.submit = () => calls.push(form.elements.clinicFax.value);
+    confirmSave();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(calls, ['outgoing line']);
+    assert.equal(form.elements.clinicFax.value, 'clinic callback');
+    assert.equal(state.faxSubmissionPending, true);
+});
+
+test('browser print waits for the QR containing the last confirmed notes before appending', async () => {
+    const { controls, state, calls, preview, confirmSave } = savingNotes();
+    controls.addToNote.checked = true;
+    controls.qrUnavailable = {hidden: true};
+    const requests = [];
+    let decoded;
+    preview.prescriptionQr = {dataset: {url: '/qr'}, decode: () => new Promise(resolve => { decoded = resolve; })};
+    state.URL = {createObjectURL: () => 'blob:new', revokeObjectURL() {}};
+    const save = state.fetch;
+    state.fetch = (url, options) => {
+        if (url !== '/qr') return save();
+        requests.push(options);
+        return Promise.resolve({ok: true, blob: async () => ({})});
+    };
+    const printing = controls.printButton.click();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(requests.length, 0);
+    confirmSave();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].cache, 'no-store');
+    assert.equal(requests[0].headers['X-Carlos-Rx-Comment-Hash'], 'a'.repeat(64));
+    assert.deepEqual(calls, []);
+    decoded();
+    await printing;
+    assert.equal(preview.prescriptionQr.hidden, false);
+    assert.deepEqual(calls, [['note', true, false, true]]);
+});
+
+test('failed QR loading preserves the encounter choice and retries before printing', async () => {
+    const {controls, state, calls, preview} = workspace();
+    controls.addToNote.checked = true;
+    controls.qrUnavailable = {hidden: true};
+    state.URL = {createObjectURL: () => 'blob:retry', revokeObjectURL() {}};
+    preview.prescriptionQr = {dataset: {url: '/qr'}, decode: async () => { throw new Error('bad image'); }};
+    state.fetch = async () => ({ok: true, blob: async () => ({})});
+    await controls.printButton.click();
+    assert.equal(controls.qrUnavailable.hidden, false);
+    assert.equal(controls.addToNote.checked, true);
+    assert.deepEqual(calls, []);
+    preview.prescriptionQr.decode = async () => {};
+    await controls.printButton.click();
+    assert.equal(controls.qrUnavailable.hidden, true);
+    assert.deepEqual(calls, [['note', true, false, true]]);
+});

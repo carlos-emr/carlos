@@ -1139,13 +1139,18 @@ function renderRxStage() {
             parameters: data,
             onSuccess(transport) {
                 let json;
-                try { json = JSON.parse(transport.responseText); } catch (e) { checkboxRevertStatus(element); return; }
+                try { json = JSON.parse(transport.responseText); } catch (e) {
+                    checkboxRevertStatus(element);
+                    reportRefusedRequest(transport);
+                    return;
+                }
                 if (json?.success === 'true' || json?.success === true) {
                     // Imported medications are updated in place. Local ones are archived and replaced.
                     refreshAfterProfileChange(element.dataset.imported === 'true' ? undefined : drugId);
                 } else {
                     checkboxRevertStatus(element);
                     if (json?.error === 'TREATMENT_TYPE_REQUIRES_REVIEW') alert('${carlos:forJavaScript(msg_reviewTreatmentType)}');
+                    else reportRefusedRequest(transport);
                 }
             },
             onFailure(transport) {
@@ -1153,7 +1158,7 @@ function renderRxStage() {
                 if (transport?.status === 409) {
                     refreshAfterProfileChange(drugId);
                     alert(jsMsg.longTermConflict);
-                }
+                } else reportRefusedRequest(transport);
             }
         });
     }
@@ -1199,6 +1204,7 @@ function renderRxStage() {
    function hideMedHistory(){
        mb.hide();
    }
+    <%@ include file="/WEB-INF/jspf/rx-card-history.jspf" %>
     var mb = {
         hide() {
             document.getElementById('xmaskframe')?.remove();
@@ -1206,24 +1212,15 @@ function renderRxStage() {
     };
 
     function displayMedHistory(randomId) {
-        const field = document.getElementById('draftRevision_' + randomId);
-        if (!field?.value) return reportRefusedRequest({status: 409});
-        const revision = field.value;
-        const params = new URLSearchParams({randomId, draftRevision: revision});
+        const selection = rxHistorySelection(randomId);
+        if (!selection) return reportRefusedRequest({status: 409});
+        const params = new URLSearchParams({randomId, draftRevision: selection.revision});
         const frame = document.createElement('iframe');
         frame.id = 'xmaskframe';
         frame.title = 'Medication history';
         Object.assign(frame.style, {position: 'fixed', top: '0px', right: '0px', width: 'min(390px, 100vw)',
             height: '200px', backgroundColor: '#F5F5F5', zIndex: '106'});
-        frame.addEventListener('load', () => {
-            // A replacement card may reuse the same numeric key while the examples are open.
-            frame.contentDocument?.addEventListener('click', event => {
-                if (field.isConnected && field.value === revision) return;
-                event.stopImmediatePropagation();
-                mb.hide();
-                reportRefusedRequest({status: 409});
-            }, true);
-        });
+        selection.guard(frame);
         frame.src = RxPatientContext.withPatient(ctx + '/carlosrx/ViewDisplayMedHistory?' + params);
         document.getElementById('dragifm').replaceChildren(frame);
     }
@@ -1246,7 +1243,7 @@ function renderRxStage() {
     function changeDrugName(randomId, origDrugName) {
         const card = document.getElementById('set_' + randomId);
         const input = document.getElementById('drugName_' + randomId);
-        if (!card || !input || card._rxCalculationConflict) return;
+        if (!card || !input || card._rxCalculationConflict || input.value === origDrugName) return;
         if (card._rxCalculationPending) {
             card._rxPendingPropertyEdits = card._rxPendingPropertyEdits || {};
             card._rxPendingPropertyEdits[input.id] = () => changeDrugName(randomId, origDrugName);
@@ -2001,7 +1998,8 @@ function refreshFavorites() {
 
 function addFav(randomId, brandName) {
     const field = document.getElementById('drugName_' + randomId);
-    if (field?.dataset.customNote !== undefined && !validateCustomName(field)) return;
+    // Local syntax validation cannot confirm that the server accepted a rename.
+    const reviewedName = field?.value;
     const suggested = Array.from(field?.value ?? brandName ?? '').slice(0, 50).join('');
     const name = window.prompt('Please enter a name for the Favorite:', suggested);
     if (name == null || !name.trim()) return;
@@ -2039,6 +2037,15 @@ function addFav(randomId, brandName) {
             return;
         }
         card.inert = false;
+        // The queued rename must have completed on the same card before we copy it.
+        if (field?.value !== reviewedName || (field?.dataset.customNote !== undefined
+                && reviewedName !== (field._rxAcceptedName ?? field.defaultValue))) {
+            card.inert = false;
+            card._rxSavingFavorite = false;
+            reportRefusedRequest({status: 409});
+            field?.focus();
+            return;
+        }
         const acknowledgement = document.getElementById('calculationAck_' + randomId)?.value;
         const data = new URLSearchParams({parameterValue: 'addFav2', randomId, favoriteName: name, favoriteNoSubstitutions,
             draftRevision: revision, calculationAck: acknowledgement ?? ''});

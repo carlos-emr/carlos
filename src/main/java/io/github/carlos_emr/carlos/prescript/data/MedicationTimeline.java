@@ -7,6 +7,7 @@ import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.util.StringUtils;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.apache.commons.codec.digest.DigestUtils;
@@ -41,14 +42,34 @@ public record MedicationTimeline(Map<String, List<Course>> products, Set<String>
     public record Course(int id, String name, String directions, LocalDate first, LocalDate last, Kind kind,
                          boolean archived, String importedStatus) {}
 
+    /** Compatibility lookup for callers limited to the DAO's direct history. */
+    public static MedicationTimeline load(int demographicNo, String[] requested) {
+        List<Drug> chart = SpringUtils.getBean(DrugDao.class).findByDemographicId(demographicNo);
+        Set<Integer> owners = RxPrescriptionData.historyOwners(demographicNo, chart.stream());
+        return build(chart, owners, requested);
+    }
+
+    /**
+     * Both the picker and the graph request start with an authorized open chart.
+     * Review every linked chart again for each request, including the primary when
+     * navigating from a child. Read date precision for the same verified rows.
+     */
+    public static MedicationTimeline load(LoggedInInfo caller, int demographicNo, String[] requested) {
+        var dao = SpringUtils.getBean(DrugDao.class);
+        var chart = RxMedicationReview.complete(caller, demographicNo,
+                dao.findByDemographicId(demographicNo), dao::findByDemographicId);
+        var owners = new HashSet<Integer>();
+        owners.add(demographicNo);
+        for (Drug drug : chart) owners.add(drug.getDemographicId());
+        return build(chart, owners, requested);
+    }
+
     /**
      * A null request selects every plottable product. An empty request explicitly clears the graph.
      * Keep the entire prescription history, including expired, discontinued and imported courses.
      * Neither graph nor picker resolves a submitted identifier outside the patient's merged history.
      */
-    public static MedicationTimeline load(int demographicNo, String[] requested) {
-        List<Drug> chart = SpringUtils.getBean(DrugDao.class).findByDemographicId(demographicNo);
-        Set<Integer> owners = RxPrescriptionData.historyOwners(demographicNo, chart.stream());
+    private static MedicationTimeline build(List<Drug> chart, Set<Integer> owners, String[] requested) {
         var partialStarts = new HashSet<Integer>();
         var partialWritten = new HashSet<Integer>();
         for (PartialDate marker : SpringUtils.getBean(PartialDateDao.class).findMedicationDates(owners)) {
@@ -111,9 +132,7 @@ public record MedicationTimeline(Map<String, List<Course>> products, Set<String>
             String key = UniqueMedicationList.productIdentifier(drug);
             if (key == null) key = "#" + drug.getId();
             else if (key.startsWith("#")) key = "#" + key;
-            String directions = RxPrescriptionData.Prescription.withDispensingRestrictions(
-                    UniqueMedicationList.displayText(drug), drug.isNoSubs(), drug.getRefillQuantity(),
-                    drug.getRefillDuration(), drug.getCdsCurrentness() != null);
+            String directions = UniqueMedicationList.displayText(drug);
             products.computeIfAbsent(key, ignored -> new ArrayList<>()).add(new Course(drug.getId(), name,
                     directions, start, end, kind, drug.isArchived(), drug.getCdsCurrentness()));
         }
@@ -125,6 +144,12 @@ public record MedicationTimeline(Map<String, List<Course>> products, Set<String>
             });
         }
         return new MedicationTimeline(products, selected, omissions, notes);
+    }
+
+    /** A printed history can include earlier versions of a valid course, but never voided orders. */
+    public static boolean isVoidedOrder(Drug drug) {
+        Reason correction = correctionReason(drug);
+        return drug.isDeleted() || (correction != null && correction != Reason.SUPERSEDED);
     }
 
     /** A voided order is not a historical course, even when it still has scheduled dates. */

@@ -29,6 +29,10 @@ body { margin: 0; }
 #pwTable tfoot td:has(#signature) { font-size: 0; border-bottom-width: 1px !important; }
 #signature { display: block; width: min(100%, 185px) !important; height: auto !important; aspect-ratio: 5 / 1; }
 #faxDisclaimer { padding: 10px 14px; font-size: 11px; text-align: center; white-space: pre-line; }
+/* This stylesheet is screen-only. Browser printing keeps these fields in either preview mode. */
+#faxDisclaimer:empty,
+#preview2Form:has(#faxDisclaimer:not([hidden])) .rx-paper-only,
+#preview2Form:has(#faxDisclaimer:not([hidden])) .rxExtras tr:has(#additNotes) ~ tr { display: none; }
 #pwTable .rxDetails .rx-contacts { display: flex; gap: 10px; flex: 1; min-width: 0; }
 .rx-directions::first-line { font-weight: bold; }
 @media (max-width: 440px) {

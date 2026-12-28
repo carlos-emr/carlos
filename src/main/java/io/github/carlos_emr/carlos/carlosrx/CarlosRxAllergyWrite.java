@@ -31,18 +31,24 @@ import io.github.carlos_emr.carlos.medication.AllergyAlerts;
 import io.github.carlos_emr.carlos.prescript.data.RxPatientData;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 
 /** Both Rx interfaces share the patient record and must check NKDA under the same lock. */
 public final class CarlosRxAllergyWrite {
     private CarlosRxAllergyWrite() {}
+
+    private enum Review { ACTIVE, HISTORY, WARNINGS }
 
     /**
      * A window can remain open across changes to the patient's allergy list. Serialize by
@@ -63,8 +69,9 @@ public final class CarlosRxAllergyWrite {
                     || !primary.equals(merges.findHead(owner))) {
                 return false;
             }
-            Allergy[] active = includeLinkedCharts(caller, owner, primary, merges, patient.getActiveAllergies(), false);
-            Allergy[] remaining = Arrays.stream(active)
+            var active = includeLinkedCharts(caller, owner, primary, merges, patient.getActiveAllergies(), Review.ACTIVE);
+            if (!active.complete()) return false;
+            Allergy[] remaining = active.records().stream()
                     .filter(entry -> replacing == null || !replacing.equals(entry.getId()))
                     .toArray(Allergy[]::new);
             return CarlosRxAllergyStatus.from(remaining).canReactivate(incoming) && write.getAsBoolean();
@@ -73,43 +80,42 @@ public final class CarlosRxAllergyWrite {
 
     /** Expand the authorized owner's list for the reaction form, including legacy nested merges. */
     public static Allergy[] forReview(LoggedInInfo caller, int owner, Allergy[] visible) {
-        return readLinkedCharts(caller, owner, visible, false);
+        return readLinkedCharts(caller, owner, visible, Review.ACTIVE).entries();
     }
 
-    /** Only the informational sidebar can show a partial list. Checks and edits need the full review. */
-    public record Sidebar(java.util.List<Allergy> records, boolean complete) {
+    /** Incomplete reactions are for warning displays only, never for matching or editing. */
+    public record Sidebar(List<Allergy> records, boolean complete) {
         public Allergy[] entries() {
             return records.toArray(Allergy[]::new);
         }
     }
 
-    /**
-     * Returns the merged review for display. On access or merge-resolution failure only the
-     * supplied reactions remain, without NKDA. A caller must warn when {@code complete} is false.
-     */
+    /** Show all readable reactions. A caller must warn when {@code complete} is false. */
     public static Sidebar forSidebar(LoggedInInfo caller, int owner, Allergy[] visible) {
         try {
-            return new Sidebar(java.util.List.of(forReview(caller, owner, visible)), true);
-        } catch (SecurityException | IllegalStateException unavailable) {
-            // A linked chart is inaccessible or the merge cannot be resolved. Keep the known
-            // reactions visible, but never assert NKDA from an incomplete list.
-            return new Sidebar(java.util.List.of(withoutNkda(visible)), false);
+            return readLinkedCharts(caller, owner, visible, Review.WARNINGS);
+        } catch (RuntimeException unavailable) {
+            // The initial DAO can include linked rows. If membership cannot be established,
+            // only the open chart's reactions are safe to attribute to this patient.
+            MiscUtils.getLogger().warn("Allergy review incomplete ({})", unavailable.getClass().getSimpleName());
+            return new Sidebar(Arrays.stream(visible)
+                    .filter(entry -> entry.getDemographicNo() == owner && !CarlosRxAllergyStatus.isNkda(entry))
+                    .toList(), false);
         }
     }
 
     /** Keep archived entries available for owner review, separate from active warnings. */
     public static Allergy[] history(LoggedInInfo caller, int owner, Allergy[] visible) {
-        return readLinkedCharts(caller, owner, visible, true);
+        return readLinkedCharts(caller, owner, visible, Review.HISTORY).entries();
     }
 
-    private static Allergy[] readLinkedCharts(LoggedInInfo caller, int owner, Allergy[] visible, boolean includeArchived) {
+    private static Sidebar readLinkedCharts(LoggedInInfo caller, int owner, Allergy[] visible, Review review) {
         var merges = SpringUtils.getBean(DemographicMergeResolver.class);
         Integer primary = merges.findHead(owner);
-        Allergy[] result = includeLinkedCharts(caller, owner, primary, merges, visible, includeArchived);
-        // A merge into another primary while reading the tail can leave out that primary's
-        // allergies. The sidebar may show known reactions, but cannot assert a complete review.
-        if (!java.util.Objects.equals(primary, merges.findHead(owner))) {
-            throw new IllegalStateException("Primary chart changed during allergy review");
+        if (primary == null) throw new IllegalStateException("Cannot resolve merged allergy records");
+        var result = includeLinkedCharts(caller, owner, primary, merges, visible, review);
+        if (review != Review.WARNINGS && !result.complete()) {
+            throw new IllegalStateException("Cannot resolve merged allergy records");
         }
         return result;
     }
@@ -128,30 +134,65 @@ public final class CarlosRxAllergyWrite {
         return Arrays.stream(active).filter(entry -> !CarlosRxAllergyStatus.isNkda(entry)).toArray(Allergy[]::new);
     }
 
-    private static Allergy[] includeLinkedCharts(LoggedInInfo caller, int owner, Integer primary,
-                                                  DemographicMergeResolver merges, Allergy[] visible,
-                                                  boolean includeArchived) {
-        if (primary == null) throw new IllegalStateException("Cannot resolve merged allergy records");
-        // A chart can join the group between the initial DAO read and this membership lookup.
-        // Only skip linked charts whose rows were actually returned by the merged DAO.
-        var additional = new LinkedHashSet<Integer>();
-        additional.add(primary);
-        for (String child : merges.getTail(primary)) additional.add(Integer.valueOf(child));
-        additional.remove(owner);
-        if (additional.isEmpty()) return visible;
-        for (Allergy entry : visible) additional.remove(entry.getDemographicNo());
-        // The DAO already applied the display order for the owner's entire result.
-        if (additional.isEmpty()) return visible;
-        var entries = new ArrayList<>(Arrays.asList(visible));
-        for (int chart : additional) {
-            RxRequestedPatientAccess.requirePatient(SpringUtils.getBean(SecurityInfoManager.class),
-                    caller, chart, "_allergy", "r");
-            var dao = SpringUtils.getBean(AllergyDao.class);
-            (includeArchived ? dao.findAllergies(chart) : dao.findActiveAllergies(chart)).stream()
-                    .filter(entry -> entry.getDemographicNo() == chart).forEach(entries::add);
+    private static Set<Integer> linkedCharts(DemographicMergeResolver merges, int primary) {
+        var charts = new LinkedHashSet<Integer>();
+        charts.add(primary);
+        for (String child : merges.getTail(primary)) charts.add(Integer.valueOf(child));
+        return charts;
+    }
+
+    // A reverse link can exist under two primaries. Only a unique forward path
+    // to this primary can establish that the reactions belong here.
+    private static boolean samePrimary(DemographicMergeResolver merges, Integer primary, int chart, Review review) {
+        try {
+            return primary.equals(merges.findHead(chart));
+        } catch (RuntimeException unavailable) {
+            if (review != Review.WARNINGS) throw unavailable;
+            MiscUtils.getLogger().warn("Linked chart membership unavailable ({})", unavailable.getClass().getSimpleName());
+            return false;
         }
-        // Each DAO result is ordered separately. Re-establish that order across the whole chart.
-        entries.sort(AllergyAlerts.DISPLAY_ORDER);
-        return entries.toArray(Allergy[]::new);
+    }
+
+    private static Sidebar includeLinkedCharts(LoggedInInfo caller, int owner, Integer primary,
+                                               DemographicMergeResolver merges, Allergy[] visible, Review review) {
+        var charts = linkedCharts(merges, primary);
+        var verified = new HashSet<Integer>();
+        verified.add(owner);
+        // The merged DAO may have returned rows before a chart was detached. Reuse those
+        // rows only after verifying membership, even when no additional query is needed.
+        var preloaded = new HashSet<Integer>();
+        for (Allergy entry : visible) preloaded.add(entry.getDemographicNo());
+        var entries = new ArrayList<>(Arrays.asList(visible));
+        for (int chart : charts) {
+            if (chart == owner || !samePrimary(merges, primary, chart, review)) continue;
+            try {
+                RxRequestedPatientAccess.requirePatient(SpringUtils.getBean(SecurityInfoManager.class),
+                        caller, chart, "_allergy", "r");
+                if (!preloaded.contains(chart)) {
+                    var dao = SpringUtils.getBean(AllergyDao.class);
+                    var rows = review == Review.HISTORY ? dao.findAllergies(chart) : dao.findActiveAllergies(chart);
+                    rows.stream().filter(entry -> entry.getDemographicNo() == chart).forEach(entries::add);
+                }
+                verified.add(chart);
+            } catch (RuntimeException unavailable) {
+                if (review != Review.WARNINGS) throw unavailable;
+                // One unavailable chart must not suppress reactions from any other readable chart.
+                MiscUtils.getLogger().warn("Linked allergy review incomplete ({})", unavailable.getClass().getSimpleName());
+            }
+        }
+        var current = linkedCharts(merges, primary);
+        boolean ownerStable = current.contains(owner) && primary.equals(merges.findHead(owner));
+        if (!ownerStable) {
+            verified.retainAll(Set.of(owner));
+        } else {
+            verified.retainAll(current);
+            // A new second parent need not change this primary's reverse links.
+            verified.removeIf(chart -> chart != owner && !samePrimary(merges, primary, chart, review));
+        }
+        boolean droppedRows = entries.removeIf(entry -> !verified.contains(entry.getDemographicNo()));
+        boolean complete = ownerStable && !droppedRows && verified.equals(charts) && charts.equals(current);
+        if (!complete) entries.removeIf(CarlosRxAllergyStatus::isNkda);
+        if (entries.size() > visible.length || !complete) entries.sort(AllergyAlerts.DISPLAY_ORDER);
+        return new Sidebar(List.copyOf(entries), complete);
     }
 }

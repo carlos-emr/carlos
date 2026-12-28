@@ -68,8 +68,14 @@ class StaticScriptBeanClinicalSafetyUnitTest {
                     StaticScriptBean.class, "getDrugDisplayData", source);
 
             assertNotNull(view);
+            assertFalse(view.customNote);
             assertEquals("Synthetic product 10 mg", view.prescriptionDetails);
             assertNull(source.getSpecial());
+
+            source.setCustomNote(true);
+            StaticScriptBean.DrugDisplayData note = ReflectionTestUtils.invokeMethod(
+                    StaticScriptBean.class, "getDrugDisplayData", source);
+            assertTrue(note.customNote);
         }
     }
 

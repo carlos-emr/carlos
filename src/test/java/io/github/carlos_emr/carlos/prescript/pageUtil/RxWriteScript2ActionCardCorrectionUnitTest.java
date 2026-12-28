@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.prescript.pageUtil;
 
 import org.apache.struts2.ActionSupport;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
@@ -1573,6 +1574,71 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         assertThat(response.getHeader("X-Carlos-Rx-Review")).isEqualTo("dispensing");
         verify(action, never()).persistStash(mockLoggedInInfo, bean);
         assertThat(card.getSpecial()).isEqualTo(directions);
+    }
+
+    @Test
+    void shouldKeepThePolicyWarningOnReopenAndAcceptCorrectedDirectionsWithoutRecalculatingTheOrder() throws Exception {
+        try (var settings = mockStatic(CarlosProperties.class)) {
+            var properties = mock(CarlosProperties.class);
+            settings.when(CarlosProperties::getInstance).thenReturn(properties);
+            when(properties.getProperty("prescript.policy")).thenReturn("stjoes");
+            String directions = "Take 1 tablet q.d. for 7 days";
+            request.setParameter("action", "parseInstructions");
+            request.setParameter("randomId", "1");
+            request.setParameter("instruction", directions);
+            action.updateDrug();
+            assertThat(card.getPolicyViolations()).anyMatch(warning -> warning.contains("daily"));
+            assertThat(card.hasCarriedDirections()).isTrue();
+            when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("r"), isNull()))
+                    .thenReturn(true);
+            assertThat(action.iterateStash()).isEqualTo("newRx");
+            assertThat(request.getAttribute("listRxDrugs")).isEqualTo(List.of(card));
+
+            request.removeParameter("action");
+            request.setParameter("drugName_1", "SYNTHETIC DRUG");
+            request.setParameter("draftRevision_1", card.getDraftRevision());
+            request.setParameter("calculationAck_1", Integer.toString(card.getCalculationSequence()));
+            request.setParameter("instructions_1", directions);
+            request.setParameter("quantity_1", "21");
+            response = new MockHttpServletResponse();
+            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+            action = spy(new RxWriteScript2Action(mockSignatureStampService));
+
+            assertThat(action.updateSaveAllDrugs()).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(response.getContentAsString()).contains("AMBIGUOUS_RX_DIRECTIONS", "daily");
+            verify(action, never()).persistStash(any(), any());
+            assertThat(card.getSpecial()).isEqualTo(directions);
+            assertThat(card.getPolicyViolations()).isNotEmpty();
+
+            response = new MockHttpServletResponse();
+            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+            action = new RxWriteScript2Action(mockSignatureStampService);
+            request.setParameter("instructions_1", "Take 1 tablet daily for 7 days");
+            saveStagedQuantity("21");
+            assertThat(card.getSpecial()).contains("Take 1 tablet daily for 7 days");
+            assertThat(card.getPolicyViolations()).isEmpty();
+            assertThat(card.getQuantity()).isEqualTo("21");
+        }
+    }
+
+    @Test
+    void shouldCheckTheConfiguredInstructionPolicyEvenBeforeTheFirstCalculation() throws Exception {
+        try (var settings = mockStatic(CarlosProperties.class)) {
+            var properties = mock(CarlosProperties.class);
+            settings.when(CarlosProperties::getInstance).thenReturn(properties);
+            when(properties.getProperty("rx.policy")).thenReturn("stjoes");
+            request.setParameter("drugName_1", "SYNTHETIC DRUG");
+            request.setParameter("draftRevision_1", card.getDraftRevision());
+            request.setParameter("instructions_1", "Inject 10 U daily");
+            action = spy(action);
+
+            assertThat(action.updateSaveAllDrugs()).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(response.getContentAsString()).contains("AMBIGUOUS_RX_DIRECTIONS", "Unit");
+            verify(action, never()).persistStash(any(), any());
+            assertThat(card.getSpecial()).isEqualTo("1 tab PO OD");
+        }
     }
 
     @Test

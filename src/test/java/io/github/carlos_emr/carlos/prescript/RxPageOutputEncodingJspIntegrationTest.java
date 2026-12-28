@@ -42,6 +42,7 @@ import io.github.carlos_emr.carlos.managers.PharmacyManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxDrugData;
 import io.github.carlos_emr.carlos.prescript.data.RxPatientData;
+import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
@@ -141,7 +142,8 @@ class RxPageOutputEncodingJspIntegrationTest {
         when(spring.getBean(UserPropertyDAO.class)).thenReturn(properties);
         server = JspRenderServer.builder(directory)
                 .jsp(RX + "DisplayRxRecord.jsp", RX + "ChooseAllergy2.jsp", RX + "ChooseDrug.jsp",
-                        RX + "Preview2.jsp", RX + "SelectReason.jsp", RX + "InteractionDisplay.jsp")
+                        RX + "Preview2.jsp", RX + "SelectReason.jsp", RX + "InteractionDisplay.jsp",
+                        RX + "prescribe.jsp", "/WEB-INF/jsp/carlosrx/prescribe.jsp")
                 .file("WEB-INF/jsp/rx/SideLinksNoEditFavorites2.jsp", "<td></td>")
                 .file("WEB-INF/jsp/rx/SideLinksNoEditFavorites.jsp", "<td></td>")
                 .file("WEB-INF/jsp/oscarResearch/oscarDxResearch/dxJSONCodeSearch.jsp", "")
@@ -182,7 +184,7 @@ class RxPageOutputEncodingJspIntegrationTest {
 
     /** Renders a page for the patient; {@code before} puts what the page's action would have left. */
     private static Document render(String page, RxSessionBean bean, JspRenderServer.RequestSetup before) throws Exception {
-        return server.request(RX + page).parameter("id", "7").parameter("drugId", "7")
+        return server.request(page.startsWith("/") ? page : RX + page).parameter("id", "7").parameter("drugId", "7")
                 .parameter("demographicNo", String.valueOf(PATIENT)).render(request -> {
                     request.getServletContext()
                             .setAttribute(WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, spring);
@@ -203,6 +205,32 @@ class RxPageOutputEncodingJspIntegrationTest {
 
     private static Document render(String page, JspRenderServer.RequestSetup before) throws Exception {
         return render(page, new RxSessionBean(), before);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {RX + "prescribe.jsp", "/WEB-INF/jsp/carlosrx/prescribe.jsp"})
+    void shouldRestoreWarningsOnlyOnTheAffectedCard_whenRenderingCarriedDirections(String editor) throws Exception {
+        var flagged = new RxPrescriptionData.Prescription(0, PROVIDER, PATIENT);
+        flagged.setRandomId(71);
+        flagged.setBrandName("FAKE drug");
+        flagged.setSpecial("Take 1 tablet q.d.");
+        flagged.setQuantity("21");
+        flagged.retainStructuredDirections();
+        flagged.setPolicyViolations(List.of("Review 'q.d.'", "Use daily </script>" + SCRIPT));
+        var other = flagged.copyForCalculation();
+        other.setRandomId(72);
+        other.setSpecial("Take 1 tablet daily");
+        other.setPolicyViolations(List.of());
+
+        Document page = render(editor, request -> request.setAttribute("listRxDrugs", List.of(flagged, other)));
+
+        assertThat(page.select("[onerror]")).isEmpty();
+        assertThat(page.select("#quantity_71").val()).isEqualTo("21");
+        List<String> warnings = page.select("script").stream().map(org.jsoup.nodes.Element::data)
+                .filter(script -> script.contains("card._rxPolicy")).toList();
+        assertThat(warnings).singleElement().satisfies(script -> assertThat(script)
+                .contains("const row = '71'", "Review", "Use\\x20daily", "showRxCalculationState(card, row)")
+                .doesNotContain(SCRIPT, "const row = '72'"));
     }
 
     /** No stored tag became an element, and every stored text can still be read as it was typed. */

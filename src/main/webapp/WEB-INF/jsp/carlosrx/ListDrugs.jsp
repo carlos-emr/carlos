@@ -250,6 +250,10 @@
                 <% } %>
             </td>
             <td style="vertical-align: top">
+                <% if (prescriptDrug.isArchived()) { %>
+                    <% if (prescriptDrug.isLongTerm()) { %><fmt:message key="WriteScript.msgYes"/>
+                    <% } else { %><fmt:message key="WriteScript.msgNo"/><% } %>
+                <% } else { %>
                 <div class="drug-maintenance-switch">
                     <% String drugMaintenanceSwitch = "drugMaintenanceSwitch_" + prescriptIdInt + Math.abs(new Random().nextInt(10001)); %>
                     <input id="<%=drugMaintenanceSwitch%>" type="checkbox" name="checkBox_${profileDrugId}"
@@ -262,6 +266,7 @@
                         <span class="rx-yes"><fmt:message key="WriteScript.msgYes"/></span><span class="rx-no"><fmt:message key="WriteScript.msgNo"/></span>
                     </label>
                 </div>
+                <% } %>
             </td>
             <% String xComment = prescriptDrug.getComment(); %>
             <td class="rx-medication"><a id="prescrip_${profileDrugId}" class="<%= SafeEncode.forHtmlAttribute(styleColor) %>"<% if (localRow && !noteRow) { %> href="<%= request.getContextPath() %>/carlosrx/ViewStaticScript2?demographicNo=<carlos:encode value='<%= String.valueOf(prescriptDrug.getDemographicId()) %>' context="uriComponent"/>&amp;regionalIdentifier=<carlos:encode value='<%= prescriptDrug.getRegionalIdentifier() %>' context="uriComponent"/>&amp;cn=<carlos:encode value='<%= prescriptDrug.getCustomName() %>' context="uriComponent"/>&amp;bn=<carlos:encode value='<%= bn %>' context="uriComponent"/>&amp;atc=<carlos:encode value='<%= prescriptDrug.getAtc() %>' context="uriComponent"/>"<% } %> title="<%= SafeEncode.forHtmlAttribute(xComment) %>"><strong><carlos:encode value='<%= headline %>'/></strong><span><carlos:encode value='<%= instructions %>'/></span></a>
@@ -369,12 +374,12 @@
                     const longTerm = element.closest('tr').querySelector('.drug-maintenance-switch-input');
                     if (RxHideCpp.isPending('${profileDrugId}')) {
                         element.disabled = true;
-                        longTerm.disabled = true;
+                        if (longTerm) longTerm.disabled = true;
                     }
                     // RxHideCpp (carlosrx/js/rx-hide-cpp.js, loaded by SearchDrug.jsp) restores
                     // the stored state and says so when the save is refused or fails (#5001).
                     element.addEventListener('change', function () {
-                        longTerm.disabled = true;
+                        if (longTerm) longTerm.disabled = true;
                         var csrfEl = document.querySelector('input[name="CSRF-TOKEN"]');
                         RxHideCpp.save({
                             checkbox: element,

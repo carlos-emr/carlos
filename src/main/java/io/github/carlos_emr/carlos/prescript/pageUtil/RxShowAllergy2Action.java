@@ -260,7 +260,11 @@ public final class RxShowAllergy2Action extends ActionSupport {
                 int owner = Integer.parseInt(demographicNo);
                 // Keep the known reactions for the incomplete check if linked-chart review fails.
                 allergies = RxPatientData.getPatient(loggedInInfo, owner).getActiveAllergies();
-                allergies = CarlosRxAllergyWrite.forReview(loggedInInfo, owner, allergies);
+                var review = CarlosRxAllergyWrite.forSidebar(loggedInInfo, owner, allergies);
+                allergies = review.entries();
+                if (!review.complete()) {
+                    throw new IllegalStateException("Incomplete linked allergy review");
+                }
                 List<Allergy> missing = new ArrayList<>();
                 Allergy[] matches = new RxDrugData().getAllergyWarnings(request.getParameter("atcCode"), allergies, missing,
                         request.getParameter("din"));

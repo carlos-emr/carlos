@@ -67,6 +67,7 @@ public class StaticScriptBean {
 
         public Integer localDrugId = null;
         public Integer ownerDemographicNo;
+        public boolean customNote;
 
         /** Locally stored history can include drugs belonging to a linked chart. */
         public boolean belongsTo(int demographicNo) {
@@ -126,6 +127,7 @@ public class StaticScriptBean {
 
         drugDisplayData.localDrugId = drug.getId();
         drugDisplayData.ownerDemographicNo = drug.getDemographicId();
+        drugDisplayData.customNote = Boolean.TRUE.equals(drug.isCustomNote());
 
         if (drug.getCdsCurrentness() != null) {
             drugDisplayData.providerName = drug.getOutsideProviderName() == null

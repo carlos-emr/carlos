@@ -154,7 +154,7 @@
 6	0	src/main/webapp/WEB-INF/jsp/carlosrx/InteractionDisplay.jsp
 14	0	src/main/webapp/WEB-INF/jsp/carlosrx/ListDrugs.jsp
 3	0	src/main/webapp/WEB-INF/jsp/carlosrx/ManagePharmacy2.jsp
-14	1	src/main/webapp/WEB-INF/jsp/carlosrx/Preview2.jsp
+12	1	src/main/webapp/WEB-INF/jsp/carlosrx/Preview2.jsp
 2	0	src/main/webapp/WEB-INF/jsp/carlosrx/Print.jsp
 12	0	src/main/webapp/WEB-INF/jsp/carlosrx/PrintDrugProfile2.jsp
 7	1	src/main/webapp/WEB-INF/jsp/carlosrx/RenalDosing.jsp
@@ -669,7 +669,7 @@
 30	0	src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp
 9	0	src/main/webapp/WEB-INF/jsp/rx/SelectPharmacy2.jsp
 6	0	src/main/webapp/WEB-INF/jsp/rx/SelectReason.jsp
-30	4	src/main/webapp/WEB-INF/jsp/rx/ShowAllergies2.jsp
+28	4	src/main/webapp/WEB-INF/jsp/rx/ShowAllergies2.jsp
 3	0	src/main/webapp/WEB-INF/jsp/rx/ShowPreviousPrints.jsp
 11	1	src/main/webapp/WEB-INF/jsp/rx/SideLinksEditFavorites2.jsp
 5	0	src/main/webapp/WEB-INF/jsp/rx/SideLinksNoEditFavorites.jsp

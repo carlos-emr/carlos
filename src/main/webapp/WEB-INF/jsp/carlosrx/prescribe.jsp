@@ -311,7 +311,9 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
                     </div>
                 </span>
             </div>
-        <button type="button" class="rx-link" onclick="addFav('${rxRowId}','<carlos:encode value='<%= drugName %>' context="javaScriptAttribute"/>')">${i18nAddToFavorites}</button>
+        <% if (!rx.isCustomNote()) { %>
+            <button type="button" class="rx-link" onclick="addFav('${rxRowId}','<carlos:encode value='<%= drugName %>' context="javaScriptAttribute"/>')">${i18nAddToFavorites}</button>
+        <% } %>
         <button type="button" class="rx-remove" onclick="removePrescribingDrug(this.closest('fieldset'), <%=DrugReferenceId%>);">&times; <fmt:message key="REMOVE"/></button>
     </div>
     <% if (rx.getPendingSubmission() != null) { %>
@@ -680,7 +682,7 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
 
         <script type="text/javascript">
             document.getElementById('drugName_'+'${rxRowId}').value='<carlos:encode value='<%= drugName %>' context="javaScriptBlock"/>';
-            calculateRxData('${rxRowId}', '<carlos:encode value='<%= priceQuantity %>' context="javaScriptBlock"/>', <%=carriedDirections%>);
+            <%@ include file="/WEB-INF/jspf/rx-card-policy.jspf" %>
             handleEnter=function handleEnter(inField, ev){
                 var charCode;
                 if(ev && ev.which)
@@ -752,6 +754,8 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
             counterRx++;
             //oscarLog("counterRx="+counterRx);
            if (keepStagedRx) {
+               // A declined card must be removed before a calculation can advance its revision.
+               calculateRxData('${rxRowId}', '<carlos:encode value='<%= priceQuantity %>' context="javaScriptBlock"/>', <%=carriedDirections%>);
                var focusInput = <%=customDrug%> ? document.getElementById('drugName_${rxRowId}')
                        : counterRx === listRxDrugSize ? document.getElementById('instructions_${rxRowId}') : null;
                if (focusInput) focusInput.focus();

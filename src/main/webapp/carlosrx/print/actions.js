@@ -92,6 +92,54 @@
             ? 'print' : 'print and (max-height: 230mm)';
     }
     size.addEventListener('change', applyPaperSize);
+    // The prescription QR contains the saved Additional Notes. Share the current
+    // image request with Print, and discard a late result for an older edit or frame.
+    let qrRequest;
+    function prepareQr(image) {
+        const digest = savedAdditionalNotesHash;
+        if (qrRequest?.image === image && qrRequest.digest === digest) return qrRequest.ready;
+        const request = qrRequest = {image, digest};
+        const warning = byId('qrUnavailable');
+        image.hidden = true;
+        request.ready = (async () => {
+            try {
+                const result = await fetch(image.dataset.url, {cache: 'no-store', redirect: 'error',
+                    headers: {'X-Carlos-Rx-Comment-Hash': digest}});
+                if (!result.ok) throw new Error('QR unavailable');
+                const data = await result.blob();
+                if (request !== qrRequest) return false;
+                const url = URL.createObjectURL(data);
+                try {
+                    image.src = url;
+                    await image.decode();
+                } finally {
+                    URL.revokeObjectURL(url);
+                }
+                if (request !== qrRequest) return false;
+                warning.hidden = true;
+                image.hidden = false;
+                return true;
+            } catch {
+                if (request === qrRequest) {
+                    qrRequest = null;
+                    warning.hidden = false;
+                }
+                return false;
+            }
+        })();
+        return request.ready;
+    }
+    const editor = byId('additionalNotes');
+    editor?.addEventListener('input', () => {
+        qrRequest = null;
+        const image = frame.contentDocument?.getElementById('prescriptionQr');
+        if (image) image.hidden = true;
+    });
+    editor?.addEventListener('change', async () => {
+        if (!await waitForNotes()) return;
+        const image = frame.contentDocument?.getElementById('prescriptionQr');
+        if (image) prepareQr(image);
+    });
     function showPreview() {
         const form = frame.contentDocument?.getElementById('preview2Form');
         if (!form) {
@@ -116,6 +164,8 @@
         refreshImage();
         applyPharmacyPreview();
         applyPaperSize();
+        const image = frame.contentDocument.getElementById('prescriptionQr');
+        if (image && notesAreConfirmed()) prepareQr(image);
         const disclaimer = form.querySelector('#faxDisclaimer');
         if (disclaimer) disclaimer.hidden = byId('asFax')?.getAttribute('aria-pressed') !== 'true';
     }
@@ -157,6 +207,10 @@
                 return;
             }
             if (!signaturePreviewReady || signatureUnconfirmed() || !hasPreview) return;
+            const doc = frame.contentDocument;
+            const image = doc?.getElementById('prescriptionQr');
+            if (image && (!await prepareQr(image) || frame.contentDocument !== doc
+                    || !notesAreConfirmed() || !signaturePreviewReady || signatureUnconfirmed() || !hasPreview)) return;
             const overflow = byId('paperOverflow');
             const fits = fitsPaper(frame.contentDocument, size.value);
             if (overflow) overflow.hidden = fits;

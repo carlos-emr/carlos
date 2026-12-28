@@ -205,6 +205,18 @@ function requestRxCalculation(element, action, deferPrice, finishBeforeSave = fa
                         if (card._rxCalculationConflict) break;
                         if (!card._rxPendingPropertyEdits || card._rxPendingPropertyEdits[pendingId] !== resume) continue;
                         delete card._rxPendingPropertyEdits[pendingId];
+                        // Converting a catalogue product replaces the whole card. An edit made while
+                        // waiting for the quantity reply only reaches the draft on change or blur.
+                        const product = pendingId.startsWith('drugName_') && field('drugName');
+                        const focused = document.activeElement;
+                        if (product && !product.hasAttribute('data-custom-note') && focused?.matches('input, textarea')
+                                && card.contains(focused)) {
+                            focused.addEventListener('blur', () => {
+                                // The name itself may have been edited again, converted or cancelled.
+                                if (product.isConnected && !product.disabled && product.value !== product.defaultValue) resume();
+                            }, {once: true});
+                            continue;
+                        }
                         resume();
                     }
                 } finally {

@@ -21,6 +21,9 @@
  */
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
 
@@ -30,17 +33,20 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
+import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
 import io.github.carlos_emr.carlos.demographic.data.DemographicNameAgeString;
 import io.github.carlos_emr.carlos.eform.util.BrowserChartRenderer;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
+import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.prescript.data.MedicationTimeline;
 import org.junit.jupiter.api.Test;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
@@ -48,12 +54,15 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -70,10 +79,11 @@ class MeasurementGraphChartMedsHeightUnitTest extends CarlosUnitTestBase {
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private LoggedInInfo login;
+    private SecurityInfoManager security;
 
     @BeforeEach
     void setUp() {
-        SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
+        security = createAndRegisterMock(SecurityInfoManager.class);
         createAndRegisterMock(MeasurementDao.class);
         createAndRegisterMock(MeasurementsExtDao.class);
         login = mock(LoggedInInfo.class);
@@ -93,6 +103,7 @@ class MeasurementGraphChartMedsHeightUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRequireGraphReload_whenAReviewedCustomMedicationChanges() throws Exception {
+        when(createAndRegisterMock(DemographicMergeResolver.class).findHead(PATIENT)).thenReturn(PATIENT);
         var drugDao = createAndRegisterMock(DrugDao.class);
         createAndRegisterMock(PartialDateDao.class);
         Drug drug = new Drug();
@@ -116,6 +127,63 @@ class MeasurementGraphChartMedsHeightUnitTest extends CarlosUnitTestBase {
                 .getFirst()).containsEntry("point", false);
         var cleared = MedicationTimeline.load(PATIENT, new String[0]);
         assertThat(MeasurementGraphAction22Action.timelineData(PATIENT, null, cleared.version())).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {PATIENT, 103})
+    void shouldReviewTheSameCoursesAndDatePrecision_whenOpenedFromEitherEndOfAMergeChain(int primary) throws Exception {
+        // Chart 102 links the open chart and chart 103. The initial DAO read never reaches 103.
+        var merges = createAndRegisterMock(DemographicMergeResolver.class);
+        when(merges.getTail(primary)).thenReturn(new ArrayList<>(List.of("102", primary == PATIENT ? "103" : "101")));
+        when(merges.findHead(PATIENT)).thenReturn(primary);
+        for (int chart : List.of(102, 103)) {
+            when(merges.findHead(chart)).thenReturn(primary);
+            when(security.hasPrivilege(login, "_rx", "r", chart)).thenReturn(true);
+            when(security.isAllowedAccessToPatientRecord(login, chart)).thenReturn(true);
+        }
+        var dao = createAndRegisterMock(DrugDao.class);
+        var local = timelineDrug(12, PATIENT);
+        var middle = timelineDrug(13, 102);
+        var remote = timelineDrug(14, 103);
+        when(dao.findByDemographicId(PATIENT)).thenReturn(primary == PATIENT ? List.of(local, middle) : List.of(local));
+        if (primary != PATIENT) when(dao.findByDemographicId(102)).thenReturn(List.of(middle, local));
+        when(dao.findByDemographicId(103)).thenReturn(primary == PATIENT ? List.of(remote) : List.of(remote, middle));
+        var dates = createAndRegisterMock(PartialDateDao.class);
+        when(dates.findMedicationDates(Set.of(PATIENT, 102, 103))).thenReturn(List.of(
+                new PartialDate(PartialDate.DRUGS, 14, PartialDate.DRUGS_STARTDATE, PartialDate.YEARONLY)));
+
+        var timeline = MedicationTimeline.load(login, PATIENT, null);
+        assertThat(timeline.selected()).containsExactly("#14", "#13", "#12");
+        assertThat(timeline.products().get("#14")).singleElement().extracting(MedicationTimeline.Course::kind)
+                .isEqualTo(MedicationTimeline.Kind.END);
+        request.setParameter("timeline", timeline.version());
+        request.setParameter("drug", timeline.selected().toArray(String[]::new));
+        assertThat(renderedHeight()).isEqualTo(600);
+        verify(security, times(2)).hasPrivilege(login, "_rx", "r", 103);
+        verify(dates, times(2)).findMedicationDates(Set.of(PATIENT, 102, 103));
+    }
+
+    @Test
+    void shouldRefuseIncompleteTimeline_whenTheInitialReadIncludesAnUnavailableLinkedChart() {
+        var merges = createAndRegisterMock(DemographicMergeResolver.class);
+        when(merges.findHead(PATIENT)).thenReturn(PATIENT);
+        when(merges.findHead(102)).thenReturn(PATIENT);
+        when(merges.getTail(PATIENT)).thenReturn(new ArrayList<>(List.of("102")));
+        var dao = createAndRegisterMock(DrugDao.class);
+        when(dao.findByDemographicId(PATIENT)).thenReturn(List.of(timelineDrug(12, PATIENT), timelineDrug(13, 102)));
+
+        assertThatThrownBy(() -> MedicationTimeline.load(login, PATIENT, new String[]{"#12"}))
+                .isInstanceOf(SecurityException.class);
+    }
+
+    private static Drug timelineDrug(int id, int owner) {
+        var drug = new Drug();
+        drug.setId(id);
+        drug.setDemographicId(owner);
+        drug.setCustomName("Compound " + id);
+        drug.setRxDate(java.sql.Date.valueOf("2026-03-01"));
+        drug.setEndDate(java.sql.Date.valueOf("2026-03-15"));
+        return drug;
     }
 
     @ParameterizedTest(name = "{0} drugs: {1} px")

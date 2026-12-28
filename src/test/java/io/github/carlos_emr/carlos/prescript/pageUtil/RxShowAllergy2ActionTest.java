@@ -233,12 +233,12 @@ class RxShowAllergy2ActionTest extends CarlosUnitTestBase {
     void shouldRetainKnownReaction_whenLinkedReviewFails(boolean denied) throws Exception {
         if (denied) {
             when(merges.getTail(2)).thenReturn(new java.util.ArrayList<>(List.of("3")));
+            when(merges.findHead(3)).thenReturn(2);
             when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_allergy", "r", 3)).thenReturn(false);
         } else {
             when(merges.findHead(2)).thenReturn(2, 3);
         }
         Allergy known = allergy("PENICILLINS", "3");
-        known.setDemographicNo(2);
         known.setReaction("Anaphylaxis");
 
         JsonNode json = check(new Allergy[]{known}, new Allergy[0], List.of(), false, false);
@@ -252,6 +252,31 @@ class RxShowAllergy2ActionTest extends CarlosUnitTestBase {
         assertThat(detail.path("reaction").asText()).isEqualTo("Anaphylaxis");
         assertThat(detail.path("severity").asText()).isEqualTo("Severe");
         verify(mockAllergyDao, never()).findActiveAllergies(3);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void shouldKeepLinkedReactionsUnchecked_whenAnotherChartIsDenied(boolean deniedFirst) throws Exception {
+        when(merges.getTail(2)).thenReturn(new java.util.ArrayList<>(deniedFirst ? List.of("4", "3") : List.of("3", "4")));
+        when(merges.findHead(3)).thenReturn(2);
+        when(merges.findHead(4)).thenReturn(2);
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_allergy", "r", 4)).thenReturn(false);
+        Allergy known = allergy("PENICILLINS", "3");
+        known.setDemographicNo(3);
+        known.setReaction("Anaphylaxis");
+        when(mockAllergyDao.findActiveAllergies(3)).thenReturn(List.of(known));
+
+        JsonNode result = check(new Allergy[0], new Allergy[0], List.of(), false, false);
+
+        assertThat(result.path("checkFailed").asBoolean()).isTrue();
+        assertThat(result.path("checkComplete").asBoolean()).isFalse();
+        assertThat(result.path("results")).isEmpty();
+        assertThat(result.path("unchecked")).hasSize(1);
+        JsonNode detail = result.path("unchecked").get(0);
+        assertThat(detail.path("DESCRIPTION").asText()).isEqualTo("PENICILLINS");
+        assertThat(detail.path("reaction").asText()).isEqualTo("Anaphylaxis");
+        assertThat(detail.path("severity").asText()).isEqualTo("Severe");
+        verify(mockAllergyDao, never()).findActiveAllergies(4);
     }
 
     @Test
@@ -283,6 +308,7 @@ class RxShowAllergy2ActionTest extends CarlosUnitTestBase {
 
     private Allergy allergy(String name, String severity) {
         Allergy allergy = new Allergy();
+        allergy.setDemographicNo(2);
         allergy.setId(name.hashCode());
         allergy.setDescription(name);
         allergy.setReaction("test reaction");

@@ -948,6 +948,73 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRejectPrescriptionNotes_whenAddingAMedicationFavorite(boolean saved) throws Exception {
+        var bean = openRxForWrite(1001);
+        if (saved) {
+            var drug = new Drug();
+            drug.setId(77);
+            drug.setDemographicId(1001);
+            drug.setCustomNote(true);
+            var drugs = mock(DrugDao.class);
+            registerMock(DrugDao.class, drugs);
+            when(drugs.find(77)).thenReturn(drug);
+            request.setParameter("drugId", "77");
+        } else {
+            var note = new RxPrescriptionData().newPrescription(PROVIDER_NO, 1001);
+            note.setCustomNote(true);
+            note.setCustomName("Follow-up");
+            note.setSpecial("Bring your medication list to your next visit");
+            note.setRandomId(42L);
+            bean.getStashList().add(note);
+            request.setParameter("randomId", "42");
+            request.setParameter("draftRevision", note.getDraftRevision());
+            request.setParameter("calculationAck", "0");
+        }
+        request.setParameter("favoriteName", "Follow-up");
+
+        new RxAddFavorite2Action().addFav2();
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        verifyNoInteractions(favoriteDao);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldFavoriteOnlyTheReviewedDirections_whenRenamingAnIssuedCard(boolean supplyOverrides) throws Exception {
+        var bean = openRxForWrite(1001);
+        var data = new RxPrescriptionData();
+        var card = data.newPrescription(PROVIDER_NO, 1001, data.getFavorite(FAVORITE_ID));
+        card.setRandomId(42L);
+        String directions = "Take one tablet daily";
+        String issued = "Previous product\n" + directions + "\nOld pharmacy note\nQty:30 Repeats:0";
+        card.setQuantity("30");
+        card.setRepeat(0);
+        card.useIssuedText(issued, directions);
+        card.setCustomName("Replacement product");
+        bean.getStashList().add(card);
+        request.setParameter("randomId", "42");
+        request.setParameter("favoriteName", "Reviewed medication");
+        request.setParameter("draftRevision", card.getDraftRevision());
+        request.setParameter("calculationAck", "0");
+        if (supplyOverrides) request.setParameter("favoriteNoSubstitutions", "true");
+        when(favoriteDao.createOrFind(any(Favorite.class))).thenAnswer(call -> {
+            Favorite favorite = call.getArgument(0);
+            favorite.setId(44);
+            return favorite;
+        });
+
+        new RxAddFavorite2Action().addFav2();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        var saved = org.mockito.ArgumentCaptor.forClass(Favorite.class);
+        verify(favoriteDao).createOrFind(saved.capture());
+        assertThat(saved.getValue().getSpecial()).isEqualTo(directions);
+        assertThat(saved.getValue().getCustomName()).isEqualTo("Replacement product");
+        assertThat(card.getSpecial()).isEqualTo(issued);
+    }
+
+    @ParameterizedTest
     @CsvSource({"true, false, 200", "false, true, 200", "omitted, true, 200", "invalid, true, 400",
             "duplicate, true, 400", "false, true, 409"})
     void shouldCopySubstitutionChoiceWithoutEditingTheDraft_whenAddingFavorite(

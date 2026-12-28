@@ -70,7 +70,8 @@
 
     DemographicData dData = new DemographicData();
 
-    Demographic demographic = dData.getDemographic(LoggedInInfo.getLoggedInInfoFromSession(request), demographicNo);
+    LoggedInInfo caller = LoggedInInfo.getLoggedInInfoFromSession(request);
+    Demographic demographic = dData.getDemographic(caller, demographicNo);
 
 
     // Only the first visit defaults to all products. Clearing every checkbox sends no drug values (#5004).
@@ -80,7 +81,7 @@
         requested = request.getParameterValues("drug");
         if (requested == null) requested = new String[0];
     }
-    MedicationTimeline timeline = MedicationTimeline.load(Integer.parseInt(demographicNo), requested);
+    MedicationTimeline timeline = MedicationTimeline.load(caller, Integer.parseInt(demographicNo), requested);
     Map<String, List<MedicationTimeline.Course>> products = timeline.products();
     Set<String> selected = timeline.selected();
 %>

@@ -25,6 +25,7 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DigitalSignature;
 import io.github.carlos_emr.carlos.commn.exception.PatientDirectiveException;
 import io.github.carlos_emr.carlos.commn.model.Prescription;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.commn.model.enumerator.ModuleType;
@@ -67,6 +68,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.openpdf.text.DocumentException;
 import org.openpdf.text.pdf.PdfWriter;
@@ -269,15 +271,20 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
 
     private void serviceWithQrCode(MockHttpServletRequest request, MockHttpServletResponse response,
             byte[] qr, java.util.function.Consumer<MockedStatic<PrescriptionQrCodeUIBean>> check) throws Exception {
-        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
-        when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+        serviceWithQrCode(request, response, qr != null, qr, check);
+    }
+
+    private void serviceWithQrCode(MockHttpServletRequest request, MockHttpServletResponse response,
+            boolean enabled, byte[] qr, java.util.function.Consumer<MockedStatic<PrescriptionQrCodeUIBean>> check)
+            throws Exception {
+        LoggedInInfo loggedInInfo = providerSession("999998", "Ann", "Prescriber");
         try (MockedStatic<LoggedInInfo> loggedInInfoMock = mockStatic(LoggedInInfo.class);
                 MockedStatic<PrescriptionQrCodeUIBean> qrCodeMock = mockStatic(PrescriptionQrCodeUIBean.class)) {
             loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                     .thenReturn(loggedInInfo);
             qrCodeMock.when(() -> PrescriptionQrCodeUIBean.isPrescriptionQrCodeEnabledForProvider("999998"))
-                    .thenReturn(true);
-            qrCodeMock.when(() -> PrescriptionQrCodeUIBean.getPrescriptionHl7QrCodeImage(anyInt()))
+                    .thenReturn(enabled);
+            qrCodeMock.when(() -> PrescriptionQrCodeUIBean.getReviewedQrCodeImage(any(Prescription.class)))
                     .thenReturn(qr);
             FrmCustomedPDFServlet servlet = new FrmCustomedPDFServlet();
             servlet.init(new MockServletConfig(new MockServletContext()));
@@ -539,7 +546,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         assertThat(response.getContentType()).isNotEqualTo("application/pdf");
         assertThat(request.getAttribute(io.github.carlos_emr.carlos.utility.RefusalNotice.KEY_ATTRIBUTE))
                 .isEqualTo("error.refusal.prescriptionUnavailable");
-        qrCodes.verify(() -> PrescriptionQrCodeUIBean.getPrescriptionHl7QrCodeImage(anyInt()), never());
+        qrCodes.verify(() -> PrescriptionQrCodeUIBean.getReviewedQrCodeImage(any()), never());
     }
 
     /**
@@ -642,6 +649,39 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldReportPrintFailure_whenRequestedQrCodeCannotBeGenerated() throws Exception {
+        stubStoredSignature();
+        var response = new MockHttpServletResponse();
+        serviceWithQrCode(createPreviewRequest(), response, true, null, qrCodes -> {
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            assertThat(response.getContentType()).startsWith("text/html");
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldOnlyEncodeNotesThatMatchTheCarlosRxPrintPreview(boolean changed) throws Exception {
+        stubStoredSignature();
+        Prescription reviewed = prescriptionDao.find(SCRIPT_ID);
+        reviewed.setComments("First line\nSecond line");
+        var request = createPreviewRequest();
+        request.setServletPath("/carlosrx/createcustomedpdf");
+        request.setParameter("previewSignatureId", String.valueOf(SIGNATURE_ID));
+        request.setParameter("additNotes", changed ? "Old version" : "First line\r\nSecond line");
+        var response = new MockHttpServletResponse();
+        serviceWithQrCode(request, response, qrCodes -> {
+            if (changed) {
+                assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
+                assertThat(response.getContentType()).startsWith("text/plain");
+                qrCodes.verify(() -> PrescriptionQrCodeUIBean.getReviewedQrCodeImage(any()), never());
+            } else {
+                assertThat(response.getContentType()).isEqualTo("application/pdf");
+                qrCodes.verify(() -> PrescriptionQrCodeUIBean.getReviewedQrCodeImage(reviewed));
+            }
+        });
+    }
+
+    @Test
     @DisplayName("should print a prescription with its QR code for a caller who may read its patient")
     void shouldPrintPrescription_whenCallerMayReadPrescriptionPatient() throws Exception {
         MockHttpServletRequest request = createPreviewRequest();
@@ -651,7 +691,8 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         serviceWithQrCode(request, response, qrCodes -> {
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
             assertThat(response.getContentType()).isEqualTo("application/pdf");
-            qrCodes.verify(() -> PrescriptionQrCodeUIBean.getPrescriptionHl7QrCodeImage(SCRIPT_ID));
+            Prescription reviewed = prescriptionDao.find(SCRIPT_ID);
+            qrCodes.verify(() -> PrescriptionQrCodeUIBean.getReviewedQrCodeImage(reviewed));
         });
 
         verify(securityInfoManager).isAllowedAccessToPatientRecord(any(), eq(DEMOGRAPHIC_NO));
@@ -855,7 +896,8 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"missing", "changed", "another copy", "different duplicate"})
+    @ValueSource(strings = {"missing", "changed", "another copy", "different duplicate", "enteredInError",
+            Drug.DELETED, Drug.PRESCRIBING_ERROR, "cds:Nullified"})
     void shouldRequireFreshCarlosRxReview_whenMedicationLinesChange(String change) throws Exception {
         MockHttpServletRequest request = createFaxRequest();
         request.setServletPath("/carlosrx/createcustomedpdf");
@@ -872,6 +914,12 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         } else if ("different duplicate".equals(change)) {
             request.addParameter("previewMedication", original);
             stubRecordDrugs(record, drugRow(5, RECORD_DRUG_LINE), drugRow(6, SECOND_DRUG_LINE));
+        } else if (!"missing".equals(change)) {
+            Drug voided = drugRow(6, SECOND_DRUG_LINE);
+            voided.setArchived(true);
+            voided.setArchivedReason(change);
+            request.addParameter("previewMedication", RxPrescriptionData.getFullOutLine(SECOND_DRUG_LINE));
+            stubRecordDrugs(record, drugRow(5, RECORD_DRUG_LINE), voided);
         }
         MockHttpServletResponse response = new MockHttpServletResponse();
         LoggedInInfo caller = mock(LoggedInInfo.class);
@@ -1274,6 +1322,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
 
         try (MockedStatic<LoggedInInfo> loginMock = mockStatic(LoggedInInfo.class);
+             MockedStatic<PrescriptionQrCodeUIBean> qrCodeMock = mockStatic(PrescriptionQrCodeUIBean.class);
              MockedStatic<PdfWriter> pdfWriterMock = mockStatic(PdfWriter.class)) {
             loginMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                     .thenReturn(loggedInInfo);
@@ -2053,6 +2102,49 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
                 .isEqualTo(LocaleUtils.getMessage(LocaleUtils.resolveBundleLocale(request), "RxPreview.msgTel") + ": 905-555-0101");
         // Never populated by the Rx preview, so the only thing it could carry is chosen text.
         assertThat(bound.getParameter("patientChartNo")).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false,,yes", "true,,yes", "false,false,yes", "true,false,yes",
+            "false,true,no", "true,true,no"})
+    void shouldRespectHeaderPreferences_whenPrintingOrFaxing(boolean fax, String showHin, String showClinicFax,
+                                                            @TempDir Path tempDir) throws Exception {
+        stubStoredSignature();
+        stubRecordDemographic();
+        stubPrescriberClinic();
+        stubActiveFaxConfig();
+        MockHttpServletRequest request = fax ? createFaxRequest() : createPreviewRequest();
+        request.setServletPath("/carlosrx/createcustomedpdf");
+        request.setParameter("rxPageSize", fax ? "PageSize.A6" : "PageSize.HALFLETTER");
+        request.setParameter("previewSignatureId", String.valueOf(SIGNATURE_ID));
+        request.setParameter("previewCommentHash", RxSourceVersionValidator.commentDigest(null));
+        request.setParameter("previewMedication", RxPrescriptionData.getFullOutLine(RECORD_DRUG_LINE));
+        request.setParameter("patientHIN", fax ? "9999999999" : "1234567890");
+        if (!fax) request.setParameter("clinicFax", "905-555-0009");
+
+        CarlosProperties props = CarlosProperties.getInstance();
+        String oldHin = props.getProperty("showRxHin");
+        String oldFax = props.getProperty("RXFAX");
+        try {
+            restoreProperty("showRxHin", showHin);
+            props.setProperty("RXFAX", showClinicFax);
+            if (fax) {
+                HttpServletRequest bound = new FrmCustomedPDFServlet().bindFaxContentToRecord(request);
+                assertThat(bound.getParameter("patientHIN")).isEqualTo("1234567890");
+                assertThat(bound.getParameter("clinicFax")).isEqualTo("905-555-0009");
+            }
+            byte[] bytes = renderPrescription(request, providerSession("999998", "Ann", "Prescriber"), fax, tempDir);
+            try (PDDocument pdf = Loader.loadPDF(bytes)) {
+                String text = new PDFTextStripper().getText(pdf);
+                assertThat(text).contains(fax ? "Real Patient" : "Test Patient")
+                        .doesNotContain("9999999999", "4165553434");
+                assertThat(text.contains("1234567890")).isEqualTo(!"false".equals(showHin));
+                assertThat(text.contains("905-555-0009")).isEqualTo("yes".equals(showClinicFax));
+            }
+        } finally {
+            restoreProperty("showRxHin", oldHin);
+            restoreProperty("RXFAX", oldFax);
+        }
     }
 
     @Test
@@ -3071,15 +3163,114 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    private static LoggedInInfo providerSession(String number, String firstName, String lastName) {
+        Provider provider = new Provider();
+        provider.setProviderNo(number);
+        provider.setFirstName(firstName);
+        provider.setLastName(lastName);
+        LoggedInInfo caller = new LoggedInInfo();
+        caller.setLoggedInProvider(provider);
+        return caller;
+    }
+
     @ParameterizedTest
-    @ValueSource(strings = {"another script", "date", "count", "first print"})
+    @CsvSource({"false, 2026-01-02", "true, 2026-01-02", "false, ''", "true, ''"})
+    void shouldAttributeReprintToCallerAndKeepOriginalSigner_whenCoveringAnotherProvider(
+            boolean fax, String originalDate, @TempDir Path tempDir) throws Exception {
+        MockHttpServletRequest request = fax ? createFaxRequest() : createPreviewRequest();
+        request.setServletPath("/carlosrx/createcustomedpdf");
+        request.setParameter("rxPageSize", fax ? "PageSize.A6" : "PageSize.HALFLETTER");
+        request.setPreferredLocales(List.of(java.util.Locale.ENGLISH));
+        stubStoredSignature();
+        stubRecordDemographic();
+        stubPrescriberClinic();
+        stubActiveFaxConfig();
+        Prescription record = prescriptionDao.find(SCRIPT_ID);
+        record.setDatePrinted(originalDate.isEmpty() ? null : java.sql.Date.valueOf(originalDate));
+        record.setDatesReprinted("2026-02-03 10:00:00;111111");
+        startReprint(request, DEMOGRAPHIC_NO);
+        request.setParameter("previewCommentHash", RxSourceVersionValidator.commentDigest(record.getComments()));
+        request.setParameter("previewSignatureId", String.valueOf(record.getDigitalSignatureId()));
+        request.setParameter("previewMedication", RxPrescriptionData.getFullOutLine(RECORD_DRUG_LINE));
+        request.setParameter("rxReprint", "true");
+        request.setParameter("origPrintDate", originalDate);
+        request.setParameter("numPrints", "2");
+        request.setParameter("sigDoctorName", "Ann Prescriber");
+        LoggedInInfo caller = providerSession("111111", "Clare", "Covering");
+        try (PDDocument pdf = Loader.loadPDF(renderPrescription(request, caller, fax, tempDir))) {
+            String text = new PDFTextStripper().getText(pdf);
+            assertThat(StringUtils.normalizeSpace(text))
+                    .contains("Reprint by Clare Covering", "Times Printed: 2",
+                            "Originally Printed: " + (originalDate.isEmpty() ? "Unknown" : originalDate))
+                    .doesNotContain("Reprint by Ann Prescriber");
+            assertThat(StringUtils.countMatches(text, "Ann Prescriber")).isGreaterThanOrEqualTo(2);
+            assertSignatureClear(pdf, 1, 4);
+        }
+    }
+
+    private byte[] renderPrescription(MockHttpServletRequest request, LoggedInInfo caller, boolean fax,
+                                      Path tempDir) throws Exception {
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        String previousDocumentDir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
+        String previousFaxDir = CarlosProperties.getInstance().getProperty("fax_file_location");
+        try {
+            CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", tempDir.toString());
+            Path faxDir = Files.createDirectory(tempDir.resolve("fax"));
+            CarlosProperties.getInstance().setProperty("fax_file_location", faxDir.toString());
+            FrmCustomedPDFServlet servlet = new FrmCustomedPDFServlet();
+            servlet.init(new MockServletConfig(new MockServletContext()));
+            serviceAs(servlet, request, response, caller);
+
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+            if (fax) assertThat(response.getContentAsString()).contains("fax-success");
+            return fax ? Files.readAllBytes(faxDir.resolve("prescription_rx-123.pdf")) : response.getContentAsByteArray();
+        } finally {
+            restoreProperty("DOCUMENT_DIR", previousDocumentDir);
+            restoreProperty("fax_file_location", previousFaxDir);
+        }
+    }
+
+    @Test
+    void shouldReportPrintFailure_whenReprintActorIsMissing() throws Exception {
+        MockHttpServletRequest request = createPreviewRequest();
+        request.setParameter("rxReprint", "true");
+        request.setParameter("origPrintDate", "2026-01-02");
+        request.setParameter("numPrints", "2");
+        stubStoredSignature();
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        serviceAs(new FrmCustomedPDFServlet(), request, response, providerSession("111111", null, null));
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+        assertThat(response.getContentAsString()).contains("error occurred generating the PDF");
+    }
+
+    @Test
+    void shouldRefuseReprintFax_whenCallerHasNoDisplayName() throws Exception {
+        MockHttpServletRequest request = createFaxRequest();
+        stubStoredSignature();
+        stubRecordDemographic();
+        Prescription record = prescriptionDao.find(SCRIPT_ID);
+        record.setDatePrinted(java.sql.Date.valueOf("2026-01-02"));
+        startReprint(request, DEMOGRAPHIC_NO);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        serviceAs(new FrmCustomedPDFServlet(), request, response, providerSession("111111", "", ""));
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+        assertThat(response.getContentAsString()).contains("fax-failure");
+        verifyFaxWasNotQueued();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"another script", "date", "date added", "date removed", "date omitted", "count", "first print"})
     void shouldRequireFreshCarlosRxReview_whenTheReprintFooterChanges(String change) throws Exception {
         MockHttpServletRequest request = createFaxRequest();
         request.setServletPath("/carlosrx/createcustomedpdf");
         stubStoredSignature();
         stubRecordDemographic();
         Prescription record = prescriptionDao.find(SCRIPT_ID);
-        Date printed = new GregorianCalendar(2026, 0, 2).getTime();
+        Date printed = "date added".equals(change) || "date omitted".equals(change)
+                ? null : new GregorianCalendar(2026, 0, 2).getTime();
+        String reviewedDate = java.util.Objects.toString(printed, "");
         record.setDatePrinted(printed);
         record.setDatesReprinted("2026-02-03");
         startReprint(request, DEMOGRAPHIC_NO, SCRIPT_ID);
@@ -3087,17 +3278,19 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         request.setParameter("previewSignatureId", String.valueOf(record.getDigitalSignatureId()));
         request.setParameter("previewMedication", RxPrescriptionData.getFullOutLine(RECORD_DRUG_LINE));
         request.setParameter("rxReprint", "true");
-        request.setParameter("origPrintDate", String.valueOf(printed));
+        request.setParameter("origPrintDate", reviewedDate);
         request.setParameter("numPrints", "2");
         FrmCustomedPDFServlet servlet = new FrmCustomedPDFServlet();
         HttpServletRequest reviewed = servlet.bindFaxContentToRecord(request);
         assertThat(reviewed.getParameter("rxReprint")).isEqualTo("true");
-        assertThat(reviewed.getParameter("origPrintDate")).isEqualTo(String.valueOf(printed));
+        assertThat(reviewed.getParameter("origPrintDate")).isEqualTo(reviewedDate);
         assertThat(reviewed.getParameter("numPrints")).isEqualTo("2");
 
         switch (change) {
             case "another script" -> startReprint(request, DEMOGRAPHIC_NO, SCRIPT_ID + 1);
-            case "date" -> record.setDatePrinted(new GregorianCalendar(2026, 0, 3).getTime());
+            case "date", "date added" -> record.setDatePrinted(new GregorianCalendar(2026, 0, 3).getTime());
+            case "date removed" -> record.setDatePrinted(null);
+            case "date omitted" -> request.removeParameter("origPrintDate");
             case "count" -> record.setDatesReprinted(null);
             case "first print" -> {
                 request.removeParameter("rxReprint");

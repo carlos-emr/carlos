@@ -216,6 +216,7 @@ class RxDeleteAllergy2ActionUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("action", "activate");
         openRxForPatient();
         var nkda = new Allergy();
+        nkda.setDemographicNo(123);
         nkda.setId(87);
         nkda.setTypeCode(0);
         nkda.setDescription("No Known Drug Allergies");
@@ -234,6 +235,8 @@ class RxDeleteAllergy2ActionUnitTest extends CarlosUnitTestBase {
     void shouldRequireAccessToPrimary_beforeReadingMergedAllergies() throws Exception {
         var merges = mock(DemographicMergeResolver.class);
         when(merges.findHead(123)).thenReturn(456);
+        when(merges.findHead(456)).thenReturn(456);
+        when(merges.getTail(456)).thenReturn(new java.util.ArrayList<>(java.util.List.of("123")));
         registerMock(DemographicMergeResolver.class, merges);
         var patients = mock(DemographicDao.class);
         when(patients.findForUpdate(456)).thenReturn(new Demographic());
@@ -257,6 +260,8 @@ class RxDeleteAllergy2ActionUnitTest extends CarlosUnitTestBase {
     void shouldLockPrimaryAndCheckMergedList_beforeReactivatingLinkedNkda(boolean conflict) throws Exception {
         var merges = mock(DemographicMergeResolver.class);
         when(merges.findHead(123)).thenReturn(456);
+        when(merges.findHead(456)).thenReturn(456);
+        when(merges.getTail(456)).thenReturn(new java.util.ArrayList<>(java.util.List.of("123")));
         registerMock(DemographicMergeResolver.class, merges);
         var patients = mock(DemographicDao.class);
         when(patients.findForUpdate(456)).thenReturn(new Demographic());

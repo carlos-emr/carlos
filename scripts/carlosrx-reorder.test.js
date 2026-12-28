@@ -56,6 +56,7 @@ test('manual reordering uses neighboring rows in the filtered position order', (
     assert.match(list, /prescriptDrugs = RxPatientData\.getMedicationProfile\([\s\S]+?for \(int x = 0; x < prescriptDrugs\.size\(\)/);
     assert.match(list, /moveDrug\('down',.*prescriptDrugs\.get\(x\+1\)\.getId\(\)/);
     assert.match(list, /moveDrug\('up',.*prescriptDrugs\.get\(x-1\)\.getId\(\)/);
+    assert.match(read('WEB-INF/jsp/rx/ListDrugs.jsp'), /:has\(\.sortarrow\[sortdir\]\) \.rx-reorder img \{ display: none/);
     assert.match(read('carlosrx/workspace.css'), /:has\(\.sortarrow\[sortdir\]\) \.rx-reorder button \{ display: none/);
 });
 
@@ -183,10 +184,10 @@ test('a failed profile insertion clears partial results even on HTTP success and
 test('Hide from CPP reloads the Long Term row version even without a concurrent view change', async () => {
     const cpp = require('../src/main/webapp/carlosrx/js/rx-hide-cpp.js');
     const script = list.slice(list.lastIndexOf('(function() {', list.indexOf('RxHideCpp.save(')), list.indexOf('</script>', list.indexOf('RxHideCpp.save(')));
-    for (const view of ['same', 'replaced']) {
+    for (const view of ['same', 'replaced', 'archived']) {
         let version = 1, checkbox, longTerm, posted;
         function render() {
-            longTerm = {checked: true, dataset: {version: String(version)}};
+            longTerm = view === 'archived' ? null : {checked: true, dataset: {version: String(version)}};
             checkbox = {checked: true, closest: () => ({querySelector: () => longTerm}),
                 addEventListener(name, listener) { this[name] = listener; }};
             vm.runInNewContext(script, state);
@@ -199,13 +200,18 @@ test('Hide from CPP reloads the Long Term row version even without a concurrent 
         };
         render();
         checkbox.change();
-        assert.equal(longTerm.disabled, true);
+        if (longTerm) assert.equal(longTerm.disabled, true);
         if (view === 'replaced') {
             render();
             assert.equal(checkbox.disabled, true);
             assert.equal(longTerm.disabled, true);
         }
         await new Promise(resolve => setImmediate(resolve));
+        if (view === 'archived') {
+            assert.equal(version, 2);
+            assert.ok(!checkbox.disabled);
+            continue;
+        }
         assert.ok(!longTerm.disabled);
         vm.runInNewContext(page.slice(page.indexOf('function changeLt('), page.indexOf('function checkboxRevertStatus(')), state);
         state.changeLt(longTerm, '12');

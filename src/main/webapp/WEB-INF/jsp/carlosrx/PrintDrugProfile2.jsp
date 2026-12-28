@@ -39,6 +39,7 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
+<%@ page import="io.github.carlos_emr.carlos.prescript.data.MedicationTimeline" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.UniqueMedicationList" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess" %>
@@ -95,6 +96,9 @@
     DrugDao drugDao = SpringUtils.getBean(DrugDao.class);
     PartialDateDao partialDates = SpringUtils.getBean(PartialDateDao.class);
     java.util.List<Drug> drugs = drugDao.findByDemographicIdOrderByDate(bean.getDemographicNo(), showAll ? null : Boolean.FALSE);
+    drugs = io.github.carlos_emr.carlos.prescript.data.RxMedicationReview.complete(
+            io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request),
+            bean.getDemographicNo(), drugs, chart -> drugDao.findByDemographicIdOrderByDate(chart, showAll ? null : Boolean.FALSE));
 %>
 
 <!DOCTYPE html>
@@ -133,6 +137,14 @@
                                     &nbsp; <fmt:message key="RxPreview.msgDOB"/> <fmt:formatDate value="${profilePatient.DOB}" pattern="yyyy-MM-dd"/>
                                 </c:if>
                             </th></tr>
+                            <tr><th colspan="4">
+                                <fmt:message key="encounter.NavBar.Medications"/> ·
+                                <% if (showAll) { %><fmt:message key="SearchDrug.msgShowAll"/>
+                                <% } else { %><fmt:message key="SearchDrug.msgShowCurrent"/><% } %>
+                                <% if (!idFilter.isEmpty()) { %>
+                                    · <fmt:message key="carlosrx.print.selected"/>
+                                <% } %>
+                            </th></tr>
                         </thead>
                         <tbody>
                             <tr><td colspan="4" class="rx-summary">
@@ -163,8 +175,13 @@
                                 <th scope="col"><fmt:message key="dms.documentList.msgStatus"/></th>
                             </tr>
                             <% boolean any = false;
+                               boolean omittedSelection = false;
                                for (Drug drug : drugs) {
                                    if (!idFilter.isEmpty() && !idFilter.contains(drug.getId())) continue;
+                                   if (MedicationTimeline.isVoidedOrder(drug)) {
+                                       omittedSelection = !idFilter.isEmpty();
+                                       continue;
+                                   }
                                    any = true;
                                    String precision = partialDates.getFormat(PartialDate.DRUGS, drug.getId(), PartialDate.DRUGS_STARTDATE);
                                    boolean partial = UniqueMedicationList.partialDate(precision);
@@ -205,6 +222,8 @@
                                     <% if (statusDate != null) { %><fmt:formatDate value="<%= statusDate %>" pattern="yyyy-MM-dd"/><% } %>
                                 </td>
                             </tr>
+                            <% } if (omittedSelection) { %>
+                            <tr><td colspan="4" class="rx-summary" role="alert"><fmt:message key="carlosrx.print.omittedSelection"/></td></tr>
                             <% } if (!any) { %>
                             <tr><td colspan="4"><fmt:message key="carlosrx.print.noDrugs"/></td></tr>
                             <% } %>
@@ -217,9 +236,7 @@
                     <a href="${pageContext.request.contextPath}/carlosrx/ViewPrintDrugProfile2?show=current&amp;demographicNo=<%= bean.getDemographicNo() %><%= selectedIds %>" <%= showAll ? "" : "aria-current='page'" %>><fmt:message key="SearchDrug.msgShowCurrent"/></a>
                     <a href="${pageContext.request.contextPath}/carlosrx/ViewPrintDrugProfile2?show=all&amp;demographicNo=<%= bean.getDemographicNo() %><%= selectedIds %>" <%= showAll ? "aria-current='page'" : "" %>><fmt:message key="SearchDrug.msgShowAll"/></a>
                 </div>
-                <% if (!idFilter.isEmpty()) { %>
-                    <p><fmt:message key="carlosrx.print.selected"/></p>
-                <% } else if (!showAll) { %>
+                <% if (idFilter.isEmpty() && !showAll) { %>
                     <p><fmt:message key="carlosrx.print.doses"/></p>
                 <% } %>
                 <button type="button" class="primary" onclick="window.print()"><fmt:message key="ViewScript.msgPrint"/></button>

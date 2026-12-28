@@ -92,6 +92,36 @@ class RxPrescriptionPatientIsolationUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldKeepEachScriptLineOnceInHistoryAndReprint_whenLongTermStatusChangesTwice() {
+        DrugDao dao = mock(DrugDao.class);
+        registerMock(DrugDao.class, dao);
+        var script = new Prescription();
+        script.setDemographicId(1001);
+        var original = medication(1, 1001, "First medication");
+        var other = medication(2, 1001, "Second medication");
+        var enabled = medication(3, 1001, "First medication");
+        var replacement = medication(4, 1001, "First medication");
+        for (Drug drug : List.of(original, other, enabled, replacement)) {
+            drug.setScriptNo(77);
+            drug.setSpecial("Take once daily");
+        }
+        enabled.setLongTerm(true);
+        original.archive(Drug.ARCHIVED_REASON_LT_ENABLED, java.sql.Date.valueOf("2026-01-02"));
+        enabled.archive(Drug.ARCHIVED_REASON_LT_DISABLED, java.sql.Date.valueOf("2026-01-03"));
+        other.archive(Drug.NO_LONGER_NECESSARY, java.sql.Date.valueOf("2026-01-04"));
+        var pairs = List.of(new Object[]{replacement, script}, new Object[]{enabled, script},
+                new Object[]{other, script}, new Object[]{original, script});
+        when(dao.findDrugsAndPrescriptions(1001)).thenReturn(pairs);
+        when(dao.findDrugsAndPrescriptionsByScriptNumber(77, 1001)).thenReturn(pairs);
+
+        var data = new RxPrescriptionData();
+        assertThat(data.getPrescriptionScriptsByPatient(1001))
+                .extracting(RxPrescriptionData.Prescription::getDrugId).containsExactly(4, 2);
+        assertThat(data.getPrescriptionsByScriptNo(77, 1001))
+                .extracting(RxPrescriptionData.Prescription::getDrugId).containsExactly(4, 2);
+    }
+
+    @Test
     void shouldKeepReprintGroupsIntact_whenManualPositionsInterleaveScripts() {
         DrugDao dao = mock(DrugDao.class);
         registerMock(DrugDao.class, dao);

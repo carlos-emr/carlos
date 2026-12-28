@@ -364,6 +364,40 @@ class RxWriteScript2ActionWriteIsolationUnitTest extends CarlosUnitTestBase {
         logActionMock.verifyNoInteractions();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"saveOnly", "saveAndPrint", "revisionOnly", "legacy"})
+    void shouldRejectEntireSave_whenAnotherWindowRemovedARenderedCard(String mode) throws Exception {
+        bean.clearStash();
+        var retained = draft(1, "first");
+        var removed = draft(2, "second");
+        bean.getStashList().add(retained);
+        bean.getStashList().add(removed);
+        request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
+        request.addHeader("Accept", "application/json");
+        request.setParameter("drugName_1", "first edited");
+        if (!"revisionOnly".equals(mode)) request.setParameter("drugName_2", "second");
+        submitDraftRevision("1");
+        submitDraftRevision("2");
+        if ("saveOnly".equals(mode)) request.setParameter("clearSaved", "true");
+
+        // A close in a second window does not change the surviving card's revision.
+        bean.removeStashItem(1);
+        action = spy(action);
+        doReturn("9001").when(action).persistStash(mockLoggedInInfo, bean);
+        if ("legacy".equals(mode)) {
+            assertThat(action.validateRenderedStash(bean)).isFalse();
+        } else {
+            assertThat(action.updateSaveAllDrugs()).isEqualTo(RxWriteScript2Action.NONE);
+        }
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getContentAsString()).contains("STALE_RX_STASH");
+        assertThat(bean.getStashList()).containsExactly(retained);
+        assertThat(retained.getBrandName()).isEqualTo("first");
+        verify(action, never()).persistStash(any(), any());
+        verifyNoInteractions(mockRxManager, mockSignatureStampService);
+    }
+
     @Test
     @DisplayName("an acknowledged close is compatible with saving every remaining card")
     void shouldSaveRemainingCards_whenClosedCardWasAlreadyRemoved() throws Exception {

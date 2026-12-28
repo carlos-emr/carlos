@@ -16,7 +16,7 @@ import java.io.IOException;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
-import java.util.function.IntFunction;
+import java.util.function.BiFunction;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -82,7 +82,7 @@ public final class RxInteractionWarnings2Action extends ActionSupport {
     private final transient SecurityInfoManager securityInfoManager;
     private final transient RxInteractionWarningLevelResolver levelResolver;
     private final transient RxInteractionWarningService warningService;
-    private final transient IntFunction<Collection<CurrentDrug>> currentMedications;
+    private final transient BiFunction<LoggedInInfo, Integer, Collection<CurrentDrug>> currentMedications;
 
     /**
      * Struts creates the action through this constructor.
@@ -104,7 +104,7 @@ public final class RxInteractionWarnings2Action extends ActionSupport {
     RxInteractionWarnings2Action(SecurityInfoManager securityInfoManager,
                                  RxInteractionWarningLevelResolver levelResolver,
                                  RxInteractionWarningService warningService,
-                                 IntFunction<Collection<CurrentDrug>> currentMedications) {
+                                 BiFunction<LoggedInInfo, Integer, Collection<CurrentDrug>> currentMedications) {
         this.securityInfoManager = securityInfoManager;
         this.levelResolver = levelResolver;
         this.warningService = warningService;
@@ -117,8 +117,8 @@ public final class RxInteractionWarnings2Action extends ActionSupport {
      * long-term row and any row whose end date has not passed, so a drug discontinued minutes ago
      * would go on warning.
      */
-    private static Collection<CurrentDrug> activeMedications(int demographicNo) {
-        return Arrays.stream(new RxPrescriptionData().getActivePrescriptionsByPatient(demographicNo))
+    private static Collection<CurrentDrug> activeMedications(LoggedInInfo caller, int demographicNo) {
+        return Arrays.stream(new RxPrescriptionData().getActivePrescriptionsForReview(caller, demographicNo))
                 .filter(rx -> !rx.isCustomNote())
                 .map(rx -> new CurrentDrug(rx.getAtcCode(), rx.getPrescribingName()))
                 .toList();
@@ -164,7 +164,7 @@ public final class RxInteractionWarnings2Action extends ActionSupport {
         try {
             setting = levelResolver.resolveWithSource(loggedInInfo, demographicNo);
             Collection<CurrentDrug> current = staged.isEmpty() || setting.level() == RxInteractionWarningLevelResolver.NONE
-                    ? List.of() : currentMedications.apply(demographicNo);
+                    ? List.of() : currentMedications.apply(loggedInInfo, demographicNo);
             result = warningService.check(setting.level(), staged, current);
         } catch (RuntimeException e) {
             // Reading the level or the current medications failed: the check did not run.

@@ -18,12 +18,16 @@
         let timedOut = null;
         let retryDraft = null;
         let changeVersion = 0;
+        let blurVersion = 0;
         let pendingChanges = 0;
         let cancelWait = null;
 
         // Another chart window may change the medication or allergy list.
         // Do not resume a pending submission when the prescriber returns.
         form.ownerDocument.defaultView?.addEventListener('blur', () => {
+            // The legacy editor can still be clearing unstaged renewals after the
+            // check observer has stopped. Its callback must revalidate the review.
+            blurVersion++;
             if (!cancelWait && !timedOut) return;
             cancelWait?.();
             timedOut?.observer.disconnect();
@@ -106,7 +110,7 @@
 
         function results() {
             const nodes = form.querySelectorAll('[data-check-status]');
-            return JSON.stringify([visibleInteractions(), Array.from(nodes, node => [
+            return JSON.stringify([blurVersion, visibleInteractions(), Array.from(nodes, node => [
                 node.dataset.checkStatus, node.dataset.interactionLevel,
                 node.dataset.hasWarnings, node.dataset.hasUnchecked, node.textContent
             ])]);

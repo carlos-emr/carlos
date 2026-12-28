@@ -1,0 +1,32 @@
+<%--
+    Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later
+--%>
+    // An in-place custom rename keeps the draft revision. Bind the examples to the
+    // accepted product as well, without invalidating them on unrelated dose edits.
+    function rxHistorySelection(randomId) {
+        const field = document.getElementById('draftRevision_' + randomId);
+        const name = document.getElementById('drugName_' + randomId);
+        const card = document.getElementById('set_' + randomId);
+        const revision = field?.value;
+        const product = name?.value;
+        function current() {
+            return revision && field.isConnected && field.value === revision && name?.isConnected
+                && !name.disabled && name.value === product && name.getAttribute('aria-invalid') !== 'true'
+                && !card?._rxCalculationConflict && !card?._rxPendingPropertyEdits?.[name.id]
+                && (name.dataset.customNote === undefined || (name._rxAcceptedName ?? name.defaultValue) === product);
+        }
+        if (!current()) return null;
+        return {
+            revision,
+            guard(frame) {
+                frame.onload = () => {
+                    frame.contentDocument?.addEventListener('click', event => {
+                        if (current()) return;
+                        event.stopImmediatePropagation();
+                        mb.hide();
+                        reportRefusedRequest({status: 409});
+                    }, true);
+                };
+            }
+        };
+    }

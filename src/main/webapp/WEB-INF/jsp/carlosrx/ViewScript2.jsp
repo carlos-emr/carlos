@@ -617,8 +617,17 @@
                             stopFaxResultWait();
                             markFaxSubmissionUncertain(capturedPasteText);
                         }, 120000);
-                        faxPostStarted = true;
-                        previewForm.submit();
+                        // Only the fax POST needs the outgoing account. Half Letter prints the
+                        // clinic's callback number from this same form, even after a cancelled fax.
+                        const faxLine = previewForm.elements.clinicFax;
+                        const callback = faxLine?.value;
+                        if (faxLine) faxLine.value = document.getElementById('faxNumber').value;
+                        try {
+                            faxPostStarted = true;
+                            previewForm.submit();
+                        } finally {
+                            if (faxLine) faxLine.value = callback;
+                        }
                     }).catch(function (e) {
                         if (pendingFaxCancellation === cancelDeferred) pendingFaxCancellation = null;
                         if (cancelled) return;
@@ -1047,6 +1056,7 @@
             // from. Reading the permission from the persisted row and the signature from the session
             // stash would let a stash holding a different script decide whether Fax lights up.
             boolean canWriteScript = false;
+            boolean hasVoidedOrder = java.util.Arrays.stream(bean.getStash()).anyMatch(line -> line.isVoidedOrder());
             boolean canFaxScript = false;
             boolean faxTargetSigned = false;
             try {
@@ -1063,7 +1073,7 @@
                                         "_rx", "w", String.valueOf(faxTarget.getDemographicId()))
                                 && faxSecurityManager.hasPrivilege(faxLoggedInInfo,
                                         "_demographic", "r", String.valueOf(faxTarget.getDemographicId()));
-                        canFaxScript = canWriteScript && faxSecurityManager.hasPrivilege(faxLoggedInInfo, "_fax", "w", null);
+                        canFaxScript = canWriteScript && !hasVoidedOrder && faxSecurityManager.hasPrivilege(faxLoggedInInfo, "_fax", "w", null);
                         faxTargetSigned = faxTarget.getDigitalSignatureId() != null;
                     }
                 }
@@ -1357,7 +1367,6 @@
                 }
                 var previousUnloadHandler = window.onbeforeunload;
                 window.onbeforeunload = null;
-                frames['preview'].document.getElementById('finalFax').value = faxNumber.options[faxNumber.selectedIndex].value;
                 // A signature-pad request id identifies a signature capture, not a fax attempt.
                 // Reusing it made a second click collide with the first attempt's clinical PDF.
                 // Give every fax submission a fresh path-safe identifier instead.
@@ -1555,10 +1564,15 @@ function setDigitalSignatureToRx(digitalSignatureId, scriptId) {
                 addLine('', [json.city, json.province, json.postalCode], ', ');
                 addLine('Tel: ', [json.phone1, json.phone2], ' ');
                 addLine('Fax: ', [json.fax], '');
-                addLine('Email: ', [json.email], '');
-                addLine('Note: ', [json.notes], '');
                 if (json.name && lines.length) lines[0] = '<strong>' + lines[0] + '</strong>';
                 var text = lines.join('<br>');
+                // The fax PDF uses the pharmacy's contact block without directory email or notes.
+                lines = [];
+                addLine('Email: ', [json.email], '');
+                addLine('Note: ', [json.notes], '');
+                if (lines.length) {
+                    text += '<span class="rx-paper-only">' + (text ? '<br>' : '') + lines.join('<br>') + '</span>';
+                }
 
                 text += "<input type='hidden' name='pharmacyInfo' value='" + pharmacyText(id) + "' />";
                 pharmacyPreviewHtml = text;
@@ -1603,7 +1617,7 @@ function setDigitalSignatureToRx(digitalSignatureId, scriptId) {
         <main class="rx-workspace" id="bodyView">
             <section class="rx-stage">
                 <% if (previewAvailable) { %>
-                    <% if (props.isRxFaxEnabled() && !props.getProperty("DEFAULT_FAX_COVERPAGE_COMMENT", "").isBlank()) { %>
+                    <% if (props.isRxFaxEnabled()) { %>
                         <div class="rx-switch">
                             <button type="button" id="onPaper" aria-pressed="true"><fmt:message key="carlosrx.print.paper"/></button>
                             <button type="button" id="asFax" aria-pressed="false"><fmt:message key="carlosrx.print.asFax"/></button>
@@ -1645,6 +1659,7 @@ function setDigitalSignatureToRx(digitalSignatureId, scriptId) {
                 </button>
                 <output id="printNotice" hidden><fmt:message key="carlosrx.print.dialogOpened"/></output>
                 <p id="paperOverflow" role="alert" hidden><fmt:message key="carlosrx.print.paperOverflow"/></p>
+                <p id="qrUnavailable" role="alert" hidden><fmt:message key="carlosrx.print.qrUnavailable"/></p>
                 <output id="rxPreviewLoading" <%= previewAvailable ? "" : "hidden" %>><fmt:message key="oscarRx.previewLoading"/></output>
                 <p id="faxCancelledBeforeSend" role="alert" hidden><fmt:message key="ViewScript.faxCancelledBeforeSend"/></p>
                 <p id="faxPreviewChanged" role="alert" hidden><fmt:message key="ViewScript.msgFaxPreviewChanged"/></p>
@@ -1656,7 +1671,8 @@ function setDigitalSignatureToRx(digitalSignatureId, scriptId) {
                     <% } %>
                 </button>
                 <% if (previewAvailable) { %>
-                    <% if (!canFaxScript) { %><p class="warning-note"><fmt:message key="carlosrx.print.noRights"/></p>
+                    <% if (hasVoidedOrder) { %><p role="alert" class="warning-note"><fmt:message key="carlosrx.print.voidedFax"/></p>
+                    <% } else if (!canFaxScript) { %><p class="warning-note"><fmt:message key="carlosrx.print.noRights"/></p>
                     <% } else if (!hasFaxSenderAccount) { %><p class="warning-note"><fmt:message key="carlosrx.print.noSender"/></p>
                     <% } else if (pharmacy == null) { %><p class="warning-note"><fmt:message key="carlosrx.print.noPharmacy"/></p>
                     <% } else if (!hasPharmacyFax) { %><p class="warning-note"><fmt:message key="ViewScript.msgFaxWarning"/></p>

@@ -68,6 +68,7 @@ public class PrescriptionQrCodeUIBeanUnitTest extends CarlosUnitTestBase {
     private final Demographic demographic = new Demographic();
     private final Prescription prescription = new Prescription();
     private final List<Drug> drugs = List.of(new Drug());
+    private DrugDao drugDao;
     private DefaultHapiContext hapiContext;
 
     @BeforeEach
@@ -84,7 +85,7 @@ public class PrescriptionQrCodeUIBeanUnitTest extends CarlosUnitTestBase {
         demographic.setDemographicNo(1);
         demographic.setPhone("416-555-0100");
         PrescriptionDao prescriptionDao = createAndRegisterMock(PrescriptionDao.class);
-        DrugDao drugDao = createAndRegisterMock(DrugDao.class);
+        drugDao = createAndRegisterMock(DrugDao.class);
         // The utility caches static DAOs; restore the previous values after each test.
         for (String name : List.of("clinicDAO", "providerDao", "demographicDao", "prescriptionDao", "drugDao")) {
             Field field = PrescriptionQrCodeUIBean.class.getDeclaredField(name);
@@ -118,6 +119,35 @@ public class PrescriptionQrCodeUIBeanUnitTest extends CarlosUnitTestBase {
         message.setParser(hapiContext.getPipeParser());
         message.initQuickstart("OMP", "O09", "P");
         return message;
+    }
+
+    @Test
+    void shouldEncodeEachScriptLineOnce_whenLongTermStatusChanges() throws Exception {
+        var original = new Drug();
+        var replacement = new Drug();
+        var other = new Drug();
+        original.setId(1);
+        replacement.setId(2);
+        other.setId(3);
+        for (var drug : List.of(original, replacement, other)) drug.setSpecial("Take once daily");
+        original.archive(Drug.ARCHIVED_REASON_LT_ENABLED, new Date(1000));
+        replacement.setLongTerm(true);
+        other.archive(Drug.NO_LONGER_NECESSARY, new Date(2000));
+        when(drugDao.findByPrescriptionId(PRESCRIPTION_ID)).thenReturn(List.of(original, other, replacement));
+
+        OMP_O09 message = syntheticMessage();
+        CarlosProperties properties = mock(CarlosProperties.class);
+        when(properties.getProperty("QR_CODE_IMAGE_SCALE_FACTOR")).thenReturn("2");
+        when(properties.getProperty("QR_CODE_ERROR_CORRECTION_LEVEL")).thenReturn("M");
+        try (var builder = mockStatic(OmpO09Builder.class);
+             var configuration = mockStatic(CarlosProperties.class)) {
+            builder.when(() -> OmpO09Builder.makeOmpO09(any(), any(), any(), any(), anyList(), org.mockito.ArgumentMatchers.anyMap()))
+                    .thenReturn(message);
+            configuration.when(CarlosProperties::getInstance).thenReturn(properties);
+            assertThat(PrescriptionQrCodeUIBean.getPrescriptionHl7QrCodeImage(PRESCRIPTION_ID)).isNotEmpty();
+            builder.verify(() -> OmpO09Builder.makeOmpO09(clinic, provider, demographic, prescription,
+                    List.of(other, replacement), Map.of("hPhoneExt", "22")));
+        }
     }
 
     @Test

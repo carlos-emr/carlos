@@ -269,6 +269,24 @@ public class DrugDaoIntegrationTest extends CarlosTestBase {
                 .extracting(PartialDate::getFormat).containsExactly(PartialDate.YEARONLY, null);
     }
 
+    @Test
+    void shouldKeepTheRenewalSourceVersion_whenOnlyCppVisibilityChanges() {
+        Drug source = createAndPersist(DEMO_NO, "Synthetic product", "", false);
+        entityManager.flush();
+        entityManager.clear();
+        Drug profile = drugDao.find(source.getId());
+        Long stagedVersion = profile.getRowVersion();
+        entityManager.detach(profile);
+        profile.setHideFromCpp(true);
+        drugDao.merge(profile);
+        entityManager.flush();
+        entityManager.clear();
+
+        Drug stored = drugDao.find(source.getId());
+        assertThat(stored.getHideFromCpp()).isTrue();
+        assertThat(stored.getRowVersion()).isEqualTo(stagedVersion);
+    }
+
     private Drug createDrug(int demoNo, String brandName, String atc, boolean archived) {
         Drug drug = new Drug();
         drug.setDemographicId(demoNo);

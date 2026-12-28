@@ -643,14 +643,19 @@ public class MeasurementGraphAction22Action extends ActionSupport {
 
     private MeasurementChart chartMeds(Integer demographicNo, String chartTitle, String[] drugs) {
         String version = request.getParameter("timeline");
-        return MeasurementChart.lines(chartTitle, "Days", "MEDS", new SeriesCollection())
-                .withMedications(version == null ? getDrugDataSet(demographicNo, drugs)
-                        : timelineData(demographicNo, drugs, version));
+        var chart = MeasurementChart.lines(chartTitle, "Days", "MEDS", new SeriesCollection());
+        if (version == null) return chart.withMedications(getDrugDataSet(demographicNo, drugs));
+        // The picker passes the exact checked set. No query values means the user cleared the graph.
+        var timeline = MedicationTimeline.load(LoggedInInfo.getLoggedInInfoFromSession(request),
+                demographicNo, drugs == null ? new String[0] : drugs);
+        return chart.withMedications(timelineData(timeline, version));
     }
 
     static List<Map<String, Object>> timelineData(int demographicNo, String[] drugs, String version) {
-        // The picker passes the exact checked set. No query values means the user cleared the graph.
-        var timeline = MedicationTimeline.load(demographicNo, drugs == null ? new String[0] : drugs);
+        return timelineData(MedicationTimeline.load(demographicNo, drugs == null ? new String[0] : drugs), version);
+    }
+
+    private static List<Map<String, Object>> timelineData(MedicationTimeline timeline, String version) {
         if (!timeline.version().equals(version)) {
             throw new IllegalArgumentException("The medication timeline changed. Reload the profile.");
         }

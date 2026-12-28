@@ -129,9 +129,10 @@ public class RxPatientData {
         boolean active = "active".equals(status);
         boolean grouped = "true".equals(term) || "acute".equals(term)
                 || "internal".equals(location) || "external".equals(location);
-        var rows = new ArrayList<>(showAll || inactive || grouped
-                ? manager.getPrescriptions(loggedInInfo, demographicNo, true)
-                : manager.getCurrentPrescriptions(demographicNo));
+        java.util.function.IntFunction<List<Drug>> lookup = chart -> showAll || inactive || grouped
+                ? manager.getPrescriptions(loggedInInfo, chart, true)
+                : manager.getCurrentPrescriptions(chart);
+        var rows = RxMedicationReview.complete(loggedInInfo, demographicNo, lookup.apply(demographicNo), lookup);
         rows.removeIf(drug -> (!showAll && drug.isArchived())
                 || (inactive && UniqueMedicationList.isActive(drug))
                 || (active && !UniqueMedicationList.isActive(drug))

@@ -50,6 +50,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
+import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.DemographicExt;
@@ -140,7 +141,7 @@ class RxInteractionWarnings2ActionUnitTest {
     private RxInteractionWarnings2Action action(RxInteractionWarningService service) {
         return new RxInteractionWarnings2Action(securityInfoManager,
                 new RxInteractionWarningLevelResolver(userPropertyDao, mock(DemographicExtDao.class)),
-                service, demographicNo -> {
+                service, (caller, demographicNo) -> {
                     assertThat(demographicNo).isEqualTo(PATIENT);
                     return currentMedications;
                 });
@@ -223,6 +224,46 @@ class RxInteractionWarnings2ActionUnitTest {
         assertThat(lookups).containsExactly(List.of(CIPRO, THEOPHYLLINE));
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldIncludeThePrimaryMedicationOrReportUnavailable_whenPrescribingFromAChild(boolean readable) throws Exception {
+        stageCipro();
+        request.setParameter("demographicNo", String.valueOf(PATIENT));
+        int primary = 1002;
+        var merges = mock(DemographicMergeResolver.class);
+        when(merges.findHead(PATIENT)).thenReturn(primary);
+        when(merges.getTail(primary)).thenReturn(new ArrayList<>(List.of(String.valueOf(PATIENT))));
+        when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(primary))).thenReturn(readable);
+        var existing = medication(42, "Theophylline");
+        existing.setDemographicId(primary);
+        existing.setAtc(THEOPHYLLINE);
+        var local = medication(43, "Local cream");
+        var drugs = mock(DrugDao.class);
+        when(drugs.findByDemographicId(PATIENT)).thenReturn(List.of(local));
+        when(drugs.findByDemographicId(primary)).thenReturn(List.of(existing, local));
+        var settings = mock(DemographicExtDao.class);
+        var high = new DemographicExt();
+        high.setValue("3");
+        when(settings.getLatestDemographicExt(PATIENT, RxInteractionWarningLevelResolver.PROPERTY_NAME)).thenReturn(high);
+        try (var spring = mockStatic(SpringUtils.class);
+             var clients = mockConstruction(SimpleXmlRpcClient.class, (client, context) ->
+                     when(client.execute(eq("fetch"), any())).thenReturn(
+                             new Hashtable<>(Map.of("Holbrook Drug Interactions", new Vector<>(drugRefAnswer)))))) {
+            spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(securityInfoManager);
+            spring.when(() -> SpringUtils.getBean(UserPropertyDAO.class)).thenReturn(userPropertyDao);
+            spring.when(() -> SpringUtils.getBean(DemographicExtDao.class)).thenReturn(settings);
+            spring.when(() -> SpringUtils.getBean(DemographicMergeResolver.class)).thenReturn(merges);
+            spring.when(() -> SpringUtils.getBean(DrugDao.class)).thenReturn(drugs);
+            new RxInteractionWarnings2Action().execute();
+            assertThat(clients.constructed()).hasSize(readable ? 1 : 0);
+        }
+        assertThat(json().path("status").asText()).isEqualTo(readable ? "checked" : "unavailable");
+        if (readable) {
+            assertThat(json().path("warnings").get(0).path("partner").asText()).contains("THEOPHYLLINE");
+            assertThat(json().path("uncheckedCurrent")).extracting(JsonNode::asText).containsExactly("Local cream");
+        }
+    }
+
     @Test
     void shouldNameOnlyActiveUncodedMedications_whenNoComparisonCanRun() throws Exception {
         stageCipro();
@@ -262,6 +303,9 @@ class RxInteractionWarnings2ActionUnitTest {
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(securityInfoManager);
             spring.when(() -> SpringUtils.getBean(UserPropertyDAO.class)).thenReturn(userPropertyDao);
             spring.when(() -> SpringUtils.getBean(DemographicExtDao.class)).thenReturn(settings);
+            var merges = mock(DemographicMergeResolver.class);
+            when(merges.findHead(PATIENT)).thenReturn(PATIENT);
+            spring.when(() -> SpringUtils.getBean(DemographicMergeResolver.class)).thenReturn(merges);
             spring.when(() -> SpringUtils.getBean(DrugDao.class)).thenReturn(drugs);
             new RxInteractionWarnings2Action().execute();
             assertThat(clients.constructed()).as("a coded note must not trigger a drug lookup").isEmpty();
@@ -344,7 +388,7 @@ class RxInteractionWarnings2ActionUnitTest {
                 new RxInteractionWarningLevelResolver(userPropertyDao, mock(DemographicExtDao.class)),
                 new RxInteractionWarningService(codes -> {
                     throw new java.net.SocketTimeoutException("timed out");
-                }), demographicNo -> currentMedications);
+                }), (caller, demographicNo) -> currentMedications);
 
         failing.execute();
 
@@ -359,7 +403,7 @@ class RxInteractionWarnings2ActionUnitTest {
         request.setParameter("demographicNo", String.valueOf(PATIENT));
         RxInteractionWarnings2Action failing = new RxInteractionWarnings2Action(securityInfoManager,
                 new RxInteractionWarningLevelResolver(userPropertyDao, mock(DemographicExtDao.class)),
-                new RxInteractionWarningService(codes -> drugRefAnswer), demographicNo -> {
+                new RxInteractionWarningService(codes -> drugRefAnswer), (caller, demographicNo) -> {
                     throw new IllegalStateException("database down");
                 });
 
