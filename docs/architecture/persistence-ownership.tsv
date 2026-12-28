@@ -239,7 +239,7 @@ flowsheet_dx	FlowSheetDx	1		-
 flowsheetusercreated	FlowSheetUserCreated	9		-
 form	Form	6		-
 form2minwalk	Form2MinWalk	0		-
-form_boolean_value	FormBooleanValue	2		-
+form_boolean_value	FormBooleanValue	2		sql:insert:src/main/resources/db/o19/import-rourke-answers.sql
 form_hsfo2_visit		0		-
 formadfv2	FormAdfV2	0		-
 formalpha	FormAlpha	0		-

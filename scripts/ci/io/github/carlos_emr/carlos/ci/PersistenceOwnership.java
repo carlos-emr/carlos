@@ -1,15 +1,23 @@
 // Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+package io.github.carlos_emr.carlos.ci;
+
 import com.sun.source.tree.*;
 import com.sun.source.util.JavacTask;
 import com.sun.source.util.TreeScanner;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.*;
 import java.util.regex.Pattern;
 import javax.tools.ToolProvider;
 
-/** Review changes to literal SQL/JPQL write sites independently of entity and Flyway changes. */
+/**
+ * Review changes to literal SQL/JPQL write sites independently of entity and Flyway changes.
+ * Runs in JDK source-file mode before the application and its dependencies are built.
+ *
+ * @since 2026-12-28
+ */
 public class PersistenceOwnership {
     private static final Path SOURCES = Path.of("src/main/java");
     private static final Path INVENTORY = Path.of("docs/architecture/persistence-ownership.tsv");
@@ -108,7 +116,7 @@ public class PersistenceOwnership {
     }
 
     private void inspect(Site site) {
-        String sql = site.sql.replaceAll("(?s)/\\*.*?\\*/|(?m)^\\s*--.*$", " ")
+        String sql = site.sql.replaceAll("(?s:/\\*.*?\\*/)|(?m:^\\h*--.*$)", " ")
                 .replace("`", "").replace("\"", "").replaceAll("\\s+", " ").stripLeading();
         var match = WRITE.matcher(sql);
         if (match.find()) {
@@ -132,9 +140,29 @@ public class PersistenceOwnership {
         }
     }
 
+    // No caller-supplied paths. The standalone JDK tool only accepts real checkout directories.
+    private static void checkDirectory(Path directory) throws IOException {
+        Path root = Path.of("").toRealPath();
+        Path actual = directory.toRealPath();
+        if (!actual.startsWith(root) || !actual.equals(root.resolve(directory))) {
+            throw new IOException("Unexpected inventory directory: " + directory);
+        }
+    }
+
     private static List<Path> files(Path root, String suffix) throws IOException {
+        checkDirectory(root);
         try (var files = Files.walk(root)) {
-            return files.filter(p -> p.toString().endsWith(suffix)).sorted().toList();
+            List<Path> inputs = new ArrayList<>();
+            for (Path input : files.sorted().toList()) {
+                if (Files.isSymbolicLink(input)) throw new IOException("Unexpected source link: " + input);
+                if (input.toString().endsWith(suffix)) {
+                    if (!Files.isRegularFile(input, LinkOption.NOFOLLOW_LINKS)) {
+                        throw new IOException("Expected regular source file: " + input);
+                    }
+                    inputs.add(input);
+                }
+            }
+            return inputs;
         }
     }
 
@@ -197,7 +225,7 @@ public class PersistenceOwnership {
         audit.inspect(new Site("lock", "select drugid from drugs for update", false));
         if (!data.writers.isEmpty() || !data.locks.contains("lock")) throw new AssertionError("read classification");
         if (!initial.equals(owners(audit.inventory()))) throw new AssertionError("projection flagged");
-        audit.inspect(new Site("validator", "UPDATE drugs SET row_version=?", false));
+        audit.inspect(new Site("validator", "-- multi-line input\n  -- second line\nUPDATE drugs SET row_version=?", false));
         var approved = owners(audit.inventory());
         audit.inspect(new Site("unexpected", "/* job */ delete from Drug d where d.id=:id", true));
         if (approved.equals(owners(audit.inventory()))) throw new AssertionError("unapproved update passed");
@@ -205,15 +233,27 @@ public class PersistenceOwnership {
             throw new AssertionError("mixed writer missed");
     }
 
+    /**
+     * Checks writer ownership against the committed inventory or regenerates it for review.
+     *
+     * @param args String[] empty for verification, or a single {@code --generate} argument
+     * @throws IOException if source parsing, path validation or inventory I/O fails
+     * @throws IllegalArgumentException if arguments or inventory rows are invalid
+     * @throws IllegalStateException if verification finds an ownership change
+     */
     public static void main(String[] args) throws IOException {
+        boolean generate = Arrays.equals(args, new String[]{"--generate"});
+        if (!generate && args.length != 0) throw new IllegalArgumentException("Expected only --generate or no arguments");
         test();
+        checkDirectory(INVENTORY.getParent());
+        if (Files.isSymbolicLink(INVENTORY)) throw new IOException("Expected a regular inventory file");
         var audit = new PersistenceOwnership();
         audit.collect();
         var rows = audit.inventory();
-        if (Arrays.equals(args, new String[]{"--generate"})) {
+        if (generate) {
             Files.write(INVENTORY, rows);
         } else if (!owners(Files.readAllLines(INVENTORY)).equals(owners(rows))) {
-            throw new IllegalStateException("Persistence ownership changed. Review java scripts/ci/PersistenceOwnership.java --generate and document new writers.");
+            throw new IllegalStateException("Persistence ownership changed. Review java scripts/ci/io/github/carlos_emr/carlos/ci/PersistenceOwnership.java --generate and document new writers.");
         }
     }
 }
