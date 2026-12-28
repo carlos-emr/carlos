@@ -224,7 +224,7 @@ class EctDisplayForm2ActionUnitTest {
 
         assertThat(panel.numItems()).isEqualTo(2);
         assertThat(panel.getItem(0).getTitle()).contains("fa-triangle-exclamation");
-        assertThat(panel.getItem(0).getURL()).contains("formId=5");
+        assertThat(panel.getItem(0).getURL()).contains("/carlos/form/native?form=note&source=note&demographic_no=7&formId=5&appointmentNo=11");
         assertThat(panel.getItem(1).getTitle()).isEqualTo("FAKE note");
         assertThat(panel.getItem(1).getURL()).contains("/carlos/form/native?form=note&source=note&demographic_no=7&formId=4&appointmentNo=11");
     }

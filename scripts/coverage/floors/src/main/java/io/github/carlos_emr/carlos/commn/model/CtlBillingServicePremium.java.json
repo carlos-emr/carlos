@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/CtlBillingServicePremium.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 16,
-    "lines": 43.75,
-    "instructions": 44.74,
+    "executableLines": 25,
+    "lines": 60.0,
+    "instructions": 67.53246753246754,
     "branches": 100.0,
-    "sourceBlob": "aaec118f0efc15adef006cbfe024d2d0f232c409"
+    "sourceBlob": "e92f2c4817f89ee905a2cc9c39fd5f130a1bcbd0"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "41a12f87db8aca9a8704e778f17fc9bf1bc0d2e049212e381f85c428df5f9ccc"
 }

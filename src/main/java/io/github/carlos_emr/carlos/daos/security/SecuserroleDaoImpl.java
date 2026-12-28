@@ -29,21 +29,28 @@
 
 package io.github.carlos_emr.carlos.daos.security;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.apache.logging.log4j.Logger;
 import jakarta.persistence.EntityManager;
+import io.github.carlos_emr.carlos.config.CacheConfig;
+import io.github.carlos_emr.carlos.config.DaoCacheSupport;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.dao.AbstractJpaDao;
 
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.transaction.annotation.Transactional;
 import io.github.carlos_emr.carlos.utility.JpqlQueryHelper;
-
-import java.util.Set;
 
 /**
  * A data access object (DAO) providing persistence and search support for
@@ -59,9 +66,24 @@ import java.util.Set;
 public class SecuserroleDaoImpl extends AbstractJpaDao implements SecuserroleDao {
     private static final Logger logger = MiscUtils.getLogger();
 
+    private static final String ACTIVE_BY_PROVIDER_PREFIX = "sec:active:";
+    private static final String ALL_BY_PROVIDER_PREFIX = "sec:all:";
+
     private static final Set<String> ALLOWED_PROPERTIES = Set.of(
             PROVIDER_NO, ROLE_NAME, ORGCD, ACTIVEYN);
 
+    private CacheManager cacheManager;
+
+    @Autowired(required = false)
+    public void setCacheManager(CacheManager cacheManager) {
+        this.cacheManager = cacheManager;
+    }
+
+    private Cache authCache() {
+        return DaoCacheSupport.resolveAuthorizationCache(cacheManager, CacheConfig.SEC_USER_ROLES);
+    }
+
+    @CacheEvict(value = CacheConfig.SEC_USER_ROLES, allEntries = true)
     @Override
     public void saveAll(List list) {
         logger.debug("saving ALL Secuserrole instances");
@@ -84,6 +106,7 @@ public class SecuserroleDaoImpl extends AbstractJpaDao implements SecuserroleDao
         }
     }
 
+    @CacheEvict(value = CacheConfig.SEC_USER_ROLES, allEntries = true)
     @Override
     public void save(Secuserrole transientInstance) {
         logger.debug("saving Secuserrole instance");
@@ -102,6 +125,7 @@ public class SecuserroleDaoImpl extends AbstractJpaDao implements SecuserroleDao
         }
     }
 
+    @CacheEvict(value = CacheConfig.SEC_USER_ROLES, allEntries = true)
     @Override
     public void updateRoleName(Integer id, String roleName) {
         EntityManager em = entityManager();
@@ -113,6 +137,7 @@ public class SecuserroleDaoImpl extends AbstractJpaDao implements SecuserroleDao
         }
     }
 
+    @CacheEvict(value = CacheConfig.SEC_USER_ROLES, allEntries = true)
     @Override
     public void delete(Secuserrole persistentInstance) {
         logger.debug("deleting Secuserrole instance");
@@ -131,6 +156,7 @@ public class SecuserroleDaoImpl extends AbstractJpaDao implements SecuserroleDao
         }
     }
 
+    @CacheEvict(value = CacheConfig.SEC_USER_ROLES, allEntries = true)
     @Override
     public int deleteByOrgcd(String orgcd) {
         logger.debug("deleting Secuserrole by orgcd");
@@ -144,6 +170,7 @@ public class SecuserroleDaoImpl extends AbstractJpaDao implements SecuserroleDao
         }
     }
 
+    @CacheEvict(value = CacheConfig.SEC_USER_ROLES, allEntries = true)
     @Override
     public int deleteByProviderNo(String providerNo) {
         logger.debug("deleting Secuserrole by providerNo");
@@ -158,6 +185,7 @@ public class SecuserroleDaoImpl extends AbstractJpaDao implements SecuserroleDao
         }
     }
 
+    @CacheEvict(value = CacheConfig.SEC_USER_ROLES, allEntries = true)
     @Override
     public int deleteById(Integer id) {
         logger.debug("deleting Secuserrole by ID");
@@ -171,6 +199,7 @@ public class SecuserroleDaoImpl extends AbstractJpaDao implements SecuserroleDao
         }
     }
 
+    @CacheEvict(value = CacheConfig.SEC_USER_ROLES, allEntries = true)
     @Override
     public int update(Secuserrole instance) {
         logger.debug("Update Secuserrole instance");
@@ -254,23 +283,64 @@ public class SecuserroleDaoImpl extends AbstractJpaDao implements SecuserroleDao
     }
 
     @Override
+    @SuppressWarnings("unchecked")
     public List findByProviderNo(Object providerNo) {
-        return findByProperty(PROVIDER_NO, providerNo);
+        Cache cache = authCache();
+        String cacheKey = null;
+        if (cache != null && providerNo != null) {
+            cacheKey = ALL_BY_PROVIDER_PREFIX + providerNo;
+            Cache.ValueWrapper wrapper = cache.get(cacheKey);
+            if (wrapper != null) {
+                return copyList((List<Secuserrole>) wrapper.get());
+            }
+        }
+        List<Secuserrole> results = findByProperty(PROVIDER_NO, providerNo);
+        if (cache != null && cacheKey != null) {
+            cache.put(cacheKey, Collections.unmodifiableList(copyList(results)));
+            return copyList(results);
+        }
+        return results;
     }
 
     @Override
+    @SuppressWarnings("unchecked")
     public List findActiveByProviderNo(Object providerNo) {
         logger.debug("finding active Secuserrole instances by providerNo");
+        Cache cache = authCache();
+        String cacheKey = null;
+        if (cache != null && providerNo != null) {
+            cacheKey = ACTIVE_BY_PROVIDER_PREFIX + providerNo;
+            Cache.ValueWrapper wrapper = cache.get(cacheKey);
+            if (wrapper != null) {
+                return copyList((List<Secuserrole>) wrapper.get());
+            }
+        }
         try {
             // Only roles with activeyn = 1 grant access; rows that are inactive (0) or have a
             // legacy NULL activeyn must not participate in authorization. Mirrors the active-only
             // filter already used by SecObjPrivilegeDaoImpl.findByFormNamePrivilegeAndProviderNo.
             String queryString = "from Secuserrole as model where model.providerNo = ?1 and model.activeyn = 1";
-            return JpqlQueryHelper.find(entityManager(), queryString, providerNo);
+            List<Secuserrole> results = (List<Secuserrole>) JpqlQueryHelper.find(entityManager(), queryString, providerNo);
+            if (cache != null && cacheKey != null) {
+                cache.put(cacheKey, Collections.unmodifiableList(copyList(results)));
+                return copyList(results);
+            }
+            return results;
         } catch (RuntimeException re) {
             logger.error("find active by providerNo failed", re);
             throw re;
         }
+    }
+
+    private static List<Secuserrole> copyList(List<Secuserrole> source) {
+        if (source == null || source.isEmpty()) {
+            return new ArrayList<>(0);
+        }
+        List<Secuserrole> copies = new ArrayList<>(source.size());
+        for (Secuserrole item : source) {
+            copies.add(Secuserrole.copyOf(item));
+        }
+        return copies;
     }
 
     @Override
@@ -294,6 +364,7 @@ public class SecuserroleDaoImpl extends AbstractJpaDao implements SecuserroleDao
         }
     }
 
+    @CacheEvict(value = CacheConfig.SEC_USER_ROLES, allEntries = true)
     @Override
     public Secuserrole merge(Secuserrole detachedInstance) {
         logger.debug("merging Secuserrole instance");
@@ -309,6 +380,7 @@ public class SecuserroleDaoImpl extends AbstractJpaDao implements SecuserroleDao
         }
     }
 
+    @CacheEvict(value = CacheConfig.SEC_USER_ROLES, allEntries = true)
     @Override
     public void attachDirty(Secuserrole instance) {
         logger.debug("attaching dirty Secuserrole instance");
@@ -322,6 +394,7 @@ public class SecuserroleDaoImpl extends AbstractJpaDao implements SecuserroleDao
         }
     }
 
+    @CacheEvict(value = CacheConfig.SEC_USER_ROLES, allEntries = true)
     @Override
     public void attachClean(Secuserrole instance) {
         logger.debug("attaching clean Secuserrole instance");

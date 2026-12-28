@@ -36,6 +36,7 @@ public class PhoneReviewDao {
                 new Reader(db).page(query, write, demographics, chartAccess, managedClinic));
     }
 
+    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.PROPERTIES, allEntries = true)
     @Transactional
     public void markSeen(ListName list, long through) {
         entityManager.unwrap(Session.class).doWork(db -> markSeen(db, list, through));

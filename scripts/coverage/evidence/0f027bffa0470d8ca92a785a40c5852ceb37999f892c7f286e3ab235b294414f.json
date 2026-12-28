@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "fe41ed4ed743a947d2e81d05f532eedf745d4017",
+  "comparisonSha256": "a541d3ce9c6cd575a1c07bd9351bdaa13b000b09d8a835ae067920c350eaeec5",
+  "baselineCommit": "cdff9dbd608577ddb5b4d772a3d7241b11c7320d",
+  "baselineSourceTree": "fe41ed4ed743a947d2e81d05f532eedf745d4017",
+  "baselineReportSha256": "4c24dadc49709a331e0ae585d4889fac97e5f9a222a93dda1d4a855ed19638fa",
+  "baselineLane": "Prescription, summary, consultation and PDF unit tests. JDK 25.0.3 and JaCoCo 0.8.16 prescription data XML report. No failures, skips or errors. Higher prior floors retained.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/UniqueMedicationList.java": {
+      "executableLines": 90,
+      "lines": 100.0,
+      "instructions": 96.69669669669669,
+      "branches": 85.45454545454545,
+      "sourceBlob": "03214f963d129c81f690238f178010a0d2c029a6"
+    }
+  }
+}

@@ -128,6 +128,22 @@ class SmartAdminServiceIntegrationTest {
     }
 
     @Test
+    @DisplayName("should keep the chosen key when a delayed initial key arrives after rotation")
+    void shouldKeepRotatedKey_whenInitialKeyArrivesLate() throws Exception {
+        assertThat(service.idTokenSigningAlgorithm()).containsExactly(SmartKeyEnvelopeService.DEFAULT_SIGNING_ALGORITHM);
+        SmartSigningKey pending = service.generateFirstSigningKey("999998");
+        String inUse = rotate();
+
+        service.storeFirstSigningKey(pending);
+        after(Duration.ofSeconds(1));
+
+        assertThat(keys.findByKid(pending.getKid())).isEmpty();
+        assertThat(service.listActiveSigningKeys(administrator)).extracting(SmartSigningKey::getKid).containsExactly(inUse);
+        assertThat(service.idTokenSigningAlgorithm()).containsExactly("ES384");
+        assertThat(signedWith()).isEqualTo(inUse);
+    }
+
+    @Test
     @DisplayName("should publish a replaced key only until the last token signed with it has expired")
     void shouldStopPublishingReplacedKey_whenItsTokensHaveExpired() throws Exception {
         String first = rotate();
@@ -468,6 +484,7 @@ class SmartAdminServiceIntegrationTest {
         config.setSmartEnabled(true);
         config.setFhirBaseUrl("https://emr.example.test/carlos/fhir/r4");
         when(configs.findSingleton()).thenReturn(java.util.Optional.of(config));
+        when(configs.findSingletonForUpdate()).thenReturn(java.util.Optional.of(config));
         return configs;
     }
 }

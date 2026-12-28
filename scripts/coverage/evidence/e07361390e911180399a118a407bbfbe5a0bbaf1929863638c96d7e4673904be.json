@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "213dbac7c008541b6937ceb9bb8161b667e4b930",
+  "comparisonSha256": "bc7260230220cd9b6cdbff07184e0e57f7add33f3b94b94746c3c31ccc46ef41",
+  "baselineCommit": "fe7683c1c92f5f0298b319e500cbf7544c9b984d",
+  "baselineSourceTree": "213dbac7c008541b6937ceb9bb8161b667e4b930",
+  "baselineReportSha256": "8daa8a8fee2e9e531a3e40b621bccba6a2cec6e1eb610ce9c8481c69d8f07f8f",
+  "baselineLane": "JDK 25 JaCoCo 0.8.16 SMART MariaDB integration plus H2/unit (Smart*Test,Pr7562*Test,EReferralSettingsUnitTest)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/service/SmartAdminService.java": {
+      "executableLines": 355,
+      "lines": 97.74647887323944,
+      "instructions": 96.98550724637681,
+      "branches": 89.36170212765957,
+      "sourceBlob": "70030bb6778a1ae0c4f815471918db68d842384a"
+    }
+  }
+}
