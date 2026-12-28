@@ -26,6 +26,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Proxy;
+import java.net.InetAddress;
 import java.util.Set;
 
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -86,13 +87,19 @@ public class CarlosMonitoringFilter extends MonitoringFilter {
     @Override
     public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain)
             throws IOException, ServletException {
-        if (request instanceof HttpServletRequest httpRequest
-                && isStaticAssetRequest(httpRequest.getRequestURI())) {
+        if (!(request instanceof HttpServletRequest httpRequest)) {
+            super.doFilter(request, response, chain);
+            return;
+        }
+        String path = ContainerRequestPath.of(httpRequest);
+        if (isStaticAssetRequest(httpRequest.getRequestURI()) || isMonitoringBypassPath(path)) {
             chain.doFilter(request, response);
             return;
         }
-        if (!(request instanceof HttpServletRequest httpRequest)) {
-            super.doFilter(request, response, chain);
+        if ("/monitoring".equals(path)
+                && isLoopback(httpRequest.getRemoteAddr())
+                && hasClientForwardingHeader(httpRequest)) {
+            ((HttpServletResponse) response).sendError(HttpServletResponse.SC_FORBIDDEN);
             return;
         }
         MonitoringRequest forMonitoring = new MonitoringRequest(httpRequest);
@@ -144,6 +151,36 @@ public class CarlosMonitoringFilter extends MonitoringFilter {
                 }
                 throw e.getCause();
             }
+        }
+    }
+
+    static boolean isMonitoringBypassPath(String path) {
+        return path.startsWith("/oneId/")
+                || "/fhir/r4".equals(path)
+                || path.startsWith("/fhir/r4/")
+                || path.startsWith("/oauth2/")
+                || path.startsWith("/mobile/v1/")
+                || "/.well-known/oauth-authorization-server".equals(path);
+    }
+
+    private static boolean hasClientForwardingHeader(HttpServletRequest request) {
+        return isNonBlank(request.getHeader("X-Forwarded-For"))
+                || isNonBlank(request.getHeader("X-Real-IP"))
+                || isNonBlank(request.getHeader("Forwarded"));
+    }
+
+    private static boolean isNonBlank(String value) {
+        return value != null && !value.isBlank();
+    }
+
+    private static boolean isLoopback(String ip) {
+        if (ip == null) {
+            return false;
+        }
+        try {
+            return InetAddress.ofLiteral(ip).isLoopbackAddress();
+        } catch (IllegalArgumentException e) {
+            return false;
         }
     }
 

@@ -5,6 +5,7 @@
 package io.github.carlos_emr.carlos.webserv;
 
 import io.github.carlos_emr.carlos.app.ContainerRequestPath;
+import io.github.carlos_emr.carlos.utility.AsciiStrings;
 import jakarta.servlet.ServletConfig;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.factory.BeanFactory;
@@ -15,7 +16,6 @@ import org.springframework.web.servlet.HandlerExecutionChain;
 import org.springframework.web.servlet.HandlerMapping;
 import org.springframework.web.servlet.mvc.HttpRequestHandlerAdapter;
 
-import java.io.IOException;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -42,6 +42,7 @@ public final class SoapEndpoints implements AutoCloseable {
     private final BeanFactory beans;
     private final StaticWebApplicationContext mvc = new StaticWebApplicationContext();
     private final DispatcherServlet dispatcher = new DispatcherServlet(mvc);
+    private final Map<String, HttpRequestHandler> routes = new HashMap<>();
     private final Set<String> operations = new HashSet<>();
 
     SoapEndpoints(BeanFactory beans, OscarUsernameTokenValidator validator) {
@@ -63,10 +64,19 @@ public final class SoapEndpoints implements AutoCloseable {
         return type != LoginWs.class && type != SystemInfoWs.class;
     }
 
+    static boolean requiresAuthentication(String serviceName) {
+        return serviceName != null && SERVICES.values().stream()
+                .filter(SoapEndpoints::requiresAuthentication)
+                .anyMatch(type -> AsciiStrings.equalsIgnoreCase(serviceName(type), serviceName));
+    }
+
+    boolean isPublished(String path) { return routes.containsKey(path); }
+
+    SoapHandler.Authentication authentication() { return authentication; }
+
     Set<String> operations() { return Set.copyOf(operations); }
 
     DispatcherServlet publish(ServletConfig config) throws ServletException {
-        var routes = new HashMap<String, HttpRequestHandler>();
         for (var entry : SERVICES.entrySet()) {
             var type = entry.getValue();
             String service = serviceName(type);
@@ -98,7 +108,7 @@ public final class SoapEndpoints implements AutoCloseable {
         return dispatcher;
     }
 
-    @Override public void close() throws IOException {
+    @Override public void close() {
         try (authentication; mvc) {
             if (dispatcher.getServletConfig() != null) dispatcher.destroy();
         }

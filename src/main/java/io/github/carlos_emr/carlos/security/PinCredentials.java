@@ -57,6 +57,17 @@ public final class PinCredentials {
         return manager.encodePassword(raw);
     }
 
+    /** Reports whether {@link #matches} evaluates one BCrypt hash for these inputs. */
+    public static boolean usesBcrypt(String raw, String stored) {
+        if (raw == null || raw.length() < 3 || stored == null || stored.isEmpty()) {
+            return false;
+        }
+        if (stored.startsWith(LONG_PIN + BCRYPT)) {
+            return true;
+        }
+        return isHashed(stored) && raw.getBytes(StandardCharsets.UTF_8).length <= 72;
+    }
+
     /** The old installation setting is used only for records without a BCrypt marker. */
     @SuppressWarnings("deprecation")
     public static boolean matches(SecurityManager manager, String raw, String stored) {

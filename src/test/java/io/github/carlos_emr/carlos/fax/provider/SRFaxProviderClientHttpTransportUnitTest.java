@@ -388,4 +388,33 @@ class SRFaxProviderClientHttpTransportUnitTest extends CarlosUnitTestBase {
                     assertThat(e.getMessage()).doesNotContain("rejected the account number");
                 });
     }
+
+    @ParameterizedTest
+    @ValueSource(ints = {302, 307, 308})
+    @DisplayName("should refuse HTTP redirects without following Location header")
+    void shouldRefuseHttpRedirects_whenEndpointReturnsRedirect(int status) {
+        var redirectTargetHits = new java.util.concurrent.atomic.AtomicInteger();
+        server.createContext("/redirect-target", exchange -> {
+            redirectTargetHits.incrementAndGet();
+            byte[] bytes = "{\"Status\":\"Success\",\"Result\":\"redirected\"}".getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, bytes.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(bytes);
+            }
+        });
+        server.createContext("/redirect-source", exchange -> {
+            exchange.getRequestBody().readAllBytes();
+            exchange.getResponseHeaders().set("Location",
+                    "http://127.0.0.1:" + server.getAddress().getPort() + "/redirect-target");
+            exchange.sendResponseHeaders(status, -1);
+            exchange.close();
+        });
+        SRFaxProviderClient redirectClient = new SRFaxProviderClient(
+                "http://127.0.0.1:" + server.getAddress().getPort() + "/redirect-source");
+
+        assertThatThrownBy(() -> redirectClient.verifyConnection(config))
+                .isInstanceOf(FaxProviderException.class)
+                .satisfies(e -> assertThat(((FaxProviderException) e).getHttpStatus()).isEqualTo(status));
+        assertThat(redirectTargetHits.get()).isZero();
+    }
 }

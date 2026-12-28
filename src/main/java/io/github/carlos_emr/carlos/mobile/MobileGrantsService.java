@@ -24,6 +24,8 @@ import java.util.Set;
 @Service("mobileGrants")
 @Transactional(isolation = Isolation.READ_COMMITTED)
 public class MobileGrantsService {
+    static final int MAX_PENDING_ATTEMPTS = 8;
+    static final int PENDING_TTL_SECONDS = 300;
     static final long ACCESS_TTL_SECONDS = 900L;       // 15 minutes
     static final long REFRESH_IDLE_SECONDS = 7200L;    // 2 hours idle
     static final long SESSION_CEILING_SECONDS = 43200L; // 12 hours absolute shift ceiling
@@ -41,6 +43,18 @@ public class MobileGrantsService {
         this.identity = identity;
         this.administration = administration;
         this.metrics = metrics == null ? new MobileMetrics() : metrics;
+    }
+
+    /** Evicted handles are used only to reconcile the initiating browser after the transaction commits. */
+    record Started(String id, long expiresAt, Set<String> evictedIds) {
+        Started {
+            evictedIds = Set.copyOf(evictedIds);
+        }
+
+        @Override
+        public String toString() {
+            return "Started[protected]";
+        }
     }
 
     record Decision(String state, Set<String> scopes, String code) {}
@@ -87,6 +101,11 @@ public class MobileGrantsService {
      * validated HTTPS request. Keep the returned handle in the initiating staff browser session.
      */
     public String start(MobileSettings.Config config, Map<String, String> params, String ip) {
+        return startForBrowser(config, params, ip).id();
+    }
+
+    /** Return the deadline established under the device lock and the handles evicted at commit. */
+    public Started startForBrowser(MobileSettings.Config config, Map<String, String> params, String ip) {
         metrics.recordAuth();
         checkClient(config, params);
         if (requireMatchingActiveClient(config) == null) throw new MobileError(400, "invalid_client");
@@ -113,8 +132,9 @@ public class MobileGrantsService {
         var allowed = identity.allowed(actor, Set.copyOf(scopes));
         if (allowed.isEmpty()) throw new MobileError(400, "access_denied");
         String id = MobileProof.random();
-        dao.begin(id, key, params.get("state"), challenge, String.join(" ", allowed), now);
-        return id;
+        var evicted = dao.trimPending(key, now, MAX_PENDING_ATTEMPTS);
+        long expiresAt = dao.begin(id, key, params.get("state"), challenge, String.join(" ", allowed), now);
+        return new Started(id, expiresAt, evicted);
     }
 
     /**
@@ -223,7 +243,7 @@ public class MobileGrantsService {
         }
         // Acquire the device lock before reading the code so losing concurrent exchanges serialize cleanly.
         if (dao.lockDevice(config.clientId(), proof.thumbprint()) == null) throw new MobileError(400, "invalid_grant");
-        var flow = dao.code(config.clientId(), MobileProof.digest(code));
+        var flow = dao.code(config.clientId(), MobileProof.digest(code), proof.thumbprint());
         if (flow == null || !flow.approved() || !MobileProof.matches(flow.challenge(), MobileProof.digest(verifier))
                 || !MobileProof.matches(flow.device().key(), proof.thumbprint())) {
             throw new MobileError(400, "invalid_grant");
@@ -274,7 +294,7 @@ public class MobileGrantsService {
         }
         String presentedHash = MobileProof.digest(presented);
         // Fast-path replay detection before taking device locks so REQUIRES_NEW commits deadlock-free.
-        var replayed = dao.peekReplayedRefresh(config.clientId(), presentedHash);
+        var replayed = dao.peekReplayedRefresh(config.clientId(), presentedHash, proof.thumbprint());
         if (replayed != null && MobileProof.matches(replayed.device().key(), proof.thumbprint())) {
             metrics.recordRefreshReplay();
             administration.revokeRefreshFamily(replayed.familyId(), replayed.device().provider(), replayed.id(),
@@ -287,7 +307,7 @@ public class MobileGrantsService {
         long now = Instant.now().getEpochSecond();
         var flow = dao.lockRefresh(config.clientId(), presentedHash, proof.thumbprint());
         if (flow == null) {
-            var racedReplay = dao.findReplayedRefresh(config.clientId(), presentedHash);
+            var racedReplay = dao.findReplayedRefresh(config.clientId(), presentedHash, proof.thumbprint());
             if (racedReplay != null && MobileProof.matches(racedReplay.device().key(), proof.thumbprint())) {
                 metrics.recordRefreshReplay();
                 dao.revokeFamily(racedReplay.familyId());

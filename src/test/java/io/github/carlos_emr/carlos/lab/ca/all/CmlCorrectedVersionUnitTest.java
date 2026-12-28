@@ -12,6 +12,8 @@ import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
+import java.text.ParseException;
+import java.text.SimpleDateFormat;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -76,6 +78,24 @@ class CmlCorrectedVersionUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void restoreDaos() throws Exception {
         for (var entry : originalDaos.entrySet()) entry.getKey().set(null, entry.getValue());
+    }
+
+    @Test
+    void shouldReturnNoNotesAndRefuseComparison_whenAnOrderIsMissing() throws Exception {
+        CMLHandler handler = source("F", "20260310120000");
+        assertThat(handler.getOBRCommentCount(99)).isZero();
+        assertThat(handler.getOBRComment(99, 0)).isEmpty();
+        assertThat(handler.canCompareOrderWithOlis(99)).isFalse();
+    }
+
+    @Test
+    void shouldLeaveAgeUnavailable_whenTheDateParserCannotReadTheBirthDate() throws Exception {
+        CMLHandler handler = source("F", "20260310120000");
+        String birthDate = handler.getDOB();
+        try (var formats = mockConstruction(SimpleDateFormat.class, (format, context) ->
+                when(format.parse(birthDate)).thenThrow(new ParseException("invalid date", 0)))) {
+            assertThat(handler.getAge()).isEqualTo("N/A");
+        }
     }
 
     @ParameterizedTest

@@ -132,9 +132,15 @@ class OscarRequestTokenServiceUnitTest {
         assertThat(response.getStatusCode().value()).isEqualTo(200);
     }
 
-    @Test
-    @DisplayName("should use registered callback URL when request omits callback and registered callback is HTTPS")
-    void shouldUseRegisteredCallbackUrl_whenRequestOmitsCallbackAndRegisteredIsHttps() {
+    @ParameterizedTest
+    @CsvSource({
+            "https://trusted.example/callback, https://trusted.example/callback",
+            "OOB, oob",
+            "'', ''",
+            ","
+    })
+    @DisplayName("should preserve the registered callback when the request omits it")
+    void shouldUseRegisteredCallback_whenRequestOmitsCallback(String registered, String expected) {
         OscarOAuthDataProvider dataProvider = mock(OscarOAuthDataProvider.class);
         OAuth1ParamParser parser = mock(OAuth1ParamParser.class);
         OAuth1SignatureVerifier verifier = mock(OAuth1SignatureVerifier.class);
@@ -148,7 +154,7 @@ class OscarRequestTokenServiceUnitTest {
         // Scope enforcement is on by default (#4419); these tests exercise callback handling.
         oauthRequest.scopesCsv = "demographic.read";
         Client client = new Client("consumer", "secret", "App", "https://trusted.example/callback");
-        client.setCallbackUri("https://trusted.example/callback");
+        client.setCallbackUri(registered);
         RequestToken token = new RequestToken(client, "token-id", "token-secret");
         when(parser.parseFromRequest(request)).thenReturn(oauthRequest);
         when(dataProvider.getClient("consumer")).thenReturn(client);
@@ -159,38 +165,26 @@ class OscarRequestTokenServiceUnitTest {
         ArgumentCaptor<RequestTokenRegistration> registrationCaptor =
                 ArgumentCaptor.forClass(RequestTokenRegistration.class);
         verify(dataProvider).createRequestToken(registrationCaptor.capture());
-        assertThat(registrationCaptor.getValue().getCallback()).isEqualTo("https://trusted.example/callback");
+        assertThat(registrationCaptor.getValue().getCallback()).isEqualTo(expected);
         assertThat(response.getStatusCode().value()).isEqualTo(200);
     }
 
     @Test
-    @DisplayName("should use OOB callback when registered callback is OOB and request omits callback")
-    void shouldUseOobCallback_whenRegisteredCallbackIsOobAndRequestOmitsCallback() {
+    @DisplayName("should return unified invalid_signature error when consumer key is unknown")
+    void shouldReturnInvalidSignature_whenConsumerKeyIsUnknown() {
         OscarOAuthDataProvider dataProvider = mock(OscarOAuthDataProvider.class);
         OAuth1ParamParser parser = mock(OAuth1ParamParser.class);
-        OAuth1SignatureVerifier verifier = mock(OAuth1SignatureVerifier.class);
         OscarRequestTokenService service = new OscarRequestTokenService(dataProvider, parser);
-        ReflectionTestUtils.setField(service, "verifier", verifier);
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/ws/oauth/initiate");
-        request.setServerName("carlos.example");
-        request.setScheme("https");
         OAuth1Request oauthRequest = new OAuth1Request();
-        oauthRequest.consumerKey = "consumer";
-        // Scope enforcement is on by default (#4419); these tests exercise callback handling.
-        oauthRequest.scopesCsv = "demographic.read";
-        Client client = new Client("consumer", "secret", "App", "https://trusted.example/callback");
-        client.setCallbackUri("OOB");
-        RequestToken token = new RequestToken(client, "token-id", "token-secret");
+        oauthRequest.consumerKey = "unknown-consumer";
         when(parser.parseFromRequest(request)).thenReturn(oauthRequest);
-        when(dataProvider.getClient("consumer")).thenReturn(client);
-        when(dataProvider.createRequestToken(any())).thenReturn(token);
+        when(dataProvider.getClient("unknown-consumer")).thenReturn(null);
 
-        ResponseEntity<String> response = service.initiatePost(request);
-
-        ArgumentCaptor<RequestTokenRegistration> registrationCaptor =
-                ArgumentCaptor.forClass(RequestTokenRegistration.class);
-        verify(dataProvider).createRequestToken(registrationCaptor.capture());
-        assertThat(registrationCaptor.getValue().getCallback()).isEqualTo("oob");
-        assertThat(response.getStatusCode().value()).isEqualTo(200);
+        assertThatThrownBy(() -> service.initiatePost(request))
+                .isInstanceOfSatisfying(OAuth1Exception.class, ex -> {
+                    assertThat(ex.getHttpCode()).isEqualTo(401);
+                    assertThat(ex).hasMessage("invalid_signature");
+                });
     }
 }

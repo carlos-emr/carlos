@@ -188,7 +188,12 @@ public class AuthorizeResource {
         if (!canShowConsent(provider.getRequestToken(tokenId), resp)) {
             return;
         }
-        od.setAuthenticityToken(OAuthAuthorizationSessionState.stageNonce(req.getSession(), tokenId));
+        HttpSession existing = req.getSession(false);
+        HttpSession session = existing != null ? existing : req.getSession(true);
+        if (existing == null) {
+            session.setMaxInactiveInterval(300);
+        }
+        od.setAuthenticityToken(OAuthAuthorizationSessionState.stageNonce(session, tokenId));
         req.setAttribute("oauthData", od);
         rd.forward(req, resp);
         io.github.carlos_emr.carlos.webserv.rest.RestServlet.markResponseWritten();

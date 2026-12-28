@@ -109,7 +109,7 @@ public class OscarRequestTokenService {
 
         Client client = dataProvider.getClient(consumerKey);
         if (client == null) {
-            throw new OAuth1Exception(401, "invalid_consumer");
+            throw new OAuth1Exception(401, "invalid_signature");
         }
 
         AppOAuth1Config cfg = new AppOAuth1Config();

@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "1c946afbf7e63f10c2f1340b9d352c8fa6880de1",
+  "comparisonSha256": "0586eadc654fe6ac91ba5dbe9adc4d4b10633406f786394bf5be84e459dae917",
+  "baselineCommit": "4e313a74e23d7d2c23e7947463564bb410938755",
+  "baselineSourceTree": "1c946afbf7e63f10c2f1340b9d352c8fa6880de1",
+  "baselineReportSha256": "9e780f3f4e2ad2b1fdc9a55b429595faa9562876f1c96236c45a35dccabed0ee",
+  "baselineLane": "Focused PR 7604 regression tests on JDK 25.0.3 with JaCoCo 0.8.16 (18 selected classes). Tests run: 398, Failures: 0, Errors: 0, Skipped: 8",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/service/SmartAdminService.java": {
+      "executableLines": 375,
+      "lines": 97.86666666666666,
+      "instructions": 96.8940654464781,
+      "branches": 89.1891891891892,
+      "sourceBlob": "0f7822eae321d12e8427ebd293c3018c53f6bded"
+    }
+  }
+}
