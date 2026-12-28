@@ -40,8 +40,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * packaged Tomcat connector's.
  *
  * <p>nginx reuses pooled connections to Tomcat for up to its upstream {@code keepalive_timeout}
- * (60s by default); Tomcat closes an idle keep-alive connection at {@code connectionTimeout}
- * (20s in the packaged server.xml). Between the two, the pool hands out a connection Tomcat
+ * (60s by default); Tomcat closes an idle keep-alive connection at {@code keepAliveTimeout}
+ * (20s in the packaged server.xml), or at {@code connectionTimeout} when that is not set.
+ * Between nginx's limit and Tomcat's, the pool hands out a connection Tomcat
  * is closing and the request fails with "upstream prematurely closed connection" (502), and
  * nginx does not retry a POST. On a packaged Ubuntu 26.04 install the chart print reproduced
  * this on the first POST after a 20s pause (#3623). The fix is nginx closing first; this test
