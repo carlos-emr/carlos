@@ -308,11 +308,13 @@ class EFormServiceEndpointTest extends CarlosRestTestBase {
                     eq("/carlos"), (Set<String>) isNull());
         }
 
-        @Test
+        @org.junit.jupiter.params.ParameterizedTest
+        @org.junit.jupiter.params.provider.ValueSource(strings = {"{\"fid\":3}", " \t\r\n", "\uFEFF ", "null"})
         @DisplayName("should refuse without calling the service when fid or demographicNo is missing")
-        void shouldRefuseWithoutCallingService_whenRequiredIdsMissing() {
+        void shouldRefuseWithoutCallingService_whenRequiredIdsMissing(String body) {
             RestTestResponse response = request().path("/eform/instance")
-                .post(io.github.carlos_emr.carlos.test.base.RestTestEntity.json("{\"fid\":3}"));
+                .post(io.github.carlos_emr.carlos.test.base.RestTestEntity.json(body));
+            assertThat(response.getStatus()).isEqualTo(200);
 
             var wireJson = responseJson(response);
             assertThat(wireJson.at("/status").textValue()).isEqualTo("ERROR");

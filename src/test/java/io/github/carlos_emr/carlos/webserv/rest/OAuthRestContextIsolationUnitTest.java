@@ -45,6 +45,7 @@ import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.beans.factory.xml.XmlBeanDefinitionReader;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.MediaType;
+import org.springframework.http.converter.HttpMessageConversionException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.mock.http.MockHttpInputMessage;
 import org.w3c.dom.Document;
@@ -151,6 +152,14 @@ class OAuthRestContextIsolationUnitTest {
         } finally {
             factory.destroySingletons();
         }
+    }
+
+    @Test
+    void shouldReportAnUnconstructableTargetAsAServerBindingError() {
+        var converter = new RestJsonHttpMessageConverter(new ObjectMapper());
+        var input = new MockHttpInputMessage("{}".getBytes(StandardCharsets.UTF_8));
+        assertThatThrownBy(() -> converter.read(Runnable.class, input))
+                .isExactlyInstanceOf(HttpMessageConversionException.class);
     }
 
     private static JsonNode serialize(DefaultListableBeanFactory factory, String providerId, Date date)
