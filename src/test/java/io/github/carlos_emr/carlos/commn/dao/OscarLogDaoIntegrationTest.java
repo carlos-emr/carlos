@@ -138,15 +138,22 @@ public class OscarLogDaoIntegrationTest extends CarlosTestBase {
         int first = createRecentPatient();
         int second = createRecentPatient();
         int missing = Integer.MAX_VALUE;
+        // Other transactions can commit audit rows for this same missing patient.
+        List<Long> expectedHistory = new ArrayList<>();
+        dao.findByDemographicId(missing).forEach(row -> expectedHistory.add(row.getId()));
+        OscarLog earlier = createOscarLog(missing, "other", "read", "demographic", "prior", new Date(500));
+        expectedHistory.add(earlier.getId());
         createOscarLog(first, "recent", "read", "demographic", "1", new Date(1000));
         createOscarLog(second, "recent", "read", "demographic", "2", new Date(2000));
         createOscarLog(first, "recent", "read", "demographic", "3", new Date(3000));
-        createOscarLog(missing, "recent", "read", "demographic", "4", new Date(4000));
+        OscarLog latest = createOscarLog(missing, "recent", "read", "demographic", "4", new Date(4000));
+        expectedHistory.add(latest.getId());
         createOscarLog(second, "other", "read", "demographic", "5", new Date(5000));
 
         assertThat(dao.getRecentDemographicsAccessedByProvider("recent", 0, 2)).containsExactly(first, second);
         assertThat(dao.getRecentDemographicsAccessedByProvider("recent", 1, 1)).containsExactly(second);
-        assertThat(dao.findByDemographicId(missing)).hasSize(1);
+        assertThat(dao.findByDemographicId(missing)).extracting(OscarLog::getId)
+                .containsExactlyInAnyOrderElementsOf(expectedHistory);
     }
 
     @Test
