@@ -35,6 +35,8 @@ import com.ibm.icu.text.IDNA;
 import java.io.File;
 import java.io.FileInputStream;
 import java.net.URI;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.Properties;
 
 import io.github.carlos_emr.carlos.commn.service.AcceptableUseAgreementManager;
@@ -216,20 +218,21 @@ public class LoginResourceBean {
             if (!"https".equalsIgnoreCase(scheme) && !"http".equalsIgnoreCase(scheme)) {
                 return null;
             }
-            return uri.getHost() != null || hasInternationalHost(uri) ? trimmed : null;
+            return uri.getHost() != null || hasEncodedOrInternationalHost(uri) ? trimmed : null;
         } catch (IllegalArgumentException e) {
             return null;
         }
     }
 
-    // URI.getHost() only recognizes ASCII domains. Validate the international name
-    // separately, leaving the original path, query and fragment for the browser.
-    private static boolean hasInternationalHost(URI uri) {
+    // URI.getHost() misses Unicode and percent-encoded domains. Split off the port
+    // before decoding, and leave the original URL intact for the browser.
+    private static boolean hasEncodedOrInternationalHost(URI uri) {
         String authority = uri.getRawAuthority();
-        if (authority == null || CharMatcher.ascii().matchesAllOf(authority)) {
+        if (authority == null || (CharMatcher.ascii().matchesAllOf(authority) && !authority.contains("%"))) {
             return false;
         }
-        String host = HostAndPort.fromString(authority).getHost();
+        String rawHost = HostAndPort.fromString(authority).getHost();
+        String host = URLDecoder.decode(rawHost.replace("+", "%2B"), StandardCharsets.UTF_8);
         var info = new IDNA.Info();
         var idna = IDNA.getUTS46Instance(IDNA.USE_STD3_RULES | IDNA.CHECK_BIDI
                 | IDNA.CHECK_CONTEXTJ | IDNA.NONTRANSITIONAL_TO_ASCII);

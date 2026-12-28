@@ -121,6 +121,16 @@ class LoginResourceBeanUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should keep a percent-encoded international clinic link from the login .env file")
+    void shouldPreserveClinicLink_whenEnvUsesEncodedInternationalHost() throws Exception {
+        Path loginDir = Files.createDirectories(tempDir.resolve("login"));
+        String link = "https://sant%C3%A9.example.ca:8443/aide?q=%20#contact";
+        Files.writeString(loginDir.resolve(".env"), "clinicLink=" + link, StandardCharsets.US_ASCII);
+
+        assertThat(new LoginResourceBean().getClinicLink()).isEqualTo(link);
+    }
+
+    @Test
     @DisplayName("should leave branding fields null when login .env file is absent")
     void shouldLeaveBrandingFieldsNull_whenEnvFileAbsent() {
         CarlosProperties.getInstance().setProperty("backendEconsultUrl", "javascript:alert(1)");
@@ -162,6 +172,7 @@ class LoginResourceBeanUnitTest extends CarlosUnitTestBase {
             "http:///no-host",
             "https://bad host/with spaces",
             "https://bad_host.example.ca/",
+            "https://bad%20host.example.ca/",
             "https://santé.example.ca:invalid/",
             "https://-santé.example.ca/"
     })
