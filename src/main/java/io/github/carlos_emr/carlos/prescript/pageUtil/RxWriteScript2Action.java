@@ -1683,7 +1683,7 @@ public final class RxWriteScript2Action extends ActionSupport {
             } else if (elem.equals("instructions_" + num)) {
                 // A Limited Use annotation must not reparse the dose or replace a reviewed quantity.
                 // Ordinary directions changes still go through parseInstructions.
-                String previous = Objects.toString(current.getSpecial(), "").replace("\r\n", "\n").replace('\r', '\n');
+                String previous = Objects.toString(current.editableDirections(), "").replace("\r\n", "\n").replace('\r', '\n');
                 if (!previous.equals(val)) {
                     String prefix = previous + " LU Code: ";
                     if (!val.startsWith(prefix) || val.substring(prefix.length()).isBlank()) {
@@ -1932,6 +1932,9 @@ public final class RxWriteScript2Action extends ActionSupport {
                 } else {
                     RxPrescriptionData.Prescription current = bean.getStashItem(stashIndex);
                     RxPrescriptionData.Prescription rx = current.copyForCalculation();
+                    // If this save omits the textarea, compose from the draft, never an earlier issued copy.
+                    String editorText = request.getParameter("instructions_" + num);
+                    if (editorText == null) rx.setSpecial(current.editableDirections());
 
                     Boolean patientCompliance = null;
                     boolean isOutsideProvider = false;
@@ -2164,7 +2167,7 @@ public final class RxWriteScript2Action extends ActionSupport {
 
                     rx.retainStructuredDirections();
                     draftInstructions.put(current, rx.getSpecial());
-                    rx.setSpecial(special.trim());
+                    rx.useIssuedText(special.trim(), editorText);
                     validatedCards.put(current, rx);
                 }
             } catch (PrescriptionDispensingFooter.ConflictingInstructionsException conflict) {

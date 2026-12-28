@@ -934,6 +934,7 @@ public class RxPrescriptionData {
             copy.startDateUnknown = startDateUnknown;
             copy.patientCompliance = patientCompliance;
             copy.special = special;
+            copy.savedDraftDirections = savedDraftDirections;
             copy.genericName = genericName;
             copy.archived = archived;
             copy.atcCode = atcCode;
@@ -994,6 +995,7 @@ public class RxPrescriptionData {
          */
         public void applyCalculation(Prescription calculated, int sequence) {
             special = calculated.special;
+            savedDraftDirections = calculated.savedDraftDirections;
             route = calculated.route;
             method = calculated.method;
             copyDoseFrom(calculated);
@@ -1033,6 +1035,7 @@ public class RxPrescriptionData {
         }
 
         private boolean carriedDirections;
+        private String savedDraftDirections;
         private int sourceNullDefaultColumns;
 
         /** A recorded or manually edited card keeps its directions when it is rendered again. */
@@ -2099,7 +2102,20 @@ public class RxPrescriptionData {
             this.outsideProviderOhip = outsideProviderOhip;
         }
 
+        /** The editor keeps the original directions when Save &amp; Print adds a heading and dispensing footer. */
+        public String editableDirections() {
+            return savedDraftDirections == null ? getSpecial() : savedDraftDirections;
+        }
+
+        /** Keep the editable text alongside the issued prescription until the next directions change. */
+        public void useIssuedText(String issued, String editorText) {
+            String directions = editorText == null ? editableDirections() : editorText;
+            setSpecial(issued);
+            savedDraftDirections = Objects.toString(directions, "");
+        }
+
         public void setSpecial(String RHS) {
+            savedDraftDirections = null;
 
             //if (RHS == null || RHS.length() < 6) {
             if (RHS == null || RHS.length() < 4) {

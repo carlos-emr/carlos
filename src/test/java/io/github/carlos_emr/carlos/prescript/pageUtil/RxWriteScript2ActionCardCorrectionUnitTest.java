@@ -2902,6 +2902,48 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         }
 
         @ParameterizedTest
+        @ValueSource(strings = {"current", "old revision", "old calculation", "issued prefix", "edited prefix"})
+        void shouldAcceptOnlyAnAcknowledgedLimitedUseAppend_afterSaveAndPrint(String edit) throws Exception {
+            String directions = "1 tab PO OD";
+            String oldRevision = card.getDraftRevision();
+            Drug issued = saveWithQuantity("30", "2", "SYNTHETIC DRUG", directions);
+            String issuedText = issued.getSpecial();
+            assertThat(issuedText).contains("SYNTHETIC DRUG", directions, "Qty:30", "Repeats:2");
+            assertThat(card.getSpecial()).isEqualTo(issuedText);
+            assertThat(card.editableDirections()).isEqualTo(directions);
+            var revisions = (java.util.Map<?, ?>) request.getAttribute("draftRevisions");
+            String acknowledged = (String) revisions.get("1");
+            assertThat(acknowledged).isEqualTo(card.getDraftRevision()).isNotEqualTo(oldRevision);
+            assertThat(card.getCalculationSequence()).isZero();
+
+            String prefix = switch (edit) {
+                case "issued prefix" -> issuedText;
+                case "edited prefix" -> "2 tab PO OD";
+                default -> directions;
+            };
+            request.setParameter("draftRevision", "old revision".equals(edit) ? oldRevision : acknowledged);
+            request.setParameter("calculationAck", "old calculation".equals(edit) ? "1" : "0");
+            request.setParameter("elementId", "instructions_1");
+            request.setParameter("propertyValue", prefix + " LU Code: 123");
+
+            if ("current".equals(edit)) {
+                assertThat(action.updateProperty()).isNull();
+                assertThat(response.getStatus()).isEqualTo(200);
+                assertThat(card.getSpecial()).isEqualTo(directions + " LU Code: 123");
+                assertThat(card.editableDirections()).isEqualTo(card.getSpecial());
+                assertThat(card.getCalculationSequence()).isEqualTo(1);
+            } else {
+                assertThat(action.updateProperty()).isEqualTo(RxWriteScript2Action.NONE);
+                assertThat(response.getStatus()).isEqualTo(409);
+                assertThat(card.getSpecial()).isEqualTo(issuedText);
+                assertThat(card.getCalculationSequence()).isZero();
+            }
+            assertThat(issued.getSpecial()).isEqualTo(issuedText);
+            assertThat(card.getQuantity()).isEqualTo("30");
+            assertThat(card.getRepeat()).isEqualTo(2);
+        }
+
+        @ParameterizedTest
         @ValueSource(strings = {"\nLU Code: 123", "\r\nLU Code: 123LU Code: 456", " LU Code: 123"})
         void shouldCarryLimitedUseCodeOnce_whenChangingQuantityOnRenewal(String codes) throws Exception {
             card.setNosubs(true);
@@ -2975,6 +3017,10 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         }
 
         private Drug saveWithQuantity(String quantity, String repeats, String product) throws Exception {
+            return saveWithQuantity(quantity, repeats, product, null);
+        }
+
+        private Drug saveWithQuantity(String quantity, String repeats, String product, String directions) throws Exception {
             var session = request.getSession();
             request = new MockHttpServletRequest("POST", "/rx/WriteScript");
             request.setSession(session);
@@ -2985,6 +3031,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
             action = new RxWriteScript2Action(mockSignatureStampService);
             request.setParameter("drugName_1", product);
+            if (directions != null) request.setParameter("instructions_1", directions);
             request.setParameter("quantity_1", quantity);
             if (repeats != null) request.setParameter("repeats_1", repeats);
             request.setParameter("draftRevision_1", card.getDraftRevision());

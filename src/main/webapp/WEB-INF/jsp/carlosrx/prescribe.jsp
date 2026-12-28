@@ -103,7 +103,7 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
          boolean carriedDirections = rx.hasCarriedDirections();
          // Only the numeric row key is interpolated into element IDs and event arguments.
          pageContext.setAttribute("rxRowId", rx.getRandomId());
-         String instructions    = rx.getSpecial();
+         String instructions    = rx.editableDirections();
          int instructionRows    = instructions == null ? 1
                  : Math.max(1, Math.min(4, instructions.trim().split("\\r\\n|\\r|\\n", -1).length));
          String specialInstruction=rx.getSpecialInstruction();
