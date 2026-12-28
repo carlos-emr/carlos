@@ -1785,14 +1785,6 @@
     "optional" : false,
     "integrity" : "sha512:qSkKKApZ67to3IyeQV3H7UY40+7T5aK+wlVbCcIIBlHyN11bufDq9mZIbFSXGIZ8vMUA2qt2wuH3S+BQX2QiFQ=="
   }, {
-    "groupId" : "org.glassfish.ha",
-    "artifactId" : "ha-api",
-    "version" : "3.1.13",
-    "scope" : "compile",
-    "type" : "jar",
-    "optional" : false,
-    "integrity" : "sha512:LYHZ3fzFPWK5UX8hDZ6NbuTSNxOJCTkqcxS7KT6keKWtrfs5fTE6UsXyP+TQLfL4fIECHBFIzjQkmcTRrC2/Mw=="
-  }, {
     "groupId" : "org.glassfish.hk2",
     "artifactId" : "hk2-api",
     "version" : "3.0.6",

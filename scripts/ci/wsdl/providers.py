@@ -10,7 +10,7 @@ from zipfile import ZipFile
 
 
 VERSIONED = re.compile(r"^META-INF/versions/[0-9]+/")
-RETIRED = ("javax/wsdl/", "com/ibm/wsdl/", "org/apache/cxf/", "org/ow2/easywsdl/")
+RETIRED = ("javax/wsdl/", "com/ibm/wsdl/", "org/apache/cxf/", "org/ow2/easywsdl/", "org/glassfish/ha/")
 EXPECTED = ("com/sun/xml/ws/spi/ProviderImpl.class", "org/glassfish/jersey/servlet/ServletContainer.class")
 PACKAGES = RETIRED + EXPECTED
 
@@ -43,7 +43,7 @@ def replacement_ready(providers):
 
 
 def check_release(test_classpath, web_inf, lock, target=Path("target")):
-    retired = {"org.apache.cxf", "javax.wsdl", "wsdl4j", "org.ow2.easywsdl"}
+    retired = {"org.apache.cxf", "javax.wsdl", "wsdl4j", "org.ow2.easywsdl", "org.glassfish.ha"}
     for entry in json.loads(lock.read_text())["dependencies"]:
         if entry["groupId"] in retired:
             raise SystemExit(f"Retired service dependency in lock: {entry['groupId']}:{entry['artifactId']}")
