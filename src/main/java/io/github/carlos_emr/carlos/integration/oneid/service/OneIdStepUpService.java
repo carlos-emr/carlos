@@ -156,10 +156,11 @@ public class OneIdStepUpService {
     private final OneIdEnvelopeCipher cipher;
     private final OneIdSecurityAuditService auditService;
     private final SecurityInfoManager securityInfoManager;
+    private final OneIdFederatedDenyLatch denyLatch;
     private final Clock clock;
 
     /**
-     * Constructs the Step-Up grant service.
+     * Constructs the Step-Up grant service without a local deny-latch (compatibility constructor).
      */
     public OneIdStepUpService(
             OneIdAccountLinkDao accountLinkDao,
@@ -172,6 +173,25 @@ public class OneIdStepUpService {
             OneIdSecurityAuditService auditService,
             SecurityInfoManager securityInfoManager,
             Clock clock) {
+        this(accountLinkDao, securityEpochDao, browserGrantDao, cleanupQueueDao,
+                tokenCleanupService, uaoService, cipher, auditService, securityInfoManager, null, clock);
+    }
+
+    /**
+     * Constructs the Step-Up grant service with local deny-latch enforcement.
+     */
+    public OneIdStepUpService(
+            OneIdAccountLinkDao accountLinkDao,
+            OneIdSecurityEpochDao securityEpochDao,
+            OneIdBrowserGrantDao browserGrantDao,
+            OneIdTokenCleanupQueueDao cleanupQueueDao,
+            OneIdTokenCleanupService tokenCleanupService,
+            OneIdUaoService uaoService,
+            OneIdEnvelopeCipher cipher,
+            OneIdSecurityAuditService auditService,
+            SecurityInfoManager securityInfoManager,
+            OneIdFederatedDenyLatch denyLatch,
+            Clock clock) {
         this.accountLinkDao = Objects.requireNonNull(accountLinkDao, "accountLinkDao");
         this.securityEpochDao = Objects.requireNonNull(securityEpochDao, "securityEpochDao");
         this.browserGrantDao = Objects.requireNonNull(browserGrantDao, "browserGrantDao");
@@ -181,6 +201,7 @@ public class OneIdStepUpService {
         this.cipher = cipher;
         this.auditService = Objects.requireNonNull(auditService, "auditService");
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
+        this.denyLatch = denyLatch;
         this.clock = clock != null ? clock : Clock.systemUTC();
     }
 
@@ -469,6 +490,85 @@ public class OneIdStepUpService {
                 && (grant.getBrokerExpiresAt() == null || now.isBefore(grant.getBrokerExpiresAt()));
     }
 
+    /**
+     * Verifies a {@code PENDING_UAO} Step-Up grant bound to the current authenticated browser
+     * session before permitting UAO selection on {@code /oneId/uaoSelect}, enforcing dual-proof
+     * assurance cookie verification, mode/profile generations, expiry, session identity, live
+     * account link/epoch, and local deny-latch checks.
+     *
+     * @param request HttpServletRequest current authenticated request
+     * @param config  OneIdProfileConfig active deployment config
+     * @param profile OneIdRegistrationProfile active profile
+     * @return Optional&lt;OneIdBrowserGrant&gt; verified pending-UAO Step-Up grant, or empty
+     */
+    public Optional<OneIdBrowserGrant> verifyPendingUaoGrant(
+            HttpServletRequest request,
+            OneIdProfileConfig config,
+            OneIdRegistrationProfile profile) {
+        if (request == null || config == null || profile == null) {
+            return Optional.empty();
+        }
+        HttpSession session = request.getSession(false);
+        if (session == null || session.getAttribute("user") == null) {
+            return Optional.empty();
+        }
+        String stepUpHandle = asNonBlankString(session.getAttribute(SESSION_STEPUP_GRANT_HANDLE));
+        if (stepUpHandle == null) {
+            return Optional.empty();
+        }
+        String deploymentId = config.getDeploymentIdAsString();
+        String handleSha = OneIdTokenValidator.sha256Hex(OneIdExactBytes.toUtf8Bytes(stepUpHandle));
+        if (denyLatch != null && denyLatch.isGrantHandleDenied(handleSha)) {
+            return Optional.empty();
+        }
+        Optional<OneIdBrowserGrant> grantOpt = browserGrantDao.findByGrantHandleSha256(handleSha);
+        if (grantOpt.isEmpty()) {
+            return Optional.empty();
+        }
+        OneIdBrowserGrant grant = grantOpt.get();
+        if (!GRANT_STATUS_PENDING_UAO.equals(grant.getStatus())
+                || !FLOW_MODE_STEP_UP.equals(grant.getFlowMode())
+                || !Arrays.equals(grant.getDeploymentId(), config.getDeploymentId())
+                || !config.isStepUpEnabled()
+                || grant.getModeGeneration() != config.getStepUpModeGeneration()
+                || grant.getProfileGeneration() != config.getProfileGeneration()
+                || !isInsideLimits(grant, clock.instant())) {
+            return Optional.empty();
+        }
+        Optional<String> cookieVal = OneIdAssuranceCookie.extractSingleValidValue(request, deploymentId);
+        if (cookieVal.isEmpty() || grant.getAssuranceCookieSha256() == null) {
+            return Optional.empty();
+        }
+        String presentedSha = OneIdTokenValidator.sha256Hex(OneIdExactBytes.toUtf8Bytes(cookieVal.get()));
+        if (!MessageDigest.isEqual(
+                OneIdExactBytes.toUtf8Bytes(presentedSha),
+                OneIdExactBytes.toUtf8Bytes(grant.getAssuranceCookieSha256()))) {
+            return Optional.empty();
+        }
+        Security security = (Security) session.getAttribute(SessionConstants.LOGGED_IN_SECURITY);
+        if (security == null || !Objects.equals(security.getSecurityNo(), grant.getSecurityNo())
+                || !Objects.equals(String.valueOf(session.getAttribute("user")), grant.getExpectedProviderNo())) {
+            return Optional.empty();
+        }
+        if (denyLatch != null
+                && denyLatch.isSecurityNoDeniedForGeneration(grant.getSecurityNo(), grant.getAccountGeneration())) {
+            return Optional.empty();
+        }
+        Optional<OneIdAccountLink> linkOpt = accountLinkDao.findByDeploymentAndSecurityNo(
+                config.getDeploymentId(), grant.getSecurityNo());
+        if (linkOpt.isEmpty()
+                || !Objects.equals(linkOpt.get().getExpectedProviderNo(), grant.getExpectedProviderNo())
+                || linkOpt.get().getLinkGeneration() != grant.getLinkGeneration()) {
+            return Optional.empty();
+        }
+        OneIdSecurityEpoch epoch = securityEpochDao.findBySecurityNo(grant.getSecurityNo()).orElse(null);
+        long liveAccountGen = epoch != null ? epoch.getAccountGeneration() : 1L;
+        if (liveAccountGen != grant.getAccountGeneration()) {
+            return Optional.empty();
+        }
+        return Optional.of(grant);
+    }
+
     private Optional<VerifiedStepUpGrant> verifyGrantByHandle(
             HttpServletRequest request,
             HttpSession session,
@@ -482,6 +582,9 @@ public class OneIdStepUpService {
         String deploymentId = config.getDeploymentIdAsString();
 
         String handleSha = OneIdTokenValidator.sha256Hex(OneIdExactBytes.toUtf8Bytes(activeHandle));
+        if (denyLatch != null && denyLatch.isGrantHandleDenied(handleSha)) {
+            return Optional.empty();
+        }
         Optional<OneIdBrowserGrant> grantOpt = browserGrantDao.findByGrantHandleSha256(handleSha);
         if (grantOpt.isEmpty()) {
             return Optional.empty();
@@ -524,6 +627,10 @@ public class OneIdStepUpService {
         Security security = (Security) session.getAttribute(SessionConstants.LOGGED_IN_SECURITY);
         if (security == null || !Objects.equals(security.getSecurityNo(), grant.getSecurityNo())
                 || !Objects.equals(String.valueOf(session.getAttribute("user")), grant.getExpectedProviderNo())) {
+            return Optional.empty();
+        }
+        if (denyLatch != null
+                && denyLatch.isSecurityNoDeniedForGeneration(grant.getSecurityNo(), grant.getAccountGeneration())) {
             return Optional.empty();
         }
 

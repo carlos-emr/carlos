@@ -44,9 +44,7 @@ final class MedicationDisplay {
     static String text(Drug drug) {
         if (filled(drug.getSpecial())) return drug.getSpecial();
 
-        String name = Stream.of(drug.getCustomName(), drug.getBrandName(), drug.getGenericName(),
-                drug.getRegionalIdentifier(), drug.getAtc())
-                .filter(io.github.carlos_emr.carlos.util.StringUtils::filled).findFirst().orElse("");
+        String name = UniqueMedicationList.productName(drug);
         String doseUnit = doseUnit(drug);
         String strength = doseUnit == null ? RxUtil.recordedDoseText(drug.getDosage(), drug.getUnit()) : drug.getDosage();
         String dose = recordedDose(drug, doseUnit);

@@ -1,0 +1,244 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "f97bc9b5a47e9f2f65ce75a1f916bdfe4773ad46",
+  "comparisonSha256": "dd2335d1d8ead223d8459aad7454ae5191642956fa04b41e29b0e8b0c91fb125",
+  "baselineCommit": "6adef1e17ce9a0b56ebfc727fa052e0fc1d19f74",
+  "baselineSourceTree": "f97bc9b5a47e9f2f65ce75a1f916bdfe4773ad46",
+  "baselineTestSourceTree": "244afdf82802efe74ff881cdc385cca4f8b20f44",
+  "baselineReportSha256": "d8de947214c6de867fd48650bcac5401010765f2ab5a70a9b793ffac83e6133d",
+  "baselineTestReportsSha256": "009e3eadd59c867adfa8c8913971a0696bfbd0114b00e9b7057e05801f279e7e",
+  "baselineTestCounts": {
+    "tests": 1960,
+    "errors": 0,
+    "failures": 0,
+    "skipped": 5
+  },
+  "baselineLane": "PR #7545 JDK 25 expanded run and focused regression reruns of schedule, prevention, eChart, inbox and HRM unit, JSP and H2 tests with JaCoCo. Changed lines against the release coverage base. Higher existing floors retained.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementNoteDAOImpl.java": {
+      "lines": 82.85714285714286,
+      "instructions": 81.79551122194513,
+      "branches": 94.44444444444444,
+      "executableLines": 70,
+      "sourceBlob": "2d95707256edc9906b714dc4f9099f2f245a42c3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/service/CaseManagementManagerImpl.java": {
+      "lines": 11.528150134048257,
+      "instructions": 9.102844638949671,
+      "branches": 6.0606060606060606,
+      "executableLines": 373,
+      "sourceBlob": "d3f29f89e261755d0b43b3240c75661001552b51"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementView2Action.java": {
+      "lines": 93.4010152284264,
+      "instructions": 93.24191968658178,
+      "branches": 83.33333333333333,
+      "executableLines": 197,
+      "sourceBlob": "2f378ad2d261f024c4b92b969bb119098bad1b70"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicDaoImpl.java": {
+      "lines": 59.523809523809526,
+      "instructions": 58.72281351226284,
+      "branches": 52.56410256410256,
+      "executableLines": 378,
+      "sourceBlob": "6e6042c71ea3484ce13570a32d3f18142b4653e6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/Hl7TextInfoDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 3,
+      "sourceBlob": "b6933d699a1ad4aeff7a34a780ce9032966d2f88"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/Hl7TextInfoDaoImpl.java": {
+      "lines": 81.92090395480226,
+      "instructions": 82.45219347581552,
+      "branches": 75.60975609756098,
+      "executableLines": 177,
+      "sourceBlob": "4fb3ba2816027b2234efc2878ecdfdbac40a4a5d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/Hl7TextMessageDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 1,
+      "sourceBlob": "f154de60d89cd132f87314a3597b95843b77e2ca"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/Hl7TextMessageDaoImpl.java": {
+      "lines": 57.89473684210526,
+      "instructions": 57.142857142857146,
+      "branches": 80.0,
+      "executableLines": 19,
+      "sourceBlob": "78a5298c036077ce8052e55f3638e4d12f75bea7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/PreventionDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "af6f81d3b5c03dcd4466585a1cde5475450dc1d4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/PreventionDaoImpl.java": {
+      "lines": 71.875,
+      "instructions": 70.27027027027027,
+      "branches": 100.0,
+      "executableLines": 32,
+      "sourceBlob": "b61197e76ca5cfd45cab460016b30c15630830ce"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/PreventionMergedDemographicDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 22,
+      "sourceBlob": "8e0e653643621e4789a30a459fd8375bcf35a87e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ScheduleDateDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 2,
+      "sourceBlob": "32de4db7223152ac43902adee46601b43baf4d8b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ScheduleDateDaoImpl.java": {
+      "lines": 46.666666666666664,
+      "instructions": 38.18181818181818,
+      "branches": 66.66666666666667,
+      "executableLines": 30,
+      "sourceBlob": "09d363769c58fb1f53ffbe8246238f1332cad78b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/forms/FormGrowth0To36Dao.java": {
+      "lines": 26.923076923076923,
+      "instructions": 26.666666666666668,
+      "branches": 0.0,
+      "executableLines": 26,
+      "sourceBlob": "43a51e24b383d4fb8c5109a6e3c318d740d0c30e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/inbox/InboxViewModelAssembler.java": {
+      "lines": 86.62613981762918,
+      "instructions": 92.78499278499278,
+      "branches": 71.1864406779661,
+      "executableLines": 329,
+      "sourceBlob": "d52476ddde8857bf6aeafef90a7dabb38b8cf8aa"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/data/EctFormData.java": {
+      "lines": 53.211009174311926,
+      "instructions": 42.75256222547584,
+      "branches": 39.705882352941174,
+      "executableLines": 109,
+      "sourceBlob": "877db2252982760a5f18b4bebe173638b9052778"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayLabAction2.java": {
+      "lines": 95.83333333333333,
+      "instructions": 94.16666666666667,
+      "branches": 77.77777777777777,
+      "executableLines": 24,
+      "sourceBlob": "48275adc91586cad2d8f2b4b609cbcb9e09f4296"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayLabAction22Action.java": {
+      "lines": 95.23809523809524,
+      "instructions": 92.73743016759776,
+      "branches": 80.76923076923077,
+      "executableLines": 42,
+      "sourceBlob": "70315efa81ca9fb9cd6d99eed7e1774a6965b7e4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/LabServiceDateCache.java": {
+      "lines": 100.0,
+      "instructions": 99.44134078212291,
+      "branches": 91.66666666666667,
+      "executableLines": 84,
+      "sourceBlob": "72e250d8250586bf6e95e456a5519a573fc7589b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/dao/HRMCategoryDao.java": {
+      "lines": 48.38709677419355,
+      "instructions": 52.38095238095238,
+      "branches": 25.0,
+      "executableLines": 31,
+      "sourceBlob": "75dd0fbbf99babfde044cd23a80337f9c0dcf79b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/dao/HRMDocumentDao.java": {
+      "lines": 72.87234042553192,
+      "instructions": 76.30952380952381,
+      "branches": 51.5625,
+      "executableLines": 188,
+      "sourceBlob": "bce1ee1dbfa4bbf406ac70ad8e90c0f9a08c99b5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/dao/HRMDocumentToDemographicDao.java": {
+      "lines": 64.51612903225806,
+      "instructions": 61.18143459915612,
+      "branches": 50.0,
+      "executableLines": 62,
+      "sourceBlob": "8323eba794926ed7b12d35d525b3556c8a2b3197"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/dao/HRMDocumentToProviderDao.java": {
+      "lines": 70.37037037037037,
+      "instructions": 71.26099706744868,
+      "branches": 52.027027027027025,
+      "executableLines": 162,
+      "sourceBlob": "8b2ddffa6613fb32f14db241b7bc95d68d7b1552"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/inboxhub/display/ManageInboxhub2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 9,
+      "sourceBlob": "367b18d7f1041420bb94cf816d7888b117a9a756"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/Hl7textResultsData.java": {
+      "lines": 95.78059071729957,
+      "instructions": 94.68122578372666,
+      "branches": 85.74468085106383,
+      "executableLines": 474,
+      "sourceBlob": "5859a57d18f66647742934282e0211ab37f02441"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/Factory.java": {
+      "lines": 78.33333333333333,
+      "instructions": 82.06106870229007,
+      "branches": 76.13636363636364,
+      "executableLines": 120,
+      "sourceBlob": "ea161b14ffbfaa341414f20d79811dba6f45399d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/on/CommonLabResultData.java": {
+      "lines": 79.81651376146789,
+      "instructions": 78.16358024691358,
+      "branches": 61.49425287356322,
+      "executableLines": 218,
+      "sourceBlob": "1e81749596ac0307cba6b1bdcf8dfcf177aeb2d6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/on/HRMResultsData.java": {
+      "lines": 93.72384937238493,
+      "instructions": 95.41595925297113,
+      "branches": 74.0,
+      "executableLines": 239,
+      "sourceBlob": "6a153a8e5fd0df1b27b6e1581b9950e1b3a6a540"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/PreventionManager.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 3,
+      "sourceBlob": "f891a1bd3fdb9281f5e900809bb2262bd362ef72"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/PreventionManagerImpl.java": {
+      "lines": 96.73202614379085,
+      "instructions": 96.69876203576341,
+      "branches": 81.37254901960785,
+      "executableLines": 153,
+      "sourceBlob": "ce66d0a6f7d4bac4287c8a179c7ee4d62348ea51"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionData.java": {
+      "lines": 93.22033898305085,
+      "instructions": 95.6882255389718,
+      "branches": 80.85106382978724,
+      "executableLines": 118,
+      "sourceBlob": "ecc80e130aa3d848b70cb6e17de507390844471e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/service/LegacyScheduleDayPreloader.java": {
+      "lines": 96.66666666666667,
+      "instructions": 97.34459867229934,
+      "branches": 80.55555555555556,
+      "executableLines": 300,
+      "sourceBlob": "d8b2a3d0f2079f1d59319cbdabaf7e5fe19541b5"
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/carlosrx/CarlosRxAllergyStatus.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 19,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "47feaddc9719c98e3900f2d0f5d3cbe31f8817bf"
+  },
+  "evidenceSha256": "e7b90e67f1c9b0b1a1c288b2c18d02ac283034e223158587613f6f79b39bbc94"
+}

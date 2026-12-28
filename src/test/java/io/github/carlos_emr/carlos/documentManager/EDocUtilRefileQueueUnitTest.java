@@ -281,13 +281,13 @@ class EDocUtilRefileQueueUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should refile each of two documents uploaded under the same name")
     void shouldRefileEachDocument_whenOriginalNamesAreEqual() throws Exception {
+        // EDocUtil caches its first DAO lookup across tests in the same JVM.
+        Object previousDocumentDao = ReflectionTestUtils.getField(EDocUtil.class, "documentDao");
         String previousDocumentDir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
-        Object previousDocuments = ReflectionTestUtils.getField(EDocUtil.class, "documentDao");
         Path stored = Files.createDirectory(incomingRoot.resolve("stored"));
         CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", stored.toString());
         try {
             DocumentDao documents = mock(DocumentDao.class);
-            // A previous test in this fork may have populated EDocUtil's static DAO cache.
             ReflectionTestUtils.setField(EDocUtil.class, "documentDao", documents);
             Map<String, String> names = Map.of("11", "20260708120000scan.pdf",
                     "12", "20260709120000scan.pdf",
@@ -317,7 +317,7 @@ class EDocUtilRefileQueueUnitTest extends CarlosUnitTestBase {
             assertThatThrownBy(() -> EDocUtil.refileDocument("11", "1"))
                     .isInstanceOf(FileAlreadyExistsException.class);
         } finally {
-            ReflectionTestUtils.setField(EDocUtil.class, "documentDao", previousDocuments);
+            ReflectionTestUtils.setField(EDocUtil.class, "documentDao", previousDocumentDao);
             if (previousDocumentDir == null) {
                 CarlosProperties.getInstance().remove("DOCUMENT_DIR");
             } else {

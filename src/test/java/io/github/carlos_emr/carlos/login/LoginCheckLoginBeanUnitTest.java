@@ -555,5 +555,50 @@ class LoginCheckLoginBeanUnitTest extends CarlosUnitTestBase {
                         aryEq("1234".getBytes(StandardCharsets.UTF_8))));
             }
         }
+
+        @Test
+        @DisplayName("should skip extra dummy BCrypt when a wrong BCrypt PIN already spent one BCrypt and password has no space")
+        void shouldSkipExtraDummyBcrypt_whenWrongHashedPinAlreadySpentOneAndPasswordHasNoSpace() {
+            account.setBRemotelockset(1);
+            String bcryptPin = "{bcrypt}$2a$10$7EqJtq98hPqEX7fNZaFWoOHi6M1y8b1R6r2s3t4u5v6w7x8y9z0ab";
+            account.setPin(bcryptPin);
+            when(securityManager.matchesPassword("9999", bcryptPin)).thenReturn(false);
+
+            assertThat(login("9999", WAN_IP)).isNull();
+
+            verify(securityManager).matchesPassword("9999", bcryptPin);
+            verify(securityManager, never()).validatePassword(any(), any());
+        }
+
+        @Test
+        @DisplayName("should run only space-compatibility dummy BCrypt when a wrong BCrypt PIN already spent one and password has a space")
+        void shouldRunOnlySpaceCompatibilityDummy_whenWrongHashedPinAlreadySpentOneAndPasswordHasSpace() {
+            account.setBRemotelockset(1);
+            String bcryptPin = "{bcrypt}$2a$10$7EqJtq98hPqEX7fNZaFWoOHi6M1y8b1R6r2s3t4u5v6w7x8y9z0ab";
+            account.setPin(bcryptPin);
+            when(securityManager.matchesPassword("9999", bcryptPin)).thenReturn(false);
+
+            LoginCheckLoginBean bean = new LoginCheckLoginBean();
+            bean.ini(USER, "WRONG PASS", "9999", WAN_IP);
+            assertThat(bean.authenticate()).isNull();
+
+            verify(securityManager).matchesPassword("9999", bcryptPin);
+            verify(securityManager).matchesPassword("WRONG\bPASS", EXPECTED_MISSING_USER_DUMMY_PASSWORD_HASH);
+            verify(securityManager, never()).validatePassword(any(), any());
+        }
+
+        @Test
+        @DisplayName("should detect when PinCredentials.matches executes BCrypt verification")
+        void shouldDetectBcryptPinExecution_inPinCredentialsUsesBcrypt() {
+            String bcryptPin = "{bcrypt}$2a$10$7EqJtq98hPqEX7fNZaFWoOHi6M1y8b1R6r2s3t4u5v6w7x8y9z0ab";
+            assertThat(io.github.carlos_emr.carlos.security.PinCredentials.usesBcrypt("1234", bcryptPin)).isTrue();
+            assertThat(io.github.carlos_emr.carlos.security.PinCredentials.usesBcrypt("1234", "{pin-sha384}" + bcryptPin)).isTrue();
+            assertThat(io.github.carlos_emr.carlos.security.PinCredentials.usesBcrypt("1".repeat(73), bcryptPin)).isFalse();
+            assertThat(io.github.carlos_emr.carlos.security.PinCredentials.usesBcrypt("", bcryptPin)).isFalse();
+            assertThat(io.github.carlos_emr.carlos.security.PinCredentials.usesBcrypt(null, bcryptPin)).isFalse();
+            assertThat(io.github.carlos_emr.carlos.security.PinCredentials.usesBcrypt("1234", "")).isFalse();
+            assertThat(io.github.carlos_emr.carlos.security.PinCredentials.usesBcrypt("1234", "1234")).isFalse();
+            assertThat(io.github.carlos_emr.carlos.security.PinCredentials.usesBcrypt("1234", null)).isFalse();
+        }
     }
 }

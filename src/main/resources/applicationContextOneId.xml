@@ -227,6 +227,7 @@
         <constructor-arg ref="oneIdEnvelopeCipher"/>
         <constructor-arg ref="oneIdSecurityAuditService"/>
         <constructor-arg ref="securityInfoManagerImpl"/>
+        <constructor-arg ref="oneIdFederatedDenyLatch"/>
         <constructor-arg ref="oneIdClock"/>
     </bean>
 
@@ -325,6 +326,8 @@
         <constructor-arg ref="securityManager"/>
         <constructor-arg ref="cdsImportMaintenanceService"/>
         <constructor-arg ref="oneIdAuthAttemptDaoImpl"/>
+        <constructor-arg ref="oneIdRateLimiter"/>
+        <constructor-arg ref="transactionManager"/>
         <constructor-arg ref="oneIdClock"/>
     </bean>
 

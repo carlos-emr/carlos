@@ -89,6 +89,9 @@ public final class OneIdCallbackContinue2Action extends OneIdActionSupport {
         if ("ONEID_UNAVAILABLE".equals(outcome.reasonCode())) {
             return sendUnavailable(resp, avail);
         }
+        if ("RATE_LIMITED".equals(outcome.reasonCode())) {
+            return sendTooManyRequests(resp);
+        }
         return redirectSeeOther(resp, outcome.redirectPath());
     }
 }

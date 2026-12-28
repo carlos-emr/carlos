@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "4a44bb2f9e06180569fb5fb1ffdb5590183acdaf",
+  "comparisonSha256": "5670cd3a58880f7d8ec175629b7672589ac296e6f63435d4274e903e79a550b2",
+  "baselineCommit": "17109a6c07fc6099e4a7ecf908e3364c6ae64de4",
+  "baselineSourceTree": "4a44bb2f9e06180569fb5fb1ffdb5590183acdaf",
+  "baselineTestSourceTree": "7661767b981dd24bcd5fa19fa172ae87b1345ec7",
+  "baselineReportSha256": "79fda21e6aac75d61eed5e8c111b3e0203515d1e6f756cb12b8ff5949ba6409b",
+  "baselineTestCounts": {
+    "tests": 1454,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "a79695821c31f4efdc86bcc32638a4b3366dbb872e23bc03e1d5fd53d263e34c",
+  "baselineLane": "PR #7545 focused JDK 25 schedule, E-Chart, inbox, HRM, parser, demographic and audit unit and H2 integration tests with JaCoCo. Changed lines against the release coverage base. Higher existing floors retained.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/service/CaseManagementManagerImpl.java": {
+      "executableLines": 381,
+      "lines": 22.04724409448819,
+      "instructions": 18.876889848812095,
+      "branches": 14.851485148514852,
+      "sourceBlob": "2db076ceec9e61ce81e35d19df23998d860a7720"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/InboxDocumentResultsDao.java": {
+      "executableLines": 221,
+      "lines": 87.33031674208145,
+      "instructions": 89.31297709923665,
+      "branches": 73.61111111111111,
+      "sourceBlob": "51fabc7a7d645ee382cb9812650e7f80a13b5f68"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/inbox/InboxViewModelAssembler.java": {
+      "executableLines": 334,
+      "lines": 85.92814371257485,
+      "instructions": 91.71388101983003,
+      "branches": 71.1864406779661,
+      "sourceBlob": "26acc99398b9f891651651e5857423160ed56242"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayLabAction2.java": {
+      "executableLines": 30,
+      "lines": 96.66666666666667,
+      "instructions": 95.36423841059603,
+      "branches": 81.81818181818181,
+      "sourceBlob": "b97ec4c703ae88a235ad6e8a1d66df7cb09c4222"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayLabAction22Action.java": {
+      "executableLines": 48,
+      "lines": 93.75,
+      "instructions": 90.0,
+      "branches": 80.0,
+      "sourceBlob": "5254b3ed293f30904758a636de82bf90c46ffcfc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/LabServiceDateCache.java": {
+      "executableLines": 87,
+      "lines": 100.0,
+      "instructions": 98.70466321243524,
+      "branches": 90.38461538461539,
+      "sourceBlob": "6ce6dd640aa2ab1838e102052f5a5d2d5ad073e0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMUtil.java": {
+      "executableLines": 202,
+      "lines": 81.68316831683168,
+      "instructions": 86.06557377049181,
+      "branches": 67.10526315789474,
+      "sourceBlob": "930a3df86716349a5088081f8a64cc1aa89a15ec"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/Factory.java": {
+      "executableLines": 125,
+      "lines": 84.0,
+      "instructions": 83.1304347826087,
+      "branches": 72.91666666666667,
+      "sourceBlob": "f9c6a90b8d043b411031f4e64e826a6ec6c8b203"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/on/HRMResultsData.java": {
+      "executableLines": 242,
+      "lines": 89.25619834710744,
+      "instructions": 90.97807757166947,
+      "branches": 74.5,
+      "sourceBlob": "8e7023f1f199a90c92a4393026d14714d1683471"
+    }
+  }
+}

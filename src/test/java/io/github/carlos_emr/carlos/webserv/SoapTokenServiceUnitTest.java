@@ -146,9 +146,11 @@ class SoapTokenServiceUnitTest extends CarlosUnitTestBase {
         for (String token : new String[]{null, "", "123456789", "ct1.short", "ct1." + "!".repeat(43)}) {
             assertThat(service.validate(account, token)).isFalse();
         }
-        assertThat(service.validate(null, "ct1." + "A".repeat(43))).isFalse();
         assertThatThrownBy(() -> service.issue(null)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(tokens);
+
+        assertThat(service.validate(null, "ct1." + "A".repeat(43))).isFalse();
+        verify(tokens).findSoapToken(anyString());
     }
 
     @Test

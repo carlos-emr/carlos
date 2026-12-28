@@ -170,8 +170,28 @@ test('unknown views cannot change the active selection', () => {
 test('all legend links and refresh callbacks use the controller, including a hidden Current link', () => {
     const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp'), 'utf8');
     assert.equal((jsp.match(/onclick="selectDrugProfile\(/g) || []).length, 6);
-    // Long Term changes refresh on a confirmed save and on a stale-version response.
-    assert.equal((jsp.match(/refreshDrugProfile\(\);/g) || []).length, 12);
+    // Check the refresh behaviour directly. Both move arrows share one callback now.
+    const calls = [];
+    let pending;
+    const state = {
+        ctx: '/clinic', confirm: () => true, alert() {}, jsMsg: {},
+        CarlosAjax: {request(url, options) { pending = options; }},
+        rxProfileLoader: {refresh() { calls.push('refresh'); }},
+        checkboxRevertStatus() { calls.push('revert'); }
+    };
+    const refresh = jsp.match(/function refreshDrugProfile\(\)\s*\{[^}]+\}/)[0];
+    const change = jsp.slice(jsp.indexOf('function changeLt('), jsp.indexOf('function checkboxRevertStatus('));
+    vm.runInNewContext(refresh + '\n' + change, state);
+    const toggle = () => state.changeLt({checked: true, dataset: {version: 1}}, 42);
+    toggle();
+    pending.onSuccess({responseText: '{"success":true}'});
+    assert.deepEqual(calls.splice(0), ['refresh']);
+    toggle();
+    pending.onFailure({status: 409});
+    assert.deepEqual(calls.splice(0), ['revert', 'refresh']);
+    toggle();
+    pending.onFailure({status: 500});
+    assert.deepEqual(calls, ['revert']);
     assert.doesNotMatch(jsp, /call(?:Replacement|Addition)WebService/);
     const start = jsp.indexOf('function CngClass(');
     const end = jsp.indexOf('function toggleStartDateUnknown(', start);

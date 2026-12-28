@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/utility/QrCodeUtils.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 118,
+    "executableLines": 126,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "fc42ed2c33e673e55ebb34d9d18af0ddaeb1b08c"
+    "sourceBlob": "9f7bad9a94f9500db3287cefe40928b7be21b3d8"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "82ce66d8126c13f0e2bf43277dad7b52fe7dd3ede14f25934ad7bcf4b6ea9869"
 }
