@@ -84,7 +84,7 @@ class ScheduleWsValidationUnitTest {
         var edit = new AppointmentTransfer();
         edit.setId(42);
         when(schedule.updateAppointment(eq(caller), eq(42), isNull(), eq(AppointmentUpdateAction.UPDATE), any()))
-                .thenThrow(new ForbiddenException("private manager detail"));
+                .thenThrow(new RestForbiddenException("private manager detail"));
 
         assertThatThrownBy(() -> service.updateAppointment(edit)).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_appointment)").hasNoCause();
