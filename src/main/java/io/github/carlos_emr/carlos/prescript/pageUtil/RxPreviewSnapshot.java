@@ -12,6 +12,7 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 
@@ -29,9 +30,19 @@ public record RxPreviewSnapshot(RxSessionBean bean, String scriptId, String comm
 
     /** Identifies the displayed rows independently of later in-place signature and note saves. */
     public String printReview() {
-        StringBuilder rows = new StringBuilder(scriptId).append('/').append(bean.getDemographicNo())
-                .append('/').append(bean.getProviderNo());
-        for (var line : bean.getStash()) {
+        return printReview(scriptId, bean.getDemographicNo(), bean.getProviderNo(), Arrays.asList(bean.getStash()));
+    }
+
+    /** Compute the same review from the rows already loaded for a PDF or fax. */
+    public static String printReview(Prescription header, List<RxPrescriptionData.Prescription> lines) {
+        return printReview(String.valueOf(header.getId()), header.getDemographicId(), header.getProviderNo(), lines);
+    }
+
+    private static String printReview(String scriptId, int demographicNo, String providerNo,
+                                      List<RxPrescriptionData.Prescription> lines) {
+        StringBuilder rows = new StringBuilder(scriptId).append('/').append(demographicNo)
+                .append('/').append(providerNo);
+        for (var line : lines) {
             rows.append('/').append(line.getDrugId()).append('@').append(line.getSourceRowVersion());
         }
         return RxSourceVersionValidator.commentDigest(rows.toString());
@@ -40,7 +51,7 @@ public record RxPreviewSnapshot(RxSessionBean bean, String scriptId, String comm
     /** Only an unchanged, printable prescription may be sent to the browser print dialog. */
     public boolean matchesPrintReview(String review, String signature, String notes) {
         var lines = bean.getStash();
-        return lines.length > 0 && java.util.Arrays.stream(lines).noneMatch(RxPrescriptionData.Prescription::isVoidedOrSuperseded)
+        return lines.length > 0 && Arrays.stream(lines).noneMatch(RxPrescriptionData.Prescription::isVoidedOrSuperseded)
                 && printReview().equals(review)
                 && Objects.toString(lines[0].getDigitalSignatureId(), "unsigned").equals(signature)
                 && RxSourceVersionValidator.commentDigest(comment).equals(notes);

@@ -458,11 +458,13 @@
         if (prop != null && prop.getValue().equalsIgnoreCase("yes")) {
             showPatientDOB = true;
         }
+        String printReview = previewSnapshot == null ? "" : previewSnapshot.printReview();
     %>
     <form action="${pageContext.request.contextPath}/form/formname" method="post" id="preview2Form"
-          data-print-review="<carlos:encode value='<%= previewSnapshot == null ? "" : previewSnapshot.printReview() %>' context="htmlAttribute"/>"
+          data-print-review="<carlos:encode value='<%= printReview %>' context="htmlAttribute"/>"
           data-script-id="<carlos:encode value='<%= bean.getStashSize() > 0 ? bean.getStashItem(0).getScript_no() : "" %>' context="htmlAttribute"/>">
         <input type="hidden" name="demographic_no" value="<%=bean.getDemographicNo()%>"/>
+        <input type="hidden" name="previewReview" value="<carlos:encode value='<%= printReview %>' context="htmlAttribute"/>"/>
         <input type="hidden" name="previewSignatureId" value=""/>
         <input type="hidden" name="previewCommentHash" value=""/>
                     <table id="pwTable">

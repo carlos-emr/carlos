@@ -75,6 +75,7 @@ import org.openpdf.text.pdf.PdfWriter;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
+import io.github.carlos_emr.carlos.prescript.pageUtil.RxPreviewSnapshot;
 import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -620,6 +621,42 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         serviceWithQrCode(request, response, qrCodes -> assertPrintRefused(request, response, qrCodes));
     }
 
+    private void reviewRows(MockHttpServletRequest request) {
+        var record = prescriptionDao.find(SCRIPT_ID);
+        var lines = new RxPrescriptionData().getPrescriptionsByScriptNo(SCRIPT_ID, DEMOGRAPHIC_NO);
+        request.setParameter("previewReview", RxPreviewSnapshot.printReview(record, lines));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRefuseOldPreview_whenCorrectionArchivesUnchangedDrugText(boolean fax) throws Exception {
+        stubStoredSignature();
+        var request = fax ? createFaxRequest() : createPreviewRequest();
+        request.setServletPath("/carlosrx/createcustomedpdf");
+        request.setParameter("previewSignatureId", String.valueOf(SIGNATURE_ID));
+        request.setParameter("previewCommentHash", RxSourceVersionValidator.commentDigest(null));
+        request.setParameter("previewMedication", RxPrescriptionData.getFullOutLine(RECORD_DRUG_LINE));
+        var record = prescriptionDao.find(SCRIPT_ID);
+        Drug original = drugRow(5, RECORD_DRUG_LINE);
+        original.setRowVersion(1L);
+        stubRecordDrugs(record, original);
+        reviewRows(request);
+
+        original.setArchived(true);
+        original.setArchivedReason(Drug.REPRESCRIBED);
+        original.setRowVersion(2L);
+        var response = new MockHttpServletResponse();
+        serviceAs(new FrmCustomedPDFServlet(), request, response, providerSession("999998", "Ann", "Prescriber"));
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
+        if (fax) {
+            assertThat(response.getContentAsString()).contains("data-stale-preview");
+            verifyFaxWasNotQueued();
+        } else {
+            assertThat(response.getContentType()).startsWith("text/plain");
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"same", "unsigned", "changed", "added", "removed", "missing"})
     void shouldPrintCarlosRxPdf_onlyWithReviewedSignature(String scenario) throws Exception {
@@ -627,6 +664,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         request.setServletPath("/carlosrx/createcustomedpdf");
         var response = new MockHttpServletResponse();
         stubStoredSignature();
+        reviewRows(request);
         var record = prescriptionDao.find(SCRIPT_ID);
         int original = record.getDigitalSignatureId();
         if (scenario.equals("unsigned") || scenario.equals("removed")) record.setDigitalSignatureId(null);
@@ -654,6 +692,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         stubStoredSignature();
         var request = createPreviewRequest();
         request.setServletPath("/carlosrx/createcustomedpdf");
+        reviewRows(request);
         request.setParameter("previewSignatureId", String.valueOf(SIGNATURE_ID));
         var record = prescriptionDao.find(SCRIPT_ID);
         if ("missing".equals(change)) {
@@ -691,6 +730,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         reviewed.setComments("First line\nSecond line");
         var request = createPreviewRequest();
         request.setServletPath("/carlosrx/createcustomedpdf");
+        reviewRows(request);
         request.setParameter("previewSignatureId", String.valueOf(SIGNATURE_ID));
         request.setParameter("additNotes", changed ? "Old version" : "First line\r\nSecond line");
         var response = new MockHttpServletResponse();
@@ -928,6 +968,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest request = createFaxRequest();
         request.setServletPath("/carlosrx/createcustomedpdf");
         stubStoredSignature();
+        reviewRows(request);
         Prescription record = prescriptionDao.find(SCRIPT_ID);
         request.setParameter("previewCommentHash", RxSourceVersionValidator.commentDigest(record.getComments()));
         request.setParameter("previewSignatureId", String.valueOf(record.getDigitalSignatureId()));
@@ -966,6 +1007,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         stubStoredSignature();
         stubRecordDrugs(prescriptionDao.find(SCRIPT_ID), drugRow(5, RECORD_DRUG_LINE),
                 drugRow(6, SECOND_DRUG_LINE), drugRow(7, RECORD_DRUG_LINE));
+        reviewRows(request);
         String original = RxPrescriptionData.getFullOutLine(RECORD_DRUG_LINE);
         request.setParameter("previewMedication", new String[]{RxPrescriptionData.getFullOutLine(SECOND_DRUG_LINE),
                 original, original});
@@ -982,6 +1024,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest request = createFaxRequest();
         request.setServletPath("/carlosrx/createcustomedpdf");
         stubStoredSignature();
+        reviewRows(request);
         request.setParameter("previewMedication", RxPrescriptionData.getFullOutLine(RECORD_DRUG_LINE));
         if (!mismatch.equals("missing notes")) {
             request.setParameter("previewCommentHash", RxSourceVersionValidator.commentDigest(
@@ -1020,6 +1063,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         MockHttpServletResponse response = new MockHttpServletResponse();
         stubStoredSignature();
         if (path.startsWith("/carlosrx/")) {
+            reviewRows(request);
             prescriptionDao.find(SCRIPT_ID).setComments("Confirmed note");
             request.setParameter("previewSignatureId", String.valueOf(prescriptionDao.find(SCRIPT_ID).getDigitalSignatureId()));
             request.setParameter("previewCommentHash", RxSourceVersionValidator.commentDigest("Confirmed note"));
@@ -2141,6 +2185,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         stubActiveFaxConfig();
         MockHttpServletRequest request = fax ? createFaxRequest() : createPreviewRequest();
         request.setServletPath("/carlosrx/createcustomedpdf");
+        reviewRows(request);
         request.setParameter("rxPageSize", fax ? "PageSize.A6" : "PageSize.HALFLETTER");
         request.setParameter("previewSignatureId", String.valueOf(SIGNATURE_ID));
         request.setParameter("previewCommentHash", RxSourceVersionValidator.commentDigest(null));
@@ -3208,6 +3253,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         request.setParameter("rxPageSize", fax ? "PageSize.A6" : "PageSize.HALFLETTER");
         request.setPreferredLocales(List.of(java.util.Locale.ENGLISH));
         stubStoredSignature();
+        reviewRows(request);
         stubRecordDemographic();
         stubPrescriberClinic();
         stubActiveFaxConfig();
@@ -3292,6 +3338,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest request = createFaxRequest();
         request.setServletPath("/carlosrx/createcustomedpdf");
         stubStoredSignature();
+        reviewRows(request);
         stubRecordDemographic();
         Prescription record = prescriptionDao.find(SCRIPT_ID);
         Date printed = "date added".equals(change) || "date omitted".equals(change)

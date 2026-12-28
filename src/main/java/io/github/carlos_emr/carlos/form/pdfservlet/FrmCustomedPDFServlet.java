@@ -68,6 +68,7 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.prescript.data.RxProviderData;
 import io.github.carlos_emr.carlos.prescript.data.RxSatelliteClinicAddress;
+import io.github.carlos_emr.carlos.prescript.pageUtil.RxPreviewSnapshot;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxReprintWorkspace;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import io.github.carlos_emr.carlos.providers.data.ProSignatureData;
@@ -399,10 +400,11 @@ public class FrmCustomedPDFServlet extends HttpServlet {
                 }
                 Integer signatureId = prescription.getDigitalSignatureId();
                 String expected = signatureId == null ? "" : signatureId.toString();
-                if (!expected.equals(req.getParameter("previewSignatureId"))) {
+                if (!expected.equals(req.getParameter("previewSignatureId"))
+                        || !RxPreviewSnapshot.printReview(prescription, lines).equals(req.getParameter("previewReview"))) {
                     res.setStatus(HttpServletResponse.SC_CONFLICT);
                     res.setContentType("text/plain;charset=UTF-8");
-                    res.getWriter().println("Prescription signature changed. Reopen the prescription before printing.");
+                    res.getWriter().println("Prescription changed. Reopen it before printing.");
                     return null;
                 }
             }
@@ -1287,6 +1289,9 @@ public class FrmCustomedPDFServlet extends HttpServlet {
         if (carlosRx) {
             // Reuse the rows just loaded for rendering. A concurrent edit may add a copy of
             // an existing drug while the notes and signature on the script stay unchanged.
+            if (!RxPreviewSnapshot.printReview(prescription, recordDrugs).equals(req.getParameter("previewReview"))) {
+                throw new StaleFaxPreview();
+            }
             ordered = reviewedFaxLines(req.getParameterValues("previewMedication"), recordDrugs, recordLines);
         } else {
             ordered = inPreviewOrder(recordLines, splitRxBlocks(req.getParameter("rx"), newline));
