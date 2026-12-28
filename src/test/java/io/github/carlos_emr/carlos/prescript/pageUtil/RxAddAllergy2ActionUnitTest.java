@@ -245,6 +245,29 @@ class RxAddAllergy2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldWithholdNkdaAndRefuseChecks_whenPrimaryChangesDuringReview() {
+        openCarlosRx();
+        var merges = mock(DemographicMergeResolver.class);
+        when(merges.findHead(123)).thenReturn(123, 456, 123, 456, 123, 456);
+        registerMock(DemographicMergeResolver.class, merges);
+        var nkda = new Allergy();
+        nkda.setDemographicNo(123);
+        nkda.setTypeCode(0);
+        nkda.setDescription("NKDA");
+        Allergy[] visible = {nkda};
+
+        var sidebar = CarlosRxAllergyWrite.forSidebar(mockLoggedInInfo, 123, visible);
+        assertThat(sidebar.complete()).isFalse();
+        assertThat(sidebar.entries()).isEmpty();
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                () -> CarlosRxAllergyWrite.forReview(mockLoggedInInfo, 123, visible))
+                .isInstanceOf(IllegalStateException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                () -> CarlosRxAllergyWrite.history(mockLoggedInInfo, 123, visible))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
     void shouldIncludeNewlyLinkedAllergy_whenMergeCompletesAfterTheInitialRead() {
         var patients = openCarlosRx();
         var merges = mock(DemographicMergeResolver.class);

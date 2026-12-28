@@ -73,9 +73,7 @@ public final class CarlosRxAllergyWrite {
 
     /** Expand the authorized owner's list for the reaction form, including legacy nested merges. */
     public static Allergy[] forReview(LoggedInInfo caller, int owner, Allergy[] visible) {
-        var merges = SpringUtils.getBean(DemographicMergeResolver.class);
-        Integer primary = merges.findHead(owner);
-        return includeLinkedCharts(caller, owner, primary, merges, visible, false);
+        return readLinkedCharts(caller, owner, visible, false);
     }
 
     /** Only the informational sidebar can show a partial list. Checks and edits need the full review. */
@@ -101,8 +99,19 @@ public final class CarlosRxAllergyWrite {
 
     /** Keep archived entries available for owner review, separate from active warnings. */
     public static Allergy[] history(LoggedInInfo caller, int owner, Allergy[] visible) {
+        return readLinkedCharts(caller, owner, visible, true);
+    }
+
+    private static Allergy[] readLinkedCharts(LoggedInInfo caller, int owner, Allergy[] visible, boolean includeArchived) {
         var merges = SpringUtils.getBean(DemographicMergeResolver.class);
-        return includeLinkedCharts(caller, owner, merges.findHead(owner), merges, visible, true);
+        Integer primary = merges.findHead(owner);
+        Allergy[] result = includeLinkedCharts(caller, owner, primary, merges, visible, includeArchived);
+        // A merge into another primary while reading the tail can leave out that primary's
+        // allergies. The sidebar may show known reactions, but cannot assert a complete review.
+        if (!java.util.Objects.equals(primary, merges.findHead(owner))) {
+            throw new IllegalStateException("Primary chart changed during allergy review");
+        }
+        return result;
     }
 
     /** An inconsistent NKDA must not appear as reassurance on the profile or printout. */
