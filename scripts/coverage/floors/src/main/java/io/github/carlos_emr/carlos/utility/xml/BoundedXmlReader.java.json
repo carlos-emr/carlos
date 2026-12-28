@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/utility/xml/BoundedXmlReader.java",
   "kind": "floor",
   "floor": {
-    "lines": 98.33333333333333,
-    "instructions": 96.01063829787235,
-    "branches": 86.66666666666667,
-    "executableLines": 60,
-    "sourceBlob": "bcb3971667086c229ef4a814b2e6775124c4d455"
+    "lines": 98.46153846153847,
+    "instructions": 97.42268041237114,
+    "branches": 90.41095890410959,
+    "executableLines": 65,
+    "sourceBlob": "105fd60875b79614bfa4f8d3ac58dabe2eb2d156"
   },
-  "evidenceSha256": "83739a8d20f1997dd67ea761bd281352211f7bc3d2b26ab8d2c05a4a50ab042e"
+  "evidenceSha256": "e65a2e6a2810782bca71a9de98e54720c2ab5681b7c3668d402d52ee632bfda6"
 }
