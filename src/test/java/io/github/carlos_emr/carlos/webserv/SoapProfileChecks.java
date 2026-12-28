@@ -10,6 +10,7 @@ import io.github.carlos_emr.carlos.utility.XmlUtils;
 import io.github.carlos_emr.carlos.utility.xml.MoxyAppointmentOrderWriter;
 import io.github.carlos_emr.carlos.utility.xml.StrictXmlValidationHandler;
 import io.github.carlos_emr.carlos.utility.xml.XmlWireProfile;
+import io.github.carlos_emr.carlos.utility.xml.XmlWriterSupport;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.AppointmentExtTo;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.DrugTransfer;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.ScheduleTemplateCodeTransfer;
@@ -88,13 +89,19 @@ final class SoapProfileChecks {
         var target = javax.xml.stream.XMLOutputFactory.newFactory().createXMLStreamWriter(output, "UTF-8");
         var orderedWriter = XmlWireProfile.current() == XmlWireProfile.GLASSFISH_LEGACY
                 ? LegacyDrugOrderWriter.wrap(target) : MoxyAppointmentOrderWriter.wrap(target);
-        XmlUtils.createSecureTransformerFactory().newTransformer().transform(
-                new javax.xml.transform.dom.DOMSource(payload),
-                new javax.xml.transform.stax.StAXResult(orderedWriter));
-        target.flush();
+        // The JDK identity transform passes "op:probeResponse" as a local name.
+        // Preserve the prefix, local name and URI as separate StAX arguments.
+        try {
+            XmlWriterSupport.copy(payload, orderedWriter, element -> false);
+            orderedWriter.writeEndDocument();
+        } finally {
+            orderedWriter.close();
+        }
         var parser = XmlUtils.createSecureDocumentBuilderFactory();
         parser.setNamespaceAware(true);
         var ordered = parser.newDocumentBuilder().parse(new java.io.ByteArrayInputStream(output.toByteArray())).getDocumentElement();
+        assertThat(ordered.getNamespaceURI()).isEqualTo(payload.getNamespaceURI());
+        assertThat(ordered.getLocalName()).isEqualTo(payload.getLocalName());
         assertBefore(ordered, second, first);
         assertThat(ordered.getTextContent()).contains("é<&");
     }

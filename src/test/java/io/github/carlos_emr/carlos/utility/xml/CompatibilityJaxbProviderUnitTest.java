@@ -41,6 +41,8 @@ import jakarta.ws.rs.core.GenericType;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.MultivaluedHashMap;
 import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.ext.Providers;
+import jakarta.xml.bind.JAXBContext;
 import jakarta.xml.bind.JAXBException;
 import jakarta.xml.bind.UnmarshalException;
 import jakarta.xml.bind.annotation.XmlRootElement;
@@ -112,6 +114,41 @@ class CompatibilityJaxbProviderUnitTest {
         var bytes = new ByteArrayOutputStream();
         provider.writeTo(root, type, type, NO_ANNOTATIONS, xml, new MultivaluedHashMap<>(), bytes);
         assertThat(bytes.toString(java.nio.charset.StandardCharsets.UTF_8)).contains("<result>a &amp; b</result>");
+    }
+
+    @Test
+    void shouldUseResolverOrFallBackToLocalBindings_whenReadingXml() throws Exception {
+        var providers = org.mockito.Mockito.mock(Providers.class);
+        var shared = JAXBContext.newInstance(Item.class);
+        org.mockito.Mockito.when(providers.getContextResolver(JAXBContext.class, MediaType.APPLICATION_XML_TYPE))
+                .thenReturn(type -> type == Item.class ? shared : null);
+        org.springframework.test.util.ReflectionTestUtils.setField(provider, "providers", providers);
+        assertThat(provider.getJAXBContext(Item.class)).isSameAs(shared);
+        assertThat(provider.getJAXBContext(DrugTo1.class)).isNotSameAs(shared);
+    }
+
+    @Test
+    void shouldReportConfigurationErrors_whenSharedContextCannotInitialize() {
+        provider.setSingleJaxbContext(true);
+        provider.initialize(List.of());
+        provider.setContextProperties(Map.of("unsupported.test.property", true));
+        provider.setExtraClass(List.of(Item.class));
+        assertThatThrownBy(() -> provider.initialize(List.of()))
+                .isInstanceOf(IllegalStateException.class).hasCauseInstanceOf(JAXBException.class);
+    }
+
+    @Test
+    void shouldRejectNilAndStrayText_whenReadingXmlLists() {
+        var items = new GenericType<List<Item>>() { };
+        String start = "<items xmlns:xsi='http://www.w3.org/2001/XMLSchema-instance'>";
+        String valid = start + "<item xsi:nil='false'/> <!--split--> <item xsi:nil='0'/></items>";
+        assertThat((List<?>) readList(items, MediaType.APPLICATION_XML_TYPE, valid.getBytes(StandardCharsets.UTF_8)))
+                .hasSize(2);
+        for (String invalid : List.of("<item xsi:nil='true'/>", "<item/>stray", "<item/><![CDATA[stray]]>")) {
+            byte[] input = (start + invalid + "</items>").getBytes(StandardCharsets.UTF_8);
+            assertThatThrownBy(() -> readList(items, MediaType.APPLICATION_XML_TYPE, input))
+                    .isInstanceOf(BadRequestException.class);
+        }
     }
 
     @Test
