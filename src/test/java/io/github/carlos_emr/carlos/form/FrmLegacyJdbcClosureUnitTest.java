@@ -75,17 +75,17 @@ class FrmLegacyJdbcClosureUnitTest extends CarlosUnitTestBase {
             jdbc.when(() -> LegacyJdbcQuery.getPreparedResultSet(anyString(), any()))
                     .thenReturn(okRs, emptyRs, failRs);
 
-            var record = new FrmLabReqRecord();
-            Properties loaded = record.getFormRecord(mock(LoggedInInfo.class), 42, 0);
+            var form = new FrmLabReqRecord();
+            Properties loaded = form.getFormRecord(mock(LoggedInInfo.class), 42, 0);
             assertThat(loaded.getProperty("demographic_no")).isEqualTo("42");
             assertThat(loaded.getProperty("clinicName")).isEqualTo("FAKE Clinic");
             verify(okRs).close();
 
-            Properties empty = record.getFormRecord(mock(LoggedInInfo.class), 42, 0);
+            Properties empty = form.getFormRecord(mock(LoggedInInfo.class), 42, 0);
             assertThat(empty.getProperty("demographic_no")).isNull();
             verify(emptyRs).close();
 
-            assertThatThrownBy(() -> record.getFormRecord(mock(LoggedInInfo.class), 42, 0))
+            assertThatThrownBy(() -> form.getFormRecord(mock(LoggedInInfo.class), 42, 0))
                     .isInstanceOf(SQLException.class);
             verify(failRs).close();
         }
@@ -146,27 +146,27 @@ class FrmLegacyJdbcClosureUnitTest extends CarlosUnitTestBase {
                             reqProvWithOhipRs, demoProvSkippedOhipRs,
                             diffEmpty1, diffEmpty2);
 
-            var record = new FrmLabReqRecord();
+            var form = new FrmLabReqRecord();
             Properties sameProps = new Properties();
             sameProps.setProperty("demoProvider", "101");
-            record.getFormCustRecord(sameProps, 101);
+            form.getFormCustRecord(sameProps, 101);
             assertThat(sameProps.getProperty("practitionerNo")).isEqualTo("0000-123456-00");
             verify(sameProvRs).close();
 
             Properties sameNoTagProps = new Properties();
             sameNoTagProps.setProperty("demoProvider", "101");
-            record.getFormCustRecord(sameNoTagProps, 101);
+            form.getFormCustRecord(sameNoTagProps, 101);
             assertThat(sameNoTagProps.getProperty("practitionerNo")).isEqualTo("0000-123456-00");
             verify(sameProvNoTagRs).close();
 
             Properties sameEmptyProps = new Properties();
             sameEmptyProps.setProperty("demoProvider", "101");
-            record.getFormCustRecord(sameEmptyProps, 101);
+            form.getFormCustRecord(sameEmptyProps, 101);
             verify(sameProvEmptyRs).close();
 
             Properties diffProps = new Properties();
             diffProps.setProperty("demoProvider", "202");
-            record.getFormCustRecord(diffProps, 101);
+            form.getFormCustRecord(diffProps, 101);
             assertThat(diffProps.getProperty("reqProvName")).isEqualTo("FAKE, ReqDoc");
             assertThat(diffProps.getProperty("provName")).isEqualTo("FAKE, DemoDoc");
             assertThat(diffProps.getProperty("practitionerNo")).isEqualTo("0000-654321-00");
@@ -175,19 +175,19 @@ class FrmLegacyJdbcClosureUnitTest extends CarlosUnitTestBase {
 
             Properties diffExistingOhip = new Properties();
             diffExistingOhip.setProperty("demoProvider", "202");
-            record.getFormCustRecord(diffExistingOhip, 101);
+            form.getFormCustRecord(diffExistingOhip, 101);
             assertThat(diffExistingOhip.getProperty("practitionerNo")).isEqualTo("0000-111111-00");
             verify(reqProvWithOhipRs).close();
             verify(demoProvSkippedOhipRs).close();
 
             Properties diffEmpty = new Properties();
             diffEmpty.setProperty("demoProvider", "202");
-            record.getFormCustRecord(diffEmpty, 101);
+            form.getFormCustRecord(diffEmpty, 101);
             verify(diffEmpty1).close();
             verify(diffEmpty2).close();
 
             Properties emptyProps = new Properties();
-            record.getFormCustRecord(emptyProps, 101);
+            form.getFormCustRecord(emptyProps, 101);
             assertThat(emptyProps).isEmpty();
         }
     }
@@ -223,25 +223,25 @@ class FrmLegacyJdbcClosureUnitTest extends CarlosUnitTestBase {
             jdbc.when(() -> LegacyJdbcQuery.getPreparedResultSet(anyString(), any()))
                     .thenReturn(formRs, emptyFormRs, femaleRs, maleRs, emptySexRs, failRs);
 
-            var record = new FrmRourkeRecord();
-            Properties props = record.getFormRecord(mock(LoggedInInfo.class), 7, 0);
+            var form = new FrmRourkeRecord();
+            Properties props = form.getFormRecord(mock(LoggedInInfo.class), 7, 0);
             assertThat(props.getProperty("demographic_no")).isEqualTo("7");
             verify(formRs).close();
 
-            Properties emptyProps = record.getFormRecord(mock(LoggedInInfo.class), 7, 0);
+            Properties emptyProps = form.getFormRecord(mock(LoggedInInfo.class), 7, 0);
             assertThat(emptyProps.getProperty("demographic_no")).isNull();
             verify(emptyFormRs).close();
 
-            assertThat(record.isFemale(7)).isTrue();
+            assertThat(form.isFemale(7)).isTrue();
             verify(femaleRs).close();
 
-            assertThat(record.isFemale(7)).isFalse();
+            assertThat(form.isFemale(7)).isFalse();
             verify(maleRs).close();
 
-            assertThat(record.isFemale(7)).isFalse();
+            assertThat(form.isFemale(7)).isFalse();
             verify(emptySexRs).close();
 
-            assertThat(record.isFemale(7)).isFalse();
+            assertThat(form.isFemale(7)).isFalse();
             verify(failRs).close();
         }
     }

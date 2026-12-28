@@ -45,6 +45,7 @@ import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 
 public class FrmLabReqRecord extends FrmRecord {
+    private static final String COMMENTS_COLUMN = "comments";
 
     private ClinicDAO clinicDao = (ClinicDAO) SpringUtils.getBean(ClinicDAO.class);
 
@@ -127,7 +128,7 @@ public class FrmLabReqRecord extends FrmRecord {
                 try (ResultSet rs = LegacyJdbcQuery.getPreparedResultSet(sql, provNo)) {
                     if (rs.next()) {
                         String num = Misc.getString(rs, "ohip_no");
-                        String specialty = Misc.getString(rs, "comments");
+                        String specialty = Misc.getString(rs, COMMENTS_COLUMN);
                         String sp = extractSpecialtyCode(specialty);
                         props.setProperty("reqProvName", Misc.getString(rs, "provName"));
                         props.setProperty("provName", Misc.getString(rs, "provName"));
@@ -140,7 +141,7 @@ public class FrmLabReqRecord extends FrmRecord {
                 String num = "";
                 try (ResultSet rs = LegacyJdbcQuery.getPreparedResultSet(sql, provNo)) {
                     if (rs.next()) {
-                        String specialty = Misc.getString(rs, "comments");
+                        String specialty = Misc.getString(rs, COMMENTS_COLUMN);
                         String sp = extractSpecialtyCode(specialty);
                         num = Misc.getString(rs, "ohip_no");
                         props.setProperty("reqProvName", Misc.getString(rs, "provName"));
@@ -152,7 +153,7 @@ public class FrmLabReqRecord extends FrmRecord {
                 sql = "SELECT CONCAT(last_name, ', ', first_name) AS provName, ohip_no, comments FROM provider WHERE provider_no = ?";
                 try (ResultSet rs = LegacyJdbcQuery.getPreparedResultSet(sql, demoProvider)) {
                     if (rs.next()) {
-                        String specialty = Misc.getString(rs, "comments");
+                        String specialty = Misc.getString(rs, COMMENTS_COLUMN);
                         String sp = extractSpecialtyCode(specialty);
                         if (num.equals("")) {
                             num = Misc.getString(rs, "ohip_no");
