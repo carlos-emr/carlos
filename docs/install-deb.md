@@ -416,6 +416,31 @@ tool shares its name, language, and overlapping verb set (`check`, `db`,
 `rotate`) with the carlos-podman deployment's `carlos-ctl`, so operators can
 move between the two without relearning.
 
+### Java 25 compact object headers
+
+The packaged CARLOS Tomcat enables compact object headers on its next start
+after installation or upgrade. The heap settings and G1 collector stay the same.
+The development container also enables them once you rebuild it.
+
+To check the running service, use the Java 25 `jcmd` tool (install
+`openjdk-25-jdk-headless` if needed). Expect `UseCompactObjectHeaders = true`.
+
+```bash
+pid=$(systemctl show carlos-emr.service --property=MainPID --value)
+if [ "$pid" -gt 0 ]; then
+    sudo -u carlos jcmd "$pid" VM.flags -all | grep UseCompactObjectHeaders
+else
+    echo "CARLOS Tomcat is not running" >&2
+fi
+```
+
+To disable compact headers, edit `/etc/carlos-emr/carlos-emr.env`. Append
+`-XX:-UseCompactObjectHeaders` inside the quotes of the existing
+`CARLOS_JAVA_OPTS` value, keeping all other options separated by spaces.
+If the value was empty, use `CARLOS_JAVA_OPTS="-XX:-UseCompactObjectHeaders"`.
+Run `sudo carlos-ctl restart` and repeat the check with the new PID. Expect
+`false`. To re-enable, remove only that flag, restart and check for `true`.
+
 ### Ontario billing output storage
 
 CARLOS stages complete OHIP claim and HTML files in `HOME_DIR` before publishing
