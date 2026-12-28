@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/utility/TableSortValues.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 28,
+    "executableLines": 46,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "9f4b2527ea27859c9a04be02ca8d0e2d87916f46"
+    "sourceBlob": "85155354e7a244f94cb5d0c400144b758efe647b"
   },
-  "evidenceSha256": "2a1f21d4528c35b6ab3a661a1184e90c6ac0014c0845147fad43f50edc1d8287"
+  "evidenceSha256": "035f665ed173612ef116b7a53ae6bb4b1b3c86c740f0e64e2726d1dd6f7e19a3"
 }
