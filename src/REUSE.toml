@@ -324,6 +324,23 @@ path = [
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
 
+# Jay Gallagher adapted the table from OpenSoft's formbcinr.jsp (2ce4480a8e7)
+# for the INR flowsheet in 9d6e7cac0ff and e12f588cafd.
+[[annotations]]
+path = "main/resources/oscar/encounter/oscarMeasurements/flowsheets/html/inr.html"
+SPDX-FileCopyrightText = [
+  "2006 OpenSoft System",
+  "2008 OSCAR contributors",
+]
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+# Yi Li copied the denial message from oscarEncounter/Index.jsp (7ee4ffd5193)
+# into this single-line response in 9e25802673a.
+[[annotations]]
+path = "main/webapp/noRights.html"
+SPDX-FileCopyrightText = "2001-2002 Department of Family Medicine, McMaster University"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
 # Colcamex extracted medication styles from McMaster's GPL-2.0-or-later
 # SearchDrug3.jsp in b6c7ba823ad and 8b9f0babd02. Both stylesheet entries
 # below follow the GPL-3.0-or-later release choice in NOTICE.md.

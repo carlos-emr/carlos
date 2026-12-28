@@ -4271,7 +4271,7 @@ describe('drafts and timed saves', () => {
         const draft = {saved: '2026-06-15T10:20:30', page: 'notes', isOlder: false, notice: null, set: {guide: 'FAKE kept', walkDate: '2026-06-01', wet: true}, rows: {birds: [{key: 'new-1', set: {birdName: 'FAKE wren'}}]}};
         const later = await openWalk({draft});
         await later.locator('.nf-notice', {hasText: 'unsaved answers from'}).getByRole('button', {name: 'Use them'}).click();
-        await later.locator('.nf-notice', {hasText: 'Your unsaved answers are in the form again.'}).waitFor();
+        await notice(later, 'Your unsaved answers are in the form again.').waitFor();
         assert.equal(await field(later, 'homeTown').isVisible(), true, 'the page of the draft');
         assert.equal(await field(later, 'walkDate').inputValue(), '01/06/2026');
         await button(later, 'Save').click();
@@ -4281,6 +4281,7 @@ describe('drafts and timed saves', () => {
         await button(later, 'Save').click();
         await saved(later);
         assert.deepEqual(backend.bodies('nativeSave')[0].set, {guide: 'FAKE kept', walkDate: '2026-06-01', wet: true, rain: 'everywhere'});
+        assert.deepEqual(backend.bodies('nativeSave')[0].rows, draft.rows);
     });
 
     it('leaves the draft pending and the form unchanged when a question no longer exists', async () => {
@@ -4289,7 +4290,7 @@ describe('drafts and timed saves', () => {
         const page = await openWalk({draft, answers: {values: {guide: ['VALUE', 'FAKE current']}, rows: {}}});
         const offer = page.locator('.nf-notice', {hasText: 'unsaved answers from'});
         await offer.getByRole('button', {name: 'Use them'}).click();
-        await page.locator('.nf-notice', {hasText: 'left out: gone'}).waitFor();
+        await notice(page, 'No answers were restored.').filter({hasText: 'gone'}).waitFor();
         assert.deepEqual(await visible(page), ['walk']);
         assert.equal(await field(page, 'guide').inputValue(), 'FAKE current');
         assert.equal(await offer.getByRole('button', {name: 'Discard them'}).isVisible(), true);
@@ -4604,24 +4605,92 @@ describe('drafts and timed saves', () => {
         });
 
         it('leaves the form untouched and the draft pending when a question no longer fits', async () => {
-            const incompatible = {...draft, page: 'notes', set: {...draft.set, gone: 'x'}};
-            const page = await opened('river-walk', {draft: incompatible});
+            // The server normally filters a draft before offering it. The editor must still
+            // protect the draft if one of the offered fields is unknown to this page.
+            const page = await opened('river-walk', {draft: {...draft, page: 'notes',
+                set: {...draft.set, gone: 'x'}, rows: {birds: [{key: 'new-1', set: {birdName: 'FAKE wren'}}]}}});
             const use = offer(page).getByRole('button', {name: 'Use them'});
             await use.click();
-            await page.locator('.nf-notice', {hasText: 'left out: gone'}).waitFor();
             assert.equal(await use.isVisible(), true);
             assert.equal(await field(page, 'guide').isVisible(), true);
-            assert.equal(await field(page, 'guide').inputValue(), '');
+            const warning = notice(page, 'No answers were restored.');
+            await warning.filter({hasText: 'gone'}).waitFor();
             assert.deepEqual(await visible(page), ['walk']);
+            assert.equal(await field(page, 'guide').inputValue(), '');
             assert.equal(await field(page, 'distance').inputValue(), '');
-            await offer(page).getByRole('button', {name: 'Discard them'}).waitFor();
+            assert.equal(await offer(page).count(), 1);
+
             await fill(page, {guide: 'FAKE new'});
+            await page.evaluate(() => {
+                Object.defineProperty(document, 'visibilityState', {value: 'hidden', configurable: true});
+                document.dispatchEvent(new Event('visibilitychange'));
+            });
+            await page.waitForTimeout(1200);
+            assert.deepEqual(backend.requests, [], 'neither hiding nor the timer replaces the draft');
             await button(page, 'Save').click();
             await saved(page);
-            const [body] = backend.bodies('nativeSave');
-            assert.deepEqual(body.set, {guide: 'FAKE new'});
-            assert.equal(body.keepDraft, true);
+            const [request] = backend.bodies('nativeSave');
+            assert.equal(request.keepDraft, true);
+            assert.deepEqual(request.set, {guide: 'FAKE new'});
+            assert.deepEqual(request.rows, {});
             assert.deepEqual(backend.bodies('nativeDraft'), []);
+            const discard = offer(page).getByRole('button', {name: 'Discard them'});
+            backend.next('nativeDraft', lost);
+            await discard.click();
+            const unconfirmed = notice(page, 'did not confirm that the unsaved answers are discarded');
+            await unconfirmed.waitFor();
+            assert.equal([...backend.forms.values()].at(-1).drafts.size, 0);
+            await warning.filter({hasText: 'Your current answers are unchanged.'}).waitFor();
+            assert.equal(await field(page, 'guide').inputValue(), 'FAKE new');
+            await discard.click();
+            await offer(page).waitFor({state: 'detached'});
+            assert.equal(await unconfirmed.count(), 0);
+            assert.equal(await warning.count(), 0);
+            assert.deepEqual(backend.bodies('nativeDraft').map(({action}) => action), ['discard', 'discard']);
+        });
+
+        it('leaves the form untouched when a draft row mixes known and unknown answers', async () => {
+            const page = await opened('river-walk', {draft: {...draft, page: 'notes',
+                rows: {birds: [{key: 'new-1', set: {birdName: 'FAKE wren', gone: 'x'}}]}}});
+            await offer(page).getByRole('button', {name: 'Use them'}).click();
+            await notice(page, 'No answers were restored.').waitFor();
+            assert.deepEqual(await visible(page), ['walk']);
+            assert.equal(await field(page, 'guide').inputValue(), '');
+            assert.equal(await offer(page).count(), 1);
+            await fill(page, {guide: 'FAKE edit'});
+            await button(page, 'Save').click();
+            await saved(page);
+            const [request] = backend.bodies('nativeSave');
+            assert.equal(request.keepDraft, true);
+            assert.deepEqual(request.set, {guide: 'FAKE edit'});
+            assert.deepEqual(request.rows, {});
+        });
+
+        for (const discardFirst of [true, false]) it('serializes a draft decision and a manual save with ' +
+                (discardFirst ? 'discard' : 'save') + ' first', async () => {
+            const page = await openWalk({draft});
+            await fill(page, {guide: 'FAKE edit'});
+            const discard = offer(page).getByRole('button', {name: 'Discard them'});
+            const save = button(page, 'Save');
+            const [first, second] = discardFirst ? [discard, save] : [save, discard];
+            const held = Promise.withResolvers();
+            const kind = discardFirst ? 'nativeDraft' : 'nativeSave';
+            backend.next(kind, async carryOut => { await held.promise; return carryOut(); });
+            try {
+                await first.click();
+                await eventually(() => assert.equal(backend.bodies(kind).length, 1));
+                await second.click();
+            } finally {
+                held.resolve();
+            }
+            await saved(page);
+            await offer(page).waitFor({state: 'detached'});
+            assert.deepEqual(backend.bodies('nativeDraft').map(({action, token}) => [action, token]),
+                [['discard', discardFirst ? 'token-0' : 'token-1']]);
+            const [request] = backend.bodies('nativeSave');
+            assert.equal(request.keepDraft, discardFirst ? undefined : true);
+            assert.deepEqual(request.set, {guide: 'FAKE edit'});
+            assert.equal([...backend.forms.values()].at(-1).drafts.size, 0);
         });
 
         it('says with the offer that the record is another one by now, and no longer than the offer stands', async () => {
