@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/ScheduleDateDao.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 0,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "245365e74e3bb682f5cbd6bbc118b7af74d4d8ba"
+    "executableLines": 2,
+    "sourceBlob": "32de4db7223152ac43902adee46601b43baf4d8b"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "2b3354bb8be77f4b4bdb48d5db70501278de3dda7474e40f016597a37abca1f4"
 }

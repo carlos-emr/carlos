@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/inbox/InboxViewModelAssembler.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 286,
     "lines": 86.67,
-    "instructions": 92.33,
+    "instructions": 92.78499278499278,
     "branches": 72.5,
-    "sourceBlob": "8e3132471e5fe56e6ad08544f9180651cc71e40b"
+    "executableLines": 329,
+    "sourceBlob": "d52476ddde8857bf6aeafef90a7dabb38b8cf8aa"
   },
-  "evidenceSha256": "d378e4d35f5a096a76f825d9f75b0ca33905d6fd07568ede51f39f4f237ca7dc"
+  "evidenceSha256": "2b3354bb8be77f4b4bdb48d5db70501278de3dda7474e40f016597a37abca1f4"
 }

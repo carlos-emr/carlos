@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/LabServiceDateCache.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 17,
-    "lines": 94.11764705882354,
-    "instructions": 93.75,
-    "branches": 70.0,
-    "sourceBlob": "85af5c3d44bff4d329c8a98298d28aa765719746"
+    "lines": 100.0,
+    "instructions": 99.44134078212291,
+    "branches": 91.66666666666667,
+    "executableLines": 84,
+    "sourceBlob": "72e250d8250586bf6e95e456a5519a573fc7589b"
   },
-  "evidenceSha256": "9e853fe0ff1e42798682c2a52a0d1a649d7d8320d48496406dc8e7c42044c3dc"
+  "evidenceSha256": "2b3354bb8be77f4b4bdb48d5db70501278de3dda7474e40f016597a37abca1f4"
 }

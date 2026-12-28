@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayLabAction2.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 25,
-    "lines": 60.0,
-    "instructions": 66.35514018691589,
-    "branches": 55.55555555555556,
-    "sourceBlob": "14238647c9f721d91a37d693bbf050e48c1ea8f1"
+    "lines": 95.83333333333333,
+    "instructions": 94.16666666666667,
+    "branches": 77.77777777777777,
+    "executableLines": 24,
+    "sourceBlob": "48275adc91586cad2d8f2b4b609cbcb9e09f4296"
   },
-  "evidenceSha256": "596581c74944e0a8eda006bd34af26ffe0d6db9f60d1db8da413546137d69b89"
+  "evidenceSha256": "2b3354bb8be77f4b4bdb48d5db70501278de3dda7474e40f016597a37abca1f4"
 }

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/schedule/service/LegacyScheduleDayPreloader.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 254,
-    "lines": 94.48818897637796,
-    "instructions": 95.2303961196443,
-    "branches": 74.12280701754386,
-    "sourceBlob": "5f5dc18d0fb2eec9cd7fd12e04144a294ff15d9c"
+    "lines": 96.66666666666667,
+    "instructions": 97.34459867229934,
+    "branches": 80.55555555555556,
+    "executableLines": 300,
+    "sourceBlob": "d8b2a3d0f2079f1d59319cbdabaf7e5fe19541b5"
   },
-  "evidenceSha256": "d378e4d35f5a096a76f825d9f75b0ca33905d6fd07568ede51f39f4f237ca7dc"
+  "evidenceSha256": "2b3354bb8be77f4b4bdb48d5db70501278de3dda7474e40f016597a37abca1f4"
 }

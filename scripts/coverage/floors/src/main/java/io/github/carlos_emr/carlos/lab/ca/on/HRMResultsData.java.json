@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/on/HRMResultsData.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 229,
-    "lines": 93.44978165938865,
-    "instructions": 95.16129032258064,
-    "branches": 72.91666666666667,
-    "sourceBlob": "1451cc408aa43fa7b3677db51f8d77ec82d79992"
+    "lines": 93.72384937238493,
+    "instructions": 95.41595925297113,
+    "branches": 74.0,
+    "executableLines": 239,
+    "sourceBlob": "6a153a8e5fd0df1b27b6e1581b9950e1b3a6a540"
   },
-  "evidenceSha256": "596581c74944e0a8eda006bd34af26ffe0d6db9f60d1db8da413546137d69b89"
+  "evidenceSha256": "2b3354bb8be77f4b4bdb48d5db70501278de3dda7474e40f016597a37abca1f4"
 }
