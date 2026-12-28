@@ -35,6 +35,7 @@ import io.github.carlos_emr.carlos.commn.dao.CdsExportDataSummaryReadDao;
 import io.github.carlos_emr.carlos.commn.dao.CdsExportPhysicalSchemaReadSupport;
 import io.github.carlos_emr.carlos.commn.dao.CdsExportPrintedFormReadDao;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportCapturedTableDto;
+import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportCapturedTableDto.ReportRendering;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDataSummaryPlanner.Group;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDataSummaryPlanner.Row;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDataSummaryPlanner.Value;
@@ -98,6 +99,25 @@ class CdsExportRourkeChartComposerUnitTest extends CarlosUnitTestBase {
         String original = json.writeValueAsString(legacy);
         assertThat(original).doesNotContain("reportRevision");
         assertThat(json.readValue(original, CdsExportCapturedTableDto.class)).isEqualTo(legacy);
+    }
+
+    @Test
+    void shouldRejectIncompleteOrContradictoryRenderingPins() {
+        String digest = "a".repeat(64);
+        String table = "formRourke2017";
+        var visit = new ReportRevision(27, table, 12, null, null, null);
+        assertThatThrownBy(() -> new ReportRevision(27, table, 12, "rourke-2017", "2017", null))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new CdsExportCapturedTableDto(Set.of("ID"), 1, digest, List.of(), List.of(), visit))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new ReportRendering("rourke-2017", "2017", digest, table, "print", "growth", null))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new ReportRendering("rourke-2017", "2017", digest, table, "print", "all", "FORM_RELEASE_MISSING"))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> ReportRendering.refused("private details")).isInstanceOf(IllegalArgumentException.class);
+        var rendering = new ReportRendering("rourke-2017", "2017", digest, table, "print", "all", null);
+        assertThat(visit.withRendering(rendering).toString()).doesNotContain(table, digest);
+        assertThat(rendering.toString()).doesNotContain(table, digest);
     }
 
     @ParameterizedTest

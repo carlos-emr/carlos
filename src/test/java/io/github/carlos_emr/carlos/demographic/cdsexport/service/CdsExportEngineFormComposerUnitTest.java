@@ -202,6 +202,61 @@ class CdsExportEngineFormComposerUnitTest {
     }
 
     @Test
+    void shouldKeepDirectoryFailuresSeparateFromAccessDenials() {
+        when(directory.sources()).thenThrow(new IllegalStateException("offline"), new SecurityException("denied"));
+        assertThat(composer.resolve(legacy()).refusal()).isEqualTo("FORM_RELEASE_UNAVAILABLE");
+        assertThatThrownBy(() -> composer.resolve(legacy())).isInstanceOf(SecurityException.class);
+        verifyNoInteractions(reports);
+    }
+
+    @Test
+    void shouldCheckInventoryFaultsBySource_evenForInstalledLedgerReleases() {
+        var outage = HandlerProblem.of(HandlerState.UNREADABLE, null, null, "FAKE");
+        when(catalog.problems()).thenReturn(List.of(outage));
+        assertThat(composer.resolve(saved(plan.manifest())).refusal()).isEqualTo("FORM_RELEASE_UNAVAILABLE");
+        String alias = "local-key";
+        var local = source(alias, TABLE);
+        var renamed = mock(FormPlan.class);
+        when(renamed.id()).thenReturn(plan.id());
+        when(renamed.numbering()).thenReturn(alias);
+        when(directory.source(alias)).thenReturn(Optional.of(local));
+        when(directory.sources()).thenReturn(List.of(local));
+        when(catalog.presenter(plan.manifest())).thenReturn(Optional.of(renamed));
+        when(catalog.problems()).thenReturn(List.of(HandlerProblem.of(HandlerState.STORAGE_MISMATCH, null, alias, "FAKE")));
+        assertThat(composer.resolve(saved(plan.manifest())).refusal()).isEqualTo("FORM_RELEASE_UNAVAILABLE");
+        assertThat(composer.resolve(legacy()).refusal()).isEqualTo("FORM_RELEASE_UNAVAILABLE");
+    }
+
+    @Test
+    void shouldRefuseMissingHistoryAndUnusableGrants_withoutBlockingOtherForms() {
+        var unrelated = new FormCatalog.Installed("another", "1", MISSING, "active", false, Set.of("other"), null);
+        when(catalog.installed()).thenReturn(List.of(unrelated));
+        assertThat(composer.resolve(legacy())).isNull();
+        var unavailable = HandlerProblem.of(HandlerState.RELEASE_MISSING, plan.id(), null, "FAKE");
+        when(catalog.releaseProblem(EARLIER)).thenReturn(Optional.of(unavailable));
+        when(catalog.installed()).thenReturn(List.of(new FormCatalog.Installed(plan.id(), "1", EARLIER, "history", false, Set.of(TABLE), unavailable)));
+        assertThat(composer.resolve(saved(EARLIER)).refusal()).isEqualTo("FORM_RELEASE_MISSING");
+        assertThat(composer.resolve(legacy()).refusal()).isEqualTo("FORM_RELEASE_UNAVAILABLE");
+        when(catalog.installed()).thenReturn(List.of(new FormCatalog.Installed(plan.id(), "1", EARLIER, "active", false, Set.of(), unavailable)));
+        assertThat(composer.resolve(legacy()).refusal()).isEqualTo("FORM_RELEASE_UNAVAILABLE");
+        when(catalog.reader(TABLE)).thenReturn(Optional.of(plan));
+        when(catalog.sourceProblem(TABLE)).thenReturn(Optional.of(HandlerProblem.of(HandlerState.REVOKED, plan.id(), null, "old")));
+        assertThat(composer.resolve(legacy()).digest()).isEqualTo(plan.manifest());
+    }
+
+    @Test
+    void shouldRefuseEmptyPaperOrAnUnstableCatalogue() throws Exception {
+        var visit = capture(saved(plan.manifest()));
+        when(reports.render(any(), any(), any(), any())).thenReturn(new byte[0], (byte[]) null);
+        for (int attempt = 0; attempt < 2; attempt++) {
+            assertThatThrownBy(() -> composer.print(() -> reader, visit, rows(visit)))
+                    .isInstanceOf(PrintRefusal.class).hasMessage("FORM_REPORT_REFUSED");
+        }
+        when(catalog.generation()).thenReturn("one", "two");
+        assertThat(composer.resolve(visit).refusal()).isEqualTo("FORM_RELEASE_UNAVAILABLE");
+    }
+
+    @Test
     void shouldAllowOnlyLegacyFallback_withoutTheEngine() {
         var commandLine = engine();
         assertThat(commandLine.resolve(legacy())).isNull();
