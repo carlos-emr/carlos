@@ -241,16 +241,24 @@ public class ConsultationManagerImpl implements ConsultationManager {
     private List<ConsultationRequestSearchResult> convertRequestPage(LoggedInInfo loggedInInfo, List<Object[]> result,
             Predicate<Integer> readable) {
         var r = new ArrayList<ConsultationRequestSearchResult>();
-        for (Object[] items : result) {
-            ConsultationRequest consultRequest = (ConsultationRequest) items[0];
-            Integer patient = consultRequest.getDemographicId();
-            if (!readable.test(patient)) {
-                continue;
+        var auditData = new ArrayList<String>();
+        try {
+            for (Object[] items : result) {
+                ConsultationRequest consultRequest = (ConsultationRequest) items[0];
+                Integer patient = consultRequest.getDemographicId();
+                if (!readable.test(patient)) {
+                    continue;
+                }
+                auditData.add("id=" + consultRequest.getId());
+                r.add(convertToRequestSearchResult(loggedInInfo, items));
             }
-            LogAction.addLogSynchronous(loggedInInfo, "ConsultationManager.searchRequest", "id=" + consultRequest.getId());
-            r.add(convertToRequestSearchResult(loggedInInfo, items));
+            return r;
+        } finally {
+            // Retain the audit of rows already accessed if a later check or conversion fails.
+            if (!auditData.isEmpty()) {
+                LogAction.addLogsSynchronous(loggedInInfo, "ConsultationManager.searchRequest", auditData);
+            }
         }
-        return r;
     }
 
     @Override
@@ -277,16 +285,23 @@ public class ConsultationManagerImpl implements ConsultationManager {
     private List<ConsultationResponseSearchResult> convertResponsePage(LoggedInInfo loggedInInfo, List<Object[]> result,
             Predicate<Integer> readable) {
         var r = new ArrayList<ConsultationResponseSearchResult>();
-        for (Object[] items : result) {
-            ConsultationResponse consultResponse = (ConsultationResponse) items[0];
-            Integer patient = consultResponse.getDemographicNo();
-            if (!readable.test(patient)) {
-                continue;
+        var auditData = new ArrayList<String>();
+        try {
+            for (Object[] items : result) {
+                ConsultationResponse consultResponse = (ConsultationResponse) items[0];
+                Integer patient = consultResponse.getDemographicNo();
+                if (!readable.test(patient)) {
+                    continue;
+                }
+                auditData.add("id=" + consultResponse.getId());
+                r.add(convertToResponseSearchResult(loggedInInfo, items));
             }
-            LogAction.addLogSynchronous(loggedInInfo, "ConsultationManager.searchResponse", "id=" + consultResponse.getId());
-            r.add(convertToResponseSearchResult(loggedInInfo, items));
+            return r;
+        } finally {
+            if (!auditData.isEmpty()) {
+                LogAction.addLogsSynchronous(loggedInInfo, "ConsultationManager.searchResponse", auditData);
+            }
         }
-        return r;
     }
 
     @Override

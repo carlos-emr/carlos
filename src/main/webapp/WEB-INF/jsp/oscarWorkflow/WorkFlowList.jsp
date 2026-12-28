@@ -52,6 +52,7 @@
 
 <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
 
+<%@ page import="io.github.carlos_emr.carlos.utility.TableSortValues" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 
@@ -112,6 +113,7 @@
             }
         </script>
 
+        <%@ include file="/WEB-INF/jsp/common/carlosTableAssets.jspf" %>
     </head>
 
     <body class="BodyStyle" vlink="#0000FF">
@@ -157,18 +159,19 @@
                 </div>
                 <%      } %>
 
-                <table class="sortable tabular_list results" id="results_table">
+                <table data-carlos-table class="carlos-sort-arrows tabular_list results" id="results_table">
                     <thead>
                     <tr>
-                        <th>Type</th>
-                        <th>Create Date</th>
-                        <th>Demographic</th>
-                        <th>EDD</th>
-                        <th>State</th>
-                        <th>Weeks</th>
-                        <th>Next Appt</th>
+                        <th scope="col"><span data-table-sort>Type</span></th>
+                        <th scope="col"><span data-table-sort>Create Date</span></th>
+                        <th scope="col"><span data-table-sort>Demographic</span></th>
+                        <th scope="col"><span data-table-sort>EDD</span></th>
+                        <th scope="col"><span data-table-sort>State</span></th>
+                        <th scope="col"><span data-table-sort>Weeks</span></th>
+                        <th scope="col"><span data-table-sort>Next Appt</span></th>
                     </tr>
                     </thead>
+                    <tbody>
                     <%
                         WorkFlowDS wfDS = flow.getWorkFlowDS();
 
@@ -179,34 +182,35 @@
 
                             WorkFlowInfo wfi = flow.executeRules(wfDS, h);
                             colour = wfi.getColour();
-                            String gestAge = "";
-                            try {
-                                gestAge = "" + UtilDateUtilities.calculateGestationAge(new Date(), (Date) h.get("completion_date"));
-                            } catch (Exception e) {
-                            }
+                            Date dueDate = (Date) h.get("completion_date");
+                            String gestAge = dueDate == null ? "" : String.valueOf(UtilDateUtilities.calculateGestationAge(new Date(), dueDate));
                     %>
                     <tr style="background-color: <%=colour%>">
                         <td><a
                                 href="<carlos:encode value='<%= request.getContextPath() + flow.getLink(""+h.get("demographic_no"),""+h.get("ID")) %>' context="htmlAttribute"/>"
                                 target="_blank"><%=h.get("workflow_type")%>
                         </a></td>
-                        <td><%=h.get("create_date_time")%>
+                        <td data-sort-type="date" data-sort-value="<carlos:encode value='<%= TableSortValues.value(h.get("create_date_time")) %>' context="htmlAttribute"/>"><%=h.get("create_date_time")%>
                         </td>
                         <td><a
                                 href="javascript: function myFunction() {return false; }"
                                 onclick="popup(700,1000,'<%= request.getContextPath() %>/demographic/DemographicEdit?demographic_no=<%=(String) h.get("demographic_no")%>','master')"
 					title="Master File"> <carlos:encode value='<%= demoHash.get("lastName") %>' context="html"/>, <carlos:encode value='<%= demoHash.get("firstName") %>' context="html"/>
                         </a></td>
-                        <td><%=h.get("completion_date")%>
+                        <td data-sort-type="date" data-sort-value="<carlos:encode value='<%= TableSortValues.value(dueDate) %>' context="htmlAttribute"/>"><%=h.get("completion_date")%>
                         </td>
                         <td><%=flow.getState("" + h.get("current_state"))%>
                         </td>
-                        <td><%=gestAge%>
+                        <td data-sort-type="number" data-sort-value="<carlos:encode value='<%= gestAge %>' context="htmlAttribute"/>"><%=gestAge%>
                         </td>
-	                        <c:set var="__enc_1"><carlos:encode value='<%= (String) h.get("demographic_no") %>' context="htmlAttribute"/></c:set>
-	                        <td><oscar:nextAppt demographicNo="${__enc_1}" /></td>
+                        <c:set var="__enc_1"><carlos:encode value='<%= (String) h.get("demographic_no") %>' context="htmlAttribute"/></c:set>
+                        <c:set var="nextAppointment"><oscar:nextAppt demographicNo="${__enc_1}" /></c:set>
+                        <td data-sort-type="date" data-sort-value="<carlos:encode value='<%= TableSortValues.dateValue((String) pageContext.getAttribute("nextAppointment")) %>' context="htmlAttribute"/>">
+                            ${carlos:forHtml(nextAppointment)}
+                        </td>
                     </tr>
                     <%}%>
+                    </tbody>
                 </table>
                 <%} else {%>
                 <div>None in List</div>
@@ -224,8 +228,5 @@
 
 
     </script>
-    <script language="javascript" src="<%= request.getContextPath() %>/commons/scripts/sort_table/css.js">
-    <script language="javascript" src="<%= request.getContextPath() %>/commons/scripts/sort_table/common.js">
-        <script language="javascript" src="<%= request.getContextPath() %>/commons/scripts/sort_table/standardista-table-sorting.js">
-        </body>
+    </body>
 </html>

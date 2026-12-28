@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "4f13dd70801cfc14b9a189921546bd15c3ddfdac",
+  "comparisonSha256": "8aab403207ad06727acaa58fa2d75efd2fe8aa9f9ef7da15e1f2d9273167976d",
+  "baselineCommit": "9857a01aaeb20059ede622b109485ad8f9dffcd6",
+  "baselineSourceTree": "4f13dd70801cfc14b9a189921546bd15c3ddfdac",
+  "baselineReportSha256": "a0bc222f7c128555eeb03cb0bac47b427f3f435589cb4a27177359842ed1dd22",
+  "baselineLane": "Focused Maven tests for #7630 with Java 25 and JaCoCo 0.8.16, 47 passed and 0 skipped (CarlosTableAssetsJspRegressionTest,BillingBcBillStatusJspRegressionTest,BillStatusJspIntegrationTest,WorkFlowListJspIntegrationTest,ClinicalReportsJspIntegrationTest,ClinicalReportsJspEncodingRegressionTest,TableSortValuesUnitTest,RxMedicationListJspIntegrationTest)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/utility/TableSortValues.java": {
+      "executableLines": 28,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "9f4b2527ea27859c9a04be02ca8d0e2d87916f46"
+    }
+  }
+}

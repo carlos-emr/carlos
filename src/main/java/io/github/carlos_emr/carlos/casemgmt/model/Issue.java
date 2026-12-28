@@ -37,6 +37,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 @jakarta.persistence.Entity
 @jakarta.persistence.Table(name = "issue")
 @jakarta.persistence.Access(jakarta.persistence.AccessType.PROPERTY)
+@org.hibernate.annotations.BatchSize(size = 50)
 public class Issue extends BaseObject {
     public static String CUSTOM_ISSUE = "userDefined";
     public static String SYSTEM = "system";

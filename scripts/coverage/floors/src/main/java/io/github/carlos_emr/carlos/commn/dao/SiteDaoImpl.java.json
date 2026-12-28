@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/SiteDaoImpl.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 110,
+    "executableLines": 304,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "95cf4ffae603af1986c0d622430266dc305f0766"
+    "sourceBlob": "482c9e28e85bd98e8a3279971c5430d3cf1771e2"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "5b8130d106f7e0df2272c19367b04f05bb15b34ededbaa308f90e44b9ce19242"
 }

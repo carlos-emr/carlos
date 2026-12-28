@@ -1407,6 +1407,7 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<CaseManagementNote> filterNotes(LoggedInInfo loggedInInfo, String providerNo,
                                                 Collection<CaseManagementNote> notes, String programId) {
 

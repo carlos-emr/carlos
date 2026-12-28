@@ -152,7 +152,7 @@ public class SecroleDaoImpl extends AbstractJpaDao implements SecroleDao {
                 "schema gap: Secrole.userDefined is not present in the secRole schema or mapping; reconcile schema before reintroducing");
     }
 
-    @CacheEvict(value = {CacheConfig.SEC_ROLES, CacheConfig.SEC_USER_ROLES}, allEntries = true)
+    @CacheEvict(value = {CacheConfig.SEC_ROLES, CacheConfig.SEC_USER_ROLES, CacheConfig.PROGRAM_PROVIDERS}, allEntries = true)
     @Override
     public void save(Secrole secrole) {
         if (secrole == null) {

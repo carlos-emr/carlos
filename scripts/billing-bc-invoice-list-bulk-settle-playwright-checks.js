@@ -152,6 +152,12 @@ async function workflow(s) {
   await s.step(STEP.settle, async () => {
     const before = snapshot();
     await tick(['first', 'second']);
+    // Move the checked rows after selection and verify the actual POST by its stored effects.
+    const amount = invoices.locator('#resultsTable').getByRole('button', { name: 'AMT', exact: true });
+    await amount.click();
+    await amount.press('Space');
+    h.assert(await invoices.locator('#resultsTable th[aria-sort="descending"]').innerText() === 'AMT',
+      'The selected bills were not sorted before settlement');
     await press('#settleButton');
     const after = snapshot();
     for (const name of ['first', 'second']) {

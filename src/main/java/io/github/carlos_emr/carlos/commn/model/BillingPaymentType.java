@@ -64,5 +64,22 @@ public class BillingPaymentType extends AbstractModel<Integer> {
         this.paymentType = paymentType;
     }
 
+    /**
+     * Returns a detached copy of {@code source}, or {@code null} when {@code source} is {@code null}.
+     *
+     * @param source BillingPaymentType the instance to copy
+     * @return BillingPaymentType detached copy with identical field values
+     * @since 2026-12-25
+     */
+    public static BillingPaymentType copyOf(BillingPaymentType source) {
+        if (source == null) {
+            return null;
+        }
+        BillingPaymentType unproxied = org.hibernate.Hibernate.unproxy(source, BillingPaymentType.class);
+        BillingPaymentType copy = new BillingPaymentType();
+        copy.id = unproxied.id;
+        copy.paymentType = unproxied.paymentType;
+        return copy;
+    }
 
 }
