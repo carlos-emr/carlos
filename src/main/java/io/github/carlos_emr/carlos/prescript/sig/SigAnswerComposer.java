@@ -156,13 +156,13 @@ final class SigAnswerComposer {
         List<SigClarification> asked = effectiveBlocker == null ? List.of() : List.of(effectiveBlocker);
         boolean ownQuantity = product.hasQuantityUnit() || product.customNote();
         ExactAmount rawAmount = ownQuantity || !asked.isEmpty() ? ExactAmount.ZERO : quantityAmount();
-        String quantityUnit = rawAmount.isZero() ? "" : quantityUnit();
-        int quantity = rawAmount.isZero() ? 0 : rawAmount.ceilingUnits();
-        String quantityText = rawAmount.isZero() ? ""
-                : quantityUnit.isEmpty() ? String.valueOf(quantity) : decimal(rawAmount);
-        boolean atMost = !rawAmount.isZero() && reading.asNeeded() && reading.dispensed() == null;
+        String quantityText = quantityText(rawAmount);
+        String quantityUnit = quantityText.isEmpty() ? "" : quantityUnit();
+        int quantity = quantityText.isEmpty() ? 0 : rawAmount.ceilingUnits();
+        boolean atMost = quantity > 0 && reading.asNeeded() && reading.dispensed() == null;
         Doubtful why = primaryDoubt();
-        NoQuantityReason reason = quantity > 0 || ownQuantity ? null : reason(why);
+        NoQuantityReason reason = quantity > 0 || ownQuantity ? null
+                : rawAmount.isZero() ? reason(why) : NoQuantityReason.UNCLEAR;
         UnitCount units = savedDose();
         String length = length();
         String frequency = frequencyCode();
@@ -187,10 +187,10 @@ final class SigAnswerComposer {
                 || !total.complete() || !total.quantityUnit().isEmpty() || !written.least().sameValue(written.amount())) {
             return false;
         }
-        int count = written.amount().wholeValue();
-        return count > 0 && matchesCalculatedCount(written.amount()) && proposed.compareTo(BigDecimal.valueOf(count)) != 0
+        ExactAmount count = written.amount();
+        return !count.isZero() && matchesCalculatedCount(count) && !count.sameValue(ExactAmount.ofBounded(proposed))
                 && DispenseCountParser.ordered(tokens, DispenseCountParser.Evidence.COUNTED_COURSE)
-                .stream().anyMatch(written.amount()::sameValue);
+                .stream().anyMatch(count::sameValue);
     }
 
     /** Selects the highest-severity doubt (Tier 1 unread > Tier 2 contradiction > Tier 3 ambiguity > Tier 4 open). */
@@ -266,6 +266,17 @@ final class SigAnswerComposer {
             return reading.dispensed().amount();
         }
         return total.complete() ? total.amount() : ExactAmount.ZERO;
+    }
+
+    /** Round a calculated tablet supply up only when the pharmacy has no explicit order to fill. */
+    private String quantityText(ExactAmount amount) {
+        if (amount.isZero()) {
+            return "";
+        }
+        if (reading.dispensed() != null && !reading.dispensed().beside()) {
+            return exactDecimal(amount);
+        }
+        return quantityUnit().isEmpty() ? String.valueOf(amount.ceilingUnits()) : decimal(amount);
     }
 
     private String quantityUnit() {
@@ -466,11 +477,18 @@ final class SigAnswerComposer {
 
     /** {@code 1.5}; a length without a short decimal number, such as a third of a week, is rounded up. */
     private static String decimal(ExactAmount amount) {
+        String exact = exactDecimal(amount);
+        return exact.isEmpty() ? String.valueOf(amount.ceilingUnits()) : exact;
+    }
+
+    /** An explicit dispensing order must fit the card's decimal precision without rounding. */
+    private static String exactDecimal(ExactAmount amount) {
         BigDecimal value = amount.numerator().divide(amount.denominator(), 6, RoundingMode.CEILING);
-        boolean exact = value.multiply(amount.denominator()).compareTo(amount.numerator()) == 0;
-        BigDecimal shown = exact
-                ? value.min(BigDecimal.valueOf(Integer.MAX_VALUE)) : BigDecimal.valueOf(amount.ceilingUnits());
-        return shown.signum() == 0 ? "0" : shown.stripTrailingZeros().toPlainString();
+        if (value.compareTo(BigDecimal.valueOf(Integer.MAX_VALUE)) > 0
+                || value.multiply(amount.denominator()).compareTo(amount.numerator()) != 0) {
+            return "";
+        }
+        return value.stripTrailingZeros().toPlainString();
     }
 
     // ---- conversions on the card

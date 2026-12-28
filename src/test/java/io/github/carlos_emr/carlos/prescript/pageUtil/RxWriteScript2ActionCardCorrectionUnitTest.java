@@ -701,6 +701,27 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
+            "0.5 | Take 1/2 tablet once. Dispense 1/2 tablet",
+            "3.5 | Take 1/2 tablet daily x 7 days. Dispense 3.5 tablets",
+            "3.5 | Take 1/2 tablet daily x 7 days. Dispense 3.5"})
+    void shouldAcceptTheSuggestedQuantity_whenTheDispenseOrderIsFractional(String quantity, String directions)
+            throws Exception {
+        card.setDrugForm("TABLET");
+        card.setRepeat(0);
+        var parsed = calculate("parseInstructions", "instruction", directions);
+        assertThat(parsed.path("calQuantity").asText()).isEqualTo(quantity);
+        request.setParameter("calculationAck_1", parsed.path("calculationSequence").asText());
+        request.setParameter("instructions_1", directions);
+
+        saveStagedQuantity(quantity);
+
+        assertThat(card.getQuantity()).isEqualTo(quantity);
+        assertThat(card.getSpecial()).contains(directions).contains("Qty:" + quantity);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "TABLET  | Take 1/2 tablet daily x 7 days. Dispense 3.5",
             "TABLET  | Take 1 tablet daily for 60 days. Dispense 60",
             "TABLET  | Take 1 tablet daily for 60 days. #60",
             "TABLET  | Take 1 tablet daily for 60 days. #60 x 0",

@@ -272,6 +272,46 @@ class SigDispenseDurationUnitTest {
         assertThat(DispenseCountParser.conflicts("Dispense 7 tablets only per week", BigDecimal.TEN, null)).isFalse();
     }
 
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "Take 1/2 tablet once. Dispense 1/2 tablet               | 0.5",
+        "Take 1/2 tablet daily x 7 days. Dispense 3.5 tablets    | 3.5",
+        "Take 1/2 tablet daily x 7 days. Dispense 3.5            | 3.5",
+        "Take 1/2 tablet daily x 7 days. Dispense 4              | 4"})
+    void shouldSuggestTheExactOrder_andRejectAnotherSingleFill(String text, String expected) {
+        ProductContext tablet = ProductContext.ofForm("TABLET");
+        ParsedSig parsed = SigParser.parse(text, tablet);
+        assertThat(parsed.suggestedQuantityText()).isEqualTo(expected);
+        assertThat(parsed.noQuantityReason()).isNull();
+        BigDecimal suggested = new BigDecimal(parsed.suggestedQuantityText());
+        assertThat(DispenseCountParser.conflicts(text, suggested, null)).isFalse();
+        assertThat(SigParser.parse(text, tablet, suggested).saveBlocker()).isNull();
+        assertThat(SigParser.parse(text, tablet, BigDecimal.TEN).saveBlocker())
+                .isEqualTo(SigClarification.DISPENSING);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Take 1/3 tablet once. Dispense 1/3 tablet",
+        "As directed. Dispense 0.0000001 tablet"})
+    void shouldWithholdAnOrder_thatCannotBeShownExactly(String text) {
+        ParsedSig parsed = parse(text);
+        assertThat(parsed.suggestedQuantity()).isZero();
+        assertThat(parsed.suggestedQuantityText()).isEmpty();
+        assertThat(parsed.noQuantityReason()).isEqualTo(NoQuantityReason.UNCLEAR);
+        assertThat(parsed.saveBlocker()).isNull();
+    }
+
+    @Test
+    void shouldStillRoundUpAnInferredTabletSupply_andLeaveMeasuredQuantitiesOutOfCountChecks() {
+        assertThat(parse("Take 1/2 tablet daily x 7 days").suggestedQuantityText()).isEqualTo("4");
+        assertThat(parse("Take 1/3 tablet once").suggestedQuantityText()).isEqualTo("1");
+        ParsedSig syrup = SigParser.parse("Take 3.5 mL once. Dispense 3.5",
+                ProductContext.ofForm("SYRUP"), BigDecimal.TEN);
+        assertThat(syrup.saveBlocker()).isNull();
+        assertThat(syrup.suggestedQuantityText()).isEqualTo("3.5");
+        assertThat(syrup.quantityUnit()).isEqualTo("mL");
+    }
+
     @Test
     void shouldFindNoConflict_whenThereIsNothingToCompare() {
         String order = COURSE + "Dispense 7 tablets.";
