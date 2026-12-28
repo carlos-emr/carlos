@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.utility.xml;
 
+import io.github.carlos_emr.carlos.utility.AsciiStrings;
 import java.io.BufferedInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -64,8 +65,8 @@ final class XmlDecoder {
     // Legacy SOAP clients can supply these aliases on input. The service checks
     // the original spelling separately before attempting to encode a response.
     private static Charset httpCharset(String name) {
-        if ("utf_8".equalsIgnoreCase(name)) return StandardCharsets.UTF_8;
-        if ("ISO-8859_1".equalsIgnoreCase(name)) return StandardCharsets.ISO_8859_1;
+        if (AsciiStrings.equalsIgnoreCase(name, "utf_8")) return StandardCharsets.UTF_8;
+        if (AsciiStrings.equalsIgnoreCase(name, "ISO-8859_1")) return StandardCharsets.ISO_8859_1;
         return Charset.forName(name);
     }
 

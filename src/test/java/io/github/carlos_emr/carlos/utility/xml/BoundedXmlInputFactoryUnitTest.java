@@ -109,6 +109,31 @@ class BoundedXmlInputFactoryUnitTest {
     }
 
     @Test
+    void shouldAcceptOnlyAsciiAliases_whenDecodingHttpCharsets() throws Exception {
+        for (String alias : new String[]{"UtF_8", "iso-8859_1"}) {
+            var encoding = alias.startsWith("U") ? StandardCharsets.UTF_8 : StandardCharsets.ISO_8859_1;
+            try (var reader = BoundedXmlInputFactory.createReader(split("<r>é</r>".getBytes(encoding)), alias)) {
+                reader.nextTag();
+                assertThat(reader.getElementText()).isEqualTo("é");
+            }
+        }
+        // Unicode case folding would equate a dotless i with the ASCII I in ISO.
+        assertThatThrownBy(() -> BoundedXmlInputFactory.createReader(
+                split("<r/>".getBytes(StandardCharsets.UTF_8)), "\u0131SO-8859_1"))
+                .isExactlyInstanceOf(XMLStreamException.class);
+    }
+
+    @Test
+    void shouldDenyDoctypesBeforeTheRoot_whenReadingAnExternalSubset() {
+        String xml = "<!DOCTYPE r SYSTEM 'urn:example:unused'><r/>";
+        assertThatThrownBy(() -> {
+            try (var reader = BoundedXmlInputFactory.createReader(new StringReader(xml))) {
+                reader.nextTag();
+            }
+        }).isExactlyInstanceOf(XMLStreamException.class).hasMessageContaining("JAXP00010008");
+    }
+
+    @Test
     void shouldReportMalformedInput_andReleaseSourceEvenOnCreationFailure() {
         for (byte[] bytes : new byte[][]{
                 "<?xml version='1.0' encoding='unknown'?><r/>".getBytes(StandardCharsets.UTF_8),

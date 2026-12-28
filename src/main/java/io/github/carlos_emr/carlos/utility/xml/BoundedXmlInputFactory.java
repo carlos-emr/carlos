@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.utility.xml;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.Reader;
@@ -57,6 +58,10 @@ public final class BoundedXmlInputFactory {
         return createReader(input, XmlLimits.DEFAULT);
     }
 
+    // FindSecBugs XXE_XMLSTREAMREADER: create() verifies JDK DTD denial, disabled external
+    // entities and empty external DTD access before constructing the reader.
+    @SuppressFBWarnings(value = "XXE_XMLSTREAMREADER", justification = "create() verifies jdk.xml.dtd.support=deny, "
+            + "disabled external entities and empty ACCESS_EXTERNAL_DTD before reader creation")
     static ReaderHandle createReader(Reader input, XmlLimits limits) throws XMLStreamException {
         var source = new BoundedXmlReader(input, limits);
         try {
