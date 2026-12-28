@@ -1324,6 +1324,23 @@ class ResponseSanitizationFilterUnitTest {
     class ForwardAndReplayResilience {
 
         @Test
+        void shouldReplaySafeUtf8Text_whenAForwardCommittedTheWriter() throws Exception {
+            var request = new MockHttpServletRequest("GET", "/carlos/page.jsp");
+            var response = new MockHttpServletResponse();
+            response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+            response.setOutputStreamAccessAllowed(false);
+            String body = "<p>Résultats</p>";
+
+            filter.doFilter(request, response, (req, res) -> {
+                res.setContentType("text/html");
+                res.getWriter().write(body);
+                response.setCommitted(true);
+            });
+
+            assertThat(response.getContentAsString()).isEqualTo(body);
+        }
+
+        @Test
         @DisplayName("should append captured writer body when the response was committed before replay")
         void shouldAppendCapturedBody_whenResponseCommittedBeforeReplay() throws Exception {
             MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/page.jsp");

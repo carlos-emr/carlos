@@ -13,6 +13,7 @@ import io.github.carlos_emr.carlos.commn.model.PreventionExt;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService;
 import io.github.carlos_emr.carlos.managers.AllergyManager;
 import io.github.carlos_emr.carlos.managers.AppointmentUpdateException;
+import io.github.carlos_emr.carlos.managers.AppointmentUpdatePage;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.MeasurementManager;
 import io.github.carlos_emr.carlos.managers.MeasurementManagerImpl;
@@ -25,8 +26,11 @@ import io.github.carlos_emr.carlos.prevention.PreventionDateService;
 import io.github.carlos_emr.carlos.prevention.dto.PreventionDatePrecisionException;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.utility.xml.BoundedXmlInputFactory;
+import jakarta.servlet.ServletException;
 import jakarta.servlet.ServletOutputStream;
 import jakarta.xml.soap.MessageFactory;
+import jakarta.xml.soap.SOAPException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -40,13 +44,16 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import javax.xml.stream.XMLStreamConstants;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
@@ -56,6 +63,100 @@ import static org.mockito.Mockito.when;
 @Tag("unit")
 class SoapEndpointUnitTest {
     private final LoggedInInfo caller = new LoggedInInfo();
+
+    @ParameterizedTest
+    @ValueSource(ints = {XMLStreamConstants.DTD, XMLStreamConstants.END_DOCUMENT})
+    void shouldRejectAndClosePreflight_whenTheParserExposesADtdOrNoRoot(int event) throws Exception {
+        var request = new MockHttpServletRequest("POST", "/ws/LoginService");
+        request.setServletPath("/ws/LoginService");
+        request.setContentType("text/xml");
+        request.setContent("<r/>".getBytes(StandardCharsets.UTF_8));
+        var response = new MockHttpServletResponse();
+
+        // The JDK rejects these inputs itself. Check the independent servlet guard
+        // if the reader instead returns the event to its caller.
+        var reader = mock(BoundedXmlInputFactory.ReaderHandle.class);
+        when(reader.hasNext()).thenReturn(true, false);
+        when(reader.next()).thenReturn(event);
+        try (var factories = mockStatic(BoundedXmlInputFactory.class)) {
+            factories.when(() -> BoundedXmlInputFactory.createReader(any(InputStream.class), nullable(String.class)))
+                    .thenReturn(reader);
+            new SoapServlet().doPost(request, response);
+        }
+
+        verify(reader).close();
+        assertThat(response.getStatus()).isEqualTo(500);
+        assertThat(response.getContentAsString()).contains("Client", "Problems creating SAAJ object model");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"http, 443", "https, 80"})
+    void shouldKeepNonDefaultPorts_whenPublishingTheWsdl(String scheme, int port) throws Exception {
+        var service = mock(LoginWs.class);
+        var endpoint = new SoapEndpoint("LoginService", LoginWs.class, service, null);
+        var request = new MockHttpServletRequest("GET", "/ws/LoginService");
+        request.setServletPath("/ws/LoginService");
+        request.setServerName("clinic.example");
+        request.setScheme(scheme);
+        request.setServerPort(port);
+        request.setQueryString("wsdl");
+        var response = new MockHttpServletResponse();
+
+        endpoint.handleRequest(request, response);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentAsString()).contains(scheme + "://clinic.example:" + port + "/ws/LoginService");
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void shouldPropagateMetadataWriteFailure_whenResponseIsAlreadyCommitted() throws Exception {
+        var endpoint = new SoapEndpoint("LoginService", LoginWs.class, mock(LoginWs.class), null);
+        var request = new MockHttpServletRequest("GET", "/ws/LoginService");
+        request.setServletPath("/ws/LoginService");
+        request.setQueryString("wsdl");
+        var response = new MockHttpServletResponse();
+        response.getWriter().write("<partial/>");
+        response.flushBuffer();
+        response.setOutputStreamAccessAllowed(false);
+
+        assertThatThrownBy(() -> endpoint.handleRequest(request, response))
+                .isInstanceOf(ServletException.class).hasCauseInstanceOf(IllegalStateException.class);
+        assertThat(response.getContentAsString()).isEqualTo("<partial/>");
+    }
+
+    @Test
+    void shouldOmitOptionalHeaders_whenSchedulePageIsPendingOrEmpty() {
+        var response = new MockHttpServletResponse();
+        var context = new SoapRequestContext(new MockHttpServletRequest(), response);
+        SoapRequestContext.bind(context).run(() -> {
+            assertThat(DocumentListProfile.current()).isEqualTo(DocumentListProfile.PUBLISHED_DEFAULT);
+            var selection = ScheduleSyncHeaders.select(null, "getAppointmentsUpdatedAfterDate", new java.util.Date(0), 1);
+            SoapServlet.responseHeaders(context);
+            assertThat(response.getHeader(DocumentListProfile.HEADER)).isNull();
+            assertThat(response.getHeader(ScheduleSyncHeaders.PROFILE)).isEqualTo("legacy-timestamp");
+            assertThat(response.getHeader(ScheduleSyncHeaders.MORE)).isNull();
+            assertThat(response.getHeader(ScheduleSyncHeaders.NEXT)).isNull();
+
+            var empty = new AppointmentUpdatePage<Integer>(List.of(), false, null, null, null);
+            ScheduleSyncHeaders.complete(selection, empty, java.util.Date::new, id -> id);
+            SoapServlet.responseHeaders(context);
+            assertThat(response.getHeader(ScheduleSyncHeaders.MORE)).isEqualTo("false");
+            assertThat(response.getHeader(ScheduleSyncHeaders.NEXT)).isNull();
+        });
+    }
+
+    @Test
+    void shouldPropagateSerializationFailure_whenTheSoapFaultCannotBeCreated() {
+        var response = new MockHttpServletResponse();
+        var failure = new SOAPException("Cannot create SOAP message");
+        try (var messages = mockStatic(MessageFactory.class)) {
+            messages.when(MessageFactory::newInstance).thenThrow(failure);
+            assertThatThrownBy(() -> SoapServlet.fault(response, 500, SoapServlet.faultCode("Client"), "Invalid XML", null))
+                    .isInstanceOf(ServletException.class).hasCause(failure);
+        }
+        assertThat(response.getContentAsByteArray()).isEmpty();
+    }
 
     @Test
     void shouldFailStartup_whenAPublishedOperationIsMissingOrAmbiguous() {

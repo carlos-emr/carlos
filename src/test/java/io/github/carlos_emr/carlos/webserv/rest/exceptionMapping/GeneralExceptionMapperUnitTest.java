@@ -51,6 +51,14 @@ class GeneralExceptionMapperUnitTest {
     private final GeneralExceptionMapper mapper = new GeneralExceptionMapper();
 
     @Test
+    void shouldPreserveSafeErrorBodies_whenNoParserDiagnosticIsPresent() {
+        for (Object entity : java.util.List.of("Invalid XML document", ErrorResponse.of("VALIDATION_ERROR", "Invalid XML"))) {
+            Response safe = Response.status(400).entity(entity).build();
+            assertThat(mapper.toResponse(new jakarta.ws.rs.BadRequestException(safe))).isSameAs(safe);
+        }
+    }
+
+    @Test
     @DisplayName("should return HTTP 500")
     void shouldReturn500Status_forErrorContract() {
         Response response = mapper.toResponse(new RuntimeException("boom"));
