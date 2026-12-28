@@ -58,10 +58,9 @@ public class EctProgram {
      */
     public Runnable preparePreference(String providerNo, String[] submitted) {
         if (submitted == null) return () -> { };
-        if (providerNo == null || providerNo.isBlank() || submitted.length != 1 || !available(providerNo, submitted[0])) {
-            throw new SecurityException("Unavailable program");
-        }
+        if (submitted.length != 1) throw new SecurityException("Unavailable program");
         String validated = submitted[0];
+        requireAvailableProgram(providerNo, validated);
         return () -> se.setAttribute(PROGRAM_CHOICE, validated);
     }
 
@@ -78,6 +77,19 @@ public class EctProgram {
         Object choice = se.getAttribute(PROGRAM_CHOICE);
         if (choice instanceof String id && available(providerNo, id)) return id;
         return getProgram(providerNo);
+    }
+
+    /**
+     * Check an explicit chart selection against current membership without changing the session preference.
+     *
+     * @param providerNo authenticated provider number
+     * @param id program selected when the chart was opened
+     * @throws SecurityException if the provider cannot currently use this program
+     */
+    public void requireAvailableProgram(String providerNo, String id) {
+        if (providerNo == null || providerNo.isBlank() || !available(providerNo, id)) {
+            throw new SecurityException("Unavailable program");
+        }
     }
 
     private boolean available(String providerNo, String id) {

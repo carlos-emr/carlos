@@ -58,6 +58,17 @@ class RxDrugNameEncodingJspRegressionUnitTest extends CarlosUnitTestBase {
     private static final Path PREVIEW_JSP = Path.of("src/main/webapp/WEB-INF/jsp/rx/Preview2.jsp");
 
     @Test
+    void shouldDisplayTheWrittenDateWithItsOwnPrecision_inBothMedicationRecords() throws IOException {
+        for (String editor : java.util.List.of("rx", "carlosrx")) {
+            String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp", editor, "DisplayRxRecord.jsp"));
+            assertThat(jsp).contains("<%@ include file=\"/WEB-INF/jsp/common/rxRecordDetails.jspf\" %>");
+            String details = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/common/rxRecordDetails.jspf"));
+            assertThat(details).containsSubsequence("Rx Date:", "Rx End Date:", "Written Date:",
+                    "partialDateDao.getDatePartial(drug.getWrittenDate()", "PartialDate.DRUGS_WRITTENDATE", "Create Date:");
+        }
+    }
+
+    @Test
     @DisplayName("should hand the staging card the raw name, without hand escaping or charset re-decoding")
     void shouldKeepDrugNameRaw_beforeOutputEncoding() throws IOException {
         String jsp = Files.readString(PRESCRIBE_JSP, StandardCharsets.UTF_8);
@@ -92,18 +103,18 @@ class RxDrugNameEncodingJspRegressionUnitTest extends CarlosUnitTestBase {
 
     static Stream<Arguments> savedNameSinks() {
         return Stream.of(
-                Arguments.of("src/main/webapp/WEB-INF/jsp/rx/DisplayRxRecord.jsp",
+                Arguments.of("src/main/webapp/WEB-INF/jsp/common/rxRecordDetails.jspf",
                         "<%= StringUtils.trimToEmpty(drug.getDrugName()) %>",
                         "<%= SafeEncode.forHtmlContent(StringUtils.trimToEmpty(drug.getDrugName())) %>"),
-                Arguments.of("src/main/webapp/WEB-INF/jsp/rx/DisplayRxRecord.jsp",
+                Arguments.of("src/main/webapp/WEB-INF/jsp/common/rxRecordDetails.jspf",
                         "<%= drug.getBrandName()%>", "<%= SafeEncode.forHtmlContent(drug.getBrandName())%>"),
-                Arguments.of("src/main/webapp/WEB-INF/jsp/rx/DisplayRxRecord.jsp",
+                Arguments.of("src/main/webapp/WEB-INF/jsp/common/rxRecordDetails.jspf",
                         "<%= drug.getFullOutLine()%>", "<%= SafeEncode.forHtmlContent(drug.getFullOutLine())%>"),
-                Arguments.of("src/main/webapp/WEB-INF/jsp/rx/DisplayRxRecord.jsp",
+                Arguments.of("src/main/webapp/WEB-INF/jsp/common/rxRecordDetails.jspf",
                         "<%= drug.getAuditString()%>", "<%= SafeEncode.forHtmlContent(drug.getAuditString())%>"),
-                Arguments.of("src/main/webapp/WEB-INF/jsp/rx/DisplayRxRecord.jsp",
+                Arguments.of("src/main/webapp/WEB-INF/jsp/common/rxRecordDetails.jspf",
                         "<%= drug.getGcnSeqNo()%>", "<%= SafeEncode.forHtmlContent(drug.getGcnSeqNo())%>"),
-                Arguments.of("src/main/webapp/WEB-INF/jsp/rx/DisplayRxRecord.jsp",
+                Arguments.of("src/main/webapp/WEB-INF/jsp/common/rxRecordDetails.jspf",
                         "<%= drug.getGenericName()%>", "<%= SafeEncode.forHtmlContent(drug.getGenericName())%>"),
                 Arguments.of("src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp",
                         "<%=drug.getRxDisplay()%>", "<carlos:encode value='<%= drug.getRxDisplay() %>'/>"),

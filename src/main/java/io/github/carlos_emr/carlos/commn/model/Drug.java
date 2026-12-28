@@ -682,6 +682,11 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
         else return endDate;
     }
 
+    /** The original scheduled end before a later archival event overrides getEndDate(). */
+    public Date scheduledEndDate() {
+        return endDate;
+    }
+
     public void setEndDate(Date endDate) {
         this.endDate = endDate;
     }

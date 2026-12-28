@@ -31,11 +31,13 @@
 package io.github.carlos_emr.carlos.prescript.web;
 
 import java.io.IOException;
+import java.util.Set;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.carlosrx.RxProfileUpdate;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -106,8 +108,17 @@ public class RxHideCpp2Action extends ActionSupport {
         // The drug id comes from the request, so authorise the patient who owns it, not only _rx.
         RxRequestedPatientAccess.requirePatient(securityInfoManager, loggedInInfo, drug.getDemographicId(), "_rx", "u");
 
-        drug.setHideFromCpp(Boolean.parseBoolean(request.getParameter("value")));
-        drugDao.merge(drug);
+        // Only the drug ID is posted. Use its authorized owner to check both drafts.
+        boolean updated = RxProfileUpdate.applyUnlessStaged(request.getSession(false), drug.getDemographicId(),
+                Set.of(drug.getId()), () -> {
+                    drug.setHideFromCpp(Boolean.parseBoolean(request.getParameter("value")));
+                    drugDao.merge(drug);
+                });
+        if (!updated) {
+            response.setHeader("X-Carlos-Rx-Review", "staged-renewal");
+            response.sendError(HttpServletResponse.SC_CONFLICT);
+            return NONE;
+        }
         try {
             response.setContentType("text/plain");
             response.setCharacterEncoding("UTF-8");
