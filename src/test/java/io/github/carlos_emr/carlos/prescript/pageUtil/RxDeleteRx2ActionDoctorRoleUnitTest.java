@@ -26,6 +26,7 @@ import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
+import io.github.carlos_emr.carlos.commn.model.SecRole;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.encounter.data.EctProgram;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -36,6 +37,8 @@ import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -94,9 +97,10 @@ class RxDeleteRx2ActionDoctorRoleUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    @Test
-    @DisplayName("should fall back to role zero when doctor SecRole is missing during discontinuation")
-    void shouldFallBackToRoleZero_whenDoctorRoleIsMissingDuringDiscontinuation() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @DisplayName("should fall back to role zero when doctor role or its ID is missing")
+    void shouldFallBackToRoleZero_whenDoctorRoleHasNoId(boolean roleExists) throws Exception {
         int patient = 7001;
         int drugId = 8001;
         Drug drug = new Drug();
@@ -113,7 +117,9 @@ class RxDeleteRx2ActionDoctorRoleUnitTest extends CarlosUnitTestBase {
                 .thenReturn(1);
         SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
         SecRoleDao secRoleDao = createAndRegisterMock(SecRoleDao.class);
-        when(secRoleDao.findByName("doctor")).thenReturn(null);
+        SecRole role = mock(SecRole.class);
+        when(role.getId()).thenReturn(null);
+        when(secRoleDao.findByName("doctor")).thenReturn(roleExists ? role : null);
         registerMock(PlatformTransactionManager.class, new NoOpTransactionManager());
 
         LoggedInInfo login = mock(LoggedInInfo.class);

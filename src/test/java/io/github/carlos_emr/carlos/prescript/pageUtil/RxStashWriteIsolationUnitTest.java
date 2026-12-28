@@ -398,6 +398,32 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             assertThat(bean.getStashSize()).isEqualTo(2);
         }
 
+        @ParameterizedTest
+        @NullSource
+        @ValueSource(strings = {"", " "})
+        void shouldLeavePrescriptionsUntouched_whenBulkSelectionIsEmpty(String selection) throws Exception {
+            namePatient();
+            var action = new RxDeleteRx2Action();
+            action.setDrugList(selection);
+
+            assertThat(action.getDrugList()).isEqualTo(selection);
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            verifyNoInteractions(mockDrugDao);
+            logActionMock.verifyNoInteractions();
+        }
+
+        @Test
+        void shouldRefuseMalformedDiscontinuationId_beforeLookingUpADrug() throws Exception {
+            namePatient();
+            request.setParameter("drugId", "77,78");
+            request.setParameter("reason", "allergy");
+
+            assertThat(new RxDeleteRx2Action().Discontinue()).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(400);
+            verifyNoInteractions(mockDrugDao);
+            logActionMock.verifyNoInteractions();
+        }
+
         @ParameterizedTest(name = "{0}")
         @ValueSource(strings = {"77,not-an-id", "not-an-id,77", "77,,78", "77,-1", "77,1234567890", "77,", ","})
         @DisplayName("should refuse the whole bulk delete when any drug id is malformed")
@@ -569,7 +595,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
         }
 
         @ParameterizedTest
-        @ValueSource(strings = {"note", "link", "missing-id"})
+        @ValueSource(strings = {"note", "link", "missing-id", "zero-id"})
         @DisplayName("should roll the discontinuation back when its note or link cannot be saved")
         void shouldRollBackDiscontinuation_whenNotePersistenceFails(String failure) throws Exception {
             namePatient();
@@ -594,6 +620,9 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
                 when(manager.saveNoteSimpleReturnID(any())).thenThrow(new IllegalStateException("Note unavailable"));
             } else if ("link".equals(failure)) {
                 when(manager.saveNoteSimpleReturnID(any())).thenReturn(123L);
+            } else {
+                Long noteId = "missing-id".equals(failure) ? null : 0L;
+                when(manager.saveNoteSimpleReturnID(any())).thenReturn(noteId);
             }
             try (var contexts = mockStatic(org.springframework.web.context.support.WebApplicationContextUtils.class);
                  var programs = org.mockito.Mockito.mockConstruction(
