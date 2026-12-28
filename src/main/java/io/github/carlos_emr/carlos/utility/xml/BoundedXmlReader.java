@@ -60,7 +60,7 @@ final class BoundedXmlReader extends Reader {
      * DTDs are denied by the parser, so only comments and CDATA can follow &lt;!.
      */
     private final class AttributeGuard {
-        private enum State { TEXT, OPEN, DECLARATION, COMMENT, CDATA, PI, TAG, VALUE, REFERENCE }
+        private enum State { TEXT, OPEN, DECLARATION, COMMENT_OPEN, COMMENT, CDATA, PI, TAG, VALUE, REFERENCE }
 
         private State state = State.TEXT;
         private char previous;
@@ -91,7 +91,14 @@ final class BoundedXmlReader extends Reader {
                         default -> State.TAG;
                     };
                 }
-                case DECLARATION -> state = c == '-' ? State.COMMENT : State.CDATA;
+                case DECLARATION -> state = c == '-' ? State.COMMENT_OPEN : State.CDATA;
+                // The opening dashes cannot also close the comment. <!--> and <!---> are still
+                // open, and leaving early would let the guard and the parser disagree on markup.
+                case COMMENT_OPEN -> {
+                    state = State.COMMENT;
+                    previous = 0;
+                    return;
+                }
                 case COMMENT -> state = c == '>' && previous == '-' && beforePrevious == '-' ? State.TEXT : State.COMMENT;
                 case CDATA -> state = c == '>' && previous == ']' && beforePrevious == ']' ? State.TEXT : State.CDATA;
                 case PI -> state = c == '>' && previous == '?' ? State.TEXT : State.PI;

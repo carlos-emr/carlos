@@ -228,4 +228,23 @@ class BoundedXmlInputFactoryUnitTest {
         }).isInstanceOf(XmlLimitException.class);
         assertThat(bytes.length - input.available()).isLessThan(100_000);
     }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"<!--><? -->", "<!---><? -->", "<!--><![CDATA[ -->", "<!---><![CDATA[ -->", "<!---->"})
+    void shouldStopOversizedValues_afterACommentThatResemblesItsOwnEnd(String comment) {
+        byte[] bytes = ("<r>" + comment + "<a x='" + "a".repeat(1_000_000) + "'/></r>").getBytes(StandardCharsets.UTF_8);
+        var input = new ByteArrayInputStream(bytes);
+        assertThatThrownBy(() -> readDocument(input)).isInstanceOf(XmlLimitException.class);
+        assertThat(bytes.length - input.available()).isLessThan(100_000);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"<!-->", "<!--->"})
+    void shouldIgnoreMarkupInsideAComment_whenItStartsWithAClosingBracket(String opening) throws Exception {
+        String comment = opening + "<a x='" + "a".repeat(XmlLimits.DEFAULT.attributeSize() + 1) + "'/>-->";
+        try (var reader = BoundedXmlInputFactory.createReader(new StringReader("<r>" + comment + "ok</r>"))) {
+            reader.nextTag();
+            assertThat(reader.getElementText()).isEqualTo("ok");
+        }
+    }
 }
