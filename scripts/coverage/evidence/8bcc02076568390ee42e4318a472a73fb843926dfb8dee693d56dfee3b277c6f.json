@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "31252b26fb115cbf13c360b9e58454bc521dda3d",
+  "comparisonSha256": "87e311d97a48ed8b2673a610dfe24dccd559de36f28a6b5397577d8017a1c81d",
+  "baselineCommit": "6f7410eb00a1631cb3de0a39fb0e33ad0d5bb055",
+  "baselineSourceTree": "31252b26fb115cbf13c360b9e58454bc521dda3d",
+  "baselineReportSha256": "85cb7e5633b848687c9979f50247e4de3bc52f363900f3cbd0ad616a93df16e1",
+  "baselineLane": "JDK 25 JaCoCo prescribing suite and CdsExportMedicationMapper*Test, EctDisplayRx*Test, MedicationBlockLoader*Test, CdsSpecificationCrosswalkUnitTest (9,935 passed, none skipped)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/ComplaintWords.java": {
+      "executableLines": 25,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "091272e71ed23264f89832287b3a64c54b437ba2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/DoseMerger.java": {
+      "executableLines": 140,
+      "lines": 99.28571428571429,
+      "instructions": 98.0456026058632,
+      "branches": 91.6030534351145,
+      "sourceBlob": "62ff5466a31ccaf543305096119d1b21b256d260"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/FrenchWords.java": {
+      "executableLines": 225,
+      "lines": 100.0,
+      "instructions": 99.3638170974155,
+      "branches": 89.91596638655462,
+      "sourceBlob": "402659986026d1d8d20df89e62a33337aab90731"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/NoteRules.java": {
+      "executableLines": 422,
+      "lines": 99.0521327014218,
+      "instructions": 98.78618113912232,
+      "branches": 95.18518518518519,
+      "sourceBlob": "d95e469fc549c6291789c748a4eec67498afef9e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/ProductForm.java": {
+      "executableLines": 254,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 95.14563106796116,
+      "sourceBlob": "e0d52def2c62e575e2e62b3dfebc3ab829fa5c02"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/ScheduleRules.java": {
+      "executableLines": 284,
+      "lines": 97.1830985915493,
+      "instructions": 94.42622950819673,
+      "branches": 85.04983388704319,
+      "sourceBlob": "e96256e4f2de9b9adbd418eb7d59940acf8fbb88"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/SigAnswerComposer.java": {
+      "executableLines": 248,
+      "lines": 99.19354838709677,
+      "instructions": 99.03329752953813,
+      "branches": 94.15322580645162,
+      "sourceBlob": "56081645618a27f55f8c3248d07cb66b9f2b3809"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/SigLexer.java": {
+      "executableLines": 382,
+      "lines": 98.42931937172774,
+      "instructions": 97.11961301671064,
+      "branches": 92.40506329113924,
+      "sourceBlob": "15d315a8490ff64433822fc730fc580f8e6da4df"
+    }
+  }
+}
