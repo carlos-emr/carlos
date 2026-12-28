@@ -28,6 +28,7 @@ import io.github.carlos_emr.carlos.utility.xml.CompatibilityJaxbProvider;
 import io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.GeneralExceptionMapper;
 import io.github.carlos_emr.carlos.webserv.rest.util.ProductionRestObjectMappers;
 import io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestJsonHttpMessageConverter;
 import io.github.carlos_emr.carlos.webserv.rest.util.RestStreamingOutput;
 import io.github.carlos_emr.carlos.webserv.rest.util.SessionFormMapReader;
 import jakarta.servlet.http.HttpServletResponse;
@@ -44,7 +45,6 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockServletConfig;
@@ -75,7 +75,7 @@ class RestSpringWebMvcParityUnitTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        var jsonConverter = new MappingJackson2HttpMessageConverter(ProductionRestObjectMappers.sessionSurface().copy());
+        var jsonConverter = new RestJsonHttpMessageConverter(ProductionRestObjectMappers.sessionSurface().copy());
         var jaxbConverter = new CompatibilityJaxbProvider();
         var app = new RestApplication(
                 List.of(resource),

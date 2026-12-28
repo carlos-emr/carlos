@@ -41,8 +41,8 @@
     </bean>
 
     <!-- Jackson 2 Spring WebMVC converter -->
-    <bean id="jsonProvider" class="org.springframework.http.converter.json.MappingJackson2HttpMessageConverter">
-        <property name="objectMapper" ref="jacksonObjectMapper"/>
+    <bean id="jsonProvider" class="io.github.carlos_emr.carlos.webserv.rest.util.RestJsonHttpMessageConverter">
+        <constructor-arg ref="jacksonObjectMapper"/>
     </bean>
 
     <!-- Step 1: Request token (initiate) -->
@@ -104,8 +104,8 @@
     </bean>
 
     <!-- Jackson 2 Spring WebMVC converter -->
-    <bean id="oauthJsonProvider" class="org.springframework.http.converter.json.MappingJackson2HttpMessageConverter">
-        <property name="objectMapper" ref="oauthJacksonObjectMapper"/>
+    <bean id="oauthJsonProvider" class="io.github.carlos_emr.carlos.webserv.rest.util.RestJsonHttpMessageConverter">
+        <constructor-arg ref="oauthJacksonObjectMapper"/>
     </bean>
 
     <bean id="oauthJaxbProvider" class="io.github.carlos_emr.carlos.utility.xml.CompatibilityJaxbProvider">

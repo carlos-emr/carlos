@@ -24,11 +24,14 @@ package io.github.carlos_emr.carlos.webserv.rest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestJsonHttpMessageConverter;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.GregorianCalendar;
@@ -41,7 +44,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.beans.factory.xml.XmlBeanDefinitionReader;
 import org.springframework.core.io.ClassPathResource;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.http.MediaType;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.mock.http.MockHttpInputMessage;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
@@ -63,7 +68,7 @@ class OAuthRestContextIsolationUnitTest {
     /** Bean classes that make up a surface's JSON provider graph (mapper, provider, date module). */
     private static final Set<String> JSON_GRAPH_CLASSES = Set.of(
             "com.fasterxml.jackson.databind.ObjectMapper",
-            MappingJackson2HttpMessageConverter.class.getName(),
+            RestJsonHttpMessageConverter.class.getName(),
             "io.github.carlos_emr.carlos.webserv.rest.util.SmartDateModule",
             "org.springframework.beans.factory.config.MethodInvokingFactoryBean");
 
@@ -124,10 +129,34 @@ class OAuthRestContextIsolationUnitTest {
         }
     }
 
+    @Test
+    void shouldDecodeJsonBytesOnBothSurfaces_whenContentTypeSpecifiesLegacyCharset() throws Exception {
+        var factory = new DefaultListableBeanFactory();
+        try {
+            new XmlBeanDefinitionReader(factory).loadBeanDefinitions(new ClassPathResource(OAUTH_CONFIG));
+            for (String name : new String[] {SESSION_JSON_PROVIDER, "oauthJsonProvider"}) {
+                var provider = factory.getBean(name, RestJsonHttpMessageConverter.class);
+                String json = "{\"message\":\"café\"}";
+                MediaType type = MediaType.parseMediaType("application/json;charset=ISO-8859-1");
+                var input = new MockHttpInputMessage(json.getBytes(StandardCharsets.UTF_8));
+                input.getHeaders().setContentType(type);
+                JsonNode payload = (JsonNode) provider.read(JsonNode.class, input);
+                assertThat(payload.get("message").textValue()).as(name).isEqualTo("café");
+
+                var invalid = new MockHttpInputMessage(json.getBytes(StandardCharsets.ISO_8859_1));
+                invalid.getHeaders().setContentType(type);
+                assertThatThrownBy(() -> provider.read(JsonNode.class, invalid))
+                        .as(name).isInstanceOf(HttpMessageNotReadableException.class);
+            }
+        } finally {
+            factory.destroySingletons();
+        }
+    }
+
     private static JsonNode serialize(DefaultListableBeanFactory factory, String providerId, Date date)
             throws Exception {
-        MappingJackson2HttpMessageConverter provider =
-                factory.getBean(providerId, MappingJackson2HttpMessageConverter.class);
+        RestJsonHttpMessageConverter provider =
+                factory.getBean(providerId, RestJsonHttpMessageConverter.class);
         ObjectMapper mapper = provider.getObjectMapper();
         Map<String, Object> payload = new HashMap<>();
         payload.put("dateJoined", date);
@@ -135,7 +164,7 @@ class OAuthRestContextIsolationUnitTest {
     }
 
     /**
-     * Returns the id of the {@code MappingJackson2HttpMessageConverter} bean the application with
+     * Returns the id of the {@code RestJsonHttpMessageConverter} bean the application with
      * the given address references, resolved through the file's top-level bean classes.
      */
     private static String jsonProviderOf(Document doc, String serverAddress) {
@@ -151,9 +180,9 @@ class OAuthRestContextIsolationUnitTest {
         NodeList refs = providers.getElementsByTagName("ref");
         for (int j = 0; j < refs.getLength(); j++) {
             String id = ((Element) refs.item(j)).getAttribute("bean");
-            if (MappingJackson2HttpMessageConverter.class.getName().equals(classById.get(id))) return id;
+            if (RestJsonHttpMessageConverter.class.getName().equals(classById.get(id))) return id;
         }
-        throw new AssertionError("no MappingJackson2HttpMessageConverter is referenced by the server at " + serverAddress);
+        throw new AssertionError("no RestJsonHttpMessageConverter is referenced by the server at " + serverAddress);
     }
 
     /** Removes every top-level element except the beans of the JSON provider graph. */

@@ -33,7 +33,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.springframework.http.ResponseEntity;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 
 import io.github.carlos_emr.carlos.commn.exception.AccessDeniedException;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
@@ -87,7 +86,7 @@ class RestAuthorizationExceptionMapperUnitTest {
                         "io.github.carlos_emr.carlos.webserv.rest.util.SecurityExceptionMapper",
                         "io.github.carlos_emr.carlos.webserv.rest.util.AccessDeniedExceptionMapper")
                 .contains(
-                        MappingJackson2HttpMessageConverter.class.getName(),
+                        RestJsonHttpMessageConverter.class.getName(),
                         io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.SecurityExceptionMapper.class.getName(),
                         io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.AccessDeniedExceptionMapper.class.getName(),
                         io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.PatientDirectiveExceptionMapper.class.getName(),
