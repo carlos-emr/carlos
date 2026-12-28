@@ -61,11 +61,10 @@ import java.util.regex.Pattern;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.util.UriComponentsBuilder;
-import org.springframework.web.util.UriUtils;
 
 public class AuthorizeResource {
 
@@ -314,8 +313,7 @@ public class AuthorizeResource {
         if (!isHttpScheme(scheme)) {
             throw new OAuth1Exception(400, "invalid_callback_scheme");
         }
-        String host = callbackUri.getHost();
-        if (host == null || host.isBlank()) {
+        if (!StringUtils.hasText(callbackUri.getHost())) {
             throw new OAuth1Exception(400, "invalid_callback");
         }
         return callbackUri;
@@ -324,11 +322,16 @@ public class AuthorizeResource {
     // FindSecBugs IMPROPER_UNICODE: case-fold in a trust path; locale-safe hardening tracked in #2496. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-fold in a trust path; locale-safe hardening tracked in #2496")
     private static ResponseEntity<String> redirectToCallback(URI callbackUri, String tokenId, String verifier) {
-        URI loc = UriComponentsBuilder.fromUri(callbackUri)
-                .queryParam("oauth_token", UriUtils.encodeQueryParam(tokenId, StandardCharsets.UTF_8))
-                .queryParam("oauth_verifier", UriUtils.encodeQueryParam(verifier, StandardCharsets.UTF_8))
-                .build(true)
-                .toUri();
+        // Parsing the validated callback as query parameters can reject padded state or reorder
+        // repeated keys. Insert only the new, encoded values before the raw fragment.
+        String callback = callbackUri.toString();
+        int fragment = callback.indexOf('#');
+        int queryEnd = fragment < 0 ? callback.length() : fragment;
+        String query = callbackUri.getRawQuery();
+        String separator = query == null ? "?" : (query.isEmpty() ? "" : "&");
+        URI loc = URI.create(callback.substring(0, queryEnd) + separator
+                + "oauth_token=" + enc(tokenId) + "&oauth_verifier=" + enc(verifier)
+                + callback.substring(queryEnd));
         if (callbackUri.getHost().startsWith("[")) {
             // CSP3 host-source grammar excludes bracketed IPv6 literals, so Chromium ignores
             // http://[::1]:port in form-action and would block a 303 redirect from the consent

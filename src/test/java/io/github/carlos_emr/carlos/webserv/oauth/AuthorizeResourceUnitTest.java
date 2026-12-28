@@ -6,6 +6,7 @@
  */
 package io.github.carlos_emr.carlos.webserv.oauth;
 
+import io.github.carlos_emr.carlos.webserv.rest.RestRequestContext;
 import io.github.carlos_emr.carlos.webserv.rest.RestServlet;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
@@ -33,6 +34,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.ResponseEntity;
@@ -45,6 +47,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @DisplayName("AuthorizeResource consent nonce")
@@ -121,6 +124,50 @@ class AuthorizeResourceUnitTest {
         } else {
             props.setProperty(key, value);
         }
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @DisplayName("should reject consent and approval without a token before calling the provider")
+    void shouldRejectMissingToken_beforeLookup(String tokenId) throws Exception {
+        var provider = mock(OscarOAuthDataProvider.class);
+        var request = new MockHttpServletRequest("GET", "/ws/oauth/authorize");
+        var response = new MockHttpServletResponse();
+        resource(request, response, provider).showConsent(tokenId);
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getErrorMessage()).isEqualTo("Missing oauth_token");
+        assertThat(request.getSession(false)).isNull();
+
+        var approval = resource(approveRequest(), new MockHttpServletResponse(), provider)
+                .approve(tokenId, "nonce-123", "allow");
+        assertThat(approval.getStatusCode().value()).isEqualTo(400);
+        assertThat(approval.getBody()).isEqualTo("missing oauth_token");
+        verifyNoInteractions(provider);
+    }
+
+    @Test
+    @DisplayName("should render the current request's consent page without optional client or scope data")
+    void shouldRenderConsentFromDispatch_whenTokenHasNoClientOrScopes() throws Exception {
+        var provider = mock(OscarOAuthDataProvider.class);
+        var token = new RequestToken(null, "request-token", "secret");
+        token.setScopes(null);
+        when(provider.getRequestToken("request-token")).thenReturn(token);
+        var resource = new AuthorizeResource(provider, activeProviderDao(), activeSecurityDao());
+        var request = new MockHttpServletRequest("GET", "/ws/oauth/authorize");
+        var response = new MockHttpServletResponse();
+
+        RestRequestContext.bind(request, response).call(() -> {
+            resource.showConsent("request-token");
+            return null;
+        });
+
+        assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/login/3rdpartyLogin.jsp");
+        OAuthData data = (OAuthData) request.getAttribute("oauthData");
+        assertThat(data.getApplicationName()).isNull();
+        assertThat(data.getApplicationURI()).isNull();
+        assertThat(data.getPermissions()).isEmpty();
+        assertThat(data.getAuthenticityToken()).isNotBlank();
     }
 
     @Test
@@ -252,6 +299,22 @@ class AuthorizeResourceUnitTest {
     }
 
     @Test
+    @DisplayName("should reject approval of an unknown token without consuming the staged nonce")
+    void shouldRejectUnknownToken_beforeConsumingNonce() {
+        var provider = mock(OscarOAuthDataProvider.class);
+        var request = approveRequest();
+        var resource = resource(request, new MockHttpServletResponse(), provider);
+
+        var result = resource.approve("request-token", "nonce-123", "allow");
+
+        assertThat(result.getStatusCode().value()).isEqualTo(400);
+        assertThat(result.getBody()).isEqualTo("invalid_request_token");
+        assertThat(result.getHeaders().getLocation()).isNull();
+        assertThat(request.getSession().getAttribute("oauth.authorize.nonce.request-token")).isEqualTo("nonce-123");
+        verify(provider).getRequestToken("request-token");
+    }
+
+    @Test
     @DisplayName("should bind provider and verifier when nonce is valid")
     void shouldBindProviderAndVerifier_whenNonceValid() {
         OscarOAuthDataProvider provider = mock(OscarOAuthDataProvider.class);
@@ -369,7 +432,38 @@ class AuthorizeResourceUnitTest {
 
     @ParameterizedTest
     @CsvSource({
+            "?state=YWJjZA==&a=1&b=%2Ftwo%26more&a=3, ?state=YWJjZA==&a=1&b=%2Ftwo%26more&a=3&",
+            "?a=1&b=2&a=3, ?a=1&b=2&a=3&",
+            "?, ?",
+            "'', ?"
+    })
+    @DisplayName("should preserve raw callback state, query order and fragment when adding OAuth parameters")
+    void shouldPreserveRawCallback_whenRedirectingAfterApproval(String query, String expectedPrefix) {
+        OscarOAuthDataProvider provider = mock(OscarOAuthDataProvider.class);
+        RequestToken token = requestToken("request+token");
+        token.setCallback("https://app.example/callback" + query + "#done%2Fhere");
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/ws/oauth/authorize");
+        request.getSession().setAttribute("user", "999");
+        request.getSession().setAttribute(UserSessionManagerImpl.KEY_USER_SECURITY_CODE, 42);
+        String nonce = OAuthAuthorizationSessionState.stageNonce(request.getSession(), "request+token");
+        when(provider.getRequestToken("request+token")).thenReturn(token);
+        when(provider.finalizeAuthorization(token, "999")).thenReturn("verify=&done");
+        AuthorizeResource resource = resource(request, new MockHttpServletResponse(), provider);
+
+        ResponseEntity<String> result = resource.approve("request+token", nonce, "allow");
+
+        assertThat(result.getStatusCode().value()).isEqualTo(303);
+        assertThat(result.getHeaders().getLocation())
+                .hasToString("https://app.example/callback" + expectedPrefix
+                        + "oauth_token=request%2Btoken&oauth_verifier=verify%3D%26done#done%2Fhere");
+        verify(provider).finalizeAuthorization(token, "999");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
             "javascript:alert(1), invalid_callback_scheme",
+            "/callback, invalid_callback_scheme",
+            "htt0://app.example/callback, invalid_callback_scheme",
             "https:callback, invalid_callback",
             "http://[::1, invalid_callback"
     })
@@ -832,12 +926,15 @@ class AuthorizeResourceUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"empty", "missingInfo", "missingSecurity", "missingId", "unavailable", "rejected", "verified"})
+    @ValueSource(strings = {"absent", "empty", "missingInfo", "missingSecurity", "missingId",
+            "unavailable", "rejected", "verified"})
     void shouldRequireIndependentProof_forDirectOneIdConsent(String scenario) {
         var request = approveRequest();
         var session = request.getSession();
         session.setAttribute(SessionConstants.ONEID_PRIMARY_GRANT_HANDLE, "fixture");
-        request.setParameter("localPassword", scenario.equals("empty") ? "" : "fixture");
+        if (!scenario.equals("absent")) {
+            request.setParameter("localPassword", scenario.equals("empty") ? "" : "fixture");
+        }
         if (!scenario.equals("missingInfo")) {
             var info = new LoggedInInfo();
             if (!scenario.equals("missingSecurity")) {
