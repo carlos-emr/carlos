@@ -89,8 +89,9 @@ class ReportAbortRequestCleanupUnitTest extends CarlosUnitTestBase {
                         CarlosDataSource.releaseThreadConnections();
                     }
                 });
-                await(() -> acquired.getCount() == 0 || pool.waiters() > 0 || next.isDone());
-                boolean borrowedBeforeAbortFinished = acquired.getCount() == 0;
+                // Hikari can briefly count a borrower as waiting even when a loan is available.
+                // Observe actual checkout while the old report abort is still held at the barrier.
+                boolean borrowedBeforeAbortFinished = acquired.await(3, TimeUnit.SECONDS);
                 assertThat(pool.getReportMetrics().active()).isOne();
                 pool.finishAbort.countDown();
                 assertThat(pool.aborted.await(5, TimeUnit.SECONDS)).isTrue();
@@ -184,8 +185,6 @@ class ReportAbortRequestCleanupUnitTest extends CarlosUnitTestBase {
             setMaxWait(Duration.ofSeconds(10));
             setTestOnBorrow(true);
         }
-
-        int waiters() { return getNumWaiters(); }
 
         @Override protected CarlosConnectionFactory createConnectionFactory() { return this::physical; }
 
