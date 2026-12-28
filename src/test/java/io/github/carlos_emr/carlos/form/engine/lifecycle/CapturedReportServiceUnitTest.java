@@ -33,15 +33,17 @@ import io.github.carlos_emr.carlos.form.engine.availability.FormAccess;
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
 import io.github.carlos_emr.carlos.form.engine.compiler.SampleRourke;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.report.ReportRefused;
+import io.github.carlos_emr.carlos.form.engine.report.ReportRenderer;
 import io.github.carlos_emr.carlos.form.engine.status.HandlerProblem;
 import io.github.carlos_emr.carlos.form.engine.status.HandlerState;
-import io.github.carlos_emr.carlos.form.engine.report.ReportRenderer;
 import io.github.carlos_emr.carlos.form.engine.store.Answers;
 import io.github.carlos_emr.carlos.form.engine.store.CapturedRecord;
 import io.github.carlos_emr.carlos.form.engine.store.CapturedRecordReader;
 import io.github.carlos_emr.carlos.form.engine.store.HistorySource;
 import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory;
 import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
+import io.github.carlos_emr.carlos.form.engine.store.StorageMismatch;
 import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -96,6 +98,31 @@ class CapturedReportServiceUnitTest {
     private void refused(FormRefusal.Code code) {
         assertThatThrownBy(() -> service.render(user, plan, command, capture))
                 .isInstanceOf(FormRefusal.class).extracting("code").isEqualTo(code);
+    }
+
+    @Test
+    void shouldRejectAnEditorOrAnUnselectedReportBeforeReading() {
+        command = new ReportCommand(plan.id(), 7, "42", plan.numbering(), "editor", null, "print", "all");
+        refused(FormRefusal.Code.INVALID);
+        command = new ReportCommand(plan.id(), 7, "42", plan.numbering(), null, null, "print", null);
+        refused(FormRefusal.Code.INVALID);
+        verifyNoInteractions(reader, renderer);
+    }
+
+    @Test
+    void shouldDistinguishMappingMismatchFromUnavailableStorage() throws Exception {
+        when(reader.read(eq(plan), any(), eq(7), eq(42), eq(capture))).thenThrow(
+                new StorageMismatch(StorageMismatch.Reason.COLUMN_MISSING, "missing"),
+                new StorageMismatch(StorageMismatch.Reason.UNAVAILABLE, "unavailable"));
+        refused(FormRefusal.Code.INVALID);
+        refused(FormRefusal.Code.UNAVAILABLE);
+        verifyNoInteractions(renderer);
+    }
+
+    @Test
+    void shouldPreserveTheRendererRefusal() throws Exception {
+        when(renderer.render(any())).thenThrow(new ReportRefused("unprintable", List.of("answer")));
+        refused(FormRefusal.Code.REPORT);
     }
 
     @Test
