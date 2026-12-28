@@ -46,6 +46,7 @@
 <fmt:message key="rx.allergyDialog.msgReasonHttpStatus" var="rxAllergyMsgReasonHttpStatus"/>
 <fmt:message key="rx.allergyDialog.msgOpenFormFailed" var="rxAllergyMsgOpenFormFailed"/>
 <fmt:message key="carlosrx.rx.allergyDialog.msgStatusChangeFailed" var="rxAllergyMsgStatusChangeFailed"/>
+<fmt:message key="rx.allergyDialog.msgSearchUnavailable" var="rxAllergyMsgSearchUnavailable"/>
 <fmt:message key="rx.allergyDialog.msgSearchFailed" var="rxAllergyMsgSearchFailed"/>
 <fmt:message key="rx.allergyDialog.msgRequestFailed" var="rxAllergyMsgRequestFailed"/>
 <fmt:message key="rx.allergyDialog.msgRequestFailedReload" var="rxAllergyMsgRequestFailedReload"/>
@@ -62,6 +63,7 @@
         msgReasonHttpStatus: '${carlos:forJavaScript(rxAllergyMsgReasonHttpStatus)}',
         msgOpenFormFailed: '${carlos:forJavaScript(rxAllergyMsgOpenFormFailed)}',
         msgStatusChangeFailed: '${carlos:forJavaScript(rxAllergyMsgStatusChangeFailed)}',
+        msgSearchUnavailable: '${carlos:forJavaScript(rxAllergyMsgSearchUnavailable)}',
         msgSearchFailed: '${carlos:forJavaScript(rxAllergyMsgSearchFailed)}',
         msgRequestFailed: '${carlos:forJavaScript(rxAllergyMsgRequestFailed)}',
         msgRequestFailedReload: '${carlos:forJavaScript(rxAllergyMsgRequestFailedReload)}',

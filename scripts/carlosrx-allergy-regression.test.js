@@ -71,24 +71,59 @@ test('the injected reaction form and its return links carry the window of the sa
     }
 });
 
-test('later allergy choices supersede delayed forms and searches without suppressing writes', () => {
+function allergyRequests() {
     const page = read('jsp/carlosrx/ShowAllergies2.jsp');
     const requests = [], rendered = [];
+    const contents = new Map();
     const state = {
         document: {body: {}, getElementById(id) { return this[id]; },
             addEventListener(name, listener) { this[name] = listener; }},
-        $: Object.assign(() => ({removeClass() {}}), {ajax: options => requests.push(options)}),
-        renderSearchResults(data) { rendered.push(data); return true; },
+        $: Object.assign(target => ({removeClass() {}, empty() { contents.delete(target); }}),
+            {ajax: options => requests.push(options)}),
+        renderSearchResults(data, target) {
+            if (!data) return false;
+            contents.set(target, data);
+            rendered.push(data);
+            return true;
+        },
         reportAllergyRequestFailure() { rendered.push('failure'); },
         location: {reload() { rendered.push('reload'); }}
     };
     require('node:vm').runInNewContext(page.slice(page.indexOf('const latestAllergyRead'), page.indexOf('function reportAllergyRequestFailure('))
         .replace(/<%--[\s\S]*?--%>/g, ''), state);
+    return {state, requests, rendered, contents};
+}
+
+test('a new allergy search clears previous choices while pending and after a failed or incomplete response', () => {
+    const {state, requests, contents} = allergyRequests();
+    const results = '#searchResultsContainer';
+    const form = '#addAllergyDialogue';
+    contents.set(form, 'unsaved reaction');
+    function search(term) {
+        state.sendSearchRequest('/carlosrx/searchAllergy2', term, results);
+        return requests.shift();
+    }
+    for (const fail of [request => request.error({status: 503}), request => request.success('')]) {
+        search('amox').success('Amoxicillin');
+        assert.equal(contents.get(results), 'Amoxicillin');
+        const next = search('ibup');
+        assert.equal(contents.has(results), false);
+        fail(next);
+        assert.equal(contents.has(results), false);
+        assert.equal(contents.get(form), 'unsaved reaction');
+        search('ibup').success('Ibuprofen');
+        assert.equal(contents.get(results), 'Ibuprofen');
+    }
+});
+
+test('later allergy choices supersede delayed forms and searches without suppressing writes', () => {
+    const {state, requests, rendered, contents} = allergyRequests();
     for (const target of ['#searchResultsContainer', '#addAllergyDialogue']) {
         for (const value of ['old', 'older', 'latest']) state.sendSearchRequest('/lookup', value, target);
         requests[2].success('latest');
         requests[1].error({status: 500});
         requests[0].success('old');
+        assert.equal(contents.get(target), 'latest');
         requests.length = 0;
     }
     state.sendSearchRequest('/lookup', 'stale', '#addAllergyDialogue');
@@ -140,6 +175,8 @@ test('a later allergy lookup cannot erase or replace an unconfirmed status chang
     assert.ok(warning);
     page.reportRequestFailure('/clinic/carlosrx/searchAllergy2', 500);
     assert.ok(regions.allergyRequestStatus.textContent);
+    page.reportRequestFailure('/clinic/carlosrx/searchAllergy2', 503);
+    assert.match(regions.allergyRequestStatus.textContent, /Try a more specific search term or try again later/);
     page.clearRequestFailure();
     assert.equal(regions.allergyRequestStatus.style.display, 'none');
     assert.equal(regions.allergyChangeStatus.textContent, warning);

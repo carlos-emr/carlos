@@ -340,7 +340,8 @@
                 if (param === undefined || param === null) {
                     return;
                 }
-                const read = target === '#addAllergyDialogue' || target === '#searchResultsContainer';
+                const isSearch = target === '#searchResultsContainer';
+                const read = target === '#addAllergyDialogue' || isSearch;
                 if (document.body.inert) return;
                 if (!read) {
                     if (document.getElementById('RxAddAllergyForm')) return;
@@ -349,6 +350,9 @@
                 }
                 const ticket = {};
                 if (read) latestAllergyRead.set(target, ticket);
+                // Old matches must not be selectable while a new lookup is pending or if it fails.
+                // Keep the results cell for retries and leave any open reaction form intact.
+                if (isSearch) $(target).empty();
                 if (target === '#addAllergyDialogue') latestAllergyRead.delete('#searchResultsContainer');
                 const current = () => !read || latestAllergyRead.get(target) === ticket;
                 $.ajax({

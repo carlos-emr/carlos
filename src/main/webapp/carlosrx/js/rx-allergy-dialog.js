@@ -87,6 +87,7 @@
         msgOpenFormFailed: 'The allergy details form could not be opened: {0}. Nothing was saved.',
         msgStatusChangeFailed: 'We could not confirm the allergy status change because {0}.'
             + ' Reload the page and check the current status before trying again.',
+        msgSearchUnavailable: 'The allergy search could not be completed. Try a more specific search term or try again later.',
         msgSearchFailed: 'The allergy search did not complete: {0}. Nothing was saved.',
         msgRequestFailed: 'The allergy request did not complete: {0}. Reload this page before trying again.',
         msgRequestFailedReload: 'The allergy request did not complete. Reload this page before trying again.',
@@ -194,6 +195,9 @@
                 name = request.message;
                 break;
             }
+        }
+        if (name === 'msgSearchFailed' && status === 503) {
+            return message(messages, 'msgSearchUnavailable');
         }
         return format(message(messages, name), describeStatus(status, messages));
     }
