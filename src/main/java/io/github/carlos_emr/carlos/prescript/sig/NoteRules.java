@@ -201,7 +201,10 @@ final class NoteRules {
         boolean localDose = scan.last(Dose.class) instanceof Dose dose
                 && (dose.unit() == DoseUnit.DROP || dose.unit() == DoseUnit.SPRAY);
         boolean local = !scan.product.is(ProductForm.Trait.ORAL_SOLID) && (localForm || scan.hasStarted() && localDose);
-        PhraseMatch<Site> site = local || scan.isInName() ? scan.sites.site(i) : null;
+        if (!local && !scan.isInName()) {
+            return NOT_MINE;
+        }
+        PhraseMatch<Site> site = scan.isInName() ? scan.sites.siteInName(i, null) : scan.sites.site(i);
         if (site == null || !site.phrase().isDropOrSpraySite() || site.phrase().side() == Site.Side.UNSTATED) {
             return NOT_MINE;
         }
@@ -218,14 +221,22 @@ final class NoteRules {
     /** Keep both sides in "right eye and left eye 1 drop", including an unresolved choice with "or". */
     private static PhraseMatch<Site> togetherBeforeDose(SigPhraseScan scan, PhraseMatch<Site> first) {
         int link = first.next();
-        if (!scan.tokens.is(link, "and", "&", "+", "or")) {
+        SigTokens tokens = scan.tokens;
+        if (tokens.is(link, ",") && tokens.is(link + 1, "and", "or")) {
+            link++;
+        }
+        if (tokens.is(link, "and") && tokens.is(link + 1, "/")) {
+            link += tokens.is(link + 2, "or") ? 2 : 1;                            // "et/ou" or an unfinished "et/"
+        }
+        if (!tokens.is(link, "and", "&", "+", "or", "/", ",", "then")) {
             return first;
         }
-        PhraseMatch<Site> second = scan.sites.site(link + 1);
+        PhraseMatch<Site> second = scan.sites.siteInName(link + 1, first.phrase().organ());
         if (second == null || first.phrase().organ() != Site.Organ.EYE && second.phrase().organ() != Site.Organ.EYE) {
             return first;
         }
-        boolean unresolved = scan.tokens.is(link, "or") || first.phrase().organ() != second.phrase().organ();
+        boolean unresolved = !tokens.is(link, "and", "&", "+")
+                || first.phrase().organ() != second.phrase().organ();
         Site combined = unresolved ? first.phrase().or(second.phrase()) : first.phrase().and(second.phrase());
         return new PhraseMatch<>(combined, second.next());
     }

@@ -273,6 +273,12 @@ class SigParserUnitTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
+        "Tobramycin in each eye 1 drop BID x 7 days",
+        "tobramycine dans l'œil gauche et l'œil droit 1 goutte matin et soir pendant 1 semaine",
+        "tobramycine dans l'œil gauche et le droit 1 goutte matin et soir pendant 1 semaine",
+        "tobramycine dans l'œil gauche et dans le droit 1 goutte matin et soir pendant 1 semaine",
+        "tobramycine dans l'œil gauche, et l'œil droit 1 goutte matin et soir pendant 1 semaine",
+        "tobramycine dans l'oeil droit et dans l'oeil gauche une goutte matin et soir pendant 7 jours",
         "Tobramycin in both eyes 1 drop BID x 7 days",
         "Tobramycin 1 drop in both eyes BID x 7 days",
         "Tobramycin in both eyes: instill 1 drop BID x 7 days",
@@ -301,6 +307,9 @@ class SigParserUnitTest {
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
+        "tobramycine dans l'œil gauche 1 goutte matin et soir pendant 1 semaine    | OS | 14",
+        "tobramycine dans l'oeil droit 2 gouttes matin et soir pendant 7 jours    | OD | 28",
+        "tobramycine dans l'œil gauche instiller 1 goutte matin et soir pendant 7 jours | OS | 14",
         "Tobramycin in the left eye 1 drop BID x 7 days                          | OS | 14",
         "Tobramycin in both eyes 2 drops total BID x 7 days                      | OU | 28",
         "Tobramycin for redness in both eyes 1 drop in the right eye BID x 7 days | OD | 14",
@@ -332,10 +341,43 @@ class SigParserUnitTest {
         "Tobramycin right eye or both eyes 1 drop BID x 7 days",
         "Tobramycin OU or OS 1 drop BID x 7 days",
         "Tobramycin right eye or left eye 1 drop BID x 7 days",
+        "tobramycine dans l'œil gauche ou l'œil droit 1 goutte matin et soir pendant 1 semaine",
+        "tobramycine dans l'œil droit ou les deux yeux 1 goutte matin et soir pendant 1 semaine",
         "tobramycine éviter de mettre dans les deux yeux 1 goutte matin et soir pendant 1 semaine"
     })
     void shouldWithholdTheEyeCount_whenTheLeadingSiteIsExcludedOrUncertain(String text) {
         ParsedSig answer = SigParser.parse(text, ProductContext.EMPTY);
+
+        assertThat(answer.suggestedQuantityText()).isEmpty();
+        assertThat(answer.noQuantityReason()).isNotNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "Eye L.T. 1 drop TID x 7 days",
+        "tobramycine dans l'œil gauche ou droit 1 goutte matin et soir pendant 1 semaine",
+        "tobramycine dans l'œil gauche ou dans le droit 1 goutte matin et soir pendant 1 semaine",
+        "tobramycine dans l'œil gauche et/ou l'œil droit 1 goutte matin et soir pendant 1 semaine",
+        "tobramycine dans l'œil gauche et / l'œil droit 1 goutte matin et soir pendant 1 semaine",
+        "tobramycine dans l'œil gauche / l'œil droit 1 goutte matin et soir pendant 1 semaine",
+        "tobramycine dans l'œil gauche puis l'œil droit 1 goutte matin et soir pendant 1 semaine",
+        "tobramycine dans l'œil gauche et l'oreille droite 1 goutte matin et soir pendant 1 semaine",
+        "tobramycine dans l'œil gauche 1 goutte dans l'œil droit matin et soir pendant 1 semaine",
+        "dans l'œil gauche 1 goutte matin et soir pendant 1 semaine ne pas administrer"
+    })
+    void shouldWithholdQuantity_whenTheEyeSiteOrInstructionIsUnclear(String directions) {
+        for (ProductContext product : List.of(ProductContext.EMPTY, ProductContext.ofForm(EYE_DROPS))) {
+            ParsedSig answer = SigParser.parse(directions, product);
+
+            assertThat(answer.suggestedQuantityText()).isEmpty();
+            assertThat(answer.noQuantityReason()).isNotNull();
+        }
+    }
+
+    @Test
+    void shouldWithholdAnOphthalmicQuantity_whenBothNamedSitesAreEars() {
+        String text = "Tobramycin right ear and left ear 1 drop BID x 7 days";
+        ParsedSig answer = SigParser.parse(text, ProductContext.ofForm(EYE_DROPS));
 
         assertThat(answer.suggestedQuantityText()).isEmpty();
         assertThat(answer.noQuantityReason()).isNotNull();

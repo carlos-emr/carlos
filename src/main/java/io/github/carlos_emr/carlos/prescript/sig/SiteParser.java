@@ -226,6 +226,29 @@ final class SiteParser {
         return siteWithoutLeadingSide(i, at);
     }
 
+    /**
+     * Before a dose, the drug name and the site may still be part of the same note. A French
+     * adjective can follow the organ directly, or share it in "l'œil gauche et le droit".
+     *
+     * @param i int start of the site
+     * @param previous Organ named before a conjunction, or null for the first site
+     * @return PhraseMatch the place, or null if there is none
+     */
+    PhraseMatch<Site> siteInName(int i, Organ previous) {
+        PhraseMatch<Site> place = site(i);
+        Organ organ = place == null ? previous : place.phrase().organ();
+        if (organ != Organ.EYE && organ != Organ.EAR || place != null && place.phrase().side() != Side.UNSTATED) {
+            return place;
+        }
+        int at = place == null ? tokens.skip(i, "in", "the") : place.next();
+        SigToken side = tokens.at(at);
+        // Only a French side word can move ahead of the dose here. "L.T." is also normalized by the lexer.
+        if (side.is("left", "right") && FrenchWords.isDosing(SigText.lowerLetters(side.text()))) {
+            return new PhraseMatch<>(new Site(organ, 1, SIDES.get(side.word())), at + 1);
+        }
+        return place;
+    }
+
     private PhraseMatch<Site> siteAfterExplicitSide(int i, int at, Side side) {
         int next = tokens.is(at + 1, ".") ? at + 2 : at + 1;                       // "R. eye"
         PhraseMatch<Site> pair = side.isCertain() ? pair(side, next) : null;

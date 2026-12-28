@@ -421,6 +421,21 @@ async function workflow(s) {
     await enterInstructions(rx, card, '1 drop OS, BID x 7 days. Monitor glucose OD');
     await rx.waitForFunction(key => document.getElementById(`quantity_${key}`).value === '14', card);
     h.assert(await rx.locator(`#route_${card}`).inputValue() === 'OS', 'The left-eye course lost its site');
+    // A leading product name must not obscure a bilateral site before the dose.
+    for (const [text, route, quantity] of [
+      ['Tobramycin in each eye 1 drop BID x 7 days', 'OU', '28'],
+      ["tobramycine dans l'œil gauche 1 goutte matin et soir pendant 1 semaine", 'OS', '14'],
+      ['tobramycine dans chaque œil 1 goutte matin et soir pendant 1 semaine', 'OU', '28'],
+      ["tobramycine dans l'œil droit 1 goutte matin et soir pendant 1 semaine", 'OD', '14'],
+      ["tobramycine dans l'œil gauche et l'œil droit 1 goutte matin et soir pendant 1 semaine", 'OU', '28'],
+      ["tobramycine dans l'œil gauche ou l'œil droit 1 goutte matin et soir pendant 1 semaine", '', ''],
+    ]) {
+      const result = await enterInstructions(rx, card, text);
+      await waitForCalculation(rx, card, result);
+      await checkDose(rx, card, result, text, 1, quantity);
+      h.assert(result.route === route && !result.policyViolations.length
+        && await rx.locator(`#route_${card}`).inputValue() === route, `Expected ${route} for ${text}`);
+    }
     await enterInstructions(rx, card, 'Instill 1 drop in each eye BID x 7 days then instill 1 drop daily x 3 days');
     await rx.waitForFunction(key => document.getElementById(`quantity_${key}`).value === '34', card);
     const shared = await enterInstructions(rx, card, 'Instill 1 drop twice daily in the right and left eyes for 7 days');
