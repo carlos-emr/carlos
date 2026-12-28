@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/enumerator/LabType.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 23,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "9b094021d625385b744f82e6a65114e159f419b7"
+  },
+  "evidenceSha256": "48543eaf9a30b646c0f6f941cbe7b5bbea16cdfbdae125d9ca4b1950021d1c15"
+}
