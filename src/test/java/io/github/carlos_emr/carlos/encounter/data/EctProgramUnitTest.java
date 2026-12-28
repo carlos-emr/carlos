@@ -88,7 +88,8 @@ class EctProgramUnitTest {
             properties.when(CarlosProperties::getInstance).thenReturn(config);
             var first = new LabelValueBean("First", "21");
             var second = new LabelValueBean("Second", "42");
-            when(manager.getProgramBeans("provider", null)).thenReturn(List.of(first, second));
+            when(manager.getProgramBeans("provider", null)).thenReturn(List.of(
+                    new LabelValueBean("No program", "0"), first, second));
             assertThat(chart.prescriptionProgram("provider")).isEqualTo("21");
             chart.requireAvailableProgram("provider", "42");
             assertThat(session.getAttribute("case_program_id")).isNull();

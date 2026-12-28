@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxDeleteRx2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 210,
+    "executableLines": 212,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "4cbdaf733b20664a2d3d0bec821f7bbab5f8ec41"
+    "sourceBlob": "c264c8e79a74a337db00a62cbed7507eefc04339"
   },
-  "evidenceSha256": "b994998de25d8fb591d2e9ae8e7df94e1f493184879a08c6822492d6c6b2088d"
+  "evidenceSha256": "4a6c38b18d9ecb2eb9188720559baa04ee4a0ab5de91f468040a065dbd1120a1"
 }
