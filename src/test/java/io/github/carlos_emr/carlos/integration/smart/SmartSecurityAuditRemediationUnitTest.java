@@ -192,6 +192,8 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.SimpleTransactionStatus;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionSynchronizationUtils;
 
 /**
  * Security regression test suite pinning all 23 validated security audit defects remediated on
@@ -974,6 +976,8 @@ class SmartSecurityAuditRemediationUnitTest {
         verify(keyDao).markRetiredExcept(created.getKid(), "999998", NOW);
 
         // M-1: emergency deactivation deactivates key immediately; unknown kid -> 404.
+        assertThatThrownBy(() -> adminSvc.deactivateSigningKey(admin, " "))
+                .isInstanceOf(SmartProtocolException.class).hasMessage("Invalid signing key id");
         adminSvc.deactivateSigningKey(admin, "FAKE-compromised-kid");
         verify(keyDao).deactivateByKid("FAKE-compromised-kid", "999998", NOW);
         assertThatThrownBy(() -> adminSvc.deactivateSigningKey(admin, "FAKE-unknown-kid"))
@@ -1046,8 +1050,26 @@ class SmartSecurityAuditRemediationUnitTest {
                 null, null, existingClient.getJwksJson(), List.of(REDIRECT_URI), "launch patient/Patient.rs", true);
         verify(revoker).revokeByClientId(CLIENT_ID, "CLIENT_CONFIG_CHANGED");
 
-        // M-2: disabling client auto-revokes grants with CLIENT_DISABLED!
-        adminSvc.setClientEnabled(admin, CLIENT_ID, false);
+        // Invalid changes must leave both the grants and the key cache untouched.
+        SmartJwtAssertionVerifier cache = mock(SmartJwtAssertionVerifier.class);
+        adminSvc.setJwtAssertionVerifier(cache);
+        assertThatThrownBy(() -> adminSvc.setClientEnabled(admin, " ", false))
+                .isInstanceOf(SmartProtocolException.class).hasMessage("client_id is required");
+        assertThatThrownBy(() -> adminSvc.setClientEnabled(admin, "FAKE-missing", false))
+                .isInstanceOf(SmartProtocolException.class).hasMessage("Unknown SMART client");
+        verify(revoker, never()).revokeByClientId(any(), eq("CLIENT_DISABLED"));
+        verifyNoInteractions(cache);
+
+        // The client key cache must reflect committed changes only.
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            adminSvc.setClientEnabled(admin, CLIENT_ID, false);
+            verifyNoInteractions(cache);
+            TransactionSynchronizationUtils.triggerAfterCommit();
+            verify(cache).invalidateClientJwks(CLIENT_ID);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
         assertThat(existingClient.isEnabled()).isFalse();
         verify(revoker).revokeByClientId(CLIENT_ID, "CLIENT_DISABLED");
 

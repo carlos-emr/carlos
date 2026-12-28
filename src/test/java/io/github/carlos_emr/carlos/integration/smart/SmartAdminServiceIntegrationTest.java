@@ -137,6 +137,7 @@ class SmartAdminServiceIntegrationTest {
         service.storeFirstSigningKey(pending);
         after(Duration.ofSeconds(1));
 
+        assertThat(keys.findByKid(pending.getKid())).isEmpty();
         assertThat(service.listActiveSigningKeys(administrator)).extracting(SmartSigningKey::getKid).containsExactly(inUse);
         assertThat(service.idTokenSigningAlgorithm()).containsExactly("ES384");
         assertThat(signedWith()).isEqualTo(inUse);
