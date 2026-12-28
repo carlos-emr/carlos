@@ -21,6 +21,9 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
@@ -773,5 +776,81 @@ class RxUpdateDrugref2ActionUnitTest extends CarlosUnitTestBase {
         stubbedAction.response = mockResponse;
         stubbedAction.execute();
         verify(mockDrugRef, times(5)).verify();
+    }
+
+    @Test
+    void shouldKeepFreshSuccess_whenAnOlderOrdinaryProbeFailsLate() throws Exception {
+        when(mockSecurityInfoManager.hasPrivilege(any(), any(), any(), isNull())).thenReturn(true);
+        mockRequest.setParameter("method", "verify");
+        var freshClient = mock(RxDrugRef.class);
+        when(freshClient.verify()).thenReturn(Map.of("lastUpdate", "new"));
+        var fresh = actionWithClient(freshClient);
+        var request = new MockHttpServletRequest("GET", "/rx/updateDrugrefDB");
+        request.setParameter("method", "verify");
+        request.setParameter("fresh", "1");
+        fresh.request = request;
+        fresh.response = new MockHttpServletResponse();
+        var slowClient = mock(RxDrugRef.class);
+        when(slowClient.verify()).thenAnswer(call -> {
+            fresh.execute();
+            return Map.of("lastUpdate", "updating");
+        });
+        var ordinary = actionWithClient(slowClient);
+        ordinary.execute();
+        assertThat(mockResponse.getContentAsString()).contains("updating");
+        ordinary.response = mockResponse = new MockHttpServletResponse();
+        ordinary.execute();
+        assertThat(mockResponse.getContentAsString()).contains("\"lastUpdate\":\"new\"");
+        verify(slowClient).verify();
+    }
+
+    @Test
+    void shouldRetryDrugRef_whenALaterOrdinaryProbeReportsAnOutage() throws Exception {
+        when(mockSecurityInfoManager.hasPrivilege(any(), any(), any(), isNull())).thenReturn(true);
+        mockRequest.setParameter("method", "verify");
+        var started = new CountDownLatch(1);
+        var overlapping = new CountDownLatch(1);
+        var published = new CountDownLatch(1);
+        var seconds = TimeUnit.SECONDS;
+        var healthy = mock(RxDrugRef.class);
+        var down = mock(RxDrugRef.class);
+        when(healthy.verify()).thenAnswer(call -> {
+            started.countDown();
+            assertThat(overlapping.await(5, seconds)).isTrue();
+            return Map.of("lastUpdate", "2026-12-25", "drugDatabase", "TEST", "version", "1");
+        });
+        when(down.verify()).thenAnswer(call -> {
+            overlapping.countDown();
+            assertThat(published.await(5, seconds)).isTrue();
+            throw new java.io.IOException("Synthetic DrugRef outage");
+        });
+        var first = actionWithClient(healthy);
+        var second = actionWithClient(down);
+        var request = new MockHttpServletRequest("GET", "/rx/updateDrugrefDB");
+        request.setParameter("method", "verify");
+        second.request = request;
+        var failure = new MockHttpServletResponse();
+        second.response = failure;
+
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var success = pool.submit(() -> {
+                String result = first.execute();
+                published.countDown();
+                return result;
+            });
+            assertThat(started.await(5, seconds)).isTrue();
+            var outage = pool.submit(() -> second.execute());
+            success.get(10, seconds);
+            outage.get(10, seconds);
+        }
+        assertThat(mockResponse.getContentAsString()).contains("2026-12-25");
+        assertThat(failure.getContentAsString()).contains("\"lastUpdate\":null");
+
+        var next = actionWithClient(down);
+        var nextResponse = new MockHttpServletResponse();
+        next.response = nextResponse;
+        next.execute();
+        assertThat(nextResponse.getContentAsString()).contains("\"lastUpdate\":null");
+        verify(down, times(2)).verify();
     }
 }

@@ -19,6 +19,7 @@ package io.github.carlos_emr.carlos.encounter.oscarMeasurements.data;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.ValidationsDao;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
+import io.github.carlos_emr.carlos.commn.model.Validations;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,6 +33,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
 
 @Tag("unit")
@@ -71,6 +73,29 @@ class MeasurementTypesSnapshotUnitTest {
         MeasurementTypeDao dao = mock(MeasurementTypeDao.class);
         when(dao.findAll()).thenReturn(List.of(type(101, "OLD")));
         try (var _ = beans(dao)) { return MeasurementTypes.getInstance(); }
+    }
+
+    @Test
+    void shouldRetryFirstLoad_whenValidationLookupRecovers() {
+        MeasurementTypeDao types = mock(MeasurementTypeDao.class);
+        when(types.findAll()).thenReturn(List.of(type(101, "WT")));
+        ValidationsDao validations = mock(ValidationsDao.class);
+        Validations numeric = new Validations();
+        org.springframework.test.util.ReflectionTestUtils.setField(numeric, "id", 1);
+        numeric.setName("numeric");
+        when(validations.findAll()).thenThrow(new IllegalStateException("FAKE database unavailable"))
+                .thenReturn(List.of(numeric));
+        try (var spring = mockStatic(SpringUtils.class)) {
+            spring.when(() -> SpringUtils.getBean(MeasurementTypeDao.class)).thenReturn(types);
+            spring.when(() -> SpringUtils.getBean(ValidationsDao.class)).thenReturn(validations);
+            assertThatThrownBy(MeasurementTypes::getInstance).isInstanceOf(IllegalStateException.class);
+            assertThat(singleton.get()).isNull();
+            MeasurementTypes recovered = MeasurementTypes.getInstance();
+            assertThat(recovered.getById("101")).isNotNull().isSameAs(recovered.getByType("WT"));
+            assertThat(recovered.getByType("WT").getValidationName()).isEqualTo("numeric");
+            assertThat(MeasurementTypes.getInstance()).isSameAs(recovered);
+        }
+        verify(validations, times(2)).findAll();
     }
 
     @Test

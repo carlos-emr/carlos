@@ -32,6 +32,7 @@ package io.github.carlos_emr.carlos.encounter.oscarMeasurements.data;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Collections;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.apache.logging.log4j.Logger;
@@ -62,8 +63,7 @@ public class MeasurementTypes {
                            Map<String, EctMeasurementTypesBean> byType) { }
 
     // Readers see one complete catalog while a reload builds its replacement.
-    private final AtomicReference<Catalog> catalog = new AtomicReference<>(
-            new Catalog(Collections.emptyMap(), Collections.emptyMap()));
+    private final AtomicReference<Catalog> catalog = new AtomicReference<>();
 
     // Serializes refreshes of this catalog only.
     private final Object reloadLock = new Object();
@@ -98,7 +98,9 @@ public class MeasurementTypes {
             current = INSTANCE.get();
             if (current == null) {
                 current = new MeasurementTypes();
-                current.reInit();
+                // Never publish an empty placeholder after a transient first-load failure.
+                // Let the caller see the error and the next request retry initialization.
+                current.catalog.set(loadCatalog());
                 INSTANCE.set(current);
             }
             return current;
@@ -112,37 +114,37 @@ public class MeasurementTypes {
     public void reInit() {
         synchronized (reloadLock) {
             try {
-                Map<String, EctMeasurementTypesBean> byId = new HashMap<>();
-                Map<String, EctMeasurementTypesBean> byType = new HashMap<>();
-                MeasurementTypeDao mtDao = SpringUtils.getBean(MeasurementTypeDao.class);
-                ValidationsDao vDao = SpringUtils.getBean(ValidationsDao.class);
-
-                java.util.List<MeasurementType> allTypes = mtDao.findAll();
-                Map<Integer, String> validationNamesById = new HashMap<>();
-                java.util.List<Validations> allValidations = vDao.findAll();
-                if (allValidations != null) {
-                    for (Validations v : allValidations) {
-                        if (v != null && v.getId() != null) {
-                            validationNamesById.put(v.getId(), v.getName());
-                        }
-                    }
-                }
-
-                for (MeasurementType t : allTypes) {
-                    EctMeasurementTypesBean ret = new EctMeasurementTypesBean(t.getId(), t.getType(), t.getTypeDisplayName(), t.getTypeDescription(), t.getMeasuringInstruction(), t.getValidation());
-
-                    String validationName = validationNamesById.get(ConversionUtils.fromIntString(t.getValidation()));
-                    if (validationName != null) {
-                        ret.setValidationName(validationName);
-                    }
-                    byId.put(t.getId().toString(), ret);
-                    byType.put(t.getType(), ret);
-
-                }
-                catalog.set(new Catalog(Collections.unmodifiableMap(byId), Collections.unmodifiableMap(byType)));
+                catalog.set(loadCatalog());
             } catch (Exception e) {
                 log.warn("Unable to refresh measurement types ({})", e.getClass().getSimpleName());
             }
         }
+    }
+
+    private static Catalog loadCatalog() {
+        Map<String, EctMeasurementTypesBean> byId = new HashMap<>();
+        Map<String, EctMeasurementTypesBean> byType = new HashMap<>();
+        MeasurementTypeDao mtDao = SpringUtils.getBean(MeasurementTypeDao.class);
+        ValidationsDao vDao = SpringUtils.getBean(ValidationsDao.class);
+
+        List<MeasurementType> allTypes = mtDao.findAll();
+        Map<Integer, String> validationNamesById = new HashMap<>();
+        for (Validations validation : vDao.findAll()) {
+            if (validation != null && validation.getId() != null) {
+                validationNamesById.put(validation.getId(), validation.getName());
+            }
+        }
+
+        for (MeasurementType t : allTypes) {
+            EctMeasurementTypesBean ret = new EctMeasurementTypesBean(t.getId(), t.getType(), t.getTypeDisplayName(), t.getTypeDescription(), t.getMeasuringInstruction(), t.getValidation());
+
+            String validationName = validationNamesById.get(ConversionUtils.fromIntString(t.getValidation()));
+            if (validationName != null) {
+                ret.setValidationName(validationName);
+            }
+            byId.put(t.getId().toString(), ret);
+            byType.put(t.getType(), ret);
+        }
+        return new Catalog(Collections.unmodifiableMap(byId), Collections.unmodifiableMap(byType));
     }
 }

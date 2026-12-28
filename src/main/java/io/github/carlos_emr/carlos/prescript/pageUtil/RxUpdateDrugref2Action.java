@@ -72,9 +72,18 @@ public class RxUpdateDrugref2Action extends ActionSupport {
      */
     private static final long VERIFY_CACHE_TTL_NANOS = TimeUnit.SECONDS.toNanos(60);
 
-    private record VerifyCacheEntry(Map<String, String> payload, long expiresAtNanos, int pendingRefreshes) {
+    // Ordinary probes share a generation until a failure, rebuild or explicit refresh.
+    // A late failure may invalidate a sibling's success, never a later admin refresh.
+    private record VerifyCacheEntry(Map<String, String> payload, long expiresAtNanos,
+                                    int pendingRefreshes, Object generation) {
         private VerifyCacheEntry(int pendingRefreshes) {
-            this(null, 0L, pendingRefreshes);
+            this(null, 0L, pendingRefreshes, new Object());
+        }
+
+        private VerifyCacheEntry verified(Map<String, String> result, long now) {
+            // A healthy never-updated DrugRef returns a null lastUpdate.
+            Map<String, String> snapshot = Collections.unmodifiableMap(new HashMap<>(result));
+            return new VerifyCacheEntry(snapshot, now + VERIFY_CACHE_TTL_NANOS, 0, generation);
         }
     }
 
@@ -284,20 +293,26 @@ public class RxUpdateDrugref2Action extends ActionSupport {
         try {
             result = runOrFallback("verify", () -> createDrugRefClient().verify(), null);
             if (result != null && !"updating".equals(result.get(LAST_UPDATE))) {
-                // A healthy never-updated DrugRef returns a null lastUpdate. Map.copyOf rejects null values.
-                Map<String, String> snapshot = Collections.unmodifiableMap(new HashMap<>(result));
-                completed = new VerifyCacheEntry(snapshot, verifyTimeNanos() + VERIFY_CACHE_TTL_NANOS, 0);
+                completed = cached.verified(result, verifyTimeNanos());
             }
         } finally {
             if (bypassCache) {
                 endRefresh(cached, completed);
             } else if (cached.pendingRefreshes() == 0) {
-                // A later refresh or another completed miss supersedes this probe.
-                VERIFY_CACHE.compareAndSet(cached, completed);
+                finishOrdinaryProbe(cached, completed);
             }
         }
         writeJson(result == null ? fallback : result);
         return NONE;
+    }
+
+    private static void finishOrdinaryProbe(VerifyCacheEntry started, VerifyCacheEntry completed) {
+        if (completed.payload() == null) {
+            // Failure or an update in progress supersedes every overlapping success.
+            VERIFY_CACHE.updateAndGet(current -> current.generation() == started.generation() ? completed : current);
+        } else {
+            VERIFY_CACHE.compareAndSet(started, completed);
+        }
     }
 
     private String getLastUpdate() throws IOException, ServletException {

@@ -267,6 +267,33 @@ class UserCreatedFlowsheetScopeUnitTest extends CarlosUnitTestBase {
         assertThat(configuration.getFlowSheet("builtin", PROVIDER, PATIENT).getMeasurementList()).containsExactly("A1C");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"is_universal='true'", "dxcode_triggers='icd9:250'", "program_triggers='31'"})
+    void shouldReplaceTheTemplateAndVisibility_whenAnUploadShadowsABuiltInSheet(String originalTrigger)
+            throws Exception {
+        Files.writeString(builtIn, "<flowsheet name='builtin' " + originalTrigger
+                + "><item measurement_type='BP'/></flowsheet>");
+        var other = Files.writeString(files.resolve("other.xml"),
+                "<flowsheet name='other' dxcode_triggers='icd9:250'/>");
+        configuration.setFlowSheets(List.of(builtIn.toFile(), other.toFile()));
+        var upload = new Flowsheet();
+        upload.setName("builtin");
+        upload.setEnabled(true);
+        upload.setContent("<flowsheet name='builtin' dxcode_triggers='icd9:401'>"
+                + "<item measurement_type='WT'/></flowsheet>");
+        when(settings.findAll()).thenReturn(List.of(upload));
+
+        configuration.loadFlowsheets();
+
+        assertThat(configuration.getFileMap()).containsOnlyKeys("other");
+        assertThat(configuration.getFlowSheet("builtin").getMeasurementList()).containsExactly("WT");
+        assertThat(configuration.getUniveralFlowsheets()).isEmpty();
+        assertThat(configuration.getFlowsheetsFromDxCodes(List.of(DIABETES))).containsExactly("other");
+        assertThat(configuration.getFlowsheetsFromDxCodes(List.of("icd9:401"))).containsExactly("builtin");
+        assertThat(configuration.getFlowsheetsFromPrograms(List.of("31"))).isEmpty();
+        assertThat(configuration.getProgramTrigHash()).isEmpty();
+    }
+
     @Test
     void shouldKnowTheFileOfEachBuiltInFlowsheet_afterEveryLoad() {
         add("fcln", FlowSheetUserCreated.SCOPE_CLINIC, "builtin", content("Clinic version", "HDL"));

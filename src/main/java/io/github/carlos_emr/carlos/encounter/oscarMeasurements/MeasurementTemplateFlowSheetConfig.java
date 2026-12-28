@@ -164,8 +164,23 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
         void register(String name, MeasurementFlowSheet sheet) {
             String label = Objects.requireNonNullElse(sheet.getDisplayName(), name);
             sheet.setDisplayName(label);
-            flowsheets.put(name, sheet);
+            if (flowsheets.put(name, sheet) != null) {
+                // A clinic-wide replacement owns its template and visibility. Scoped
+                // overrides never register here and leave the built-in sheet intact.
+                flowsheetFiles.remove(name);
+                universalFlowSheets.remove(name);
+                removeTriggers(name, dxTriggers, dxTrigHash);
+                removeTriggers(name, programTriggers, programTrigHash);
+            }
             flowsheetDisplayNames.put(name, label);
+        }
+
+        private static void removeTriggers(String name, List<String> triggers, Map<String, ArrayList<String>> index) {
+            index.values().removeIf(names -> {
+                names.remove(name);
+                return names.isEmpty();
+            });
+            triggers.retainAll(index.keySet());
         }
 
         /** Runtime registration adds to the existing registry without mutating the published maps. */
