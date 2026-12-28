@@ -6,7 +6,6 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%
     String view = request.getParameter("view");
     if (!"All".equals(view) && !"Inactive".equals(view)) {
