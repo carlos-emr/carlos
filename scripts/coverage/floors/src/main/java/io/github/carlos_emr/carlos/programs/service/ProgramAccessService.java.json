@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/programs/service/ProgramAccessService.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 206,
-    "lines": 71.09,
-    "instructions": 73.90396659707724,
-    "branches": 50.85470085470085,
-    "sourceBlob": "e6b29602f6bc88e07115ba7cbf11d8c65cb53fd3"
+    "executableLines": 202,
+    "lines": 76.23762376237623,
+    "instructions": 77.61506276150628,
+    "branches": 53.097345132743364,
+    "sourceBlob": "a85021a12df6f195a496da1dfdbbe92cc8d5de2d"
   },
-  "evidenceSha256": "cfc6f6a97ffadc4dc48313d4b8e6607b0366918004af409bc8c850c78e10380f"
+  "evidenceSha256": "5b8130d106f7e0df2272c19367b04f05bb15b34ededbaa308f90e44b9ce19242"
 }

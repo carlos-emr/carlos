@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/log/LogAction.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 185,
+    "executableLines": 209,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "16261f04f3ee509477f742f2651f0d1e2b93bd84"
+    "sourceBlob": "8eac6906d6572c8fa3bc2fbfca4d7840665f65c7"
   },
-  "evidenceSha256": "cfc6f6a97ffadc4dc48313d4b8e6607b0366918004af409bc8c850c78e10380f"
+  "evidenceSha256": "5b8130d106f7e0df2272c19367b04f05bb15b34ededbaa308f90e44b9ce19242"
 }
