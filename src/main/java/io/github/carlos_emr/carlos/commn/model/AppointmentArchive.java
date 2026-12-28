@@ -111,6 +111,10 @@ public class AppointmentArchive extends AbstractModel<Integer> {
     private String urgency;
     private Integer creatorSecurityId;
 
+    @Column(name = "bookingSource", length = 32)
+    private String recordedBookingSource;
+
+    @Column(name = "bookingSource", length = 32, insertable = false, updatable = false)
     @Convert(converter = AppointmentBookingSourceConverter.class)
     private BookingSource bookingSource;
 
@@ -322,6 +326,12 @@ public class AppointmentArchive extends AbstractModel<Integer> {
 
     public void setBookingSource(BookingSource bookingSource) {
         this.bookingSource = bookingSource;
+        this.recordedBookingSource = new AppointmentBookingSourceConverter().convertToDatabaseColumn(bookingSource);
+    }
+
+    public void copyBookingSource(Appointment source) {
+        bookingSource = source.getBookingSource();
+        recordedBookingSource = source.bookingSourceForArchive();
     }
 
 

@@ -83,6 +83,16 @@ public class DemographicExt extends AbstractModel<Integer> implements Serializab
     @Convert(converter = LegacyCharZeroOneBooleanConverter.class)
     private Boolean hidden = Boolean.FALSE;
 
+    // A history snapshot needs the original token even if its display value is a fallback.
+    @Column(name = "hidden", length = 1, insertable = false, updatable = false)
+    private String recordedHidden = "0";
+
+    String hiddenForArchive() {
+        var converter = new LegacyCharZeroOneBooleanConverter();
+        return converter.convertToEntityAttribute(recordedHidden) == isHidden()
+                ? recordedHidden : converter.convertToDatabaseColumn(hidden);
+    }
+
     public enum DemographicProperty {
         PHU, EmploymentStatus, HasPrimaryCarePhysician,
         informedConsent, privacyConsent, usSigned, fNationCom, statusNum, area, ethnicity, fNationFamilyPosition, fNationFamilyNumber,

@@ -93,6 +93,16 @@ public class Tickler extends AbstractModel<Integer> {
     @Convert(converter = TicklerStatusConverter.class)
     private STATUS status = STATUS.A;
 
+    // A history snapshot needs the original token even if its display value is a fallback.
+    @Column(name = "status", length = 1, insertable = false, updatable = false)
+    private String recordedStatus = STATUS.A.name();
+
+    String statusForArchive() {
+        var converter = new TicklerStatusConverter();
+        return converter.convertToEntityAttribute(recordedStatus) == status
+                ? recordedStatus : converter.convertToDatabaseColumn(status);
+    }
+
     @Column(name = "creation_date")
     @Temporal(TemporalType.TIMESTAMP)
     private Date createDate = new Date();
@@ -111,6 +121,16 @@ public class Tickler extends AbstractModel<Integer> {
     @Column(length = 6)
     @Convert(converter = TicklerPriorityConverter.class)
     private PRIORITY priority = PRIORITY.Normal;
+
+    // A history snapshot needs the original token even if its display value is a fallback.
+    @Column(name = "priority", length = 6, insertable = false, updatable = false)
+    private String recordedPriority = PRIORITY.Normal.name();
+
+    String priorityForArchive() {
+        var converter = new TicklerPriorityConverter();
+        return converter.convertToEntityAttribute(recordedPriority) == priority
+                ? recordedPriority : converter.convertToDatabaseColumn(priority);
+    }
 
     @Column(name = "task_assigned_to")
     private String taskAssignedTo;

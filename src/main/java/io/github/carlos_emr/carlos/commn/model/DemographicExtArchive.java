@@ -62,6 +62,9 @@ public class DemographicExtArchive extends AbstractModel<Integer> implements Ser
     @Temporal(TemporalType.TIMESTAMP)
     private java.util.Date dateCreated;
     @Column(name = "hidden", length = 1)
+    private String recordedHidden = "0";
+
+    @Column(name = "hidden", length = 1, insertable = false, updatable = false)
     @Convert(converter = LegacyCharZeroOneBooleanConverter.class)
     private Boolean hidden = Boolean.FALSE;
 
@@ -80,6 +83,7 @@ public class DemographicExtArchive extends AbstractModel<Integer> implements Ser
         this.value = "demo_cell".equals(de.getKey())
                 ? PhoneColumn.historyValue(de.storedValue()) : de.storedValue();
         this.hidden = de.isHidden();
+        this.recordedHidden = de.hiddenForArchive();
     }
 
     /**
@@ -185,6 +189,7 @@ public class DemographicExtArchive extends AbstractModel<Integer> implements Ser
      */
     public void setHidden(boolean hidden) {
         this.hidden = hidden;
+        this.recordedHidden = new LegacyCharZeroOneBooleanConverter().convertToDatabaseColumn(hidden);
     }
 
     /**

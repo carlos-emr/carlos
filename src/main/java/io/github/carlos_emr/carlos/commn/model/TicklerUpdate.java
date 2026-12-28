@@ -59,7 +59,10 @@ public class TicklerUpdate extends AbstractModel<Integer> {
     @Column(name = "tickler_no")
     private Integer ticklerNo;
 
-    @Column(length = 1)
+    @Column(name = "status", length = 1)
+    private String recordedStatus;
+
+    @Column(name = "status", length = 1, insertable = false, updatable = false)
     @Convert(converter = TicklerStatusConverter.class)
     private Tickler.STATUS status;
 
@@ -110,6 +113,13 @@ public class TicklerUpdate extends AbstractModel<Integer> {
 
     public void setStatus(Tickler.STATUS status) {
         this.status = status;
+        this.recordedStatus = new TicklerStatusConverter().convertToDatabaseColumn(status);
+    }
+
+    public void copyOriginalState(Tickler source) {
+        status = source.getStatus();
+        recordedStatus = source.statusForArchive();
+        priority = source.priorityForArchive();
     }
 
     public String getAssignedTo() {

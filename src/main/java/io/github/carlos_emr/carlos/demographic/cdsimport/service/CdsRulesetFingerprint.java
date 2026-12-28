@@ -160,6 +160,8 @@ public record CdsRulesetFingerprint(String sha256) {
         "webserv/transfer_objects/DrugTransfer",
         "webserv/rest/conversion/DrugConverterImpl",
         "commn/model/converter/LegacyCharZeroOneBooleanConverter",
+        "commn/model/converter/AppointmentBookingSourceConverter",
+        "commn/model/converter/NullSafeEnumConverter",
         "lab/ca/all/parsers/CdsLaboratoryMessageParser",
         "lab/ca/all/parsers/CMLHandler",
         "lab/ca/all/parsers/Factory",

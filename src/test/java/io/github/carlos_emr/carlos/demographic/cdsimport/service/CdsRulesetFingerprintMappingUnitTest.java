@@ -53,6 +53,8 @@ class CdsRulesetFingerprintMappingUnitTest {
                         "commn/model/CdsImportCheckpoint",
                         "PMmodule/model/Program",
                         "commn/model/converter/LegacyCharZeroOneBooleanConverter",
+                        "commn/model/converter/AppointmentBookingSourceConverter",
+                        "commn/model/converter/NullSafeEnumConverter",
                         "PMmodule/model/ProgramProvider",
                         "commn/model/ProviderDefaultProgram",
                         "model/security/Secrole",

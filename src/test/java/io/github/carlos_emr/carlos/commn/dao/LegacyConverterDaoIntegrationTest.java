@@ -1,6 +1,8 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import io.github.carlos_emr.carlos.commn.model.Appointment;
+import io.github.carlos_emr.carlos.commn.model.TicklerUpdate;
 import io.github.carlos_emr.carlos.commn.model.DemographicExt;
 import io.github.carlos_emr.carlos.commn.model.DemographicExtArchive;
 import io.github.carlos_emr.carlos.commn.model.Relationships;
@@ -19,6 +21,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 class LegacyConverterDaoIntegrationTest extends CarlosTestBase {
     @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager em;
+    @org.springframework.beans.factory.annotation.Autowired
+    private AppointmentArchiveDao archiveDao;
+    @org.springframework.beans.factory.annotation.Autowired
+    private OscarAppointmentDao appointmentDao;
 
     @org.junit.jupiter.api.BeforeEach
     void parents() {
@@ -80,7 +86,9 @@ class LegacyConverterDaoIntegrationTest extends CarlosTestBase {
         var relation = em.find(Relationships.class, link.getId());
         assertThat(loaded.isHidden()).isEqualTo("1".equals(marker));
         assertThat(history.isHidden()).isEqualTo(loaded.isHidden());
-        assertThat(new DemographicExtArchive(loaded).isHidden()).isEqualTo(loaded.isHidden());
+        var copy = new DemographicExtArchive(loaded);
+        assertThat(copy.isHidden()).isEqualTo(loaded.isHidden());
+        em.persist(copy);
         assertThat(relation.getDeleted()).isEqualTo(loaded.isHidden());
         loaded.setValue("edited");
         history.setValue("edited");
@@ -88,6 +96,43 @@ class LegacyConverterDaoIntegrationTest extends CarlosTestBase {
         em.flush();
         em.clear();
         assertThat(markers(live, archive, link)).containsExactly(before);
+        assertThat(markers(live, copy, link)[1]).isEqualTo(before[0]);
+    }
+
+    static Stream<String> bookingSources() {
+        return physicalSchema() ? Stream.of(null, "", " ", "OSCAR", "oscar", "OSCAR ", "FAKE")
+                : Stream.of(null, "OSCAR");
+    }
+
+    @ParameterizedTest
+    @MethodSource("bookingSources")
+    void shouldCopyBookingSourceVerbatim_whenArchivingThroughEitherDao(String source) {
+        var row = new Appointment();
+        row.setProviderNo("T7624");
+        row.setDemographicNo(987001);
+        var now = new java.util.Date();
+        row.setAppointmentDate(now);
+        row.setStartTime(now);
+        row.setEndTime(now);
+        row.setStatus("t");
+        em.persist(row);
+        em.flush();
+        em.createNativeQuery("UPDATE appointment SET bookingSource=:v WHERE appointment_no=:id")
+                .setParameter("v", source).setParameter("id", row.getId()).executeUpdate();
+        em.clear();
+        var loaded = em.find(Appointment.class, row.getId());
+        assertThat(loaded.getBookingSource()).isEqualTo("OSCAR".equals(source) ? Appointment.BookingSource.OSCAR : null);
+        archiveDao.archiveAppointment(loaded);
+        appointmentDao.archiveAppointment(row.getId());
+        loaded.setNotes("FAKE");
+        em.flush();
+        em.clear();
+        assertThat(em.createNativeQuery("SELECT bookingSource FROM appointment WHERE appointment_no=:id")
+                .setParameter("id", row.getId()).getSingleResult()).isEqualTo(source);
+        java.util.List<?> stored = em.createNativeQuery("SELECT bookingSource FROM appointmentArchive WHERE appointment_no=:id")
+                .setParameter("id", row.getId()).getResultList();
+        assertThat(stored).hasSize(2);
+        for (Object token : stored) assertThat(token).isEqualTo(source);
     }
 
     private Object[] markers(DemographicExt live, DemographicExtArchive archive, Relationships link) {
@@ -118,11 +163,19 @@ class LegacyConverterDaoIntegrationTest extends CarlosTestBase {
         em.clear();
         assertThat(detached.getStatus()).isEqualTo(Tickler.STATUS.A);
         assertThat(detached.getPriority()).isEqualTo(Tickler.PRIORITY.Normal);
+        var history = new TicklerUpdate();
+        history.setTicklerNo(detached.getId());
+        history.setProviderNo(detached.getCreator());
+        history.copyOriginalState(detached);
+        em.persist(history);
         detached.setMessage("FAKE edited");
         em.merge(detached);
         em.flush();
         em.clear();
         assertThat(ticklerValues(row)).containsExactly(before);
+        Object[] snapshot = (Object[]) em.createNativeQuery("SELECT status,priority FROM tickler_update WHERE id=:id")
+                .setParameter("id", history.getId()).getSingleResult();
+        assertThat(snapshot).containsExactly(before);
         var edited = em.find(Tickler.class, row.getId());
         assertThat(edited.getMessage()).isEqualTo("FAKE edited");
         edited.setStatus(Tickler.STATUS.C);

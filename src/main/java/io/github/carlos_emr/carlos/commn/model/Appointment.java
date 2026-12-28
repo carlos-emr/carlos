@@ -124,6 +124,16 @@ public class Appointment extends AbstractModel<Integer> implements Serializable,
     @Convert(converter = AppointmentBookingSourceConverter.class)
     private BookingSource bookingSource;
 
+    // A history snapshot needs the original token even if its display value is a fallback.
+    @Column(name = "bookingSource", length = 32, insertable = false, updatable = false)
+    private String recordedBookingSource;
+
+    String bookingSourceForArchive() {
+        var converter = new AppointmentBookingSourceConverter();
+        return converter.convertToEntityAttribute(recordedBookingSource) == bookingSource
+                ? recordedBookingSource : converter.convertToDatabaseColumn(bookingSource);
+    }
+
     private Integer reasonCode;
 
     public Integer getReasonCode() {
