@@ -526,7 +526,8 @@ public class Drug extends AbstractModel<Integer> implements Serializable {
 
     public String getDosageDisplay() {
         if (cdsDoseText != null) return cdsDoseText;
-        return DoseText.range(this.getTakeMin(), this.getTakeMax());
+        // The Rx record already shows the written directions. Missing bounds are not a zero dose.
+        return getTakeMin() > 0 && getTakeMax() > 0 ? DoseText.range(getTakeMin(), getTakeMax()) : "";
     }
 
     public boolean isDeleted() {

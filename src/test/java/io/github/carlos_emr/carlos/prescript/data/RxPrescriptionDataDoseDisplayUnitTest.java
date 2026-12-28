@@ -73,6 +73,29 @@ class RxPrescriptionDataDoseDisplayUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldShowWrittenUnits_whenAnInsulinDoseCannotBeConvertedIntoVials() {
+        var rx = prescription(0, 0);
+        rx.setDrugForm("SOLUTION");
+        rx.setDosage("100 UNIT/ML");
+        rx.setSpecial("20 units subcutaneously daily");
+        RxUtil.instrucParser(rx);
+        rx.setQuantity("1");
+        rx.setUnitName("vial");
+
+        assertThat(rx.getRxDisplay()).contains("20 units subcutaneously daily", "1 vial Qty")
+                .doesNotContain(" 0 OD");
+        assertThat(rx.getDosageDisplay()).isEqualTo("See Rx");
+        assertThat(rx.getFullFrequency()).isEqualTo("See Rx");
+
+        Drug recorded = new Drug();
+        recorded.setTakeMin(rx.getTakeMin());
+        recorded.setTakeMax(rx.getTakeMax());
+        assertThat(recorded.getDosageDisplay()).isEmpty();
+        recorded.setCdsDoseText("20 units");
+        assertThat(recorded.getDosageDisplay()).isEqualTo("20 units");
+    }
+
+    @Test
     void shouldShowTheWrittenTaper_whenOnlyTheOpeningDoseIsStored() {
         var rx = prescription(0, 0);
         rx.setDrugForm("TABLET");
@@ -84,6 +107,8 @@ class RxPrescriptionDataDoseDisplayUnitTest extends CarlosUnitTestBase {
         assertThat(rx.getTakeMax()).isEqualTo(8);
         assertThat(rx.getDuration()).isEqualTo("12");
         assertThat(rx.getRxDisplay()).contains(taper, "60 Qty").doesNotContain("8 OD 12 Days");
+        assertThat(rx.getDosageDisplay()).isEqualTo("See Rx");
+        assertThat(rx.getFullFrequency()).isEqualTo("See Rx");
 
         rx.setRepeat(1);
         rx.setSpecial("FAKE BRAND\n" + taper + "\nQty:60 Repeats:1");

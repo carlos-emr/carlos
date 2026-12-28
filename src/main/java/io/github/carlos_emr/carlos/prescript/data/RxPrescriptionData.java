@@ -2511,9 +2511,29 @@ public class RxPrescriptionData {
             return RxPrescriptionData.getFullOutLine(description + "\n" + extra);
         }
 
+        // The health passport has only ten characters for the dose and ten for the frequency.
+        private static final String SEE_RX = "See Rx";
+
         public String getDosageDisplay() {
             if (cdsDoseText != null) return cdsDoseText;
-            return DoseText.range(this.getTakeMin(), this.getTakeMax());
+            return writtenRegimenForDisplay().isEmpty() ? recordedDoseForDisplay() : SEE_RX;
+        }
+
+        private String recordedDoseForDisplay() {
+            return getTakeMin() > 0 && getTakeMax() > 0 ? DoseText.range(getTakeMin(), getTakeMax()) : "";
+        }
+
+        // Missing dose bounds are not zero doses. A stored opening dose also cannot describe a taper.
+        private String writtenRegimenForDisplay() {
+            String directions = issuedCardDirections;
+            if (directions == null && StringUtils.isNotBlank(special)) {
+                directions = RxUtil.trimSpecial(this);
+            }
+            if (StringUtils.isBlank(directions)) {
+                return "";
+            }
+            return getTakeMin() <= 0 || getTakeMax() <= 0 || RxUtil.needsWrittenRegimen(directions)
+                    ? directions : "";
         }
 
         public String getCdsCurrentness() { return cdsCurrentness; }
@@ -2564,18 +2584,14 @@ public class RxPrescriptionData {
         public String getRxDisplay() {
             try {
                 StringBuilder ret = new StringBuilder(getDrugName());
-                // The saved dose can describe only the first step, while duration covers the entire taper.
-                String directions = issuedCardDirections;
-                if (directions == null && StringUtils.isNotBlank(special)) {
-                    directions = RxUtil.trimSpecial(this);
-                }
-                if (StringUtils.isNotBlank(directions) && RxUtil.needsWrittenRegimen(directions)) {
+                String directions = writtenRegimenForDisplay();
+                if (!directions.isEmpty()) {
                     ret.append(directions);
                     if (getPrn() && !RxUtil.directionsSpecifyPrn(directions)) {
                         ret.append(" PRN ");
                     }
                 } else {
-                    ret.append(DoseText.range(getTakeMin(), getTakeMax()));
+                    ret.append(recordedDoseForDisplay());
                     String freq = StringUtils.trimToNull(getFrequencyCode());
                     if (freq != null && !"null".equalsIgnoreCase(freq)) {
                         ret.append(' ').append(freq);
@@ -2586,9 +2602,12 @@ public class RxPrescriptionData {
                     appendDurationDisplay(ret);
                 }
 
-                String rawQuantity = StringUtils.trimToNull(this.getQuantity());
+                String rawQuantity = StringUtils.trimToNull(getQuantity());
                 if (rawQuantity != null && !"null".equalsIgnoreCase(rawQuantity) && !isZeroQuantityText(rawQuantity)) {
-                    ret.append("  ").append(rawQuantity).append(" Qty");
+                    String displayQuantity = getDispenseQuantityText();
+                    if (!displayQuantity.isBlank()) {
+                        ret.append("  ").append(displayQuantity).append(" Qty");
+                    }
                 }
                 ret.append("  Repeats: ").append(this.getRepeat());
 
@@ -2660,12 +2679,12 @@ public class RxPrescriptionData {
         }
 
         public String getFullFrequency() {
-            String ret = DoseText.range(this.getTakeMin(), this.getTakeMax());
-            String freq = StringUtils.trimToNull(this.getFrequencyCode());
-            if (freq != null) {
-                ret += " " + freq;
+            if (cdsDoseText == null && !writtenRegimenForDisplay().isEmpty()) {
+                return SEE_RX;
             }
-            return ret;
+            String dose = recordedDoseForDisplay();
+            String freq = StringUtils.trimToEmpty(getFrequencyCode());
+            return (dose + " " + freq).strip();
         }
 
         public String getFullDuration() {
