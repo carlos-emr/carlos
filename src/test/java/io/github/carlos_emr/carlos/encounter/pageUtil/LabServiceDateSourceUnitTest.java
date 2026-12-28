@@ -9,8 +9,10 @@ import java.util.List;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
+import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -21,6 +23,37 @@ import static org.mockito.Mockito.*;
 @Tag("unit")
 @Tag("lab")
 class LabServiceDateSourceUnitTest extends io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase {
+    @Test
+    void shouldKeepSingleReportDatesForBothPanels_whenCacheIsUnavailableOrCold() {
+        createAndRegisterMock(SecurityInfoManager.class);
+        LabResultData lab = new LabResultData("HL7");
+        lab.segmentID = "42";
+        lab.dateTime = "2026-07-30 14:30:00";
+        LabResultData other = new LabResultData("MDS");
+        other.segmentID = "42";
+        other.setDateObj(new Date(1000));
+        MessageHandler handler = mock(MessageHandler.class);
+        when(handler.getServiceDate()).thenReturn("bad date", "bad date", "2026-08-04");
+        try (var servlet = mockStatic(ServletActionContext.class);
+             var factory = mockStatic(Factory.class)) {
+            var first = new EctDisplayLabAction2();
+            var second = new EctDisplayLabAction22Action();
+            assertThat(first.getServiceDate(null, null)).isNull();
+            assertThat(second.getServiceDate(null, null)).isNull();
+            factory.when(Factory::readCacheableMapping).thenReturn(new byte[]{1});
+            factory.when(() -> Factory.getHandler("42")).thenReturn(handler);
+            assertThat(first.getServiceDate(null, lab)).isNotNull().isEqualTo(lab.getDateObj());
+            assertThat(second.getServiceDate(null, lab)).isEqualTo(lab.getDateObj());
+            registerMock(LabServiceDateCache.class, new LabServiceDateCache(mock(Hl7TextMessageDao.class)));
+            Date expected = java.sql.Date.valueOf("2026-08-04");
+            assertThat(first.getServiceDate(null, lab)).isEqualTo(expected);
+            assertThat(second.getServiceDate(null, lab)).isEqualTo(expected);
+            assertThat(first.getServiceDate(null, other)).isEqualTo(new Date(1000));
+            assertThat(second.getServiceDate(null, other)).isEqualTo(new Date(1000));
+            factory.verify(() -> Factory.getHandler("42"), times(3));
+        }
+    }
+
     @Test
     void shouldFetchOnlyMissingVisibleHl7MessagesInSmallBatches_whenRenderingLabDates() {
         Hl7TextMessageDao messages = mock(Hl7TextMessageDao.class);

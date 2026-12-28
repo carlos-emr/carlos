@@ -26,6 +26,7 @@ import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.drools.DroolsCompilationException;
 import io.github.carlos_emr.carlos.drools.DroolsHelper;
+import io.github.carlos_emr.carlos.prevention.PreventionItem;
 import io.github.carlos_emr.carlos.prevention.dto.PreventionDateDTO;
 import io.github.carlos_emr.carlos.prevention.dto.PreventionDatePrecisionException;
 import jakarta.persistence.EntityManager;
@@ -303,6 +304,14 @@ public class PreventionDaoIntegrationTest extends CarlosTestBase {
     class FindActiveByDemoId {
 
         @Test
+        void shouldReturnNoHistoryWithoutQuerying_whenNoChartIsRequested() {
+            var mergedDao = new PreventionMergedDemographicDaoImpl();
+            assertThat(mergedDao.findActiveByDemoId(null)).isEmpty();
+            assertThat(mergedDao.hasUncertainPreventionDates(null)).isFalse();
+            assertThat(mergedDao.findActiveByDemoIds(List.of())).isEmpty();
+        }
+
+        @Test
         void shouldFollowOnlyActiveLinksOnce_whenMergedChartsAreNested() {
             var mergedDao = new PreventionMergedDemographicDaoImpl();
             mergedDao.entityManager = entityManager;
@@ -367,14 +376,15 @@ public class PreventionDaoIntegrationTest extends CarlosTestBase {
             assertThat(scheduled.get(DEMO_1)).containsExactlyInAnyOrderElementsOf(history);
             assertThat(scheduled.get(DEMO_2)).extracting(Prevention::getId)
                     .containsExactlyInAnyOrder(older.getId(), newer.getId());
-            var demographic = new io.github.carlos_emr.carlos.commn.model.Demographic();
-            demographic.setDemographicNo(DEMO_1);
-            demographic.setSex("F");
-            demographic.setYearOfBirth(Integer.toString(today.minusYears(60).getYear()));
-            demographic.setMonthOfBirth("01");
-            demographic.setDateOfBirth("01");
-            var patient = new io.github.carlos_emr.carlos.prevention.PreventionData.RuleHistories(
-                    List.of(DEMO_1, DEMO_2), scheduled).getPreventionOf(demographic);
+            // Use the rule facts directly in the DAO fixture. The manager suite separately
+            // verifies display-name normalization and partial-date ordering.
+            var patient = new io.github.carlos_emr.carlos.prevention.Prevention(
+                    "F", java.sql.Date.valueOf(today.minusYears(60)));
+            var records = scheduled.get(DEMO_1);
+            records.sort(java.util.Comparator.comparing(Prevention::getPreventionDate).thenComparing(Prevention::getId));
+            for (var record : records) {
+                patient.addPreventionItem(new PreventionItem(record, PreventionDateDTO.from(record.getPreventionDate(), null)));
+            }
             var session = DroolsHelper.loadFromUrl(getClass().getResource("/oscar/prevention/prevention.drl")).newKieSession();
             try {
                 session.insert(patient);
