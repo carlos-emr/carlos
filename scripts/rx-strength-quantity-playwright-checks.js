@@ -431,7 +431,7 @@ async function workflow(s) {
     await rx.waitForFunction(key => document.getElementById(`quantity_${key}`).value === '14', card);
     h.assert(await rx.locator(`#route_${card}`).inputValue() === 'OS', 'The left-eye course lost its site');
     // A leading product name must not obscure a bilateral site before the dose.
-    for (const [text, route, quantity] of [
+    for (const [text, route, quantity, clarify = false] of [
       ['OU 1 goutte BID x 7 jours', 'OU', '28'],
       ['Tobramycin in each eye 1 drop BID x 7 days', 'OU', '28'],
       ["tobramycine dans l'œil gauche 1 goutte matin et soir pendant 1 semaine", 'OS', '14'],
@@ -443,16 +443,22 @@ async function workflow(s) {
       ["Instiller une goutte 2 fois par jour pendant 7 jours dans l’œil gauche et le droit", 'OU', '28'],
       ['1 gtt L & R eyes BID x 7j', 'OU', '28'],
       ['1 gtt L. & R. eyes BID x 7j', 'OU', '28'],
-      ["dans l'œil gauche ou droit 1 goutte matin et soir pendant 1 semaine", '', ''],
+      ["dans l'œil gauche ou droit 1 goutte matin et soir pendant 1 semaine", '', '', true],
       ['1 drop OD QAM and 1 drop OS QHS x 7 days', 'OU', '14'],
-      ['1 drop OD QAM and OS QHS x 7 days', '', ''],
-      ["Instiller 1 goutte dans l'œil droit le matin et dans l'œil gauche le soir pendant 7 jours", '', ''],
+      ['1 drop OD QAM and OS QHS x 7 days', '', '', true],
+      ["Instiller 1 goutte dans l'œil droit le matin et dans l'œil gauche le soir pendant 7 jours", '', '', true],
     ]) {
       const result = await enterInstructions(rx, card, text);
       await waitForCalculation(rx, card, result);
       await checkDose(rx, card, result, text, 1, quantity);
-      h.assert(result.route === route && !result.policyViolations.length
-        && await rx.locator(`#route_${card}`).inputValue() === route, `Expected ${route} for ${text}`);
+      h.assert(result.route === route && await rx.locator(`#route_${card}`).inputValue() === route,
+        `The returned or displayed route differed for ${text}`);
+      const blocked = await rx.locator(`#set_${card}`).getAttribute('data-calculation-blocked');
+      const expectedPolicy = clarify
+        ? result.policyViolations.length === 1 && /separate directions/i.test(result.policyViolations[0])
+        : result.policyViolations.length === 0;
+      h.assert(expectedPolicy && blocked === (clarify ? 'true' : null),
+        `Unexpected clarification for ${text}: ${JSON.stringify(result.policyViolations)} (blocked=${blocked})`);
     }
     await enterInstructions(rx, card, 'Instill 1 drop in each eye BID x 7 days then instill 1 drop daily x 3 days');
     await rx.waitForFunction(key => document.getElementById(`quantity_${key}`).value === '34', card);
