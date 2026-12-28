@@ -1,6 +1,10 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 package io.github.carlos_emr.carlos.managers;
 
+import io.github.carlos_emr.carlos.commn.model.Drug;
+import io.github.carlos_emr.carlos.commn.model.Prescription;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
@@ -17,6 +21,15 @@ import io.github.carlos_emr.carlos.log.LogConst;
 @Transactional
 public class RxSourceVersionValidator {
     private final JdbcTemplate jdbc;
+    @PersistenceContext private EntityManager entities;
+
+    // The locked SQL owns the version increment. Flush pending ORM edits before comparing
+    // versions and refresh only an already loaded target, never clear the caller's context.
+    private void refreshLoaded(Class<?> type, int id) {
+        Object target = entities.getReference(type, id);
+        if (org.hibernate.Hibernate.isInitialized(target)) entities.refresh(target);
+    }
+
     public RxSourceVersionValidator(DataSource source) { jdbc = new JdbcTemplate(source); }
 
     public static final class Conflict extends RuntimeException {
@@ -37,6 +50,7 @@ public class RxSourceVersionValidator {
     /** Keep the original CDS receipt attached to its medication when only its chart classification changes. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void updateImportedLongTerm(String provider, int patient, int drug, Long version, boolean longTerm) {
+        entities.flush();
         var previous = jdbc.query("SELECT long_term,short_term FROM drugs WHERE drugid=? AND demographic_no=? "
                         + "AND row_version=? AND archived=false AND cds_currentness IS NOT NULL FOR UPDATE",
                 (rs, row) -> new TermFlags(rs.getObject(1, Boolean.class), rs.getObject(2, Boolean.class)),
@@ -50,6 +64,7 @@ public class RxSourceVersionValidator {
                 longTerm, shortTerm, new java.sql.Timestamp(System.currentTimeMillis()), drug, patient, version) != 1) {
             throw new Conflict();
         }
+        refreshLoaded(Drug.class, drug);
         LogAction.addLogStrict(provider, "update", LogConst.CON_MEDICATION, Integer.toString(drug), "",
                 Integer.toString(patient), "long_term=" + before.longTerm() + "->" + longTerm
                         + ", short_term=" + before.shortTerm() + "->" + shortTerm);
@@ -65,12 +80,14 @@ public class RxSourceVersionValidator {
     }
 
     public long updateForm(String provider, int patient, int drug, Long original, String form) {
+        entities.flush();
         var versions = jdbc.queryForList("SELECT row_version FROM drugs WHERE drugid=? "
                 + "AND demographic_no=? FOR UPDATE", Long.class, drug, patient);
         if (versions.size() != 1 || original != null && !original.equals(versions.getFirst())) throw new Conflict();
         long version = versions.getFirst();
         if (jdbc.update("UPDATE drugs SET drug_form=?,row_version=row_version+1,lastUpdateDate=? "
                 + "WHERE drugid=? AND demographic_no=? AND row_version=?", form, new java.sql.Timestamp(System.currentTimeMillis()), drug, patient, version) != 1) throw new Conflict();
+        refreshLoaded(Drug.class, drug);
         LogAction.addLogStrict(provider, "update", LogConst.CON_MEDICATION, "drugid=" + drug, "", Integer.toString(patient), "drug_form");
         return Math.addExact(version, 1);
     }
@@ -91,6 +108,7 @@ public class RxSourceVersionValidator {
 
     private long updateCommentLocked(String provider, int patient, int script, Long original,
             java.util.function.Predicate<String> originalCommentMatches, String comment) {
+        entities.flush();
         var rows = jdbc.query("SELECT row_version,rx_comments FROM prescription WHERE script_no=? "
                 + "AND demographic_no=? FOR UPDATE", (rs, row) -> new Object[]{rs.getLong(1), rs.getString(2)}, script, patient);
         if (rows.size() != 1) throw new Conflict();
@@ -103,6 +121,7 @@ public class RxSourceVersionValidator {
                 || !originalCommentMatches.test(displayedComment)) throw new Conflict();
         if (jdbc.update("UPDATE prescription SET rx_comments=?,row_version=row_version+1,lastUpdateDate=? "
                 + "WHERE script_no=? AND demographic_no=? AND row_version=?", comment, new java.sql.Timestamp(System.currentTimeMillis()), script, patient, version) != 1) throw new Conflict();
+        refreshLoaded(Prescription.class, script);
         LogAction.addLogStrict(provider, "update", LogConst.CON_PRESCRIPTION, Integer.toString(script), "", Integer.toString(patient), "comments");
         return Math.addExact(version, 1);
     }

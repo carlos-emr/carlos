@@ -41,6 +41,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
+      - name: Check SQL and JPA write ownership
+        run: java -Xmx2g scripts/ci/PersistenceOwnership.java
       - name: Install supported npm
         run: npm install --global npm@10.9.9 --ignore-scripts --no-audit --no-fund
       - name: Install locked dependencies without lifecycle scripts

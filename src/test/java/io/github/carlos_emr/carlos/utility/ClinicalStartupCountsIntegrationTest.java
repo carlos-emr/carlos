@@ -121,7 +121,10 @@ public class ClinicalStartupCountsIntegrationTest {
             assertThat(db.jdbc.queryForList("SELECT * FROM property")).isEmpty();
             assertThat(db.jdbc.queryForList("SELECT * FROM form_boolean_value")).isEmpty();
             db.jdbc.execute("CREATE TABLE DHIRSubmissionLog(status VARCHAR(255))");
+            var properties = db.caches.getCache(io.github.carlos_emr.carlos.config.CacheConfig.PROPERTIES);
+            properties.put("O19Import.Rourke2017Answers", "stale");
             db.start();
+            assertThat(properties.get("O19Import.Rourke2017Answers")).isNull();
             assertThat(db.jdbc.queryForList("SELECT value FROM form_boolean_value ORDER BY field_name", Boolean.class))
                     .containsExactly(null, true, false);
             db.jdbc.update("INSERT INTO formRourke2020 VALUES (1)");
@@ -165,6 +168,9 @@ public class ClinicalStartupCountsIntegrationTest {
         private final JdbcTemplate jdbc = new JdbcTemplate(source);
         private final ContextStartupListener listener = new ContextStartupListener();
         private DataSource startupSource = source;
+        private final org.springframework.cache.CacheManager caches =
+                new io.github.carlos_emr.carlos.config.TransactionAwareCacheService(
+                        new org.springframework.cache.concurrent.ConcurrentMapCacheManager());
 
         StartupDatabase() {
             jdbc.execute("CREATE TABLE EFormDocs(id INT, fdid INT, document_no INT, doctype CHAR, "
@@ -230,6 +236,8 @@ public class ClinicalStartupCountsIntegrationTest {
                 spring.when(() -> SpringUtils.getBean(ProgramProviderDAO.class)).thenReturn(providers);
                 spring.when(() -> SpringUtils.getBean(SecroleDao.class)).thenReturn(roles);
                 spring.when(() -> SpringUtils.getBean(SiteDao.class)).thenReturn(sites);
+                spring.when(SpringUtils::getBeanFactory).thenReturn(mock(org.springframework.beans.factory.BeanFactory.class));
+                spring.when(() -> SpringUtils.getBean(org.springframework.cache.CacheManager.class)).thenReturn(caches);
                 spring.when(() -> SpringUtils.getBean(DataSource.class)).thenReturn(startupSource);
                 listener.initializeDefaultData(new DataSourceTransactionManager(startupSource));
             }

@@ -35,6 +35,50 @@ class RxConcurrencyIntegrationTest extends CarlosUnitTestBase {
         return drug;
     }
 
+    @Test
+    void shouldSynchronizeManagedVersions_whenSqlEditsCommitOrRollBack() {
+        Drug drug = tx().execute(status -> {
+            var row = chartMedication();
+            row.setDrugForm("Tablet");
+            em.persist(row);
+            return row;
+        });
+        Prescription script = tx().execute(status -> {
+            var row = new Prescription();
+            row.setDemographicId(1001);
+            row.setProviderNo("999998");
+            row.setComments("Initial");
+            em.persist(row);
+            return row;
+        });
+        for (boolean rollback : new boolean[]{true, false}) {
+            tx().executeWithoutResult(status -> {
+                var managed = em.find(Drug.class, drug.getId());
+                var header = em.find(Prescription.class, script.getId());
+                long next = concurrency.updateForm("999998", 1001, drug.getId(), drug.getRowVersion(), "Capsule");
+                long updated = concurrency.updateComment("999998", 1001, script.getId(), script.getRowVersion(),
+                        "Initial", true, "Revised");
+                assertThat(managed.getDrugForm()).isEqualTo("Capsule");
+                assertThat(managed.getRowVersion()).isEqualTo(next);
+                assertThat(header.getComments()).isEqualTo("Revised");
+                assertThat(header.getRowVersion()).isEqualTo(updated);
+                assertThat(em.contains(managed)).isTrue();
+                assertThat(em.contains(header)).isTrue();
+                em.flush();
+                em.clear();
+                if (rollback) status.setRollbackOnly();
+            });
+            tx().executeWithoutResult(status -> {
+                var stored = em.find(Drug.class, drug.getId());
+                var storedHeader = em.find(Prescription.class, script.getId());
+                assertThat(stored.getDrugForm()).isEqualTo(rollback ? "Tablet" : "Capsule");
+                assertThat(storedHeader.getComments()).isEqualTo(rollback ? "Initial" : "Revised");
+                assertThat(stored.getRowVersion()).isEqualTo(drug.getRowVersion() + (rollback ? 0 : 1));
+                assertThat(storedHeader.getRowVersion()).isEqualTo(script.getRowVersion() + (rollback ? 0 : 1));
+            });
+        }
+    }
+
     @Test void shouldPreserveFirstEdit_whenTwoDetachedDrugSnapshotsAreMerged() {
         Drug saved = tx().execute(status -> {
             Drug drug = chartMedication();
