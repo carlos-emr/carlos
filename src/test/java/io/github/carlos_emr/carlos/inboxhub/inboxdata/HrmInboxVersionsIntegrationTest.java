@@ -17,6 +17,7 @@ import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.InboxCategoryDao;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil;
@@ -85,6 +86,7 @@ class HrmInboxVersionsIntegrationTest extends CarlosTestBase {
     @Autowired private HRMDocumentToProviderDao routes;
     @Autowired private HRMDocumentToDemographicDao patientLinks;
     @Autowired private InboxCategoryDao categoryDao;
+    @Autowired private SystemPreferencesDao preferences;
     @Autowired private PlatformTransactionManager transactions;
     @PersistenceContext(unitName = "entityManagerFactory") private EntityManager em;
     @TempDir private Path documentDirectory;
@@ -390,10 +392,12 @@ class HrmInboxVersionsIntegrationTest extends CarlosTestBase {
     }
 
     private void searchByDateReceived() {
-        em.createQuery("DELETE FROM SystemPreferences p WHERE p.name = :name")
-                .setParameter("name", "inboxDateSearchType").executeUpdate();
-        em.persist(new SystemPreferences("inboxDateSearchType", "receivedCreated"));
+        // Change the mode through the clinic's normal cache-evicting preference write.
+        var key = SystemPreferences.LAB_DISPLAY_PREFERENCE_KEYS.inboxDateSearchType;
+        preferences.upsertPreference(key, "receivedCreated");
         em.flush();
+        em.clear();
+        assertThat(preferences.findPreferenceByName(key).getValue()).isEqualTo("receivedCreated");
     }
 
     private List<String> chartList() {
