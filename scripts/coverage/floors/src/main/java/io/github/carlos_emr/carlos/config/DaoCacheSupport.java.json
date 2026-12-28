@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/config/DaoCacheSupport.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 82,
-    "lines": 82.92682926829268,
-    "instructions": 88.79551820728291,
-    "branches": 70.58823529411765,
-    "sourceBlob": "8ff8396a590a88c9bf7b8af056731132846b8be2"
+    "executableLines": 89,
+    "lines": 84.26966292134831,
+    "instructions": 90.25522041763341,
+    "branches": 72.36842105263158,
+    "sourceBlob": "df41a65378274fe8a039f8dc852197a0942bb4ca"
   },
-  "evidenceSha256": "e841569d525c74b2022a9b18d69e0ff0ff1e4e81b31adfe07b3b8ecd43e3dc85"
+  "evidenceSha256": "766a21e5018fa1b534c68cfef61a448f90d7918fd0c246899a14f479629457b1"
 }
