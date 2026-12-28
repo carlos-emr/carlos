@@ -1339,15 +1339,7 @@ public class CaseManagementView2Action extends ActionSupport {
         notes = caseManagementMgr.filterNotes(loggedInInfo, providerNo, notes, programId);
         this.caseManagementMgr.getEditors(notes);
 
-        // Keep visible note order and the newest-first order of getExtByNote within each set.
-        List<CaseManagementNoteExt> extensions = new ArrayList<>();
-        Comparator<CaseManagementNoteExt> newestFirst = Comparator.comparing(CaseManagementNoteExt::getId).reversed();
-        for (CaseManagementNote note : notes) {
-            if (note != null && note.getId() != null && note.getExtend() != null) {
-                note.getExtend().stream().sorted(newestFirst).forEachOrdered(extensions::add);
-            }
-        }
-        request.setAttribute("NoteExts", extensions);
+        request.setAttribute("NoteExts", noteExtensions(notes));
         request.setAttribute("Notes", notes);
 
         boolean isJsonRequest = request.getParameter("json") != null && request.getParameter("json").equalsIgnoreCase("true");
@@ -1516,18 +1508,13 @@ public class CaseManagementView2Action extends ActionSupport {
                     notes = caseManagementMgr.filterNotes(loggedInInfo, providerNo, notes, programId);
                     this.caseManagementMgr.getEditors(notes);
 
-                    List<CaseManagementNoteExt> lcme = new ArrayList<>();
-                    for (CaseManagementNote cmn : notes) {
-                        lcme.addAll(caseManagementMgr.getExtByNote(cmn.getId()));
-                    }
-
                     String identUrl = CppBatchPanelSupport.buildIdentUrl(
                             hc, chartToken, providerNo, demoNo, issueCode, title, panelId, appointmentNo);
                     request.setAttribute("identUrl", identUrl);
                     request.setAttribute("addUrl", addUrl);
                     request.setAttribute("cppIssue", cppIssues.toString());
                     request.setAttribute("issueIds", StringUtils.join(issueIds, ","));
-                    request.setAttribute("NoteExts", lcme);
+                    request.setAttribute("NoteExts", noteExtensions(notes));
                     request.setAttribute("Notes", notes);
 
                     Map<String, String> overrides = new LinkedHashMap<>();
@@ -1585,6 +1572,22 @@ public class CaseManagementView2Action extends ActionSupport {
         objectMapper.writer().without(com.fasterxml.jackson.core.JsonGenerator.Feature.AUTO_CLOSE_TARGET)
                 .writeValue(response.getWriter(), payload);
         return NONE;
+    }
+
+    /**
+     * Reads the extensions fetched with the notes, for the single and the batched CPP panels alike.
+     * One {@code getExtByNote} call per note would bring back a query for every note in the panel.
+     */
+    private static List<CaseManagementNoteExt> noteExtensions(Collection<CaseManagementNote> notes) {
+        // Keep visible note order and the newest-first order of getExtByNote within each set.
+        List<CaseManagementNoteExt> extensions = new ArrayList<>();
+        Comparator<CaseManagementNoteExt> newestFirst = Comparator.comparing(CaseManagementNoteExt::getId).reversed();
+        for (CaseManagementNote note : notes) {
+            if (note != null && note.getId() != null && note.getExtend() != null) {
+                note.getExtend().stream().sorted(newestFirst).forEachOrdered(extensions::add);
+            }
+        }
+        return extensions;
     }
 
     private void clearBatchPanelAttributes() {

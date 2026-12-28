@@ -25,6 +25,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteExt;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -50,6 +51,7 @@ import org.springframework.mock.web.MockHttpSession;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -112,7 +114,6 @@ class CaseManagementViewBatchNotesUnitTest extends CarlosUnitTestBase {
         when(manager.isClientInProgramDomain("4249", "101")).thenReturn(true);
         when(manager.filterNotes(any(), anyString(), anyCollection(), anyString()))
                 .thenAnswer(inv -> new ArrayList<>(inv.getArgument(2)));
-        when(manager.getExtByNote(any())).thenReturn(List.of());
 
         security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(LoggedInInfo.class), anyString(), anyString(), nullable(String.class)))
@@ -315,6 +316,41 @@ class CaseManagementViewBatchNotesUnitTest extends CarlosUnitTestBase {
                 .contains("data-count=\"1\"");
     }
 
+    @Test
+    void shouldUseExtensionsFetchedWithTheNotes_withoutAQueryPerNote() throws Exception {
+        request.setParameter("demographicNo", "101");
+        addPanel("divR1I1", "SocHistory", "encounter.socHistory.title", "996633");
+        when(manager.getIssueInfoByCode("4249", new String[]{"SocHistory"}))
+                .thenReturn(List.of(issue(11L, "SocHistory", "Social History")));
+        CaseManagementNote first = note(1001L, "FAKE first note");
+        first.setExtend(new LinkedHashSet<>(List.of(extension(1L, 1001L), extension(3L, 1001L))));
+        CaseManagementNote second = note(1002L, "FAKE second note");
+        second.setExtend(new LinkedHashSet<>(List.of(extension(2L, 1002L), extension(4L, 1002L))));
+        when(manager.getActiveNotes("101", new String[]{"11"})).thenReturn(List.of(first, second));
+
+        List<Long> rendered = new ArrayList<>();
+        request.setDispatcher(new RequestDispatcher() {
+            @Override
+            public void forward(ServletRequest req, ServletResponse res) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public void include(ServletRequest req, ServletResponse res) {
+                @SuppressWarnings("unchecked")
+                List<CaseManagementNoteExt> extensions = (List<CaseManagementNoteExt>) req.getAttribute("NoteExts");
+                extensions.forEach(extension -> rendered.add(extension.getId()));
+            }
+        });
+
+        assertThat(action.listNotesBatch()).isEqualTo("none");
+        assertThat(MAPPER.readTree(response.getContentAsString()).get("panels").get(0).get("status").asInt())
+                .isEqualTo(200);
+        // Note order as shown, newest extension first within each note.
+        assertThat(rendered).containsExactly(3L, 1L, 4L, 2L);
+        verify(manager, never()).getExtByNote(any());
+    }
+
     @ParameterizedTest
     @CsvSource({"302,403", "403,403", "503,503"})
     void shouldDiscardPartialMarkup_whenIncludedViewRedirectsOrFails(int status, int expected) throws Exception {
@@ -408,6 +444,13 @@ class CaseManagementViewBatchNotesUnitTest extends CarlosUnitTestBase {
         note.setId(id);
         note.setNote(text);
         return note;
+    }
+
+    private static CaseManagementNoteExt extension(long id, long noteId) {
+        CaseManagementNoteExt extension = new CaseManagementNoteExt();
+        extension.setId(id);
+        extension.setNoteId(noteId);
+        return extension;
     }
 
     private static final class DispatcherMockRequest extends MockHttpServletRequest {
