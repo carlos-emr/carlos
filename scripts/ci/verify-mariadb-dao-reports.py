@@ -143,6 +143,9 @@ REQUIRED_CASES = {
     "ReportConnectionLeaseIntegrationTest": {
         "shouldUseConfiguredStatementLimit_whenOpeningTemplateReportingConnection",
         "shouldRollBackStreamingWrites_whenLeaseClosesWithUnreadRows",
+        "shouldInitializeEachReportLikeClinicalSessions_whenSetupIsConfigured",
+        "shouldRejectClinicalLeaseBeforeAdmission_whenReportCapacityIsAvailable",
+        "shouldCommitClinicalWorkAndRejectOverflow_whileReportSlotsAreFull",
         "shouldRetainActiveReportConnection_untilItsQueryDeadline",
         "shouldRetainTheOwnersTransaction_whenThePoolIsExhausted",
         "shouldReleaseOnlyRequestOwnedLeases_whenACursorHasTransferredToAsyncCleanup",
@@ -395,6 +398,9 @@ REQUIRED_CASES = {
     } | {
         f"shouldPersistExplicitFlagChanges_whenUpdatingALegacyNullNote(boolean)[{index}]"
         for index in (1, 2)
+    } | {
+        f"shouldKeepRecordedValues_whenEditingUnrelatedNoteText(Integer)[{index}]"
+        for index in (1, 2, 3)
     } | {"shouldUseTheNullablePublishedColumnTypes_onThePhysicalSchema"},
     "SiteRenameClockMariaDbIntegrationTest": {
         'shouldIncludeTheLaterUnrelatedEdit_whenSyncContinuesFromTheRenamedSite(boolean)[1]',
@@ -561,7 +567,7 @@ REQUIRED = {"generated": {TIMELINE_FAMILY: len(REQUIRED_CASES[TIMELINE_FAMILY]),
                        SCHEDULE_TEMPLATE_FAMILY: 1,
                        STORED_UPLOAD_FAMILY: len(REQUIRED_CASES[STORED_UPLOAD_FAMILY]),
                        "RptFormQueryIntegrationTest": 2,
-                       "CaseManagementNoteLegacyFlagsMariaDbIntegrationTest": 30,
+                       "CaseManagementNoteLegacyFlagsMariaDbIntegrationTest": 33,
                        "CaseManagementIssueDAOIntegrationTest": 22,
                        "BillingOnFileAccessServiceIntegrationTest": 3,
                        "BillingOnOutputFilenamesIntegrationTest": 3,
@@ -600,7 +606,7 @@ REQUIRED = {"generated": {TIMELINE_FAMILY: len(REQUIRED_CASES[TIMELINE_FAMILY]),
                            SCHEDULE_TEMPLATE_FAMILY: 1,
                            STORED_UPLOAD_FAMILY: len(REQUIRED_CASES[STORED_UPLOAD_FAMILY]),
                            "RptFormQueryIntegrationTest": 2,
-                       "CaseManagementNoteLegacyFlagsMariaDbIntegrationTest": 30,
+                       "CaseManagementNoteLegacyFlagsMariaDbIntegrationTest": 33,
                            "BcBillingNativeMariaDbIntegrationTest": 54,
                            "IncomingDocumentQueuePreferenceIntegrationTest": 9,
                            "ScheduleDateOverrideServiceIntegrationTest": 19,
