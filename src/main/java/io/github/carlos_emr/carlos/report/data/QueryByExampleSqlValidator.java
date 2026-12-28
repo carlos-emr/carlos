@@ -37,6 +37,7 @@ import java.util.Set;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
+import com.google.common.base.Ascii;
 import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
 import net.sf.jsqlparser.JSQLParserException;
 import net.sf.jsqlparser.expression.AnalyticExpression;
@@ -256,6 +257,29 @@ public final class QueryByExampleSqlValidator {
     /** Shared recognition of side-effect-free built-ins; does not change reporting SQL policy. */
     public static boolean isKnownReadOnlyBuiltin(String name) {
         return name != null && ALLOWED_FUNCTIONS.contains(name.toLowerCase(Locale.ROOT));
+    }
+
+    /**
+     * Recognizes the unquoted, unqualified aggregate that JSqlParser 5.4 represents as a
+     * {@link Function} instead of a {@link MySQLGroupConcat}. Reporting and CDS admission
+     * must still inspect the arguments and ORDER BY expressions under their respective policies.
+     *
+     * @param function parsed function call
+     * @return whether the call has the supported GROUP_CONCAT syntax
+     */
+    public static boolean isSupportedGroupConcat(Function function) {
+        String name = function.getName();
+        if (name == null || !Ascii.equalsIgnoreCase("GROUP_CONCAT", name) || function.getParameters() == null
+                || function.getLimit() != null || function.getHavingClause() != null
+                || function.getNamedParameters() != null || function.getChainedParameters() != null
+                || function.getAttribute() != null || function.getKeep() != null) {
+            return false;
+        }
+        List<Function.KeywordArgument> keywords = function.getKeywordArguments();
+        return keywords == null || (keywords.size() == 1
+                && keywords.getFirst().getKeyword() != null
+                && Ascii.equalsIgnoreCase("SEPARATOR", keywords.getFirst().getKeyword())
+                && keywords.getFirst().getExpression() instanceof StringValue);
     }
 
     /**
@@ -619,7 +643,7 @@ public final class QueryByExampleSqlValidator {
         @Override
         public <S> Void visit(Function function, S context) {
             List<String> nameParts = function.getMultipartName();
-            if (!isReportGroupConcat(function)) {
+            if (!isSupportedGroupConcat(function)) {
                 checkFunction(function.getName(), nameParts != null && nameParts.size() == 1);
                 if (function.getKeywordArguments() != null) {
                     function.getKeywordArguments().forEach(arg -> inspectExpression(arg.getExpression(), context));
@@ -629,21 +653,6 @@ public final class QueryByExampleSqlValidator {
             inspectExpression(function.getNamedParameters(), context);
             inspectLimit(function.getLimit(), context);
             return super.visit(function, context);
-        }
-
-        // JSqlParser 5.4 emits Function instead of MySQLGroupConcat. Match the unquoted,
-        // unqualified aggregate here only, without adding it to the shared CDS allowlist.
-        // Its arguments and ORDER BY still go through the ordinary expression checks.
-        private static boolean isReportGroupConcat(Function function) {
-            if (!"GROUP_CONCAT".equalsIgnoreCase(function.getName()) || function.getParameters() == null
-                    || function.getLimit() != null || function.getHavingClause() != null
-                    || function.getChainedParameters() != null || function.getKeep() != null) {
-                return false;
-            }
-            List<Function.KeywordArgument> keywords = function.getKeywordArguments();
-            return keywords == null || (keywords.size() == 1
-                    && "SEPARATOR".equalsIgnoreCase(keywords.getFirst().getKeyword())
-                    && keywords.getFirst().getExpression() instanceof StringValue);
         }
 
         @Override

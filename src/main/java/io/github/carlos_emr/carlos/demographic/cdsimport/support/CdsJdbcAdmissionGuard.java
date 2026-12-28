@@ -22,6 +22,7 @@ import com.google.common.base.Ascii;
 import io.github.carlos_emr.carlos.demographic.cds.jdbc.CdsBinaryReads;
 import com.google.common.base.CharMatcher;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionState.Lease;
+import io.github.carlos_emr.carlos.report.data.QueryByExampleSqlValidator;
 import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
@@ -993,8 +994,8 @@ public final class CdsJdbcAdmissionGuard implements InvocationHandler {
                     if (!CharMatcher.ascii().matchesAllOf(name)
                             || function.getMultipartName() == null
                             || function.getMultipartName().size() != 1
-                            || !(io.github.carlos_emr.carlos.report.data.QueryByExampleSqlValidator
-                                            .isKnownReadOnlyBuiltin(name)
+                            || !(QueryByExampleSqlValidator.isKnownReadOnlyBuiltin(name)
+                                    || QueryByExampleSqlValidator.isSupportedGroupConcat(function)
                                     || Set.of(
                                                     "last_insert_id",
                                                     "uuid",
@@ -1015,6 +1016,16 @@ public final class CdsJdbcAdmissionGuard implements InvocationHandler {
                                                     "is_free_lock")
                                             .contains(name))) {
                         unsupported = true;
+                    }
+                    // TablesNamesFinder skips in-call ordering and keyword arguments. Check
+                    // these too, including tables and routines in GROUP_CONCAT ordering.
+                    if (function.getOrderByElements() != null) {
+                        function.getOrderByElements().forEach(
+                                order -> order.getExpression().accept(this, context));
+                    }
+                    if (function.getKeywordArguments() != null) {
+                        function.getKeywordArguments().forEach(
+                                argument -> argument.getExpression().accept(this, context));
                     }
                     return super.visit(function, context);
                 }

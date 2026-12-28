@@ -19,6 +19,10 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsimport.support;
 
+import io.github.carlos_emr.carlos.eform.data.DatabaseAP;
+import io.github.carlos_emr.carlos.eform.data.EFormApConfig;
+import io.github.carlos_emr.carlos.utility.XmlUtils;
+import jakarta.xml.bind.JAXBContext;
 import java.sql.SQLException;
 import java.sql.Connection;
 import java.sql.Statement;
@@ -615,6 +619,46 @@ class CdsJdbcAdmissionGuardUnitTest {
         for (String name : names)
             assertThatCode(() -> CdsJdbcAdmissionGuard.clinical("select " + name + "(phone) from demographic"))
                     .as(name).doesNotThrowAnyException();
+    }
+
+    @Test
+    void shouldAdmitClinicalMeasurementHistory_whenTheBundledEFormUsesGroupConcat() throws Exception {
+        try (var stream = getClass().getResourceAsStream("/oscar/eform/apconfig.xml")) {
+            assertThat(stream).isNotNull();
+            var reader = JAXBContext.newInstance(EFormApConfig.class).createUnmarshaller();
+            var catalog = (EFormApConfig) reader.unmarshal(XmlUtils.createSecureJaxbSource(stream));
+            var history = catalog.getDatabaseAPs().stream()
+                    .filter(ap -> "who_measurements".equals(ap.getApName()))
+                    .findFirst().orElseThrow();
+            String sql = DatabaseAP.parameterizeSql(history.getApSQL(), java.util.Map.of("demographic", "17"))
+                    .getSql();
+            assertThat(sql).containsIgnoringCase("GROUP_CONCAT(").contains("?");
+            assertThat(CdsJdbcAdmissionGuard.clinical(sql)).isTrue();
+        }
+    }
+
+    @Test
+    void shouldIdentifyClinicalReads_whenGroupConcatOrdersByASubquery() throws Exception {
+        assertThat(CdsJdbcAdmissionGuard.clinical(
+                "SELECT group_concat(DISTINCT id ORDER BY id SEPARATOR ',') FROM cds_import_run")).isFalse();
+        assertThat(CdsJdbcAdmissionGuard.clinical(
+                "SELECT GROUP_CONCAT(id ORDER BY (SELECT COUNT(*) FROM measurements)) FROM cds_import_run"))
+                .isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "clinic.GROUP_CONCAT(id)",
+            "`GROUP_CONCAT`(id)",
+            "GROUP_CONCAT(my_stored_routine(id))",
+            "GROUP_CONCAT(id ORDER BY my_stored_routine(id))",
+            "GROUP_CONCAT(id SEPARATOR my_stored_routine(id))",
+            "GROUP_CONCAT(id ORDER BY id LIMIT 10)"
+    })
+    void shouldRefuseUnsupportedCalls_whenInspectingGroupConcat(String expression) {
+        assertThatThrownBy(() -> CdsJdbcAdmissionGuard.clinical("SELECT " + expression + " FROM cds_import_run"))
+                .isInstanceOf(SQLException.class)
+                .hasMessage("Stored or unsupported SQL functions require a reviewed maintenance adapter");
     }
 
     @Test
