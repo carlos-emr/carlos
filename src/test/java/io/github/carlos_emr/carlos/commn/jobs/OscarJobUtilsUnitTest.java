@@ -80,6 +80,8 @@ class OscarJobUtilsUnitTest {
                 assertThat(pending.isDone()).isFalse();
                 if (cancel) {
                     timer.cancel(false);
+                    pending.get(5, TimeUnit.SECONDS);
+                    assertThat(running.isDone()).isFalse();
                 }
                 finish.countDown();
                 assertThatThrownBy(() -> running.get(5, TimeUnit.SECONDS)).hasCauseInstanceOf(IllegalStateException.class);

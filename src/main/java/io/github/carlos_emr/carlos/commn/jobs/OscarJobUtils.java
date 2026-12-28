@@ -31,6 +31,7 @@ package io.github.carlos_emr.carlos.commn.jobs;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarJobDao;
@@ -99,13 +100,22 @@ public class OscarJobUtils {
             this.invocation = withDatabaseCleanup(job);
         }
 
+        private boolean cancelled() {
+            // The first tick can start before schedule() returns its future.
+            return timer != null && timer.isCancelled();
+        }
+
         @Override
         public void run() {
             CountDownLatch done = new CountDownLatch(1);
             CountDownLatch previous;
             while ((previous = RUNNING_JOBS.putIfAbsent(jobId, done)) != null) {
                 try {
-                    previous.await();
+                    // An edit calls cancel(false), so a stale waiter gets no interrupt.
+                    // Release its worker even if the predecessor is still running.
+                    if (!previous.await(1, TimeUnit.SECONDS) && cancelled()) {
+                        return;
+                    }
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                     return;
@@ -113,8 +123,7 @@ public class OscarJobUtils {
             }
             try {
                 // A further edit may have cancelled this timer while we were waiting.
-                // The first tick can start before schedule() returns its future.
-                if (timer == null || !timer.isCancelled()) {
+                if (!cancelled()) {
                     invocation.run();
                 }
             } finally {
