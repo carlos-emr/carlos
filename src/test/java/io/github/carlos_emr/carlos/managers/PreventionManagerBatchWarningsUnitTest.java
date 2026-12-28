@@ -80,15 +80,17 @@ class PreventionManagerBatchWarningsUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldReadHistoriesAndDatesOnce_andEvaluateEvenEmptyHistories() throws Exception {
-        Prevention recent = record(12, 7, "Generic influenza", "2024-01-01");
+        // The most recent dose is stored under a merged chart, not its scheduled head.
+        Prevention recent = record(12, 70, "Generic influenza", "2024-01-01");
         when(recent.getSnomedId()).thenReturn("123");
         when(recent.isNever()).thenReturn(true);
         Prevention older = record(11, 7, "Inf", "2020-01-01");
         Prevention imported = record(13, 8, "Inf", "2023-01-01");
         when(imported.isCdsImported()).thenReturn(true);
-        when(histories.findActiveByDemoIds(List.of(7, 8, 9))).thenReturn(List.of(recent, imported, older));
+        when(histories.findActiveByDemoIds(List.of(7, 8, 9))).thenReturn(
+                Map.of(7, List.of(recent, older), 8, List.of(imported), 9, List.of()));
         when(dates.findFormatsByTableFieldAndIds(PartialDate.PREVENTION, PartialDate.PREVENTION_PREVENTIONDATE,
-                List.of(12, 13, 11))).thenReturn(Map.of(13, PartialDate.YEARONLY));
+                List.of(12, 11, 13))).thenReturn(Map.of(13, PartialDate.YEARONLY));
         Property hidden = new Property();
         hidden.setValue("[hidden]");
         when(properties.findByName("hide_prevention_stop_signs")).thenReturn(List.of(hidden));
@@ -114,7 +116,7 @@ class PreventionManagerBatchWarningsUnitTest extends CarlosUnitTestBase {
                 .containsEntry(9, Optional.of("[Inf=Due]\n"));
         verify(histories).findActiveByDemoIds(List.of(7, 8, 9));
         verify(dates).findFormatsByTableFieldAndIds(PartialDate.PREVENTION, PartialDate.PREVENTION_PREVENTIONDATE,
-                List.of(12, 13, 11));
+                List.of(12, 11, 13));
         verify(properties).findByName("hide_prevention_stop_signs");
         verify(rules, times(3)).getMessages(any());
         verifyNoMoreInteractions(histories, dates, properties);
@@ -124,7 +126,7 @@ class PreventionManagerBatchWarningsUnitTest extends CarlosUnitTestBase {
     void shouldKeepReadingLaterBatches_whenOneHistoryQueryFails() throws Exception {
         var ids = IntStream.rangeClosed(1, 501).boxed().toList();
         when(histories.findActiveByDemoIds(ids.subList(0, 500))).thenThrow(new IllegalStateException());
-        when(histories.findActiveByDemoIds(List.of(501))).thenReturn(List.of());
+        when(histories.findActiveByDemoIds(List.of(501))).thenReturn(Map.of(501, List.of()));
 
         var warnings = manager.getWarningsForPatients(ids.stream().map(PreventionManagerBatchWarningsUnitTest::patient).toList());
 
@@ -138,8 +140,15 @@ class PreventionManagerBatchWarningsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldNotTreatAnOmittedHistoryAsAnEmptyChart_whenABatchIsIncomplete() {
+        when(histories.findActiveByDemoIds(List.of(7))).thenReturn(Map.of());
+        assertThat(manager.getWarningsForPatients(List.of(patient(7)))).containsEntry(7, Optional.empty());
+        verifyNoInteractions(rules);
+    }
+
+    @Test
     void shouldMarkOnlyTheFailedPatientUnavailable_whenRulesThrow() throws Exception {
-        when(histories.findActiveByDemoIds(List.of(7, 8))).thenReturn(List.of());
+        when(histories.findActiveByDemoIds(List.of(7, 8))).thenReturn(Map.of(7, List.of(), 8, List.of()));
         when(rules.getMessages(any())).thenThrow(new Exception("rule failed")).thenAnswer(call -> call.getArgument(0));
 
         assertThat(manager.getWarningsForPatients(List.of(patient(7), patient(8))))
@@ -150,7 +159,7 @@ class PreventionManagerBatchWarningsUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldNotEvaluateUsingAssumedExactDates_whenTheDateReadIsUnavailable() {
         Prevention row = record(12, 7, "Inf", "2024-01-01");
-        when(histories.findActiveByDemoIds(List.of(7))).thenReturn(List.of(row));
+        when(histories.findActiveByDemoIds(List.of(7))).thenReturn(Map.of(7, List.of(row)));
         when(dates.findFormatsByTableFieldAndIds(PartialDate.PREVENTION, PartialDate.PREVENTION_PREVENTIONDATE,
                 List.of(12))).thenReturn(null);
 

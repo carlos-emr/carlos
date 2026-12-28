@@ -667,16 +667,15 @@ public class PreventionData {
         private final Map<Integer, String> formats;
 
         /** @param patientIds authorized patient numbers, including those with no records
-         *  @param records active preventions from the same batch of patients */
-        public RuleHistories(List<Integer> patientIds, List<Prevention> records) {
+         *  @param records active histories keyed by requested chart, including its merged records */
+        public RuleHistories(List<Integer> patientIds, Map<Integer, List<Prevention>> records) {
+            List<Prevention> all = new ArrayList<>();
             for (Integer id : patientIds) {
-                byPatient.put(id, new ArrayList<>());
+                var history = Objects.requireNonNull(records.get(id), "Incomplete prevention history batch");
+                byPatient.put(id, new ArrayList<>(history));
+                all.addAll(history);
             }
-            for (Prevention record : records) {
-                Objects.requireNonNull(byPatient.get(record.getDemographicId()),
-                        "Prevention outside requested patient batch").add(record);
-            }
-            formats = formatsOf(records);
+            formats = formatsOf(all);
         }
 
         /** Returns a fresh rule input, including sex and birth date even for an empty history. */

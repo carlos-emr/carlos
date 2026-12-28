@@ -32,6 +32,7 @@ package io.github.carlos_emr.carlos.commn.dao;
 
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 
 import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.prevention.dto.PreventionListItemDTO;
@@ -67,8 +68,11 @@ public interface PreventionDao extends AbstractDao<Prevention>, CdsExportPatient
 
     List<Prevention> findActiveByDemoId(Integer demoId);
 
-    /** Active records and their extensions for one batch of already authorized patients. */
-    List<Prevention> findActiveByDemoIds(List<Integer> demoIds);
+    /**
+     * Active records and extensions keyed by each requested patient, including empty histories.
+     * The merged reader follows the same links as findActiveByDemoId without changing stored IDs.
+     */
+    Map<Integer, List<Prevention>> findActiveByDemoIds(List<Integer> demoIds);
 
     List<Prevention> findUniqueByDemographicId(Integer demographicId);
 

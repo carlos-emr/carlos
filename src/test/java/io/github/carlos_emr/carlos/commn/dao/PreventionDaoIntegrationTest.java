@@ -26,7 +26,6 @@ import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.drools.DroolsCompilationException;
 import io.github.carlos_emr.carlos.drools.DroolsHelper;
-import io.github.carlos_emr.carlos.prevention.PreventionItem;
 import io.github.carlos_emr.carlos.prevention.dto.PreventionDateDTO;
 import io.github.carlos_emr.carlos.prevention.dto.PreventionDatePrecisionException;
 import jakarta.persistence.EntityManager;
@@ -117,10 +116,11 @@ public class PreventionDaoIntegrationTest extends CarlosTestBase {
         entityManager.flush();
         entityManager.clear();
 
-        List<Prevention> rows = preventionDao.findActiveByDemoIds(List.of(DEMO_1, DEMO_2));
+        var rows = preventionDao.findActiveByDemoIds(List.of(DEMO_1, DEMO_2));
         entityManager.clear();
-        assertThat(rows).extracting(Prevention::getId).containsExactlyInAnyOrder(imported.getId(), second.getId());
-        assertThat(rows).filteredOn(row -> row.getId().equals(imported.getId())).singleElement()
+        assertThat(rows.get(DEMO_1)).extracting(Prevention::getId).containsExactly(imported.getId());
+        assertThat(rows.get(DEMO_2)).extracting(Prevention::getId).containsExactly(second.getId());
+        assertThat(rows.get(DEMO_1)).singleElement()
                 .satisfies(row -> assertThat(row.getPreventionExts()).hasSize(1));
         assertThat(preventionDao.findActiveByDemoIds(List.of())).isEmpty();
     }
@@ -328,6 +328,13 @@ public class PreventionDaoIntegrationTest extends CarlosTestBase {
 
             assertThat(mergedDao.findActiveByDemoId(DEMO_1)).extracting(Prevention::getId)
                     .containsExactly(older.getId(), newest.getId());
+            var histories = mergedDao.findActiveByDemoIds(List.of(DEMO_1, DEMO_2, 30001));
+            assertThat(histories).containsOnlyKeys(DEMO_1, DEMO_2, 30001);
+            assertThat(histories.get(30001)).isEmpty();
+            for (int head : List.of(DEMO_1, DEMO_2)) {
+                assertThat(histories.get(head)).extracting(Prevention::getId)
+                        .containsExactlyInAnyOrder(older.getId(), newest.getId());
+            }
             assertThat(mergedDao.hasUncertainPreventionDates(DEMO_1)).isFalse();
             markImported(newest);
             partialDateDao.persist(new PartialDate(4, newest.getId(), 7, "YYYY"));
@@ -356,11 +363,18 @@ public class PreventionDaoIntegrationTest extends CarlosTestBase {
             assertThat(history).extracting(Prevention::getId)
                     .containsExactly(older.getId(), head.getId(), newer.getId());
             assertThat(history.getLast().getNextDate().getTime()).isEqualTo(followUp.getTime());
-            var patient = new io.github.carlos_emr.carlos.prevention.Prevention(
-                    "F", java.sql.Date.valueOf(today.minusYears(60)));
-            for (var record : history) {
-                patient.addPreventionItem(new PreventionItem(record, PreventionDateDTO.from(record.getPreventionDate(), null)));
-            }
+            var scheduled = mergedDao.findActiveByDemoIds(List.of(DEMO_1, DEMO_2));
+            assertThat(scheduled.get(DEMO_1)).containsExactlyInAnyOrderElementsOf(history);
+            assertThat(scheduled.get(DEMO_2)).extracting(Prevention::getId)
+                    .containsExactlyInAnyOrder(older.getId(), newer.getId());
+            var demographic = new io.github.carlos_emr.carlos.commn.model.Demographic();
+            demographic.setDemographicNo(DEMO_1);
+            demographic.setSex("F");
+            demographic.setYearOfBirth(Integer.toString(today.minusYears(60).getYear()));
+            demographic.setMonthOfBirth("01");
+            demographic.setDateOfBirth("01");
+            var patient = new io.github.carlos_emr.carlos.prevention.PreventionData.RuleHistories(
+                    List.of(DEMO_1, DEMO_2), scheduled).getPreventionOf(demographic);
             var session = DroolsHelper.loadFromUrl(getClass().getResource("/oscar/prevention/prevention.drl")).newKieSession();
             try {
                 session.insert(patient);
@@ -375,6 +389,8 @@ public class PreventionDaoIntegrationTest extends CarlosTestBase {
                     .setParameter("head", DEMO_1).setParameter("child", DEMO_2).executeUpdate();
             assertThat(mergedDao.findActiveByDemoId(DEMO_1)).extracting(Prevention::getId)
                     .containsExactly(head.getId());
+            assertThat(mergedDao.findActiveByDemoIds(List.of(DEMO_1)).get(DEMO_1))
+                    .extracting(Prevention::getId).containsExactly(head.getId());
         }
 
         @Test

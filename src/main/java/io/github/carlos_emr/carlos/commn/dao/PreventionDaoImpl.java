@@ -30,8 +30,15 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import com.google.common.collect.Lists;
 
 import jakarta.persistence.Query;
 
@@ -214,19 +221,32 @@ public class PreventionDaoImpl extends AbstractDaoImpl<Prevention> implements Pr
         return query.getResultList();
     }
 
+    protected static final int HISTORY_BATCH_SIZE = 500;
+
+    /** Each chart contributes to its own history. The merged DAO also includes linked charts. */
+    protected Map<Integer, Set<Integer>> historyOwners(List<Integer> heads) {
+        Map<Integer, Set<Integer>> owners = new LinkedHashMap<>();
+        for (Integer head : heads) owners.put(head, new HashSet<>(Set.of(head)));
+        return owners;
+    }
+
     @Override
-    public List<Prevention> findActiveByDemoIds(List<Integer> demoIds) {
-        if (demoIds.isEmpty()) {
-            return List.of();
+    public Map<Integer, List<Prevention>> findActiveByDemoIds(List<Integer> demoIds) {
+        Map<Integer, List<Prevention>> histories = new LinkedHashMap<>();
+        for (Integer id : demoIds) histories.put(id, new ArrayList<>());
+        var owners = historyOwners(demoIds);
+        // Merges may expand a small schedule past the normal query size. Fetch each
+        // chart only once, including its import provenance, then sort in PreventionData.
+        for (var charts : Lists.partition(List.copyOf(owners.keySet()), HISTORY_BATCH_SIZE)) {
+            var rows = entityManager.createQuery("""
+                    select p from Prevention p left join fetch p.preventionExts
+                    where p.demographicId in :charts and p.deleted <> '1'
+                    """, Prevention.class).setParameter("charts", charts).getResultList();
+            for (Prevention row : rows) {
+                for (Integer owner : owners.get(row.getDemographicId())) histories.get(owner).add(row);
+            }
         }
-        // The rules need the import provenance in preventionExts. Sort each patient's
-        // records in PreventionData, where different stored names can share one rule.
-        return entityManager.createQuery("""
-                select p from Prevention p left join fetch p.preventionExts
-                where p.demographicId in :demoIds and p.deleted <> '1'
-                """, Prevention.class)
-                .setParameter("demoIds", demoIds)
-                .getResultList();
+        return histories;
     }
 
     @Override
