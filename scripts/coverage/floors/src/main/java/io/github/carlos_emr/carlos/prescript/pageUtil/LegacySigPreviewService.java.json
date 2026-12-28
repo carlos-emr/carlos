@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/LegacySigPreviewService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 277,
+    "lines": 99.27797833935018,
+    "instructions": 98.52216748768473,
+    "branches": 88.9589905362776,
+    "sourceBlob": "b4700a155f985e521523f37a201547dcacd41db7"
+  },
+  "evidenceSha256": "a67e96f22fa0a2c89cd16acbc44664b56dfea46faae00c8aae08c43cefe31076"
+}

@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "487fc6f1111dea67850b8b60b2e15216a6054de0",
+  "comparisonSha256": "5c6728651608ce9a93d5d9bd2eb56d756d7661b8a6d7cc1bcf9199aac064c8d0",
+  "baselineCommit": "99d73e5ff8452d5adce5e1f851d3dd3fe61c8278",
+  "baselineSourceTree": "487fc6f1111dea67850b8b60b2e15216a6054de0",
+  "baselineReportSha256": "f5a2c4a31ea92327fe27f7441fbe54cbdf4df5193990b00c0167dbcb8648cd2c",
+  "baselineLane": "JDK 25 JaCoCo prescribing and CARLOS Rx suites and CdsExportMedicationMapper*Test, EctDisplayRx*Test, MedicationBlockLoader*Test, CdsSpecificationCrosswalkUnitTest, BundledDatabaseApSqlUnitTest,DrugMedicationHistoryUnitTest (10923 passed, none skipped)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java": {
+      "executableLines": 644,
+      "lines": 82.29813664596273,
+      "instructions": 70.34529451591062,
+      "branches": 57.407407407407405,
+      "sourceBlob": "fab05575c1dd0d03d3ee701db4d0233825dd5fcb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRx2Action.java": {
+      "executableLines": 99,
+      "lines": 79.79797979797979,
+      "instructions": 79.66457023060796,
+      "branches": 64.1025641025641,
+      "sourceBlob": "807d5e09da70f9dbc50a2a27264d55a5230e0c2c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": {
+      "executableLines": 1713,
+      "lines": 92.87799182720373,
+      "instructions": 93.87343812978638,
+      "branches": 80.27522935779817,
+      "sourceBlob": "9adc8ef7d019e33f53de99eeebcb7830b1428138"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/UniqueMedicationList.java": {
+      "executableLines": 187,
+      "lines": 100.0,
+      "instructions": 99.830220713073,
+      "branches": 95.55555555555556,
+      "sourceBlob": "1df9345ea87babcc5415325b82ca3393234b4f23"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxAddFavorite2Action.java": {
+      "executableLines": 157,
+      "lines": 92.99363057324841,
+      "instructions": 95.22510231923602,
+      "branches": 91.66666666666667,
+      "sourceBlob": "435f1bd6daf484287c1fddf7b300fbe942ca968f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java": {
+      "executableLines": 2250,
+      "lines": 89.02222222222223,
+      "instructions": 90.77943943745667,
+      "branches": 80.76178179470627,
+      "sourceBlob": "9708748e039e9ea133ebc277fb66839eb9d02155"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/StagedSigCalculator.java": {
+      "executableLines": 227,
+      "lines": 99.55947136563877,
+      "instructions": 98.74429223744292,
+      "branches": 91.28787878787878,
+      "sourceBlob": "9a6aa6db2169907fa1cf7176547932cebb833aad"
+    }
+  }
+}

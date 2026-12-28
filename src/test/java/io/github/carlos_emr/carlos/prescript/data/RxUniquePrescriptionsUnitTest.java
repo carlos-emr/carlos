@@ -110,6 +110,7 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         drug.setTakeMax(1);
         drug.setFreqCode("OD");
         drug.setRoute("oral");
+        drug.setMethod("take");
         drug.setQuantity("30");
         drug.setRepeat(0);
         drug.setPosition(id);
@@ -575,6 +576,25 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldHideTheProjectedEndOfAPartialStart_whenTheCourseAlreadyIncludesRefills() {
+        Drug order = drug(1, "Recorded course");
+        order.setRxDate(Date.valueOf("2026-01-01"));
+        order.setDrugForm("TABLET");
+        order.setSpecial("Recorded course\nTake 1 tablet daily for 90 days. Dispense 30 tablets with 2 refills.\nQty:30 Repeats:2");
+        order.setDuration("90");
+        order.setDurUnit("D");
+        order.setRepeat(2);
+        order.setEndDate(Date.valueOf("2026-04-01"));
+
+        assertThat(UniqueMedicationList.recordedEnd(order, false)).isEqualTo(order.getEndDate());
+        assertThat(UniqueMedicationList.recordedEnd(order, true)).isNull();
+        order.setEndDate(Date.valueOf("2026-09-28"));
+        assertThat(UniqueMedicationList.recordedEnd(order, true)).isNull();
+        order.setEndDate(Date.valueOf("2026-04-18"));
+        assertThat(UniqueMedicationList.recordedEnd(order, true)).isEqualTo(order.getEndDate());
+    }
+
+    @Test
     void shouldDistinguishAnEditedEnd_fromTheProjectedEndOfAPartialStart() {
         Drug edited = drug(1, "Edited course");
         edited.setRxDate(Date.valueOf("2026-01-01"));
@@ -858,6 +878,30 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldCollapseBlankQuantityBareRepeatsFooter_withPriorQuantityLine() {
+        Drug first = freeText(1, "Synthetic X\nApply thinly to rash twice daily\nQty:30 Repeats:0");
+        Drug renewal = freeText(2, "Synthetic X\nApply thinly to rash twice daily\nRepeats:0");
+        assertThat(uniqueIds(first, renewal)).containsExactly(2);
+    }
+
+    @Test
+    void shouldCollapseIdenticalDirections_whenParserUpgradeFillsPreviouslyEmptyStructuredColumns() {
+        Drug preUpgrade = drug(1, "Synthetic X");
+        preUpgrade.setSpecial("Synthetic X\nTake 1 tab at bedtime\nQty:30 Repeats:0");
+        preUpgrade.setFreqCode("");
+        preUpgrade.setRoute("");
+        preUpgrade.setMethod("");
+
+        Drug postUpgrade = drug(2, "Synthetic X");
+        postUpgrade.setSpecial("Synthetic X\nTake 1 tab at bedtime\nQty:90 Repeats:2");
+        postUpgrade.setFreqCode("QHS");
+        postUpgrade.setRoute("PO");
+        postUpgrade.setMethod("Take");
+
+        assertThat(uniqueIds(preUpgrade, postUpgrade)).containsExactly(2);
+    }
+
+    @Test
     void shouldMergeBlankDirectionsWithDispensingDetailsAlone_whenNoFrequencyWasParsed() {
         Drug first = freeText(1, null);
         Drug renewal = freeText(2, "Qty:30\n\nMitte:30");
@@ -1052,6 +1096,212 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         assertThat(new RxInformation().getCurrentMedication("1001")).contains("half a tab daily", "half a tab twice daily");
     }
 
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "then increase to 2 tabs daily if tolerated | then increase to 3 tabs daily if tolerated",
+            "followed by increasing to 2 tabs daily if tolerated | followed by increasing to 3 tabs daily if tolerated",
+            "then reduce to 1/2 tablets if tolerated | then reduce to 1/4 tablets if tolerated",
+            "then 2 if tolerated | then 3 if tolerated",
+            "then repeat in 7 days | then repeat in 14 days",
+            "then stop for 7 days | then stop for 14 days",
+            "then hold for 7 days and repeat | then hold for 14 days and repeat",
+            "then stop if INR > 3 | then stop if INR > 4",
+            "followed by a hold for 7 days | followed by a hold for 14 days",
+            "then stop for 7 days, repeat cycle 4 times | then stop for 14 days, repeat cycle 4 times",
+            "then 7 days off x 3 cycles | then 14 days off x 3 cycles"
+    })
+    void shouldKeepDifferentDoseChanges_whenOnlyTheInitialScheduleIsRecorded(String firstChange, String otherChange) {
+        Drug first = drug(1, "Synthetic X");
+        Drug other = drug(2, "Synthetic X");
+        Drug renewal = drug(3, "Synthetic X");
+        String start = "Synthetic X\n1 tab daily x 7 days ";
+        first.setSpecial(start + firstChange + "\nQty:30 Repeats:0");
+        other.setSpecial(start + otherChange + "\nQty:30 Repeats:0");
+        renewal.setQuantity("60");
+        renewal.setSpecial(start + firstChange + "\nQty:60 Repeats:0");
+
+        assertThat(UniqueMedicationList.currentForDisplay(List.of(first, other, renewal)))
+                .containsExactly(renewal, other);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "0 | 0 | 10 units SC daily if glucose below 10 | 15 units SC daily if glucose above 10",
+            "1 | 1 | 1 tab daily if glucose below 10 | 1 tab daily if glucose above 10",
+            "0 | 1 | 1 tab daily | 2 tabs daily",
+            "1 | 0 | 1 tab daily | 1-2 tabs daily",
+            "3 | 3 | Take 300 mg/day in 3 divided doses x 10 days | Take 300 mg daily x 10 days",
+            "3 | 3 | Take 300 mg/day in 3 divided doses x 10 days | Take 300 mg/day in 2 divided doses x 10 days"
+    })
+    void shouldDistinguishWrittenDoses_whenTheDailyFieldsMatch(
+            float minimum, float maximum, String original, String different) {
+        Drug first = drug(1, "Synthetic X");
+        Drug other = drug(2, "Synthetic X");
+        Drug renewal = drug(3, "Synthetic X");
+        for (Drug row : List.of(first, other, renewal)) {
+            row.setFreqCode("OD");
+            row.setTakeMin(minimum);
+            row.setTakeMax(maximum);
+        }
+        first.setSpecial("Synthetic X\n" + original);
+        other.setSpecial("Synthetic X\n" + different);
+        renewal.setSpecial("Synthetic X\n" + original + "\nQty:30 Repeats:2");
+
+        assertThat(UniqueMedicationList.currentForDisplay(List.of(first, other, renewal)))
+                .containsExactly(renewal, other);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "1/2 | 0.5 | 0.5 | 0.5",
+            "1   | 1.0 | 1   | 1",
+            "1-2 | 1 to 2 | 1 | 2"
+    })
+    void shouldGroupTimedRenewals_whenOnlyTheSpellingOfTheDoseChanges(
+            String original, String equivalent, float minimum, float maximum) {
+        Drug first = drug(1, "Synthetic X");
+        Drug renewal = drug(2, "Synthetic X");
+        for (Drug row : List.of(first, renewal)) {
+            row.setFreqCode("QAM");
+            row.setTakeMin(minimum);
+            row.setTakeMax(maximum);
+        }
+        first.setSpecial("Take " + original + " tablet every morning for 30 days");
+        renewal.setSpecial("Take " + equivalent + " tablet every morning for 30 days");
+
+        assertThat(UniqueMedicationList.currentForDisplay(List.of(first, renewal))).containsExactly(renewal);
+    }
+
+    @Test
+    void shouldDistinguishClockTimes_whenBothSchedulesAreSavedAsDaily() {
+        Drug morning = drug(1, "Synthetic X");
+        Drug evening = drug(2, "Synthetic X");
+        Drug renewal = drug(3, "Synthetic X");
+        for (Drug drug : List.of(morning, evening, renewal)) {
+            drug.setFreqCode("OD");
+        }
+        morning.setSpecial("Synthetic X\n1 tab at 8 am x 30 days");
+        evening.setSpecial("Synthetic X\n1 tab at 8 pm x 30 days");
+        renewal.setSpecial("Synthetic X\n1 tab at 8 am x 30 days\nQty:30 Repeats:2");
+
+        assertThat(UniqueMedicationList.currentForDisplay(List.of(morning, evening, renewal)))
+                .containsExactly(renewal, evening);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "QAM | Take 1 tablet QAM | 28 | 84",
+            "QHS | Take 1 tablet QHS | 28 | 84",
+            "QHS | Take 1 tablet QHS PRN | 28 | 84",
+            "QAM | Take 1 tablet QAM PRN | 28 | 84",
+            "OD | Take 1 tablet at 8 am | 28 | 84",
+            "Q1Week | Take 1 tablet on Mondays | 4 | 12",
+            "BID | Instill 1 drop in the left ear BID | 56 | 168"
+    })
+    void shouldMergeSingleStepRenewals_whenOnlyTheCourseLengthChanges(
+            String frequency, String directions, String firstQuantity, String renewalQuantity) {
+        Drug first = drug(1, "Synthetic X");
+        Drug renewal = drug(2, "Synthetic X");
+        for (Drug row : List.of(first, renewal)) {
+            String days = row == first ? "28" : "84";
+            String quantity = row == first ? firstQuantity : renewalQuantity;
+            row.setMethod(directions.startsWith("Instill") ? "Instill" : "Take");
+            row.setRoute(null);
+            row.setFreqCode(frequency);
+            row.setPrn(directions.endsWith("PRN"));
+            row.setDuration(days);
+            row.setDurUnit("D");
+            row.setQuantity(quantity);
+            row.setSpecial("Synthetic X\n" + directions + " for " + days + " days\nQty:" + quantity + " Repeats:0");
+        }
+        assertThat(UniqueMedicationList.currentForDisplay(List.of(first, renewal))).containsExactly(renewal);
+    }
+
+    @Test
+    void shouldKeepDistinctTapers_whenTheOpeningPhaseHasADifferentLength() {
+        Drug first = drug(1, "Synthetic X");
+        Drug second = drug(2, "Synthetic X");
+        first.setFreqCode("QAM");
+        second.setFreqCode("QAM");
+        first.setSpecial("Synthetic X\nTake 1 tablet QAM for 7 days then half a tablet QAM");
+        second.setSpecial("Synthetic X\nTake 1 tablet QAM for 14 days then half a tablet QAM");
+        assertThat(UniqueMedicationList.currentForDisplay(List.of(first, second))).containsExactly(second, first);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "0 |    | 1 drop in the right eye and 2 drops in the left eye"
+                    + " | 2 drops in the right eye and 1 drop in the left eye",
+            "2 | OU | 2 drops in each eye | 2 drops total for both eyes",
+            "1 |    | 1 drop in the left ear | 1 drop in the right ear",
+            "1 |    | 1 spray in each nostril | 1 spray in the left nostril"
+    })
+    void shouldKeepDistinctSiteAllocations_whenTheSavedDoseAndRouteMatch(
+            float amount, String route, String firstDose, String otherDose) {
+        Drug first = drug(1, "Synthetic X");
+        Drug other = drug(2, "Synthetic X");
+        Drug renewal = drug(3, "Synthetic X");
+        for (Drug row : List.of(first, other, renewal)) {
+            row.setMethod("Instill");
+            row.setTakeMin(amount);
+            row.setTakeMax(amount);
+            row.setRoute(route);
+            row.setFreqCode("BID");
+            row.setQuantity(row == renewal ? "60" : "30");
+            row.setSpecial("Synthetic X\nInstill " + (row == other ? otherDose : firstDose)
+                    + " BID for 7 days\nQty:" + row.getQuantity() + " Repeats:0");
+        }
+
+        assertThat(uniqueIds(first, other, renewal)).containsExactly(3, 2);
+        assertThat(UniqueMedicationList.currentForDisplay(List.of(first, other, renewal)))
+                .containsExactly(renewal, other);
+    }
+
+    @Test
+    void shouldMergeEquivalentEyeDoses_whenTheRouteRecordsBothEyes() {
+        Drug first = drug(1, "Synthetic X");
+        Drug renewal = drug(2, "Synthetic X");
+        for (Drug row : List.of(first, renewal)) {
+            row.setMethod("Instill");
+            row.setRoute("OU");
+            row.setFreqCode("BID");
+        }
+        first.setSpecial("Synthetic X\nInstill 1 drop in each eye BID for 7 days");
+        renewal.setSpecial("Synthetic X\nInstill 1 drop OU twice daily for 14 days");
+
+        assertThat(uniqueIds(first, renewal)).containsExactly(2);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"then hold if systolic BP below 100", "then check BP and hold if low",
+            "then INR. Do not take if INR > 3", "then INR, continue every other day",
+            "then INR and continue only if INR < 3", "then INR, no further doses until reviewed",
+            "then repeat labs in 7 days and resume if normal", "then return to clinic in 2 weeks, take as directed",
+            "then d/c 3 days before surgery", "then switch to warfarin", "then return to previous dose"})
+    void shouldKeepTheLaterInstruction_whenTheOtherPrescriptionContinuesDaily(String change) {
+        Drug changed = drug(1, "Synthetic X");
+        Drug continuous = drug(2, "Synthetic X");
+        changed.setSpecial("Synthetic X\n1 tab daily x 7 days " + change);
+        continuous.setSpecial("Synthetic X\n1 tab daily");
+
+        assertThat(uniqueIds(changed, continuous)).containsExactly(2, 1);
+        assertThat(UniqueMedicationList.currentForDisplay(List.of(changed, continuous)))
+                .containsExactly(continuous, changed);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"then stop", "then discontinue.", "then d/c", "then DC", "then review in 2 weeks",
+            "then recheck BP in 2 days", "then repeat labs in 7 days", "then return to clinic in 2 weeks",
+            "then INR in 3 days.", "then repeat INR after 24 hours"})
+    void shouldMergeRenewals_whenTheFinalClauseAddsNoFurtherDose(String ending) {
+        Drug first = drug(1, "Synthetic X");
+        Drug renewal = drug(2, "Synthetic X");
+        first.setSpecial("Synthetic X\n1 tab daily x 7 days " + ending);
+        renewal.setSpecial("Synthetic X\n1 tab daily x 7 days");
+
+        assertThat(uniqueIds(first, renewal)).containsExactly(2);
+    }
+
     @Test
     void countedFormAbbreviationIsADoseUnitEvenForACatalogueDrug() {
         Drug tablet = drug(1, "Synthetic tablet");
@@ -1061,6 +1311,28 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         tablet.setUnit("tab");
         tablet.setSpecial(null);
         assertThat(UniqueMedicationList.displayText(tablet)).isEqualTo("Synthetic tablet 250 Dose: 1 tab oral OD");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"1 large tube", "1 tube of 30g", "QS"})
+    void shouldGroupVerifiedTextualDispensingAmounts_whenRenewingAnUnscheduledMedication(String amount) {
+        String directions = "Synthetic cream\nApply as directed\nQty:";
+        Drug first = drug(11, "Synthetic cream");
+        first.setFreqCode(null);
+        first.setExactMedicationDetails(amount, null, null, null);
+        first.setSpecial(directions + amount + " Repeats:0");
+        Drug latest = drug(12, "Synthetic cream");
+        latest.setFreqCode(null);
+        latest.setExactMedicationDetails("2", "tubes", null, null);
+        latest.setSpecial(directions + "2 tubes Repeats:0");
+        List<Drug> orders = List.of(first, latest);
+
+        assertThat(UniqueMedicationList.currentForDisplay(orders)).containsExactly(latest);
+        assertThat(UniqueMedicationList.currentImportLines(orders))
+                .containsExactly("Synthetic cream Apply as directed Qty:2 tubes Repeats:0");
+
+        first.setSpecial(directions + "1 large tube per affected area Repeats:0");
+        assertThat(UniqueMedicationList.currentForDisplay(orders)).containsExactly(latest, first);
     }
 
     @Test
@@ -1521,5 +1793,242 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldReturnEmpty_whenNoPrescriptionsExist() {
         assertThat(unique()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"2,0,0,1", "2,-1,-1,1", "NaN,1,0,1", "1,Infinity,1,0", "2,1,0,0", "NaN,1,NaN,1", "1,3,2,3"})
+    void shouldKeepConflictingOrInvalidBoundsSeparate_whenRenewalTextMatches(
+            float firstMin, float firstMax, float secondMin, float secondMax) {
+        Drug first = drug(1, "Synthetic X");
+        Drug second = drug(2, "Synthetic X");
+        first.setSpecial("Synthetic X\nTake as directed");
+        second.setSpecial(first.getSpecial());
+        first.setTakeMin(firstMin);
+        first.setTakeMax(firstMax);
+        second.setTakeMin(secondMin);
+        second.setTakeMax(secondMax);
+
+        assertThat(UniqueMedicationList.currentForDisplay(List.of(first, second))).containsExactly(second, first);
+        first.setId(3);
+        assertThat(UniqueMedicationList.currentForDisplay(List.of(first, second))).containsExactly(first, second);
+    }
+
+    @Test
+    void shouldAllowCompatiblePartialDoseBounds_whenRenewalFillsAField() {
+        Drug first = drug(1, "Synthetic X");
+        Drug second = drug(2, "Synthetic X");
+        first.setTakeMax(0);
+        second.setTakeMin(-1);
+
+        assertThat(uniqueIds(first, second)).containsExactly(2);
+    }
+
+    @Test
+    void shouldKeepDistinctWeekdays_whenFrequencyCodesMatchAndOneDayIsRenewed() {
+        Drug monday = drug(1, "Synthetic X");
+        Drug thursday = drug(2, "Synthetic X");
+        Drug renewal = drug(3, "Synthetic X");
+        for (Drug row : List.of(monday, thursday, renewal)) {
+            row.setFreqCode("Q1Week");
+        }
+        monday.setSpecial("Synthetic X\n1 tab on Mondays x 4 weeks\nQty:4 Repeats:0");
+        thursday.setSpecial("Synthetic X\n1 tab on Thursdays x 4 weeks\nQty:4 Repeats:0");
+        renewal.setSpecial("Synthetic X\n1 tab on Mondays x 4 weeks\nQty:8 Repeats:1");
+
+        assertThat(uniqueIds(monday, thursday, renewal)).containsExactly(3, 2);
+        assertThat(UniqueMedicationList.currentForDisplay(List.of(renewal, monday, thursday)))
+                .containsExactly(renewal, thursday);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 3, 5})
+    void shouldKeepOneActiveRegimen_whenAnArchivedRowLacksFrequencyAndCourseLengthChanged(int archivedId) {
+        Drug renewal = drug(4, "Synthetic X");
+        renewal.setSpecial("Synthetic X\nTake 1 tablet daily for 30 days");
+        Drug archived = drug(archivedId, "Synthetic X");
+        archived.setSpecial(renewal.getSpecial());
+        archived.setArchived(true);
+        archived.setFreqCode(null);
+        Drug original = drug(2, "Synthetic X");
+        original.setSpecial("Synthetic X\nTake 1 tablet daily for 60 days");
+
+        assertThat(UniqueMedicationList.currentForDisplay(List.of(original, archived, renewal)))
+                .containsExactly(renewal);
+        assertThat(uniqueIds(renewal, original, archived)).containsExactly(4);
+    }
+
+    @Test
+    void shouldNotTransitivelyCollapseDistinctRegimens_throughBlankFrequencyRow() {
+        Drug bid = drug(3, "Synthetic X");
+        bid.setFreqCode("BID");
+        bid.setSpecial("Synthetic X\nTake 1 tab as directed\nQty:30 Repeats:0");
+
+        Drug blankFreq = drug(2, "Synthetic X");
+        blankFreq.setFreqCode(null);
+        blankFreq.setSpecial("Synthetic X\nTake 1 tab as directed\nQty:30 Repeats:0");
+
+        Drug tid = drug(1, "Synthetic X");
+        tid.setFreqCode("TID");
+        tid.setSpecial("Synthetic X\nTake 1 tab as directed\nQty:30 Repeats:0");
+
+        assertThat(uniqueIds(bid, blankFreq, tid)).containsExactly(3, 1);
+
+        // A missing frequency in the newest record cannot stand in for either known schedule.
+        blankFreq.setId(4);
+        assertThat(uniqueIds(bid, blankFreq, tid)).containsExactly(3, 1);
+        assertThat(UniqueMedicationList.currentForDisplay(List.of(blankFreq, tid, bid))).containsExactly(bid, tid);
+        tid.setId(5);
+        blankFreq.setId(6);
+        assertThat(uniqueIds(bid, blankFreq, tid)).containsExactly(5, 3);
+
+        // An ambiguous active record still takes precedence over an archived sibling.
+        tid.setArchived(true);
+        assertThat(uniqueIds(bid, blankFreq, tid)).containsExactly(6, 3);
+    }
+
+    @Test
+    void shouldCollapseLocalizedDispensingFootersAndNegativeSentinelDoses_whileRejectingNonFiniteDoses() {
+        Drug fr = freeText(1, "Synthetic X\nAppliquer BID\nQt\u00e9/Mitte:30 R\u00e9p\u00e9titions:1");
+        Drug es = freeText(2, "Synthetic X\nAppliquer BID\nCant/Mitte:60 Repite:2");
+        assertThat(uniqueIds(fr, es)).containsExactly(2);
+
+        // Negative sentinel (-1f) is treated as unspecified like 0f during backfill; NaN/-Infinity never collapse.
+        Drug negSentinel = drug(1, "Synthetic X");
+        negSentinel.setTakeMin(-1f);
+        negSentinel.setTakeMax(-1f);
+        negSentinel.setSpecial("Synthetic X\nTake 1 tab daily\nQty:30 Repeats:0");
+        Drug positive = drug(2, "Synthetic X");
+        positive.setSpecial("Synthetic X\nTake 1 tab daily\nQty:30 Repeats:0");
+        assertThat(uniqueIds(negSentinel, positive)).containsExactly(2);
+        assertThat(uniqueIds(positive, negSentinel)).containsExactly(2);
+
+        Drug nanDose = drug(3, "Synthetic X");
+        nanDose.setTakeMin(Float.NaN);
+        nanDose.setSpecial("Synthetic X\nTake 1 tab daily\nQty:30 Repeats:0");
+        Drug negInfDose = drug(4, "Synthetic X");
+        negInfDose.setTakeMin(Float.NEGATIVE_INFINITY);
+        negInfDose.setSpecial("Synthetic X\nTake 1 tab daily\nQty:30 Repeats:0");
+        assertThat(uniqueIds(positive, nanDose)).containsExactly(3, 2);
+        assertThat(uniqueIds(positive, negInfDose)).containsExactly(4, 2);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Synthetic X", "Synthetic PRN"})
+    void shouldKeepScheduledAndPrnRegimensSeparate_whenOnlyRouteIsBackfilled(String product) {
+        Drug scheduled = drug(1, product);
+        scheduled.setFreqCode("Q4H");
+        scheduled.setRoute(null);
+        scheduled.setSpecial(product + "\nTake 1 tab q4h\nQty:30 Repeats:0");
+        Drug asNeeded = drug(2, product);
+        asNeeded.setFreqCode("Q4H");
+        asNeeded.setPrn(true);
+        asNeeded.setSpecial(scheduled.getSpecial());
+
+        assertThat(uniqueIds(scheduled, asNeeded)).containsExactly(2, 1);
+        scheduled.setId(3);
+        assertThat(uniqueIds(scheduled, asNeeded)).containsExactly(3, 2);
+    }
+
+    @Test
+    void shouldRecognizeWrittenAsNeededUse_whenRenewalAlsoFillsRoute() {
+        Drug earlier = drug(1, "Synthetic X");
+        earlier.setRoute(null);
+        earlier.setSpecial("Synthetic X\nTake 1 tab daily as needed\nQty:30 Repeats:0");
+        Drug renewal = drug(2, "Synthetic X");
+        renewal.setPrn(true);
+        renewal.setSpecial(earlier.getSpecial());
+
+        assertThat(uniqueIds(earlier, renewal)).containsExactly(2);
+    }
+
+    @Test
+    void shouldCollapseDirectionalPrnBackfill_withoutCollapsingExplicitPrnFreeTextWithScheduled() {
+        // Post-upgrade PRN row backfilling each structured column collapses with pre-upgrade non-PRN row (both orders).
+        for (int field = 0; field < 5; field++) {
+            Drug earlier = drug(1, "Synthetic X");
+            earlier.setSpecial("Synthetic X\nTake 1 tab q4h prn\nQty:30 Repeats:0");
+            earlier.setPrn(false);
+            if (field == 0) earlier.setTakeMin(0f);
+            if (field == 1) earlier.setTakeMax(0f);
+            if (field == 2) earlier.setFreqCode(null);
+            if (field == 3) earlier.setRoute(null);
+            if (field == 4) earlier.setMethod(null);
+
+            Drug later = drug(2, "Synthetic X");
+            later.setSpecial("Synthetic X\nTake 1 tab q4h prn\nQty:60 Repeats:1");
+            later.setPrn(true);
+
+            assertThat(uniqueIds(earlier, later)).as("forward backfill field " + field).containsExactly(2);
+
+            // Reverse ID order exercises the same backfill with the PRN row listed second.
+            earlier.setId(4);
+            later.setId(3);
+            assertThat(uniqueIds(earlier, later)).as("reverse backfill field " + field).containsExactly(4);
+        }
+
+        // Explicit PRN free-text must NEVER collapse with a scheduled non-PRN row sharing identical written text.
+        Drug scheduled = drug(1, "Synthetic X");
+        scheduled.setSpecial("Synthetic X\nTake 1 tab q4h\nQty:30 Repeats:0");
+        scheduled.setPrn(false);
+        Drug prnFreeText = freeText(2, "Synthetic X\nTake 1 tab q4h\nQty:30 Repeats:0");
+        prnFreeText.setPrn(true);
+        assertThat(uniqueIds(scheduled, prnFreeText)).containsExactly(2, 1);
+
+        // Reverse order (scheduled newer than PRN free-text) also stays separate.
+        scheduled.setId(4);
+        prnFreeText.setId(3);
+        assertThat(uniqueIds(scheduled, prnFreeText)).containsExactly(4, 3);
+
+        // Two free-text rows differing only in PRN stay separate.
+        Drug freeNonPrn = freeText(5, "Synthetic X\nApply as directed\nQty:1 Repeats:0");
+        freeNonPrn.setPrn(false);
+        Drug freePrn = freeText(6, "Synthetic X\nApply as directed\nQty:1 Repeats:0");
+        for (Drug row : List.of(freeNonPrn, freePrn)) {
+            row.setRoute(null);
+            row.setMethod(null);
+        }
+        freePrn.setPrn(true);
+        assertThat(uniqueIds(freeNonPrn, freePrn)).containsExactly(6, 5);
+
+        // Blank writtenDirections never falls back to backfill matching; equal zero takeMax is not a backfill.
+        Drug blankSpecialA = drug(7, "Synthetic X");
+        blankSpecialA.setSpecial("   ");
+        blankSpecialA.setFreqCode("OD");
+        Drug blankSpecialB = drug(8, "Synthetic X");
+        blankSpecialB.setSpecial("");
+        blankSpecialB.setFreqCode("BID");
+        assertThat(uniqueIds(blankSpecialA, blankSpecialB)).containsExactly(8, 7);
+
+        Drug bothZeroMaxA = drug(9, "Synthetic X");
+        bothZeroMaxA.setTakeMax(0f);
+        bothZeroMaxA.setPrn(false);
+        Drug bothZeroMaxB = drug(10, "Synthetic X");
+        bothZeroMaxB.setTakeMax(0f);
+        bothZeroMaxB.setPrn(true);
+        assertThat(uniqueIds(bothZeroMaxA, bothZeroMaxB)).containsExactly(10, 9);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Synthetic X", "Synthetic X\n\nQty:30 Repeats:0", "Synthetic X 10\nQty:30 Repeats:0"})
+    void shouldKeepRecordedRegimenWhenOnlyTheGeneratedHeadingMatches(String special) {
+        Drug scheduled = drug(1, "Synthetic X");
+        scheduled.setFreqCode("BID");
+        scheduled.setSpecial(special);
+        Drug incomplete = drug(2, "Synthetic X");
+        incomplete.setTakeMin(0);
+        incomplete.setTakeMax(0);
+        incomplete.setFreqCode(null);
+        incomplete.setSpecial(special);
+
+        assertThat(UniqueMedicationList.currentForDisplay(List.of(scheduled, incomplete)))
+                .containsExactly(incomplete, scheduled);
+        scheduled.setId(3);
+        assertThat(uniqueIds(scheduled, incomplete)).containsExactly(3, 2);
+
+        // Identical structured regimens still merge without written directions.
+        incomplete.setTakeMin(1);
+        incomplete.setTakeMax(1);
+        incomplete.setFreqCode("BID");
+        assertThat(uniqueIds(scheduled, incomplete)).containsExactly(3);
     }
 }

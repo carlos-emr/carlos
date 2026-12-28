@@ -1,0 +1,10 @@
+directions	form	strength	name	quantity	reason	dose	frequency	length	question	working	reader	note
+t/th take 3 tablets each morning for 21 days	TABLET			18		3	2 days weekly	21 D		3*2*3		Six mornings over three complete weeks.
+t/th take 60 mg each morning for 21 days	TABLET	20 mg		18		3	2 days weekly	21 D		60/20*2*3		Same six mornings with three tablets per dose.
+m/w/f take 1 tablet twice a day for 14 days	TABLET			12		1	BID 3 days weekly	14 D		1*2*3*2		Two doses on each Monday, Wednesday and Friday.
+m/w/f take 25 mg twice a day for 14 days	TABLET	25 mg		12		1	BID 3 days weekly	14 D		25/25*2*3*2		The mass names one tablet on each occasion.
+sa/su take 50 mg daily for 21 days	TABLET	25 mg		12		2	2 days weekly	21 D		50/25*2*3		The dose applies only on the two weekend days.
+Take 2 tablets twice daily Tuesday and Thursday and 1 tablet daily on Saturday and Sunday for 14 days	TABLET			20				14 D		(2*2*2+1*2)*2		Two distinct schedules in the same week.
+Take 30 mg twice daily on Tuesday and Thursday and 15 mg daily on Saturday and Sunday for 14 days	TABLET	15 mg		20				14 D		(30/15*2*2+15/15*2)*2		Keep each mass with its own days and frequency.
+Take 3 tablets on Wednesdays and 1 tablet on all other days for 4 weeks	TABLET			36				4 W		(3+1*6)*4		The second instruction excludes Wednesday.
+Take 50 mg twice daily on Fridays for 14 days	TABLET	25 mg		8		2	BID 1 day weekly	14 D		50/25*2*2		One schedule restricted to the two Fridays.
