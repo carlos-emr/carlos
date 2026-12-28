@@ -1,4 +1,6 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
+package io.github.carlos_emr.carlos.ci;
+
 import com.fasterxml.aalto.stax.EventFactoryImpl;
 import com.fasterxml.aalto.stax.InputFactoryImpl;
 import com.fasterxml.aalto.stax.OutputFactoryImpl;
@@ -12,14 +14,30 @@ import javax.xml.parsers.SAXParserFactory;
 import javax.xml.stream.XMLEventFactory;
 import javax.xml.stream.XMLInputFactory;
 import javax.xml.stream.XMLOutputFactory;
+import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.util.StreamReaderDelegate;
 import javax.xml.transform.TransformerFactory;
 import javax.xml.validation.SchemaFactory;
 import org.codehaus.stax2.XMLStreamWriter2;
 
-/** Run with each candidate classpath in its own JVM so service discovery cannot leak between checks. */
+/**
+ * Checks XML provider discovery on the test, WAR or installed Tomcat classpath.
+ * Each classpath runs in its own JVM to isolate service discovery.
+ *
+ * @since 2026-12-28
+ */
 public final class XmlProviders {
-    public static void main(String[] args) throws Exception {
+    private XmlProviders() { }
+
+    /**
+     * Verifies the JDK XML factories, Aalto StAX providers, native StAX2 raw output
+     * and the JDK parser used for bounded input.
+     *
+     * @param args unused, no arguments are required
+     * @throws IllegalStateException if a provider, parser setting or raw output differs from the expected value
+     * @throws XMLStreamException if the probe XML cannot be written or read
+     */
+    public static void main(String[] args) throws XMLStreamException {
         require(DocumentBuilderFactory.newInstance(), DocumentBuilderFactory.newDefaultInstance().getClass());
         require(SAXParserFactory.newInstance(), SAXParserFactory.newDefaultInstance().getClass());
         require(SchemaFactory.newInstance(XMLConstants.W3C_XML_SCHEMA_NS_URI), SchemaFactory.newDefaultInstance().getClass());

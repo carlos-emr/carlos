@@ -100,7 +100,7 @@ def web_paths(web_inf):
 
 
 def probe_xml(paths, java="java"):
-    probe = Path(__file__).with_name("XmlProviders.java")
+    probe = Path(__file__).parent / "io/github/carlos_emr/carlos/ci/XmlProviders.java"
     subprocess.run([java, "-cp", os.pathsep.join(map(str, paths)), probe], check=True, timeout=90)
 
 

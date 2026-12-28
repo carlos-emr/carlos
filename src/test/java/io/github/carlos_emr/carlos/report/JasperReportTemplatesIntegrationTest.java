@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.report;
 
+import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -34,27 +35,25 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("integration")
 @Tag("report")
 class JasperReportTemplatesIntegrationTest {
+    private static final Path RESOURCES = Path.of("src/main/resources");
+
     @TestFactory
     List<DynamicTest> shouldCompilePackagedTemplates_withCurrentJasperReports() throws Exception {
-        Path root = Path.of("src/main/resources");
-        try (var files = Files.walk(root)) {
+        try (var files = Files.walk(RESOURCES)) {
             var templates = files.filter(JasperReportTemplatesIntegrationTest::isJasperTemplate).sorted().toList();
             assertThat(templates).hasSizeGreaterThanOrEqualTo(38);
-            return templates.stream().map(path -> DynamicTest.dynamicTest(root.relativize(path).toString(), () -> {
-                try (var input = Files.newInputStream(path)) {
-                    assertThat(JasperCompileManager.compileReport(input).getName()).isNotBlank();
-                }
+            return templates.stream().map(path -> DynamicTest.dynamicTest(RESOURCES.relativize(path).toString(), () -> {
+                byte[] template = Files.readAllBytes(validateResource(path));
+                assertThat(JasperCompileManager.compileReport(new ByteArrayInputStream(template)).getName()).isNotBlank();
                 // Jackson needs native StAX2 writeRaw support when writing the JRXML design.
-                try (var input = Files.newInputStream(path)) {
-                    var design = JRXmlLoader.load(input);
-                    var output = new ByteArrayOutputStream();
-                    JRXmlWriter.writeReport(design, output, StandardCharsets.UTF_8.name());
-                    var reloaded = JRXmlLoader.load(new ByteArrayInputStream(output.toByteArray()));
-                    assertThat(reloaded.getName()).isEqualTo(design.getName());
-                    assertThat(reloaded.getFields()).extracting(JRField::getName)
-                            .containsExactlyElementsOf(java.util.Arrays.stream(design.getFields())
-                                    .map(JRField::getName).toList());
-                }
+                var design = JRXmlLoader.load(new ByteArrayInputStream(template));
+                var output = new ByteArrayOutputStream();
+                JRXmlWriter.writeReport(design, output, StandardCharsets.UTF_8.name());
+                var reloaded = JRXmlLoader.load(new ByteArrayInputStream(output.toByteArray()));
+                assertThat(reloaded.getName()).isEqualTo(design.getName());
+                assertThat(reloaded.getFields()).extracting(JRField::getName)
+                        .containsExactlyElementsOf(java.util.Arrays.stream(design.getFields())
+                                .map(JRField::getName).toList());
             })).toList();
         }
     }
@@ -63,7 +62,7 @@ class JasperReportTemplatesIntegrationTest {
     @org.junit.jupiter.params.provider.ValueSource(strings = {
             "oscar/oscarDemographic/label.xml", "oscar/oscarDemographic/Chartlabel.xml"})
     void shouldPrintReadableHomeNumbers_whenTheQueryReturnsStoredText(String template) throws Exception {
-        try (var input = Files.newInputStream(Path.of("src/main/resources", template))) {
+        try (var input = Files.newInputStream(validateResource(RESOURCES.resolve(template)))) {
             var report = JasperCompileManager.compileReport(input);
             var line = new java.util.HashMap<String, Object>();
             for (var field : report.getFields()) line.put(field.getName(), "");
@@ -90,9 +89,14 @@ class JasperReportTemplatesIntegrationTest {
             return true;
         }
         try {
-            return name.endsWith(".xml") && Files.readString(path, StandardCharsets.UTF_8).contains("<jasperReport");
+            return name.endsWith(".xml")
+                    && Files.readString(validateResource(path), StandardCharsets.UTF_8).contains("<jasperReport");
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    private static Path validateResource(Path path) {
+        return PathValidationUtils.validateExistingPath(path.toFile(), RESOURCES.toFile()).toPath();
     }
 }
