@@ -24,8 +24,10 @@ package io.github.carlos_emr.carlos.prevention;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -201,7 +203,7 @@ class PreventionDataRetiredCodeLookupUnitTest extends CarlosUnitTestBase {
         when(imported.getSnomedId()).thenReturn("123");
         when(config.hasConfirmedHistory("Inf")).thenReturn(true);
         when(config.confirmedType("Generic influenza", "123")).thenReturn("Inf");
-        when(partialDateDao.getFormat(4, 42, 7)).thenReturn("YYYY");
+        when(partialDateDao.findFormatsByTableFieldAndIds(eq(4), eq(7), any())).thenReturn(Map.of(42, "YYYY"));
         when(preventionDao.findActiveByDemoId(PATIENT)).thenReturn(List.of(imported));
         when(preventionDao.findNotDeletedByDemographicId(PATIENT)).thenReturn(List.of(imported));
 
