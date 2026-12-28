@@ -34,11 +34,16 @@ public class SoapHttpsTransport {
     private String contentType;
 
     public SoapHttpsTransport(URI endpoint, ResponseCache cache) {
+        this.endpoint = requireHttps(endpoint);
+        this.cache = cache;
+    }
+
+    /** Validate before caching a port, as well as for directly constructed exchanges. */
+    public static URI requireHttps(URI endpoint) {
         if (!AsciiStrings.equalsIgnoreCase("https", endpoint.getScheme())) {
             throw new IllegalArgumentException("Expected a bounded HTTPS service");
         }
-        this.endpoint = endpoint;
-        this.cache = cache;
+        return endpoint;
     }
 
     public boolean overLimit() { return overLimit; }

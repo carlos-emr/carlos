@@ -101,7 +101,7 @@ abstract class EbsSoapClient<F extends Exception> implements java.io.Closeable {
     EbsSoapClient(EdtClientBuilderConfig config, Supplier<Crypto> crypto, SSLSocketFactory tls,
                   BiFunction<String, EbsFault, F> fault) {
         this.security = new Security(crypto, new EdtClientBuilderConfig(config));
-        this.endpoint = URI.create(security.config().getServiceUrl());
+        this.endpoint = SoapHttpsTransport.requireHttps(URI.create(security.config().getServiceUrl()));
         this.fault = fault;
         options.put(BindingProvider.ENDPOINT_ADDRESS_PROPERTY, endpoint.toString());
         options.put(CONNECT_TIMEOUT, 100_000);

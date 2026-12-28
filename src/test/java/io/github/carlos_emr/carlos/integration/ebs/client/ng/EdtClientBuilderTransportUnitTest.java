@@ -359,6 +359,18 @@ class EdtClientBuilderTransportUnitTest {
 
     @ParameterizedTest
     @ValueSource(classes = {HCValidation.class, EDTDelegate.class})
+    void shouldRefuseNonHttpsEndpoints_beforeCachingThePort(Class<?> contract) {
+        for (String address : List.of("", "http://example.invalid")) {
+            var config = new EdtClientBuilderConfig();
+            config.setServiceUrl(address);
+            assertThatThrownBy(() -> new EdtClientBuilder(config).build(contract))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("HTTPS");
+        }
+        assertThat(peer.requests).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(classes = {HCValidation.class, EDTDelegate.class})
     void shouldRefuseUnrecognisedPortBeforeSending(Class<?> contract) {
         var builder = builder(peer.address(), false);
         assertThatThrownBy(() -> builder.build(contract, new javax.xml.namespace.QName("fixture")))
