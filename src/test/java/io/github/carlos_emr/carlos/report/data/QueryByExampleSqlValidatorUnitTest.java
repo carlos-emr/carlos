@@ -744,29 +744,39 @@ class QueryByExampleSqlValidatorUnitTest {
             "SELECT t.x FROM (WITH demographic AS (SELECT password FROM security)"
                     + " VALUES ((SELECT last_name FROM demographic LIMIT 1))) t (x)",
             // MariaDB runs VALUES with an ORDER BY, and a subquery there reads a table like any other.
-            "SELECT t.x FROM (VALUES (1) ORDER BY (SELECT COUNT(*) FROM security)) t (x)"
+            "VALUES (1) ORDER BY (SELECT COUNT(*) FROM security)"
     })
     @DisplayName("checks the WITH clause and the ORDER BY of a VALUES list like those of a SELECT")
-    void shouldRefuseTheTemplate_whenAValuesListReadsARestrictedTable(String sql) {
-        assertThatThrownBy(() -> QueryByExampleSqlValidator.validateTemplateStatement(sql, properties("carlos")))
-                .isInstanceOf(QueryByExampleValidationException.class)
-                .hasMessage("Queries may not read restricted tables holding credentials, keys, sessions or integration settings");
+    void shouldRefuseTheQuery_whenAValuesListReadsARestrictedTable(String sql) {
+        assertRefusedByBoth(sql,
+                "Queries may not read restricted tables holding credentials, keys, sessions or integration settings");
     }
 
     @ParameterizedTest
     @ValueSource(strings = {
+            "SELECT t.x FROM (VALUES (1) ORDER BY (SELECT COUNT(*) FROM security)) t (x)",
             "SELECT * FROM (FROM security |> AGGREGATE COUNT(*)) t",
-            "SELECT * FROM (FROM demographic |> AGGREGATE COUNT(*)) t",
-            "WITH tokens AS (FROM securitytoken |> AGGREGATE COUNT(*)) SELECT * FROM tokens"
+            "SELECT * FROM (FROM demographic |> AGGREGATE COUNT(*)) t"
     })
-    @DisplayName("refuses a pipe-syntax query, whose tables the checks cannot see")
-    void shouldRefuseTheQuery_whenItHoldsAPipeSyntaxQuery(String sql) {
-        // Neither MariaDB nor MySQL runs pipe syntax, so this refuses no query that works.
+    @DisplayName("reports the parse failure before checking tables in unsupported derived queries")
+    void shouldReportParseFailure_whenTheParserRejectsTheDerivedQuery(String sql) {
+        assertRefusedByBoth(sql, "The query could not be parsed as a single SELECT");
+    }
+
+    @Test
+    @DisplayName("refuses pipe syntax even when the parser accepts it in a WITH clause")
+    void shouldRefuseTheQuery_whenItHoldsAPipeSyntaxQuery() {
+        assertRefusedByBoth("WITH tokens AS (FROM securitytoken |> AGGREGATE COUNT(*)) SELECT * FROM tokens",
+                "The query could not be fully analyzed");
+    }
+
+    private static void assertRefusedByBoth(String sql, String message) {
         assertThatThrownBy(() -> QueryByExampleSqlValidator.validateTemplateStatement(sql, properties("carlos")))
                 .isInstanceOf(QueryByExampleValidationException.class)
-                .hasMessage("The query could not be fully analyzed");
+                .hasMessage(message);
         assertThatThrownBy(() -> QueryByExampleSqlValidator.validate(sql, properties("carlos")))
-                .isInstanceOf(QueryByExampleValidationException.class);
+                .isInstanceOf(QueryByExampleValidationException.class)
+                .hasMessage(message);
     }
 
     @ParameterizedTest

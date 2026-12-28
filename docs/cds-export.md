@@ -3534,10 +3534,9 @@ The shared application facade and execution control invoke these boundaries. Bro
 
 The shared `CdsCategoryReadPermission` selects the same read domain for all 16 categories
 in both engines. Import account/provider, patient and invalid-category behavior is
-retained. The SQL admission guard also owns its JSQLParser executor explicitly: the
-pinned library's convenience overload omits executor cleanup when parsing fails. Both
-successful and refused SQL now retire that worker without changing classification or
-executing a normalized statement.
+retained. The SQL admission guard owns its JSqlParser executor and calls
+`shutdownNow()` after both successful and refused SQL. It normalizes statements
+only for classification and executes the original SQL.
 
 `CdsExportPackageComposer` creates STORED ZIP/ZIP64 entries from exact captured encrypted
 members, avoiding a receiving importer's compression-ratio refusal for highly repetitive

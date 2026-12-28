@@ -908,8 +908,7 @@ public final class CdsJdbcAdmissionGuard implements InvocationHandler {
         // parse() accepts a leading statement and can ignore a trailing COMMIT. Count the
         // complete stream before even administrative/metadata exemptions are considered.
         final net.sf.jsqlparser.statement.Statement parsed;
-        // JSQLParser 5.3's convenience overload shuts its executor down only on success.
-        // Own this worker explicitly so refused malformed SQL cannot leak a process thread.
+        // Own the daemon worker so the guard can interrupt it on every exit, including a timeout.
         java.util.concurrent.ExecutorService parserExecutor =
                 java.util.concurrent.Executors.newSingleThreadExecutor(
                         task -> {

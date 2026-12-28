@@ -1,0 +1,9 @@
+JSQLParser library
+Copyright (C) 2004 - 2026 JSQLParser
+SPDX-License-Identifier: Apache-2.0
+
+JSqlParser is dual licensed under GNU LGPL 2.1 or Apache License 2.0.
+CARLOS distributes the unmodified library under the Apache License 2.0.
+See Apache-2.0.txt in this directory for the full licence.
+
+https://github.com/JSQLParser/JSqlParser

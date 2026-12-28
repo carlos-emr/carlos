@@ -619,29 +619,29 @@ public final class QueryByExampleSqlValidator {
         public <S> Void visit(Function function, S context) {
             List<String> nameParts = function.getMultipartName();
             checkFunction(function.getName(), nameParts != null && nameParts.size() == 1);
-            visitOrderBy(function.getOrderByElements(), context);
-            visitExpression(function.getNamedParameters(), context);
-            visitLimit(function.getLimit(), context);
+            inspectOrderBy(function.getOrderByElements(), context);
+            inspectExpression(function.getNamedParameters(), context);
+            inspectLimit(function.getLimit(), context);
             return super.visit(function, context);
         }
 
         @Override
         public <S> Void visit(AnalyticExpression function, S context) {
             checkFunction(function.getName(), true);
-            visitExpression(function.getExpression(), context);
-            visitExpression(function.getDefaultValue(), context);
-            visitExpression(function.getOffset(), context);
-            visitExpression(function.getFilterExpression(), context);
-            visitOrderBy(function.getFuncOrderBy(), context);
+            inspectExpression(function.getExpression(), context);
+            inspectExpression(function.getDefaultValue(), context);
+            inspectExpression(function.getOffset(), context);
+            inspectExpression(function.getFilterExpression(), context);
+            inspectOrderBy(function.getFuncOrderBy(), context);
             visitWindow(function.getWindowDefinition(), context);
-            visitLimit(function.getLimit(), context);
+            inspectLimit(function.getLimit(), context);
             return null;
         }
 
         @Override
         public <S> Void visit(MySQLGroupConcat groupConcat, S context) {
-            visitExpression(groupConcat.getExpressionList(), context);
-            visitOrderBy(groupConcat.getOrderByElements(), context);
+            inspectExpression(groupConcat.getExpressionList(), context);
+            inspectOrderBy(groupConcat.getOrderByElements(), context);
             return null;
         }
 
@@ -676,9 +676,9 @@ public final class QueryByExampleSqlValidator {
                 visitSelectTail(select, context);
                 GroupByElement groupBy = select.getGroupBy();
                 if (groupBy != null) {
-                    visitExpression(groupBy.getGroupByExpressionList(), context);
+                    inspectExpression(groupBy.getGroupByExpressionList(), context);
                     if (groupBy.getGroupingSets() != null) {
-                        groupBy.getGroupingSets().forEach(group -> visitExpression(group, context));
+                        groupBy.getGroupingSets().forEach(group -> inspectExpression(group, context));
                     }
                 }
                 if (select.getWindowDefinitions() != null) {
@@ -691,7 +691,7 @@ public final class QueryByExampleSqlValidator {
                         }
                     });
                 }
-                visitExpression(select.getQualify(), context);
+                inspectExpression(select.getQualify(), context);
                 return super.visit(select, context);
             });
         }
@@ -743,8 +743,7 @@ public final class QueryByExampleSqlValidator {
 
         @Override
         public <S> Void visit(FromQuery query, S context) {
-            // The base finder does not visit the tables a pipe-syntax query reads, so it is refused
-            // wherever it appears; neither database runs one, so no working query is lost.
+            // Refuse pipe syntax wherever it appears. Neither MariaDB nor MySQL supports it.
             pipedQuery = true;
             return null;
         }
@@ -755,11 +754,11 @@ public final class QueryByExampleSqlValidator {
                     || select.isNoWait() || select.getWait() != null) {
                 lockingOperation = true;
             }
-            visitOrderBy(select.getOrderByElements(), context);
-            visitLimit(select.getLimit(), context);
-            visitLimit(select.getLimitBy(), context);
+            inspectOrderBy(select.getOrderByElements(), context);
+            inspectLimit(select.getLimit(), context);
+            inspectLimit(select.getLimitBy(), context);
             if (select.getOffset() != null) {
-                visitExpression(select.getOffset().getOffset(), context);
+                inspectExpression(select.getOffset().getOffset(), context);
             }
         }
 
@@ -767,35 +766,35 @@ public final class QueryByExampleSqlValidator {
             if (window == null) {
                 return;
             }
-            visitOrderBy(window.getOrderByElements(), context);
-            visitExpression(window.getPartitionExpressionList(), context);
+            inspectOrderBy(window.getOrderByElements(), context);
+            inspectExpression(window.getPartitionExpressionList(), context);
             WindowElement frame = window.getWindowElement();
             if (frame != null) {
                 if (frame.getOffset() != null) {
-                    visitExpression(frame.getOffset().getExpression(), context);
+                    inspectExpression(frame.getOffset().getExpression(), context);
                 }
                 if (frame.getRange() != null) {
-                    visitExpression(frame.getRange().getStart().getExpression(), context);
-                    visitExpression(frame.getRange().getEnd().getExpression(), context);
+                    inspectExpression(frame.getRange().getStart().getExpression(), context);
+                    inspectExpression(frame.getRange().getEnd().getExpression(), context);
                 }
             }
         }
 
-        private <S> void visitLimit(Limit limit, S context) {
+        private <S> void inspectLimit(Limit limit, S context) {
             if (limit != null) {
-                visitExpression(limit.getOffset(), context);
-                visitExpression(limit.getRowCount(), context);
-                visitExpression(limit.getByExpressions(), context);
+                inspectExpression(limit.getOffset(), context);
+                inspectExpression(limit.getRowCount(), context);
+                inspectExpression(limit.getByExpressions(), context);
             }
         }
 
-        private <S> void visitOrderBy(List<OrderByElement> elements, S context) {
+        private <S> void inspectOrderBy(List<OrderByElement> elements, S context) {
             if (elements != null) {
-                elements.forEach(element -> visitExpression(element.getExpression(), context));
+                elements.forEach(element -> inspectExpression(element.getExpression(), context));
             }
         }
 
-        private <S> void visitExpression(Expression expression, S context) {
+        private <S> void inspectExpression(Expression expression, S context) {
             if (expression != null) {
                 expression.accept(this, context);
             }

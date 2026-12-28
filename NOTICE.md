@@ -94,6 +94,13 @@ copyright CARLOS Contributors, unless the file or its directory names someone
 else or another licence. [`scripts/REUSE.toml`](scripts/REUSE.toml) records this
 for files that cannot hold a notice of their own.
 
+## SQL parser
+
+CARLOS distributes the unmodified [JSqlParser 5.4](https://github.com/JSQLParser/JSqlParser/tree/jsqlparser-5.4)
+under the [Apache License 2.0](LICENSES/Apache-2.0.txt) option offered by the project.
+The WAR includes the [attribution](src/main/webapp/WEB-INF/licenses/jsqlparser.txt)
+and the licence text in `WEB-INF/licenses/`.
+
 ## Web services
 
 The [CARLOS WAR](docs/soap-wsdl-provider.md) includes

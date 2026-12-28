@@ -362,11 +362,11 @@
   }, {
     "groupId" : "com.github.jsqlparser",
     "artifactId" : "jsqlparser",
-    "version" : "5.3",
+    "version" : "5.4",
     "scope" : "compile",
     "type" : "jar",
     "optional" : false,
-    "integrity" : "sha512:YLJ1qDvLVOE0hRuDwPgQLT4mPEZjZnlObat+LOk5vNLw0dEZOkWdT+c6wYgSvyXpRPw7+iO2YK0XgVcYWESegA=="
+    "integrity" : "sha512:7/DsxDDUcYszyomsVBEtLq9IRF56S5ntDTn7bxJgctHyFqTrJFB1WwHn+v2AQFTjVmcD6xKL/SvvXYyJFJ0MNw=="
   }, {
     "groupId" : "com.github.librepdf",
     "artifactId" : "openpdf",
