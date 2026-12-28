@@ -39,6 +39,8 @@ Run `java scripts/ci/PersistenceOwnership.java` with JDK 25. To propose an owner
 
 ## Storage decisions shared by Ontario and BC
 
+OSCAR 19 imports now copy source NULLs for the six boxed note and admission fields. The independently pinned carlos-ctl (5981350ead63) still requires its original destination-facility rule. Keep the paired source and destination defaults for this importer only, including the adaptive 2019 columns. This preserves the existing import substitution of zero for missing values. It is not evidence of local provenance. Review NULL counts before migration and stop if provenance must be preserved. Change both together with the CLI and a populated routing rehearsal under #7399. Runtime edits preserve existing NULLs for both IDs. Both provincial manifests and the preflight schema versions changed. Finish a running copy with its original release, or start again on a fresh target. Never override the ledger to resume with a different mapping. Keep the CLI and installed manifests together. The report concurrency setting is deployment-owned.
+
 No backfill, DDL, new constraint or baseline change. Intended changed rows from deployment are **zero for every property**. The counts below refer to synthetic examples per property before and after an unrelated save, not estimates of patient data. NULL means SQL NULL. Columns are nullable unless marked required. Physical types and defaults follow the released schema.
 
 | Property or physical column | Type and default | Read, write and owning decision | Evidence |
