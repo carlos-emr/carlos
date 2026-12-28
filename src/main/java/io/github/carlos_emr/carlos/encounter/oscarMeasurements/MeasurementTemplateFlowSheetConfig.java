@@ -533,6 +533,14 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
 
     public enum UploadResult { INVALID, SAVED, REFRESH_PENDING }
 
+    /** Only reuse the validated rules for the exact record and XML that were persisted. */
+    private record ValidatedUpload(Flowsheet row, MeasurementFlowSheet sheet) {
+        boolean matches(Flowsheet stored) {
+            return (row == stored || (row.getId() != null && row.getId().equals(stored.getId())))
+                    && row.getContent().equals(stored.getContent());
+        }
+    }
+
     /** Serialize committed uploads with toggles and other registry changes. */
     public UploadResult saveUpload(String xml) {
         MeasurementFlowSheet sheet = validateFlowsheet(xml);
@@ -549,7 +557,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
         synchronized (loadLock) {
             SpringUtils.getBean(FlowsheetDao.class).persist(upload);
             try {
-                reloadFlowsheets();
+                reloadFlowsheets(new ValidatedUpload(upload, sheet));
                 return UploadResult.SAVED;
             } catch (RuntimeException failure) {
                 // Validation already imported the types and compiled the rules. An unrelated
@@ -593,10 +601,14 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
      * populated trigger indexes, display name mappings, or flowsheet objects during reload.</p>
      */
     public void reloadFlowsheets() {
+        reloadFlowsheets(null);
+    }
+
+    private void reloadFlowsheets(ValidatedUpload upload) {
         synchronized (loadLock) {
             retryAfterNanos = null;
             try {
-                loadFlowsheets();
+                loadFlowsheets(upload);
             } catch (RuntimeException failure) {
                 retryAfterNanos = System.nanoTime();
                 throw failure;
@@ -619,6 +631,10 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
      * @see #parseFlowsheet(InputStream)
      */
     void loadFlowsheets() {
+        loadFlowsheets(null);
+    }
+
+    private void loadFlowsheets(ValidatedUpload upload) {
         synchronized (loadLock) {
             FlowsheetDao flowsheetDao = (FlowsheetDao) SpringUtils.getBean(FlowsheetDao.class);
             FlowSheetUserCreatedDao flowSheetUserCreatedDao = (FlowSheetUserCreatedDao) SpringUtils.getBean(FlowSheetUserCreatedDao.class);
@@ -656,7 +672,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
             retryAfterNanos = null;
             loadFiles(built, flowsheetByName);
             loadCustomFlowsheets(built, flowsheetByName, other);
-            loadDatabaseDefinitions(built, allFlowsheets);
+            loadDatabaseDefinitions(built, allFlowsheets == null ? List.of() : allFlowsheets, upload);
             loadCustomFlowsheets(built, flowsheetByName, clinic.values());
             if (!flowsheetByName.isEmpty()) {
                 resolveSettings(built, flowsheetDao, custom, rows);
@@ -665,21 +681,30 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
         }
     }
 
-    private void loadDatabaseDefinitions(FlowsheetSnapshot built, List<Flowsheet> allFlowsheets) {
-        if (allFlowsheets == null) {
-            return;
-        }
+    private void loadDatabaseDefinitions(FlowsheetSnapshot built, List<Flowsheet> allFlowsheets,
+            ValidatedUpload upload) {
+        boolean activated = upload == null;
         // The newest upload replaces earlier definitions, independently of the DAO's row order.
         var uploads = allFlowsheets.stream().filter(Objects::nonNull).filter(fs -> !fs.isExternal())
                 .sorted(Comparator.comparing(Flowsheet::getId, Comparator.nullsLast(Comparator.naturalOrder())))
                 .toList();
         for (Flowsheet fs : uploads) {
+            if (upload != null && upload.matches(fs)) {
+                // The upload path already imported types and compiled rules before committing.
+                upload.sheet().markUploadedDefinition();
+                registerDefinition(built, upload.sheet(), fs);
+                activated = true;
+                continue;
+            }
             try {
                 loadDatabaseDefinition(built, fs);
             } catch (RuntimeException failure) {
                 handleDefinitionFailure(built, fs.getName(), failure);
                 log.error("Unable to load the uploaded flowsheet record {}", fs.getId(), failure);
             }
+        }
+        if (!activated) {
+            throw new IllegalStateException("Committed flowsheet is unavailable during registry refresh");
         }
     }
 
@@ -766,8 +791,8 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
             if (cause instanceof org.springframework.dao.TransientDataAccessException
                     || cause instanceof org.springframework.dao.RecoverableDataAccessException
                     || cause instanceof org.springframework.dao.DataAccessResourceFailureException
-                    || cause instanceof org.springframework.transaction.CannotCreateTransactionException
-                    || cause instanceof org.springframework.transaction.TransactionTimedOutException
+                    || cause instanceof org.springframework.transaction.TransactionException
+                    || cause instanceof jakarta.persistence.RollbackException
                     || cause instanceof jakarta.persistence.QueryTimeoutException
                     || cause instanceof jakarta.persistence.LockTimeoutException
                     || cause instanceof org.hibernate.exception.JDBCConnectionException

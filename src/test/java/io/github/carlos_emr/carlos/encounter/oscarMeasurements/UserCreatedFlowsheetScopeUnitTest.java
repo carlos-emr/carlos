@@ -553,6 +553,44 @@ class UserCreatedFlowsheetScopeUnitTest extends CarlosUnitTestBase {
         assertThat(configuration.getFlowsheetsFromPrograms(List.of("31"))).containsExactly("U2");
     }
 
+    @Test
+    void shouldActivateTheValidatedReplacement_whenRepeatingImportWouldRollBack() {
+        configuration.loadFlowsheets();
+        var records = new ArrayList<Flowsheet>();
+        when(settings.findAll()).thenReturn(records);
+        doAnswer(call -> records.add(call.getArgument(0))).when(settings).persist(any());
+        importMeasurementTypes.close();
+        var imports = new java.util.concurrent.atomic.AtomicInteger();
+        importMeasurementTypes = mockConstruction(ImportMeasurementTypes.class, (importer, context) ->
+                doAnswer(call -> {
+                    XmlElement root = call.getArgument(0);
+                    if ("Uploaded".equals(root.getAttributeValue("display_name")) && imports.incrementAndGet() > 1) {
+                        throw new org.springframework.transaction.UnexpectedRollbackException("FAKE import rollback");
+                    }
+                    return null;
+                }).when(importer).importMeasurements(any(XmlElement.class)));
+        String xml = "<flowsheet name='builtin' display_name='Uploaded' program_triggers='31'>"
+                + "<item measurement_type='A1C'/></flowsheet>";
+
+        assertThat(configuration.saveUpload(xml)).isEqualTo(MeasurementTemplateFlowSheetConfig.UploadResult.SAVED);
+        assertThat(configuration.getFlowSheet("builtin").getMeasurementList()).containsExactly("A1C");
+        assertThat(configuration.getFlowsheetsFromPrograms(List.of("31"))).containsExactly("builtin");
+        assertThat(imports.get()).isOne();
+        assertThatThrownBy(configuration::reloadFlowsheets)
+                .isInstanceOf(org.springframework.transaction.UnexpectedRollbackException.class);
+        assertThat(configuration.getFlowSheet("builtin").getMeasurementList()).containsExactly("A1C");
+    }
+
+    @Test
+    void shouldReportAPendingRefresh_whenTheReadBackOmitsANewUpload() {
+        configuration.loadFlowsheets();
+        String xml = "<flowsheet name='newSheet'><item measurement_type='WT'/></flowsheet>";
+        when(settings.findAll()).thenReturn(List.of());
+
+        assertThat(configuration.saveUpload(xml)).isEqualTo(MeasurementTemplateFlowSheetConfig.UploadResult.REFRESH_PENDING);
+        assertThat(configuration.getFlowSheet("builtin")).isNotNull();
+    }
+
     private void failOnceFor(String source) {
         String name = switch (source) {
             case "file" -> "builtin";

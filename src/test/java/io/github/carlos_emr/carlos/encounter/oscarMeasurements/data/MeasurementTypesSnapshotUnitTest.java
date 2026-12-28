@@ -134,6 +134,31 @@ class MeasurementTypesSnapshotUnitTest {
     }
 
     @Test
+    void shouldRejectDeletedTypesAndRecheckChangedInstructions_whenABulkRefreshFails() {
+        MeasurementTypes registry = initial();
+        MeasurementTypeDao types = mock(MeasurementTypeDao.class);
+        var rules = mock(ValidationsDao.class);
+        when(rules.findAll()).thenThrow(new org.springframework.dao.QueryTimeoutException("FAKE bulk validation timeout"));
+        try (var spring = beans(types)) {
+            spring.when(() -> SpringUtils.getBean(ValidationsDao.class)).thenReturn(rules);
+            registry.reInit();
+            var handler = new EctMeasurementTypeBeanHandler();
+            assertThat(handler.getEntryType("OLD").type()).isNull();
+            assertThat(handler.getMeasurementType("OLD")).isNull();
+            assertThat(registry.getById("101")).isNotNull();
+
+            var replacement = type(202, "OLD");
+            replacement.setMeasuringInstruction("Updated instruction");
+            when(types.findByType("OLD")).thenReturn(List.of(replacement));
+            assertThat(handler.getMeasurementType("OLD").getMeasuringInstrc()).isEqualTo("Updated instruction");
+            var timeout = new org.springframework.dao.QueryTimeoutException("FAKE single validation timeout");
+            when(rules.find(Integer.valueOf(1))).thenThrow(timeout);
+            assertThat(handler.getEntryType("OLD").unavailable()).isTrue();
+            assertThatThrownBy(() -> handler.getMeasurementType("OLD")).isSameAs(timeout);
+        }
+    }
+
+    @Test
     void shouldResolveANewTypeDuringAnOutage_withoutReplacingTheLastCompleteCatalog() {
         MeasurementTypes registry = initial();
         MeasurementTypeDao types = mock(MeasurementTypeDao.class);
@@ -150,7 +175,8 @@ class MeasurementTypesSnapshotUnitTest {
             registry.reInit();
             assertThat(handler.getMeasurementType("NEW")).isNotNull();
             assertThat(registry.getById("202")).isNull();
-            assertThat(handler.getMeasurementType("OLD")).isSameAs(registry.getById("101"));
+            assertThat(handler.getMeasurementDisplayName("OLD")).isEqualTo("OLD");
+            verify(types, never()).findByType("OLD");
             registry.reInit();
             assertThat(handler.getMeasurementType("NEW")).isSameAs(registry.getById("202"));
             assertThat(handler.getMeasurementType("MISSING")).isNull();

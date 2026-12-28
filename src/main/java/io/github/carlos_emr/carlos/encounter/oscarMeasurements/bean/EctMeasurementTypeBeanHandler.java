@@ -95,11 +95,11 @@ public class EctMeasurementTypeBeanHandler {
         try {
             MeasurementTypes types = MeasurementTypes.getInstance();
             if (!types.shouldUseDirectLookup()) {
-                // Check staleness first so a concurrent recovery cannot turn a miss
-                // from the old catalog into a definitive "unknown type" result.
+                // Only a read-only label may use a stale hit. Entry and export must
+                // recheck even hits because the type or its instruction may have changed.
                 boolean stale = types.isStale();
                 EctMeasurementTypesBean cached = types.getByType(mType);
-                if (cached != null || !stale) {
+                if (!stale || (!includeValidationName && cached != null)) {
                     return cached;
                 }
             }
