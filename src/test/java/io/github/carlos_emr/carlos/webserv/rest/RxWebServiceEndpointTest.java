@@ -487,6 +487,7 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {
+            "",
             "<drugs><drug/><favorite/></drugs>",
             "<drugs><drug/></drugs><other/>",
             "<drugs><drug/>unexpected text</drugs>",
@@ -499,6 +500,16 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
                 .type(MediaType.APPLICATION_XML_VALUE).post(xml)) {
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(responseJson(response).path("code").asText()).isEqualTo("VALIDATION_ERROR");
+        }
+        verifyNoInteractions(mockDrugConverter, mockRxManager);
+    }
+
+    @Test
+    void shouldKeepBusinessValidation_whenXmlContainsAnEmptyList() {
+        try (RestTestResponse response = request().path("/rx/prescribe").query("demographicNo", "100")
+                .type(MediaType.APPLICATION_XML_VALUE).post("<drugs/>")) {
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(responseJson(response).path("success").asBoolean(true)).isFalse();
         }
         verifyNoInteractions(mockDrugConverter, mockRxManager);
     }

@@ -94,27 +94,23 @@ public final class RestDispatchRequestWrapper extends HttpServletRequestWrapper 
      */
     public static RestDispatchRequestWrapper wrap(HttpServletRequest request, Map<String, MediaType> mediaTypes) {
         boolean stripContentType = "GET".equals(request.getMethod());
-        String rawPathInfo = request.getPathInfo();
-        String rawRequestUri = request.getRequestURI();
-        boolean hasExplicitPathInfo = rawPathInfo != null;
-
-        String path = hasExplicitPathInfo ? rawPathInfo : rawRequestUri;
-        String uri = rawRequestUri;
+        String uri = request.getRequestURI();
+        String path = request.getPathInfo();
+        boolean hasExplicitPathInfo = path != null;
+        if (!hasExplicitPathInfo) path = uri;
         String overrideAccept = null;
 
-        // 1. Terminal .json / .xml suffix rewrite (same case-sensitive rule as OAuthScopes).
-        boolean hasMatrix = (uri != null && uri.indexOf(';') >= 0) || (path != null && path.indexOf(';') >= 0);
-        if (path != null && !hasMatrix) {
-            int dot = path.lastIndexOf('.');
-            int lastSlash = path.lastIndexOf('/');
-            if (dot > lastSlash + 1) {
-                String suffix = path.substring(dot + 1);
-                MediaType media = mediaTypes.get(suffix);
+        // Match only literal suffixes in the raw URI. The container has already decoded
+        // pathInfo, where an escaped part of a resource name can look like an extension.
+        if (uri != null && uri.indexOf(';') < 0) {
+            int dot = uri.lastIndexOf('.');
+            if (dot > uri.lastIndexOf('/') + 1) {
+                MediaType media = mediaTypes.get(uri.substring(dot + 1));
                 if (media != null) {
-                    int trimLen = suffix.length() + 1;
-                    path = path.substring(0, dot);
-                    if (uri != null && uri.endsWith("." + suffix)) {
-                        uri = uri.substring(0, uri.length() - trimLen);
+                    String suffix = uri.substring(dot);
+                    uri = uri.substring(0, dot);
+                    if (path.endsWith(suffix)) {
+                        path = path.substring(0, path.length() - suffix.length());
                     }
                     overrideAccept = media.toString();
                 }

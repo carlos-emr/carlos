@@ -2,6 +2,7 @@
 package io.github.carlos_emr.carlos.utility.xml;
 
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.webserv.rest.RestRequestContext;
 import io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.RestErrorDiagnostics;
 import io.github.carlos_emr.carlos.webserv.rest.util.DrugXmlContextResolver;
 import io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException;
@@ -39,19 +40,24 @@ import javax.xml.stream.XMLStreamWriter;
 import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.Logger;
 import org.codehaus.stax2.util.StreamWriterDelegate;
+import org.springframework.core.MethodParameter;
 import org.springframework.core.ResolvableType;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpInputMessage;
 import org.springframework.http.HttpOutputMessage;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.GenericHttpMessageConverter;
+import org.springframework.http.converter.HttpMessageConverter;
+import org.springframework.web.servlet.mvc.method.annotation.RequestBodyAdviceAdapter;
 
 /**
  * Rejects explicit compatibility-value failures while retaining legacy REST XML reader behavior
  * and redacting XML/JAXB parser diagnostics from client error responses.
  */
-public final class CompatibilityJaxbProvider implements GenericHttpMessageConverter<Object> {
+public final class CompatibilityJaxbProvider extends RequestBodyAdviceAdapter
+        implements GenericHttpMessageConverter<Object> {
 
     private static final Logger logger = MiscUtils.getLogger();
     private static final String MALFORMED_XML_JSON =
@@ -178,8 +184,31 @@ public final class CompatibilityJaxbProvider implements GenericHttpMessageConver
     @Override
     public Object read(Type type, Class<?> contextClass, HttpInputMessage inputMessage) throws IOException {
         Class<?> raw = resolveRawClass(type, contextClass);
-        MediaType mediaType = inputMessage.getHeaders().getContentType();
+        // Spring adds the servlet's default encoding to charset-less headers. XML must
+        // instead use its BOM or declaration unless the client actually supplied a charset.
+        var request = RestRequestContext.current();
+        String header = request == null ? null : request.getHeader(HttpHeaders.CONTENT_TYPE);
+        MediaType mediaType = header == null ? inputMessage.getHeaders().getContentType()
+                : MediaType.parseMediaType(header);
         return readStream(raw, type, mediaType, inputMessage.getBody());
+    }
+
+    @Override
+    public boolean supports(MethodParameter parameter, Type targetType,
+                            Class<? extends HttpMessageConverter<?>> converterType) {
+        return converterType == CompatibilityJaxbProvider.class;
+    }
+
+    /** MVC skips the selected converter for empty input, but zero bytes are not an XML document. */
+    @Override
+    public Object handleEmptyBody(Object body, HttpInputMessage message, MethodParameter parameter,
+                                  Type targetType, Class<? extends HttpMessageConverter<?>> converterType) {
+        throw malformedXml();
+    }
+
+    private static String charsetName(MediaType mediaType) {
+        Charset charset = mediaType == null ? null : mediaType.getCharset();
+        return charset == null ? null : charset.name();
     }
 
     public Object readStream(Class<?> type, Type genericType, MediaType mediaType, InputStream stream) {
@@ -188,7 +217,7 @@ public final class CompatibilityJaxbProvider implements GenericHttpMessageConver
             Unmarshaller reader = getJAXBContext(elementType).createUnmarshaller();
             var original = reader.getEventHandler();
             reader.setEventHandler(event -> !isCompatibilityFailure(event.getLinkedException()) && original.handleEvent(event));
-            String charset = mediaType == null ? null : mediaType.getParameter("charset");
+            String charset = charsetName(mediaType);
             var xml = openXml(stream, charset);
             try {
                 while (xml.hasNext() && !xml.isStartElement()) {
@@ -279,7 +308,7 @@ public final class CompatibilityJaxbProvider implements GenericHttpMessageConver
     }
 
     public void writeStream(Object value, Class<?> type, Type genericType, MediaType mediaType, OutputStream stream) {
-        String paramEncoding = mediaType == null ? null : mediaType.getParameter("charset");
+        String paramEncoding = charsetName(mediaType);
         writeStream(value, type, genericType, paramEncoding, stream);
     }
 
@@ -346,6 +375,11 @@ public final class CompatibilityJaxbProvider implements GenericHttpMessageConver
         };
     }
 
+    private static RestBadRequestException malformedXml() {
+        return new RestBadRequestException(ResponseEntity.badRequest()
+                .contentType(MediaType.APPLICATION_JSON).body(MALFORMED_XML_JSON));
+    }
+
     RestHttpException buildXmlFailure(Exception e, boolean read) {
         if (read) {
             RestErrorDiagnostics.log(logger, Level.WARN, e);
@@ -355,10 +389,7 @@ public final class CompatibilityJaxbProvider implements GenericHttpMessageConver
                         .body(PAYLOAD_TOO_LARGE_JSON);
                 return new RestHttpException(response);
             }
-            ResponseEntity<String> response = ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(MALFORMED_XML_JSON);
-            return new RestBadRequestException(response);
+            return malformedXml();
         }
         RestErrorDiagnostics.log(logger, Level.ERROR, e);
         ResponseEntity<String> response = ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)

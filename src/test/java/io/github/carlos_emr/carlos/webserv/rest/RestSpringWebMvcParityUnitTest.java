@@ -332,6 +332,88 @@ class RestSpringWebMvcParityUnitTest {
     }
 
     @Test
+    void shouldReturnUtf8JsonAfterWrite_whenAcceptNamesAnotherCharset() throws Exception {
+        byte[] json = "{\"value\":\"café π\"}".getBytes(StandardCharsets.UTF_8);
+        for (String charset : List.of("ISO-8859-1", "UTF-16", "UTF-16LE", "UTF-8")) {
+            var response = dispatch("POST", "/parity/echo", null,
+                    "application/json;charset=" + charset, MediaType.APPLICATION_JSON_VALUE, json);
+            assertThat(response.getStatus()).as(charset).isEqualTo(200);
+            assertThat(response.getContentAsByteArray()).as(charset).isEqualTo(json);
+            assertThat(MediaType.parseMediaType(response.getContentType()).getCharset())
+                    .as(charset).isIn(null, StandardCharsets.UTF_8);
+        }
+    }
+
+    @Test
+    void shouldRejectUnsupportedMediaOnLiteralRoute_beforeBindingTemplate() throws Exception {
+        for (String verb : List.of("GET", "HEAD")) {
+            assertThat(dispatch(verb, "/parity/name/me.xml", null, null, null, null).getStatus()).isEqualTo(406);
+        }
+        assertThat(dispatch("GET", "/parity/name/me", null, MediaType.APPLICATION_XML_VALUE, null, null)
+                .getStatus()).isEqualTo(406);
+        assertThat(dispatch("GET", "/parity/name/me", null, null, null, null)
+                .getContentAsString()).contains("current");
+    }
+
+    @Test
+    void shouldTryOtherVerbsOnTemplate_butAdvertiseOnlyLiteralMethods() throws Exception {
+        String path = "/parity/name/create";
+        assertThat(dispatch("GET", path, null, MediaType.APPLICATION_JSON_VALUE, null, null)
+                .getContentAsString()).contains("create");
+        for (String verb : List.of("OPTIONS", "DELETE")) {
+            var response = dispatch(verb, path, null, null, null, null);
+            assertThat(response.getStatus()).isEqualTo(verb.equals("OPTIONS") ? 200 : 405);
+            assertThat(response.getHeader(HttpHeaders.ALLOW).split(",")).containsExactlyInAnyOrder("POST", "OPTIONS");
+        }
+    }
+
+    @Test
+    void shouldKeepEncodedExtensionAsData_whenServletPathInfoIsDecoded() throws Exception {
+        var request = new MockHttpServletRequest("GET", "/ws/rs/parity/name/June.%78ml");
+        request.setServletPath("/ws/rs");
+        request.setPathInfo("/parity/name/June.xml");
+        request.addHeader(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE);
+        var response = new MockHttpServletResponse();
+        servlet.service(request, response);
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentType()).isEqualTo(MediaType.APPLICATION_JSON_VALUE);
+        assertThat(response.getContentAsString()).contains("June.xml");
+    }
+
+    @Test
+    void shouldHonorQuotedCharset_whenReadingXml() throws Exception {
+        String quoted = "application/xml; charset=\"UTF-8\"";
+        byte[] xml = "<sampleItem><value>café</value></sampleItem>".getBytes(StandardCharsets.UTF_8);
+        var read = dispatch("POST", "/parity/xml", null, MediaType.APPLICATION_JSON_VALUE, quoted, xml);
+        assertThat(read.getStatus()).isEqualTo(200);
+        assertThat(read.getContentAsString(StandardCharsets.UTF_8)).contains("café");
+    }
+
+    @Test
+    void shouldHonorQuotedCharset_whenWritingXml() throws Exception {
+        var written = dispatch("GET", "/parity/xmlFirst", null, "application/xml; charset=\"UTF-8\"", null, null);
+        assertThat(written.getStatus()).isEqualTo(200);
+        assertThat(written.getContentAsString()).contains("<value>ok</value>");
+    }
+
+    @Test
+    void shouldDetectDeclaredXmlEncoding_whenServletDefaultsToUtf8() throws Exception {
+        // Model ResponseDefaultsFilter without changing the client's Content-Type header.
+        var request = new MockHttpServletRequest("POST", "/ws/rs/parity/xml") {
+            @Override public String getCharacterEncoding() { return StandardCharsets.UTF_8.name(); }
+        };
+        request.setServletPath("/ws/rs");
+        request.setPathInfo("/parity/xml");
+        request.setContentType(MediaType.APPLICATION_XML_VALUE);
+        request.setContent(("<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?>"
+                + "<sampleItem><value>café</value></sampleItem>").getBytes(StandardCharsets.ISO_8859_1));
+        var response = new MockHttpServletResponse();
+        servlet.service(request, response);
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentAsString(StandardCharsets.UTF_8)).contains("café");
+    }
+
+    @Test
     void shouldWriteRawJsonStringWithoutDoubleQuoting_andSupportRestStreamingOutput() throws Exception {
         MockHttpServletResponse raw = dispatch("GET", "/parity/rawJson", null, MediaType.APPLICATION_JSON_VALUE,
                 null, null);
@@ -489,6 +571,26 @@ class RestSpringWebMvcParityUnitTest {
 
         @PostMapping(value = "/echo", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
         public SampleItem echo(@RequestBody SampleItem body) {
+            return body;
+        }
+
+        @GetMapping(value = "/name/me", produces = MediaType.APPLICATION_JSON_VALUE)
+        public SampleItem current() {
+            return new SampleItem("current");
+        }
+
+        @PostMapping(value = "/name/create", produces = MediaType.APPLICATION_JSON_VALUE)
+        public SampleItem create() {
+            return new SampleItem("created");
+        }
+
+        @GetMapping(value = "/name/{name}", produces = {MediaType.APPLICATION_JSON_VALUE, MediaType.APPLICATION_XML_VALUE})
+        public SampleItem named(@PathVariable("name") String name) {
+            return new SampleItem(name);
+        }
+
+        @PostMapping(value = "/xml", consumes = MediaType.APPLICATION_XML_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
+        public SampleItem echoXml(@RequestBody SampleItem body) {
             return body;
         }
 

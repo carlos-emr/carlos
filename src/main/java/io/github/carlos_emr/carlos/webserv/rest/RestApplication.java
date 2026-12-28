@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -44,6 +45,7 @@ import org.springframework.http.converter.StringHttpMessageConverter;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.util.StringUtils;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.accept.ContentNegotiationManager;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.ServletRequestBindingException;
@@ -324,6 +326,7 @@ public record RestApplication(List<?> resources, List<?> providers, List<RestReq
      */
     private static final class RestRequestMappingHandlerMapping extends RequestMappingHandlerMapping {
         private final List<String> resourceBeanNames;
+        private final Map<String, Set<RequestMappingInfo>> literalRoutes = new HashMap<>();
         private final Map<Method, List<MediaType>> declaredProduces = new java.util.concurrent.ConcurrentHashMap<>();
 
         private RestRequestMappingHandlerMapping(List<String> resourceBeanNames) {
@@ -338,6 +341,9 @@ public record RestApplication(List<?> resources, List<?> providers, List<RestReq
             // Spring has resolved the bean type for each registered method, including proxies.
             Map<RequestMappingInfo, HandlerMethod> methods = getHandlerMethods();
             methods.forEach((mapping, handler) -> {
+                for (String path : mapping.getDirectPaths()) {
+                    literalRoutes.computeIfAbsent(path, _ -> new LinkedHashSet<>()).add(mapping);
+                }
                 // Enforce a supplied Content-Type on HEAD and bodyless writes as well.
                 mapping.getConsumesCondition().setBodyRequired(true);
                 List<MediaType> declared = declaredProducesFor(handler.getMethod(), handler.getBeanType());
@@ -350,7 +356,7 @@ public record RestApplication(List<?> resources, List<?> providers, List<RestReq
 
         @Override
         protected HandlerMethod lookupHandlerMethod(String lookupPath, HttpServletRequest request) throws Exception {
-            HandlerMethod handlerMethod = super.lookupHandlerMethod(lookupPath, request);
+            HandlerMethod handlerMethod = lookupRoute(lookupPath, request);
             if (handlerMethod != null) {
                 List<MediaType> declared = declaredProduces.get(handlerMethod.getMethod());
                 // Spring skips negotiation for mappings without a produces condition.
@@ -378,6 +384,25 @@ public record RestApplication(List<?> resources, List<?> providers, List<RestReq
                 }
             }
             return handlerMethod;
+        }
+
+        // Jersey tries templates for another verb, but a literal handler's media mismatch
+        // is final. For example, /provider/me.xml must not look up a provider named "me".
+        private HandlerMethod lookupRoute(String path, HttpServletRequest request) throws Exception {
+            Set<RequestMappingInfo> literal = literalRoutes.get(path);
+            if (literal != null && literal.stream().noneMatch(info -> getMatchingMapping(info, request) != null)) {
+                try {
+                    // Also limits OPTIONS and the 405 Allow header to the literal resource.
+                    return handleNoMatch(literal, path, request);
+                } catch (HttpRequestMethodNotSupportedException literalMismatch) {
+                    try {
+                        return super.lookupHandlerMethod(path, request);
+                    } catch (HttpRequestMethodNotSupportedException noTemplate) {
+                        throw literalMismatch;
+                    }
+                }
+            }
+            return super.lookupHandlerMethod(path, request);
         }
 
         @Override

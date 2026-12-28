@@ -28,6 +28,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -473,6 +474,12 @@ public final class RestHandlerExceptionResolver implements HandlerExceptionResol
     private static Map<String, String> normalizedParameters(MediaType range, boolean options) {
         Map<String, String> parameters = new TreeMap<>();
         range.getParameters().forEach((name, value) -> parameters.put(name.toLowerCase(Locale.ROOT), value));
+        // JSON on the wire is UTF-8 (RFC 8259). A legacy Accept charset must not
+        // select another encoding or make Jackson reject a response after a write commits.
+        if (!options && MediaType.APPLICATION_JSON.equalsTypeAndSubtype(range)
+                && !StandardCharsets.UTF_8.equals(range.getCharset())) {
+            parameters.remove("charset");
+        }
         String quality = parameters.get("q");
         if (quality != null) {
             if (quality.length() >= 2 && quality.startsWith("\"") && quality.endsWith("\"")) {
