@@ -41,11 +41,12 @@ class BoundedXmlStreamReaderUnitTest {
         return new BoundedXmlStreamReader(factory.createXMLStreamReader(input), SMALL, input);
     }
 
-    private static void read(String xml) throws XMLStreamException {
+    private static int read(String xml) throws XMLStreamException {
         try (var reader = reader(xml, 512)) {
             while (reader.hasNext()) {
                 reader.next();
             }
+            return reader.getEventType();
         }
     }
 
@@ -59,7 +60,7 @@ class BoundedXmlStreamReaderUnitTest {
             "<a>123</a>", "<a>1234<b>1234</b>1234<c/>1234</a>"
     })
     void shouldAcceptEachEventCount_belowAndAtItsLimit(String xml) throws Exception {
-        read(xml);
+        assertThat(read(xml)).isEqualTo(XMLStreamConstants.END_DOCUMENT);
     }
 
     @ParameterizedTest

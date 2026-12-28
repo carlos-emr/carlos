@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import net.sf.jasperreports.engine.JRField;
 import net.sf.jasperreports.engine.JasperCompileManager;
 import net.sf.jasperreports.engine.JasperExportManager;
 import net.sf.jasperreports.engine.xml.JRXmlLoader;
@@ -50,9 +51,9 @@ class JasperReportTemplatesIntegrationTest {
                     JRXmlWriter.writeReport(design, output, StandardCharsets.UTF_8.name());
                     var reloaded = JRXmlLoader.load(new ByteArrayInputStream(output.toByteArray()));
                     assertThat(reloaded.getName()).isEqualTo(design.getName());
-                    assertThat(reloaded.getFields()).extracting(field -> field.getName())
+                    assertThat(reloaded.getFields()).extracting(JRField::getName)
                             .containsExactlyElementsOf(java.util.Arrays.stream(design.getFields())
-                                    .map(field -> field.getName()).toList());
+                                    .map(JRField::getName).toList());
                 }
             })).toList();
         }

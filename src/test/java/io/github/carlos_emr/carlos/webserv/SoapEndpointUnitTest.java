@@ -178,7 +178,8 @@ class SoapEndpointUnitTest {
         }
         assertThatThrownBy(() -> new SoapEndpoint("SystemInfoService", LoginWs.class, mock(LoginWs.class), null))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Missing SOAP implementation");
-        assertThatThrownBy(() -> new SoapEndpoint("SystemInfoService", Overloaded.class, new Overloaded(), null))
+        var overloaded = new Overloaded();
+        assertThatThrownBy(() -> new SoapEndpoint("SystemInfoService", Overloaded.class, overloaded, null))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Ambiguous SOAP operation");
     }
 
@@ -555,11 +556,11 @@ class SoapEndpointUnitTest {
         when(policy.hasPrivilegeOrThrow(caller, "_prevention", "r", "123")).thenReturn(true);
         when(policy.hasPrivilege(caller, "_prevention", "r", "123")).thenReturn(true);
         when(policy.isAllowedAccessToPatientRecord(caller, 123)).thenReturn(true);
-        var record = new Prevention();
-        ReflectionTestUtils.setField(record, "id", 41);
-        record.setDemographicId(123);
-        when(preventions.getPrevention(caller, 41)).thenReturn(record);
-        when(preventions.getByDemographicIdUpdatedAfterDate(eq(caller), eq(123), any())).thenReturn(List.of(record));
+        var prevention = new Prevention();
+        ReflectionTestUtils.setField(prevention, "id", 41);
+        prevention.setDemographicId(123);
+        when(preventions.getPrevention(caller, 41)).thenReturn(prevention);
+        when(preventions.getByDemographicIdUpdatedAfterDate(eq(caller), eq(123), any())).thenReturn(List.of(prevention));
         String reason = "Unsupported prevention partial-date format requires review";
         assertFault(PreventionWs.class, service, "<ws:getPrevention><arg0>41</arg0></ws:getPrevention>", "Server", reason);
         assertFault(PreventionWs.class, service, """
@@ -580,12 +581,12 @@ class SoapEndpointUnitTest {
         var policy = grant(service, "_prevention", "r");
         when(policy.hasPrivilegeOrThrow(caller, "_prevention", "r", "123")).thenReturn(true);
         when(policy.isAllowedAccessToPatientRecord(caller, 123)).thenReturn(true);
-        var record = new Prevention();
-        record.setDemographicId(123);
+        var prevention = new Prevention();
+        prevention.setDemographicId(123);
         var source = new PreventionExt();
         source.setKeyval("cdsDatePrecision");
-        record.addPreventionExt(source);
-        when(preventions.getPrevention(caller, 41)).thenReturn(record);
+        prevention.addPreventionExt(source);
+        when(preventions.getPrevention(caller, 41)).thenReturn(prevention);
         assertFault(PreventionWs.class, service, "<ws:getPrevention><arg0>41</arg0></ws:getPrevention>",
                 "Server", "Prevention history contains a partial or unknown date; use a precision-aware representation");
     }

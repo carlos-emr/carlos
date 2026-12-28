@@ -30,8 +30,9 @@ class BoundedXmlInputFactoryUnitTest {
 
     @Test
     void shouldPreserveAllSevenMaxima_inProduction() {
-        assertThat(XmlLimits.DEFAULT).isEqualTo(new XmlLimits(100, 10_000, 50_000, 500, 65_536,
-                67_108_864, 67_108_864));
+        var expected = new XmlLimits(100, 10_000, 50_000, 500, 65_536, 67_108_864, 67_108_864);
+        var actual = XmlLimits.DEFAULT;
+        assertThat(actual).isEqualTo(expected);
     }
 
     @Test
@@ -124,13 +125,12 @@ class BoundedXmlInputFactoryUnitTest {
     }
 
     @Test
-    void shouldDenyDoctypesBeforeTheRoot_whenReadingAnExternalSubset() {
+    void shouldDenyDoctypesBeforeTheRoot_whenReadingAnExternalSubset() throws XMLStreamException {
         String xml = "<!DOCTYPE r SYSTEM 'urn:example:unused'><r/>";
-        assertThatThrownBy(() -> {
-            try (var reader = BoundedXmlInputFactory.createReader(new StringReader(xml))) {
-                reader.nextTag();
-            }
-        }).isExactlyInstanceOf(XMLStreamException.class).hasMessageContaining("JAXP00010008");
+        try (var reader = BoundedXmlInputFactory.createReader(new StringReader(xml))) {
+            assertThatThrownBy(reader::nextTag).isExactlyInstanceOf(XMLStreamException.class)
+                    .hasMessageContaining("JAXP00010008");
+        }
     }
 
     @Test
@@ -144,12 +144,14 @@ class BoundedXmlInputFactoryUnitTest {
                 private boolean closed;
                 @Override public void close() { closed = true; }
             };
-            assertThatThrownBy(() -> {
-                try (var reader = BoundedXmlInputFactory.createReader(input, null)) {
-                    while (reader.hasNext()) reader.next();
-                }
-            }).isExactlyInstanceOf(XMLStreamException.class);
+            assertThatThrownBy(() -> readDocument(input)).isExactlyInstanceOf(XMLStreamException.class);
             assertThat(input.closed).isTrue();
+        }
+    }
+
+    private static void readDocument(ByteArrayInputStream input) throws XMLStreamException {
+        try (var reader = BoundedXmlInputFactory.createReader(input, null)) {
+            while (reader.hasNext()) reader.next();
         }
     }
 

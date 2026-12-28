@@ -137,7 +137,8 @@ final class SoapProfileChecks {
         SoapRequestContext.bind(new SoapRequestContext(invalid, response)).run(() -> {
             assertThatThrownBy(DocumentListProfile::current).isInstanceOf(SOAPFaultException.class)
                     .hasMessage("Unsupported document list profile");
-            assertThatThrownBy(() -> ScheduleSyncHeaders.select(null, "getAppointmentsUpdatedAfterDate", new Date(0), 1))
+            var since = new Date(0);
+            assertThatThrownBy(() -> ScheduleSyncHeaders.select(null, "getAppointmentsUpdatedAfterDate", since, 1))
                     .isInstanceOf(SOAPFaultException.class).hasMessage("Schedule cursor requires the timestamp-id sync profile");
         });
     }
