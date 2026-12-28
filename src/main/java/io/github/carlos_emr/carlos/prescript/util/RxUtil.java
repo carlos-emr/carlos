@@ -724,8 +724,11 @@ public class RxUtil {
         if (directions.calendarDependent()) {
             // A named weekday cannot be reduced to an average daily rate. Only compare
             // whole, verified cycles of the saved schedule with the written course.
-            String weeks = wholeDurationUnits(quantity, parsed, rx, "W", directions);
-            return weeks != null && new BigDecimal(weeks).multiply(BigDecimal.valueOf(7L * (1L + rx.getRepeat())))
+            // A refill may split a week. Check the combined supply against the complete pattern.
+            BigDecimal total = parsed.amount().multiply(BigDecimal.valueOf(1L + rx.getRepeat()));
+            DispenseQuantity allFills = new DispenseQuantity(total.toPlainString(), null, total);
+            String weeks = wholeDurationUnits(allFills.text(), allFills, rx, "W", directions);
+            return weeks != null && new BigDecimal(weeks).multiply(BigDecimal.valueOf(7))
                     .compareTo(courseDays(rx)) == 0;
         }
         String coveredDays = wholeDurationUnits(quantity, parsed, rx, "D", directions);

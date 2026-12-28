@@ -14,6 +14,7 @@ import java.util.ResourceBundle;
 
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
+import io.github.carlos_emr.carlos.prescript.pageUtil.StagedSigCalculator;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -70,6 +71,27 @@ class RxUtilQuantityTextUnitTest {
     })
     void shouldMatchTheCompleteAmount_whenReadingADispensingFooter(String written, String recorded, boolean matches) {
         assertThat(RxUtil.matchesDispensingQuantity(written, recorded, false)).isEqualTo(matches);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "Monday and Thursday x 13 weeks       | 1  | 2026-04-02",
+        "Monday Wednesday Friday x 52 weeks   | 11 | 2026-12-31"
+    })
+    void shouldCompareAllFillsTogether_whenOneFillEndsPartwayThroughAWeek(
+            String schedule, int repeats, String expectedEnd) {
+        var rx = new RxPrescriptionData.Prescription(0, "999998", 1001);
+        rx.setRxDate(java.sql.Date.valueOf("2026-01-01"));
+        rx.setBrandName("Synthetic X");
+        rx.setDrugForm("TABLET");
+        StagedSigCalculator.applyStagedInstructions(rx, "Take 1 tablet " + schedule);
+        StagedSigCalculator.applyQuantityEdit(rx, "13");
+        rx.setRepeat(repeats);
+        assertThat(RxUtil.coversAllFills(rx)).isTrue();
+        rx.calcEndDate();
+        assertThat(rx.getEndDate()).isEqualTo(java.sql.Date.valueOf(expectedEnd));
+        rx.setQuantity("12");
+        assertThat(RxUtil.coversAllFills(rx)).isFalse();
     }
 
     @Test
