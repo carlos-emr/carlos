@@ -74,7 +74,7 @@ unprivileged account behind an nginx/ModSecurity front door.
   `carlos-ctl demo-data` load (see `docs/install-deb.md`), built from
   `.devcontainer/db/scripts/development.sql`.
 - eForm bundles and their assets (`ndss.zip`/`ndss.sql`, `rbr2014.zip`,
-  `RourkeEform*.sql`, `Document/`, `OPR-2017*.png`, `4422-84v9-1.png`,
+  `RourkeEform.sql`, `Document/`, `OPR-2017*.png`, `4422-84v9-1.png`,
   `labDecisionSupport.js`, `editControl2.js`). Installing the Rourke Baby
   Record from these is described in `docs/eform-oscar19-compatibility.md`.
 - Excelleris lab downloads. `ExcellerisDownload.sh` hands files to a Mule /
