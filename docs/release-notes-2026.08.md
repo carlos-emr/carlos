@@ -9,6 +9,12 @@
 - In Inbox Hub, hospital-report searches by patient name include ordinary clinic patients without a shelter admission, and date searches include the entire last selected day. Printing preserves all TIFF pages and reports a failure if a requested attachment cannot be included. The original attachment remains available to download. Ontario MCEDT refreshes a resource list after one submit or delete and waits for the matching Ministry confirmation before treating a claim file as sent.
 - The OSCAR 19 importer preserves ambiguous vaccine names and longer billing and lab fields. It records the original values when it translates equivalent vaccine names. On migrations with affected consent rows, review the private consent report before accepting the decision. Review held administrative role assignments before granting clinic access. These migration changes require carlos-ctl 1.5.0. The prescribing change requires DrugRef 1.0.2.
 
+## Before upgrading integrations
+
+Review the [production integration settings](production-integration-overrides.md#before-upgrading-to-202608)
+for changes to DrugRef, MCEDT and HCV configuration, SOAP request limits and SMART client
+registration. Reload any [ONE ID login pages](oneid-identity-profile.md) left open during the upgrade.
+
 ## XML processing
 
 The JDK now supplies the JAXP transformer. CARLOS no longer bundles Saxon-HE.
@@ -25,8 +31,8 @@ no longer push a reply over the limit by expanding Unicode characters.
 
 When a compact XML string still contains malformed UTF-16 after legacy
 conversion, CARLOS now applies the usual escaping to markup characters,
-control characters and U+2028 following an unpaired surrogate. NUL follows
-the existing literal-output rule. Both versions reject remaining unpaired
+control characters and U+2028 following an unpaired surrogate. CARLOS drops
+NUL and continues escaping the text that follows it. Both versions reject remaining unpaired
 surrogates when writing UTF-8. Recoverable form archive values still produce
 the legacy bytes. The [compatibility notes](dom-serialization.md#legacy-input)
 give examples. Well-formed text is unaffected.
