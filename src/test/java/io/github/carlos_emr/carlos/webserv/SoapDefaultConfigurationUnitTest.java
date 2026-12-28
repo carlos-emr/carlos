@@ -16,7 +16,7 @@ import org.springframework.beans.factory.xml.XmlBeanDefinitionReader;
 class SoapDefaultConfigurationUnitTest {
 
     @Test
-    void shouldKeepMetroTestOracleWithoutPayloadLogging() {
+    void shouldKeepMetroTestOracle_withoutPayloadLogging() {
         assertThat(jakarta.xml.ws.spi.Provider.provider().getClass().getName()).isEqualTo("com.sun.xml.ws.spi.ProviderImpl");
         assertThat(getClass().getResource("/cxf.xml")).isNull();
         assertThat(getClass().getResource("/org/glassfish/ha/store/api/BackingStoreException.class")).isNull();

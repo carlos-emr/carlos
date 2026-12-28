@@ -166,7 +166,7 @@ class SoapInboundHardeningIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"text/xml", "text/xml; charset=UTF-8"})
-    void shouldReadAnXmlDeclarationAfterAUtf8ByteOrderMark(String contentType) throws Exception {
+    void shouldReadAnXmlDeclaration_afterAUtf8ByteOrderMark(String contentType) throws Exception {
         String xml = "\uFEFF<?xml version=\"1.0\" encoding=\"UTF-8\"?>" + soapEnvelope("utf8");
         var response = post(contentType, null, xml.getBytes(StandardCharsets.UTF_8));
         assertThat(response.statusCode()).isEqualTo(200);
@@ -176,7 +176,7 @@ class SoapInboundHardeningIntegrationTest {
     @ParameterizedTest
     @ValueSource(strings = {"UTF-16", "UTF-16LE", "UTF-16BE", "UTF_16LE", "UTF_16BE",
             "UnicodeLittleUnmarked", "UnicodeBigUnmarked"})
-    void shouldPreserveByteOrderWhenReadingLegacyUtf16Requests(String charset) throws Exception {
+    void shouldPreserveByteOrder_whenReadingLegacyUtf16Requests(String charset) throws Exception {
         // The generic UTF-16 encoder writes its own BOM. Legacy senders also include one
         // when the HTTP header explicitly names the byte order.
         Charset encoding = Charset.forName(charset);
@@ -248,7 +248,7 @@ class SoapInboundHardeningIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void shouldPreserveOutboundMtomSettingsWhileTheInboundGuardRejectsMultipart(
+    void shouldPreserveOutboundMtomSettings_whenTheInboundGuardRejectsMultipart(
             boolean mtom, @org.junit.jupiter.api.io.TempDir Path directory) throws Exception {
         var formats = EbsHttpsTestFixture.uploadFormats(directory, mtom,
                 () -> assertThat(post("multipart/related", null, new byte[1]).statusCode()).isEqualTo(415));

@@ -7,6 +7,8 @@ package io.github.carlos_emr.carlos.webserv;
 import io.github.carlos_emr.carlos.commn.dao.AbstractDao;
 import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService;
+import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.AllergyManagerImpl;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -22,12 +24,17 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
+import java.util.List;
+import java.util.Set;
 import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -35,19 +42,20 @@ import static org.mockito.Mockito.when;
 @Tag("unit")
 class SoapFeedFaultUnitTest {
     private final AllergyDao dao = mock(AllergyDao.class);
+    private final CdsLegacyProjectionService projections = mock(CdsLegacyProjectionService.class);
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
             "-1 | Max results cannot be negative",
             "5001 | Requested too large of a result list size : 5001"
     })
-    void shouldExplainInvalidFeedLimits(int limit, String reason) throws Exception {
+    void shouldExplainInvalidFeedLimits_whenTheLimitIsOutsideBounds(int limit, String reason) throws Exception {
         assertFault(limit, reason);
         verifyNoInteractions(dao);
     }
 
     @Test
-    void shouldExplainWhyTheFirstTimestampCannotFitOnAPage() throws Exception {
+    void shouldExplainPageOverflow_whenTheFirstTimestampGroupExceedsTheMaximum() throws Exception {
         int maximum = AbstractDao.MAX_LIST_RETURN_SIZE;
         var rows = IntStream.rangeClosed(1, maximum + 1).mapToObj(id -> {
             var allergy = new Allergy();
@@ -65,15 +73,34 @@ class SoapFeedFaultUnitTest {
     }
 
     @Test
-    void shouldKeepUnrelatedPagingFailuresPrivate() throws Exception {
+    void shouldKeepPagingFailuresPrivate_whenTheDaoThrowsUnrelatedExceptions() throws Exception {
         when(dao.findByUpdateDateAndId(any(), anyInt(), anyInt()))
                 .thenThrow(new IllegalArgumentException("private query detail"))
                 .thenThrow(new IllegalStateException("private database detail"));
         assertFault(1, "SOAP service failed");
         assertFault(1, "SOAP service failed");
+        verify(dao, times(2)).findByUpdateDateAndId(any(), anyInt(), anyInt());
+        verifyNoInteractions(projections);
     }
 
-    private void assertFault(int limit, String reason) throws Exception {
+    @Test
+    void shouldReturnAnEmptyPage_whenTheDaoFindsNoAllergies() throws Exception {
+        when(dao.findByUpdateDateAndId(any(), anyInt(), anyInt())).thenReturn(List.of());
+
+        var response = requestPage(1);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        var body = MessageFactory.newInstance().createMessage(null,
+                new ByteArrayInputStream(response.getContentAsByteArray())).getSOAPBody();
+        assertThat(body.hasFault()).isFalse();
+        var result = body.extractContentAsDocument().getDocumentElement();
+        assertThat(result.getLocalName()).isEqualTo("getAllergiesUpdatedAfterDateResponse");
+        assertThat(result.getElementsByTagNameNS("*", "return").getLength()).isZero();
+        verify(dao).findByUpdateDateAndId(any(), anyInt(), anyInt());
+        verify(projections).requireSoapFeedSupported(Set.of("AllergiesAndAdverseReactions"));
+    }
+
+    private MockHttpServletResponse requestPage(int limit) throws Exception {
         var caller = new LoggedInInfo();
         var policy = mock(SecurityInfoManager.class);
         when(policy.hasPrivilege(caller, "_allergy", "r", null)).thenReturn(true);
@@ -82,6 +109,7 @@ class SoapFeedFaultUnitTest {
         var manager = new AllergyManagerImpl();
         ReflectionTestUtils.setField(manager, "allergyDao", dao);
         var service = new AllergyWs();
+        service.setCdsLegacyProjectionService(projections);
         ReflectionTestUtils.setField(service, "allergyManager", manager);
         ReflectionTestUtils.setField(service, "securityInfoManager", policy);
         var endpoint = new SoapEndpoint("AllergyService", AllergyWs.class, service, null);
@@ -95,10 +123,18 @@ class SoapFeedFaultUnitTest {
                   </ws:getAllergiesUpdatedAfterDate></s:Body>
                 </s:Envelope>""".formatted(limit).getBytes(StandardCharsets.UTF_8));
         var response = new MockHttpServletResponse();
-        SoapRequestContext.bind(new SoapRequestContext(request, response)).call(() -> {
-            endpoint.handleRequest(request, response);
-            return null;
-        });
+        // A successful manager call writes an audit record. This fixture has no database.
+        try (var audit = mockStatic(LogAction.class)) {
+            SoapRequestContext.bind(new SoapRequestContext(request, response)).call(() -> {
+                endpoint.handleRequest(request, response);
+                return null;
+            });
+        }
+        return response;
+    }
+
+    private void assertFault(int limit, String reason) throws Exception {
+        var response = requestPage(limit);
         assertThat(response.getStatus()).isEqualTo(500);
         var reply = MessageFactory.newInstance().createMessage(null,
                 new ByteArrayInputStream(response.getContentAsByteArray()));

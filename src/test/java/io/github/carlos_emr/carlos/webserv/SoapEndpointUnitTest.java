@@ -60,7 +60,19 @@ class SoapEndpointUnitTest {
     @Test
     void shouldFailStartup_whenAPublishedOperationIsMissingOrAmbiguous() {
         class Overloaded {
+            /**
+             * Matches the operation declared in the SystemInfo WSDL.
+             *
+             * @return String the fixed liveness response
+             */
             public String isAlive() { return "alive"; }
+
+            /**
+             * Makes the operation name ambiguous during endpoint registration.
+             *
+             * @param value String the input to echo
+             * @return String the unchanged input
+             */
             public String isAlive(String value) { return value; }
         }
         assertThatThrownBy(() -> new SoapEndpoint("SystemInfoService", LoginWs.class, mock(LoginWs.class), null))
@@ -72,7 +84,7 @@ class SoapEndpointUnitTest {
     @ParameterizedTest
     @NullSource
     @ValueSource(strings = {"wsdl=other", "xsd=1", "something=wsdl"})
-    void shouldPublishOnlyTheRequestedContract(String query) throws Exception {
+    void shouldReturnNotFound_whenTheQueryDoesNotRequestTheWsdl(String query) throws Exception {
         var login = mock(LoginWs.class);
         var endpoint = new SoapEndpoint("LoginService", LoginWs.class, login, null);
         var request = new MockHttpServletRequest("GET", "/ws/LoginService");
@@ -86,10 +98,15 @@ class SoapEndpointUnitTest {
 
     @ParameterizedTest
     @CsvSource({", 200", "text/xml, 200", "'', 415", "text/plain, 415", "application/soap+xml, 415"})
-    void shouldDefaultToSoap11OnlyWhenContentTypeIsAbsent(String contentType, int status) throws Exception {
+    void shouldDefaultToSoap11_onlyWhenContentTypeIsAbsent(String contentType, int status) throws Exception {
         var endpoint = new SoapEndpoint("SystemInfoService", SystemInfoWs.class, new SystemInfoWs(), null);
         var request = new MockHttpServletRequest("POST", "/ws/SystemInfoService") {
-            // Spring's addHeader discards an empty Content-Type. Keep it distinct from an absent header.
+            /**
+             * Preserves an empty Content-Type value that Spring's addHeader would discard.
+             *
+             * @param name String the case-insensitive header name
+             * @return String the supplied Content-Type or the original value for other headers, null if absent
+             */
             @Override public String getHeader(String name) {
                 return "Content-Type".equalsIgnoreCase(name) ? contentType : super.getHeader(name);
             }
@@ -128,6 +145,11 @@ class SoapEndpointUnitTest {
         var service = mock(SystemInfoWs.class);
         var endpoint = new SoapEndpoint("SystemInfoService", SystemInfoWs.class, service, null);
         var request = new MockHttpServletRequest("POST", "/ws/SystemInfoService") {
+            /**
+             * Exposes the unsupported charset without asking the mock request to resolve it.
+             *
+             * @return String the charset name supplied by the test
+             */
             @Override public String getCharacterEncoding() { return charset; }
         };
         request.addHeader("Content-Type", "text/xml; charset=" + charset);
@@ -178,8 +200,18 @@ class SoapEndpointUnitTest {
         var response = new MockHttpServletResponse() {
             private boolean failFlush = true;
 
+            /**
+             * Wraps the response stream to simulate a failure after writing a SOAP reply.
+             *
+             * @return ServletOutputStream the stream that fails on the response's first flush
+             */
             @Override public ServletOutputStream getOutputStream() {
                 return new DelegatingServletOutputStream(super.getOutputStream()) {
+                    /**
+                     * Fails once so that any subsequent fault envelope would still reach the response.
+                     *
+                     * @throws IOException on the first flush or if the underlying stream fails
+                     */
                     @Override public void flush() throws IOException {
                         if (failFlush) {
                             failFlush = false;
@@ -206,7 +238,7 @@ class SoapEndpointUnitTest {
             "<s:Body>text<ws:login/></s:Body>",
             "<s:Body><ws:login/><![CDATA[unexpected]]></s:Body>"
     })
-    void shouldRejectInvalidEnvelopeContentBeforeDispatch(String content) throws Exception {
+    void shouldRejectInvalidEnvelopeContent_beforeDispatch(String content) throws Exception {
         var login = mock(LoginWs.class);
         var endpoint = new SoapEndpoint("LoginService", LoginWs.class, login, null);
         var request = new MockHttpServletRequest("POST", "/ws/LoginService");
@@ -227,7 +259,7 @@ class SoapEndpointUnitTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"", "<ws:login/><ws:login2/>", "<ws:login/><ws:login/>"})
-    void shouldRequireExactlyOneOperationBeforeInvokingTheService(String payload) throws Exception {
+    void shouldRequireExactlyOneOperation_beforeInvokingTheService(String payload) throws Exception {
         var login = mock(LoginWs.class);
         assertFault(LoginWs.class, login, payload, "Client", "Expected one SOAP operation");
         verifyNoInteractions(login);
@@ -238,14 +270,14 @@ class SoapEndpointUnitTest {
             "<ws:addAppointment/> | Appointment is required",
             "<ws:updateAppointment/> | Appointment ID is required"
     })
-    void shouldReportMissingAppointmentInputs(String payload, String message) throws Exception {
+    void shouldReportMissingAppointmentInputs_forAddAndUpdate(String payload, String message) throws Exception {
         var service = new ScheduleWs();
         grant(service, "_appointment", "w");
         assertFault(ScheduleWs.class, service, payload, "Server", message);
     }
 
     @Test
-    void shouldTellTheCallerToReloadAStaleAppointment() throws Exception {
+    void shouldTellTheCallerToReload_whenTheAppointmentIsStale() throws Exception {
         var service = new ScheduleWs();
         grant(service, "_appointment", "w");
         var schedule = mock(ScheduleManager.class);
@@ -391,7 +423,7 @@ class SoapEndpointUnitTest {
     }
 
     @Test
-    void shouldKeepTheReasonsForRefusedDemographicQueries() throws Exception {
+    void shouldKeepTheReasons_forRefusedDemographicQueries() throws Exception {
         var service = new DemographicWs();
         grant(service, "_demographic", "r");
         var consents = mock(PatientConsentManager.class);
@@ -440,7 +472,7 @@ class SoapEndpointUnitTest {
     }
 
     @Test
-    void shouldExplainWhenAnImportedPreventionCannotBeRepresentedAsADate() throws Exception {
+    void shouldExplainTheFault_whenAnImportedPreventionHasAnImpreciseDate() throws Exception {
         var preventions = mock(PreventionManager.class);
         var service = new PreventionWs(preventions, new PreventionDateService(mock(PartialDateDao.class)),
                 mock(CdsLegacyProjectionService.class));

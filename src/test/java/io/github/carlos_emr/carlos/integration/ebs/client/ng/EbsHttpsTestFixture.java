@@ -496,7 +496,17 @@ public final class EbsHttpsTestFixture implements AutoCloseable {
         return config;
     }
 
-    /** Observe the same signed client's wire format on both sides of an inbound SOAP request. */
+    /**
+     * Observes two signed uploads from the same client, one before and one after an inbound SOAP call.
+     *
+     * @param directory {@link Path} to an existing, writable test directory for the synthetic keystore
+     *                  and client properties
+     * @param mtom {@code boolean} enabling MTOM on the client for both uploads
+     * @param inbound {@code Callable<?>} invoked once between uploads, with its result ignored
+     * @return {@code List<Boolean>} with the multipart flags in request order, first before the
+     *         callback and then after it. Each flag is true for a multipart upload.
+     * @throws Exception if fixture setup, either upload, the callback or cleanup fails
+     */
     public static List<Boolean> uploadFormats(Path directory, boolean mtom,
                                                java.util.concurrent.Callable<?> inbound) throws Exception {
         var keys = createKeys(directory);

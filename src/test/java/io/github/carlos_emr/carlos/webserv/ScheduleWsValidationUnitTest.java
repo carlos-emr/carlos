@@ -62,7 +62,7 @@ class ScheduleWsValidationUnitTest {
     }
 
     @Test
-    void shouldRejectAnEditWithNoIdBeforeCallingTheManager() {
+    void shouldRejectAnEditBeforeCallingTheManager_whenIdIsMissing() {
         var fault = assertThrows(SOAPFaultException.class, () -> service.updateAppointment(new AppointmentTransfer()));
         assertFault(fault, "Server", "Appointment ID is required");
         verifyNoInteractions(schedule);
@@ -70,7 +70,7 @@ class ScheduleWsValidationUnitTest {
 
     @ParameterizedTest
     @CsvSource({"MISSING_VERSION, Appointment editVersion is required", "NOT_FOUND, Appointment not found"})
-    void shouldReturnOnlyTheFixedEditRefusalMessage(Reason reason, String message) {
+    void shouldReturnOnlyTheFixedMessage_whenTheManagerRefusesAnEdit(Reason reason, String message) {
         var edit = new AppointmentTransfer();
         edit.setId(42);
         when(schedule.updateAppointment(eq(caller), eq(42), isNull(), eq(AppointmentUpdateAction.UPDATE), any()))
@@ -80,7 +80,7 @@ class ScheduleWsValidationUnitTest {
     }
 
     @Test
-    void shouldHideTheManagerReasonWhenAnEditIsForbidden() {
+    void shouldHideTheManagerReason_whenAnEditIsForbidden() {
         var edit = new AppointmentTransfer();
         edit.setId(42);
         when(schedule.updateAppointment(eq(caller), eq(42), isNull(), eq(AppointmentUpdateAction.UPDATE), any()))
@@ -91,7 +91,7 @@ class ScheduleWsValidationUnitTest {
     }
 
     @Test
-    void shouldReturnTheAssignedIdForAPatientBooking() {
+    void shouldReturnTheAssignedId_forAPatientBooking() {
         var security = new Security();
         caller.setLoggedInSecurity(security);
         when(policy.hasPrivilege(caller, "_appointment", "w", "71")).thenReturn(true);
@@ -111,7 +111,7 @@ class ScheduleWsValidationUnitTest {
     }
 
     @Test
-    void shouldStopBeforeBookingWhenChartAccessIsDenied() {
+    void shouldStopBeforeBooking_whenChartAccessIsDenied() {
         when(policy.hasPrivilege(caller, "_appointment", "w", "71")).thenReturn(true);
         var booking = new AppointmentTransfer();
         booking.setDemographicNo(71);
@@ -124,7 +124,7 @@ class ScheduleWsValidationUnitTest {
     @ParameterizedTest
     @NullSource
     @ValueSource(ints = {0, -1})
-    void shouldNeverQueryPatientHistoryWithoutAPositiveId(Integer patient) {
+    void shouldSkipPatientHistoryQueries_withoutAPositiveId(Integer patient) {
         assertThat(service.getAppointmentsForPatient(patient, 0, 5)).isEmpty();
         assertThat(service.getAppointmentsForPatient2(patient, 0, 5, true)).isEmpty();
         assertThat(service.getAppointmentsByDemographicIdAfter(day, patient, true)).isEmpty();
@@ -132,7 +132,7 @@ class ScheduleWsValidationUnitTest {
     }
 
     @Test
-    void shouldPassTheAuthorizedPatientAndHistoryBoundsToTheManager() {
+    void shouldPassTheAuthorizedPatientAndHistoryBounds_toTheManager() {
         when(policy.hasPrivilege(caller, "_appointment", "r", "71")).thenReturn(true);
         when(policy.isAllowedAccessToPatientRecord(caller, 71)).thenReturn(true);
         when(schedule.getAppointmentsForPatient(caller, 71, 2, 5)).thenReturn(List.of(appointment(42, 71)));
@@ -146,7 +146,7 @@ class ScheduleWsValidationUnitTest {
     }
 
     @Test
-    void shouldConcealAnUnreadableAppointmentAndReturnAnAuthorizedOne() {
+    void shouldReturnOnlyAuthorizedAppointments_whenChartAccessVaries() {
         when(schedule.getAppointment(caller, 42)).thenReturn(appointment(42, 71));
         when(schedule.getAppointment(caller, 43)).thenReturn(appointment(43, 72));
         when(policy.hasPrivilegeOrThrow(caller, "_appointment", "r", "71")).thenReturn(true);
@@ -160,7 +160,7 @@ class ScheduleWsValidationUnitTest {
     }
 
     @Test
-    void shouldKeepOnlyReadablePatientsAndUnassignedSlotsAcrossProviderQueries() {
+    void shouldKeepOnlyReadablePatientsAndUnassignedSlots_acrossProviderQueries() {
         when(policy.hasPrivilegeReadOnly(caller, "_appointment", "r", null)).thenReturn(true);
         when(policy.hasPrivilegeReadOnly(caller, "_appointment", "r", "71")).thenReturn(true);
         when(policy.isAllowedAccessToPatientRecord(caller, 71)).thenReturn(true);
@@ -179,7 +179,7 @@ class ScheduleWsValidationUnitTest {
     }
 
     @Test
-    void shouldTransferTheProviderGridAndPreserveAnAbsentSchedule() {
+    void shouldReturnTheGridOrNull_whenReadingAProviderSchedule() {
         var grid = new DayWorkSchedule();
         grid.setTimeSlotDurationMin(15);
         grid.getTimeSlots().put(day, 'A');
@@ -195,7 +195,7 @@ class ScheduleWsValidationUnitTest {
     }
 
     @Test
-    void shouldPreserveTheTimeZoneProbeInstantWhenConvertingToGmt() {
+    void shouldPreserveTheTimeZoneProbeInstant_whenConvertingToGmt() {
         var local = service.testTimeZone_1492_05_12_18_26_32(false);
         var gmt = service.testTimeZone_1492_05_12_18_26_32(true);
 
@@ -204,7 +204,7 @@ class ScheduleWsValidationUnitTest {
     }
 
     @Test
-    void shouldOnlyListProgramPatientsWhoseChartsAreReadable() {
+    void shouldListOnlyPatientsWithReadableCharts_forAProgramAndProvider() {
         when(schedule.getAllDemographicIdByProgramProvider(caller, 3, "101")).thenReturn(List.of(71, 72));
         when(policy.hasPrivilegeReadOnlyOrThrow(caller, "_appointment", "r", "71")).thenReturn(true);
         when(policy.hasPrivilegeReadOnlyOrThrow(caller, "_appointment", "r", "72")).thenReturn(true);
@@ -214,7 +214,7 @@ class ScheduleWsValidationUnitTest {
     }
 
     @Test
-    void shouldRejectMissingSyncTimestampEvenWhenPatientFilterIsOptional() {
+    void shouldRejectMissingSyncTimestamp_withoutAPatientFilter() {
         var fault = assertThrows(SOAPFaultException.class,
                 () -> service.getAppointmentsByProgramProviderDemographicDate(3, "101", null, null, 5, true));
         assertFault(fault, "Client", "Invalid schedule update timestamp or page size");
@@ -222,7 +222,7 @@ class ScheduleWsValidationUnitTest {
     }
 
     @Test
-    void shouldNotTreatZeroAsAnUnfilteredSyncRequest() {
+    void shouldSkipSync_whenThePatientIdIsZero() {
         assertThat(service.getAppointmentsByProgramProviderDemographicDate(3, "101", 0, day, 5, true)).isEmpty();
         verifyNoInteractions(schedule);
     }

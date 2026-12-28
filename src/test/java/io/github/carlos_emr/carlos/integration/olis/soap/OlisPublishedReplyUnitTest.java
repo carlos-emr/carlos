@@ -270,7 +270,7 @@ class OlisPublishedReplyUnitTest {
     }
 
     @Test
-    void shouldAcceptOnlyOneOptionalSoapHeaderBeforeTheAnswer() throws Exception {
+    void shouldAcceptOnlyOneOptionalSoapHeader_beforeTheResponseBody() throws Exception {
         String answer = signed(content(printed("reply-z04.hl7")), olisSigner);
         assertThat(ask(answer.replace("<soap:Body>", "<soap:Header/>\n<!-- response --><soap:Body>"))
                 .success()).isTrue();

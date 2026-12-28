@@ -256,7 +256,7 @@ class PublishedSoapWireIntegrationTest {
     }
 
     @Test
-    void shouldReturnEmptyTypedLoginDetailAndRejectUnknownRequiredHeaders() throws Exception {
+    void shouldRejectUnknownRequiredHeadersAndKeepTypedDetailsEmpty_forLoginFaults() throws Exception {
         var login = mock(LoginWs.class);
         when(login.login("42", "fixture")).thenThrow(new NotAuthorisedException("Login failed"));
         var beans = new DefaultListableBeanFactory();
@@ -280,7 +280,7 @@ class PublishedSoapWireIntegrationTest {
     }
 
     @Test
-    void shouldInvokeSpringAdviceInScopeAndKeepInternalFailuresOutOfFaults() throws Exception {
+    void shouldInvokeScopedAdviceAndHideDiagnostics_whenLoginFailsInternally() throws Exception {
         var called = new AtomicBoolean();
         var proxy = new ProxyFactory(new LoginWs());
         proxy.addAdvice((MethodInterceptor) invocation -> {

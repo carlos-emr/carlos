@@ -76,7 +76,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 class AbstractWsPrivilegeUnitTest extends CarlosUnitTestBase {
 
     @Test
-    void shouldUseOnlyTheCurrentSoapRequestForProviderAndDemographicAccess() {
+    void shouldUseOnlyTheCurrentSoapRequest_forProviderAndDemographicAccess() {
         var service = new AbstractWs() { };
         var privileges = mock(SecurityInfoManager.class);
         ReflectionTestUtils.setField(service, "securityInfoManager", privileges);
@@ -253,7 +253,7 @@ class AbstractWsPrivilegeUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldKeepMissingAndEmptyDemographicReadsSeparateFromServiceFaults() {
+    void shouldAvoidServiceFaults_forMissingOrEmptyDemographicReads() {
         var caller = loggedInInfo("101");
         var policy = mock(SecurityInfoManager.class);
         when(policy.hasPrivilege(caller, "_demographic", "r", null)).thenReturn(true);

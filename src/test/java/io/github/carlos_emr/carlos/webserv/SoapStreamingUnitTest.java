@@ -63,7 +63,7 @@ class SoapStreamingUnitTest {
     }
 
     @Test
-    void shouldKeepInlineFileContentsWhenUsingTheLegacyJaxbProvider() throws Exception {
+    void shouldKeepInlineFileContents_whenUsingTheLegacyJaxbProvider() throws Exception {
         var document = new DocumentTransfer();
         document.setStatus('A');
         document.setFileContents(new byte[]{1, 2, 3});
@@ -80,7 +80,7 @@ class SoapStreamingUnitTest {
 
     @ParameterizedTest
     @ValueSource(ints = {0, 6144, 6145, 65537})
-    void shouldWriteLargeDocumentsInBoundedBase64Chunks(int size) throws Exception {
+    void shouldWriteLargeDocuments_inBoundedBase64Chunks(int size) throws Exception {
         var file = new byte[size];
         new java.util.Random(42).nextBytes(file);
         var document = new DocumentTransfer();
@@ -107,7 +107,7 @@ class SoapStreamingUnitTest {
 
     @ParameterizedTest
     @EnumSource(XmlWireProfile.class)
-    void shouldStreamInlineDocuments(XmlWireProfile profile) throws Exception {
+    void shouldStreamInlineDocuments_withEachXmlWireProfile(XmlWireProfile profile) throws Exception {
         var response = new MockHttpServletResponse();
         var service = mock(DocumentWs.class);
         var first = new DocumentTransfer();
@@ -126,7 +126,7 @@ class SoapStreamingUnitTest {
 
     @ParameterizedTest
     @EnumSource(XmlWireProfile.class)
-    void shouldStreamBulkPrescriptions(XmlWireProfile profile) throws Exception {
+    void shouldStreamBulkPrescriptions_withEachXmlWireProfile(XmlWireProfile profile) throws Exception {
         var response = new MockHttpServletResponse();
         var service = mock(PrescriptionWs.class);
         var first = new PrescriptionTransfer();
@@ -143,7 +143,7 @@ class SoapStreamingUnitTest {
 
     @ParameterizedTest
     @EnumSource(XmlWireProfile.class)
-    void shouldPreserveValidTextAndReplaceIllegalControlsWhenClientsParsePrescriptionText(XmlWireProfile profile) throws Exception {
+    void shouldPreserveValidTextAndReplaceIllegalControls_whenClientsParsePrescriptionText(XmlWireProfile profile) throws Exception {
         var response = new MockHttpServletResponse();
         var service = mock(PrescriptionWs.class);
         var prescription = new PrescriptionTransfer();

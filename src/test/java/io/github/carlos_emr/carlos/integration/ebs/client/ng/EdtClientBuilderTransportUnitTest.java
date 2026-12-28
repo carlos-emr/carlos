@@ -377,7 +377,7 @@ class EdtClientBuilderTransportUnitTest {
 
     @ParameterizedTest
     @ValueSource(classes = {HCValidation.class, EDTDelegate.class})
-    void shouldRefuseUnrecognisedPortBeforeSending(Class<?> contract) {
+    void shouldRefuseUnrecognisedPort_beforeSending(Class<?> contract) {
         var builder = builder(peer.address(), false);
         assertThatThrownBy(() -> builder.build(contract, new javax.xml.namespace.QName("fixture")))
                 .isInstanceOf(WebServiceException.class).hasMessageContaining("Unknown Ontario SOAP port");

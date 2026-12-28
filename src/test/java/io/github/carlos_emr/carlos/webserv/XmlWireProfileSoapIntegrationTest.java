@@ -57,10 +57,22 @@ class XmlWireProfileSoapIntegrationTest {
             return arg0;
         }
 
+        /**
+         * Echoes the bound arguments to distinguish repeated IDs from a single binary value.
+         *
+         * @param ids Integer[] the IDs in request order
+         * @param contents byte[] the decoded base64 payload
+         * @return String the array representations of the IDs followed by the bytes
+         */
         public String upload(@WebParam(name = "ids") Integer[] ids, @WebParam(name = "contents") byte[] contents) {
             return Arrays.toString(ids) + Arrays.toString(contents);
         }
 
+        /**
+         * Detects dispatch to a public method omitted from the published operations.
+         *
+         * @throws AssertionError whenever the dispatcher invokes this method
+         */
         public void unpublished() {
             throw new AssertionError("An unpublished method was invoked");
         }
