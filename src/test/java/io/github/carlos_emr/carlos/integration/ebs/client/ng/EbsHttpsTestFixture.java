@@ -21,6 +21,9 @@
  */
 package io.github.carlos_emr.carlos.integration.ebs.client.ng;
 
+import ca.ontario.health.edt.EDTDelegate;
+import ca.ontario.health.edt.UploadData;
+
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -101,7 +104,7 @@ import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 
 /** Independent loopback SOAP peer: real WSS4J verification, signing, encryption and MIME. */
-final class EbsHttpsTestFixture implements AutoCloseable {
+public final class EbsHttpsTestFixture implements AutoCloseable {
     static final String SOAP = "http://schemas.xmlsoap.org/soap/envelope/";
     static final String EBS = "http://ebs.health.ontario.ca/";
     static final String IDP = "http://idp.ebs.health.ontario.ca/";
@@ -117,7 +120,7 @@ final class EbsHttpsTestFixture implements AutoCloseable {
         }
     }
 
-    enum Mode { NORMAL, COMPLETE_SIGNATURE, SIGNED_ONLY, MULTIPLE_DOWNLOAD_FILES, UNSIGNED, TAMPERED_SIGNATURE, UNTRUSTED_SIGNER, EXPIRED,
+    enum Mode { NORMAL, DUPLICATE_HEADER, COMPLETE_SIGNATURE, SIGNED_ONLY, MULTIPLE_DOWNLOAD_FILES, UNSIGNED, TAMPERED_SIGNATURE, UNTRUSTED_SIGNER, EXPIRED,
         STALLED_HEADERS, STALLED_BODY, PROGRESSING_BODY, TRUNCATED, TAMPERED_ATTACHMENT, UNQUOTED_START, MISSING_START_INFO,
         EMPTY_HTTP_PARAMETER, DUPLICATE_ATTACHMENT,
         SOAP_FAULT, ENCRYPTED_SOAP_FAULT, DECLARED_FAULT, DROP_REPLY }
@@ -127,6 +130,7 @@ final class EbsHttpsTestFixture implements AutoCloseable {
     record Request(String operation, boolean multipart, List<byte[]> attachments, Set<QName> signedParts,
                    String inlineContent) { }
     record GatewayReply(int status, String type, String body) { }
+    record ReplyHeader(boolean mandatory, String actor) { }
     private record Wire(byte[] bytes, String contentType, boolean encryptedAttachment) { }
     private record Identity(KeyPair pair, X509Certificate certificate) { }
 
@@ -139,6 +143,7 @@ final class EbsHttpsTestFixture implements AutoCloseable {
     final AtomicInteger activeRequests = new AtomicInteger();
     volatile Mode mode = Mode.NORMAL;
     volatile GatewayReply gatewayReply;
+    volatile ReplyHeader replyHeader;
     volatile String firstAttachmentId = ATTACHMENT_ID;
     volatile boolean prependUtf8Bom;
     volatile boolean signAttachmentWithDisposition;
@@ -250,7 +255,22 @@ final class EbsHttpsTestFixture implements AutoCloseable {
         Map<String, Attachment> attachments = new LinkedHashMap<>();
         byte[] envelope = input;
         if (multipart) {
+            var media = new jakarta.activation.MimeType(contentType);
+            if (!"multipart/related".equals(media.getBaseType())
+                    || !"application/xop+xml".equals(media.getParameter("type"))
+                    || !"text/xml".equals(media.getParameter("start-info"))) {
+                throw new IOException("Expected an MTOM SOAP 1.1 request");
+            }
             MimeMultipart mime = new MimeMultipart(new ByteArrayDataSource(input, contentType));
+            if (!mime.getBodyPart(0).isMimeType("application/xop+xml")) {
+                throw new IOException("Expected the first part to be the XOP root");
+            }
+            for (int i = 0; i < mime.getCount(); i++) {
+                String[] encodings = mime.getBodyPart(i).getHeader("Content-Transfer-Encoding");
+                if (encodings == null || encodings.length != 1 || !"binary".equalsIgnoreCase(encodings[0])) {
+                    throw new IOException("Expected binary transfer encoding on MTOM part " + i);
+                }
+            }
             envelope = mime.getBodyPart(0).getInputStream().readAllBytes();
             for (int i = 1; i < mime.getCount(); i++) {
                 var part = mime.getBodyPart(i);
@@ -320,6 +340,14 @@ final class EbsHttpsTestFixture implements AutoCloseable {
     private Wire response(String operation, Mode responseMode) throws Exception {
         Document doc = parse(("<s:Envelope xmlns:s='" + SOAP + "'><s:Header/><s:Body/></s:Envelope>")
                 .getBytes(StandardCharsets.UTF_8));
+        var header = replyHeader;
+        if (header != null) {
+            var notice = doc.createElementNS("urn:synthetic:business", "fixture:Notice");
+            notice.setAttributeNS(XMLConstants.XMLNS_ATTRIBUTE_NS_URI, "xmlns:fixture", "urn:synthetic:business");
+            notice.setAttributeNS(SOAP, "s:mustUnderstand", header.mandatory() ? "1" : "0");
+            if (header.actor() != null) notice.setAttributeNS(SOAP, "s:actor", header.actor());
+            doc.getElementsByTagNameNS(SOAP, "Header").item(0).appendChild(notice);
+        }
         Element body = (Element) doc.getElementsByTagNameNS(SOAP, "Body").item(0);
         Map<String, Attachment> attachments = new LinkedHashMap<>();
         boolean includeDisposition = signAttachmentWithDisposition;
@@ -400,6 +428,9 @@ final class EbsHttpsTestFixture implements AutoCloseable {
                 digest.setTextContent((original.startsWith("A") ? "B" : "A") + original.substring(1));
             }
         }
+        if (responseMode == Mode.DUPLICATE_HEADER) {
+            doc.getDocumentElement().insertBefore(doc.createElementNS(SOAP, "s:Header"), body);
+        }
         byte[] envelope = serialize(doc, prependUtf8Bom);
         if (attachments.isEmpty()) return new Wire(envelope, "text/xml; charset=UTF-8", false);
         ByteArrayOutputStream wire = new ByteArrayOutputStream();
@@ -448,6 +479,56 @@ final class EbsHttpsTestFixture implements AutoCloseable {
                 } else if (callback instanceof AttachmentResultCallback result) {
                     attachments.put(result.getAttachmentId(), result.getAttachment());
                 } else throw new UnsupportedCallbackException(callback);
+            }
+        }
+    }
+
+    static EdtClientBuilderConfig configuration(EbsHttpsTestFixture peer) {
+        var config = new EdtClientBuilderConfig();
+        config.setServiceUrl(peer.address() + "/ebs");
+        config.setConformanceKey("fixture-conformance");
+        config.setAuditId("fixture-audit");
+        config.setServiceId("TEST0001");
+        config.setKeystoreUser("client");
+        config.setKeystorePassword(PASSWORD);
+        config.setUserNameTokenUser("synthetic-user");
+        config.setUserNameTokenPassword(TOKEN_PASSWORD);
+        return config;
+    }
+
+    /**
+     * Observes two signed uploads from the same client, one before and one after an inbound SOAP call.
+     *
+     * @param directory {@link Path} to an existing, writable test directory for the synthetic keystore
+     *                  and client properties
+     * @param mtom {@code boolean} enabling MTOM on the client for both uploads
+     * @param inbound {@code Callable<?>} invoked once between uploads, with its result ignored
+     * @return {@code List<Boolean>} with the multipart flags in request order, first before the
+     *         callback and then after it. Each flag is true for a multipart upload.
+     * @throws Exception if fixture setup, either upload, the callback or cleanup fails
+     */
+    public static List<Boolean> uploadFormats(Path directory, boolean mtom,
+                                               java.util.concurrent.Callable<?> inbound) throws Exception {
+        var keys = createKeys(directory);
+        try (var peer = new EbsHttpsTestFixture(keys, true)) {
+            var config = configuration(peer);
+            config.setMtomEnabled(mtom);
+            var builder = new EdtClientBuilder(config);
+            builder.setClientKeystoreFilename(keys.clientProperties().toUri().toString());
+            var tls = SSLContext.getInstance("TLS");
+            tls.init(keys.clientIdentity(), keys.trust(), null);
+            var edt = builder.build(EDTDelegate.class);
+            try (var client = (EbsSoapClient<?>) edt) {
+                client.getRequestContext().put(EbsSoapClient.SSL_SOCKET_FACTORY, tls.getSocketFactory());
+                var upload = new UploadData();
+                upload.setContent(PAYLOAD);
+                upload.setDescription("synthetic");
+                upload.setResourceType("fixture");
+                edt.upload(List.of(upload));
+                inbound.call();
+                edt.upload(List.of(upload));
+                peer.assertHealthy();
+                return peer.requests.stream().map(Request::multipart).toList();
             }
         }
     }

@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "e4cc129d8372230c21608b0965d0d67365af2477",
+  "comparisonSha256": "1d98636a45b9e19a32cae9dceba551d90378d256febbb46d99dc1c40aa8733f4",
+  "baselineCommit": "4d05117ff9c72a1e764e22f2b35e47545b18441d",
+  "baselineSourceTree": "e4cc129d8372230c21608b0965d0d67365af2477",
+  "baselineReportSha256": "aab7317bd60860df105ef8d0d953fdfd5c9b986452c5b6b42aa2bb6919f2ddae",
+  "baselineLane": "JDK 25.0.3 and JaCoCo 0.8.16. CustomInterfaceTagUnitTest on the merged release source after #7632 (5 tests, no failures or skips). Changed-line coverage with matching classes for missing or invalid theme resources. Full release union is separate.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/utility/CustomInterfaceTag.java": {
+      "lines": 50.0,
+      "instructions": 45.45454545454545,
+      "branches": 100.0,
+      "executableLines": 4,
+      "sourceBlob": "c77d1a6fca92319e34030b0fd60c12a85efbb46c"
+    }
+  }
+}

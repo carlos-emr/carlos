@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "e55e8819bb1ed61d60bef12af91ca10fc95de532",
+  "comparisonSha256": "b9c9a268ef298add1300002ea8789fb5390ed83715241d3a6c587e7f7f41fe08",
+  "baselineCommit": "fd2dace470d84b7def51fbb8a61dfd8f8cc598fb",
+  "baselineSourceTree": "e55e8819bb1ed61d60bef12af91ca10fc95de532",
+  "baselineReportSha256": "c6194e212d703aa9da575518830bb980b205d2566dcc2a32d0d2fc86ca58138e",
+  "baselineLane": "Spring MVC REST, SOAP, JAXB and release merge regression tests on JDK 25",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/CompatibilityJaxbProvider.java": {
+      "executableLines": 208,
+      "lines": 100.0,
+      "instructions": 99.5575221238938,
+      "branches": 95.93908629441624,
+      "sourceBlob": "190283e811a8bd93a5dc2e2a366e6640ba05fc85"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/ScheduleWs.java": {
+      "executableLines": 122,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "be1ac450b43e844040b03eb3c8abc7be2fd5901b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RestApplication.java": {
+      "executableLines": 272,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 97.26027397260275,
+      "sourceBlob": "ee5ddb31552fa9ca096aa678abc42a47cf667f9c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/RestDispatchRequestWrapper.java": {
+      "executableLines": 185,
+      "lines": 82.70270270270271,
+      "instructions": 80.20713463751439,
+      "branches": 65.66265060240964,
+      "sourceBlob": "92e790e64e60437a0d27c3ca2c00fc9ed3e212f1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/RestHandlerExceptionResolver.java": {
+      "executableLines": 251,
+      "lines": 93.22709163346613,
+      "instructions": 92.29422066549913,
+      "branches": 83.63636363636364,
+      "sourceBlob": "e7fa762dea3333f0be895a9a01e1912e721ada8a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/RestJsonHttpMessageConverter.java": {
+      "executableLines": 7,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "51c649b0c51927f24804e096dc3e07f37baf049e"
+    }
+  }
+}

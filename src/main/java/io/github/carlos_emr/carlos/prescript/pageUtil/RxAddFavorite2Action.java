@@ -33,6 +33,7 @@ package io.github.carlos_emr.carlos.prescript.pageUtil;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 
 import java.io.IOException;
+import java.util.Objects;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -44,6 +45,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
+import io.github.carlos_emr.carlos.prescript.data.MedicationTimeline;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 
@@ -116,7 +118,7 @@ public final class RxAddFavorite2Action extends ActionSupport {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                 return NONE;
             }
-            if (!copyReviewedCard(bean.getStashItem(stashIndex), providerNo, favoriteName)) return NONE;
+            if (!copyReviewedCard(bean.getStashItem(stashIndex), bean.getDemographicNo(), providerNo, favoriteName)) return NONE;
         }
 
         return "success";
@@ -175,7 +177,7 @@ public final class RxAddFavorite2Action extends ActionSupport {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                 return NONE;
             }
-            if (!copyReviewedCard(bean.getStashItem(stashIndex), providerNo, favoriteName)) return NONE;
+            if (!copyReviewedCard(bean.getStashItem(stashIndex), bean.getDemographicNo(), providerNo, favoriteName)) return NONE;
         }
        
         /*
@@ -212,7 +214,24 @@ public final class RxAddFavorite2Action extends ActionSupport {
         }
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         RxRequestedPatientAccess.requirePatient(securityInfoManager, loggedInInfo, drug.getDemographicId(), "_rx", "w");
+        if (!canUseSource(drug)) return false;
         return saveFavorite(() -> RxPrescriptionData.addToFavorites(loggedInInfo.getLoggedInProviderNo(), favoriteName, drug));
+    }
+
+    private boolean canUseSource(Drug drug) throws IOException {
+        if (Boolean.TRUE.equals(drug.isCustomNote())) return refuseNote();
+        if (MedicationTimeline.isVoidedOrSuperseded(drug)) {
+            response.setHeader("X-Carlos-Rx-Review", "voided-order");
+            response.sendError(HttpServletResponse.SC_CONFLICT);
+            return false;
+        }
+        return true;
+    }
+
+    /** A favourite has no note type. Reusing it would silently create a medication. */
+    private boolean refuseNote() throws IOException {
+        response.sendError(HttpServletResponse.SC_CONFLICT, "A prescription note cannot be saved as a medication favourite");
+        return false;
     }
 
     private boolean saveFavorite(java.util.function.BooleanSupplier save) throws IOException {
@@ -236,28 +255,77 @@ public final class RxAddFavorite2Action extends ActionSupport {
     }
 
 
+    private boolean refuseStaleCard() throws IOException {
+        response.setHeader("X-Carlos-Rx-Review", "stale");
+        response.sendError(HttpServletResponse.SC_CONFLICT);
+        return false;
+    }
+
+    private boolean refuseDirections() throws IOException {
+        response.setHeader("X-Carlos-Rx-Review", "policy");
+        response.sendError(HttpServletResponse.SC_CONFLICT);
+        return false;
+    }
+
     /** Called while the patient's stash is locked so checking and copying see one revision. */
-    private boolean copyReviewedCard(RxPrescriptionData.Prescription card, String provider, String name) throws IOException {
+    private boolean copyReviewedCard(RxPrescriptionData.Prescription card, int patient, String provider, String name)
+            throws IOException {
         String[] revisions = request.getParameterValues("draftRevision");
         String[] acknowledgements = request.getParameterValues("calculationAck");
         if (card.getPendingSubmission() != null || revisions == null || revisions.length != 1
                 || card.getDraftRevision() == null || !card.getDraftRevision().equals(revisions[0]) || acknowledgements == null || acknowledgements.length != 1
                 || !Integer.toString(card.getCalculationSequence()).equals(acknowledgements[0])) {
-            response.setHeader("X-Carlos-Rx-Review", "stale");
-            response.sendError(HttpServletResponse.SC_CONFLICT);
-            return false;
+            return refuseStaleCard();
         }
-        if (!org.springframework.util.CollectionUtils.isEmpty(card.getPolicyViolations())) {
-            response.setHeader("X-Carlos-Rx-Review", "policy");
-            response.sendError(HttpServletResponse.SC_CONFLICT);
-            return false;
+        if (card.isCustomNote()) return refuseNote();
+        // A renewal keeps the draft revision when a different window corrects its source.
+        // A favourite drops that identity, so check the original before copying any fields.
+        int sourceId = card.sourceDrugId();
+        if (sourceId > 0) {
+            Drug source = SpringUtils.getBean(DrugDao.class).find(sourceId);
+            if (source == null || !Objects.equals(source.getDemographicId(), patient)) return refuseStaleCard();
+            if (!canUseSource(source)) return false;
+            if (!Objects.equals(source.getRowVersion(), card.getSourceRowVersion())) return refuseStaleCard();
+        }
+        if (!org.springframework.util.CollectionUtils.isEmpty(card.getPolicyViolations())
+                || (!card.isUnchangedIssuedRenewal()
+                        && !StagedSigNoticeFormatter.localizedPolicyViolations(card, request).isEmpty())) {
+            return refuseDirections();
         }
         if (card.getUnconfirmedDispenseUnit() != null) {
             response.setHeader("X-Carlos-Rx-Review", "dispensing");
             response.sendError(HttpServletResponse.SC_CONFLICT);
             return false;
         }
-        return saveFavorite(() -> card.AddToFavorites(provider, name));
+        // These controls normally post only on prescription save. Apply the reviewed
+        // values to a copy so adding a favourite cannot edit a draft in another tab.
+        String[] noSubs = request.getParameterValues("favoriteNoSubstitutions");
+        String[] forms = request.getParameterValues("favoriteDrugForm");
+        if (noSubs == null && forms == null) return saveFavorite(() -> card.AddToFavorites(provider, name));
+        var template = card.copyForCalculation();
+        if (noSubs != null) {
+            if (noSubs.length != 1 || !("true".equals(noSubs[0]) || "false".equals(noSubs[0]))) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                return false;
+            }
+            template.setNosubs(Boolean.parseBoolean(noSubs[0]));
+        }
+        if (forms != null) {
+            String allowed = card.getDrugFormList();
+            if (forms.length != 1 || forms[0].isBlank() || allowed == null
+                    || java.util.Arrays.stream(allowed.split(",")).map(String::strip).noneMatch(forms[0].strip()::equals)) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                return false;
+            }
+            template.setDrugForm(forms[0].strip());
+            // A form change can alter the meaning of directions such as "1 OD". Check the
+            // selected form even when the staged card has already been parsed or was a renewal.
+            if (!Objects.equals(template.getDrugForm(), card.getDrugForm())
+                    && StagedSigNoticeFormatter.saveBlockerMessage(template.editableDirections(), template, request) != null) {
+                return refuseDirections();
+            }
+        }
+        return saveFavorite(() -> template.AddToFavorites(provider, name));
     }
 
     private String drugId = null;

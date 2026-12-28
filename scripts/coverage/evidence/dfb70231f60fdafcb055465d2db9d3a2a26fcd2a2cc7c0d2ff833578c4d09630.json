@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "06eb59d539565cd9bac76dad6070057d9789940e",
+  "comparisonSha256": "a717b0b8dc9bdc681344b9bc3e5ed0d809a5018ca47cdb21211ac2957aa954e7",
+  "baselineCommit": "d7b6f1df4b08dbb9e1d14f379483c2bcdc8be31b",
+  "baselineSourceTree": "06eb59d539565cd9bac76dad6070057d9789940e",
+  "baselineReportSha256": "4d546f13358f45e97a6b317c1058f2d57d4b3770d5d79a6cc8d24d4f0b6e7283",
+  "baselineLane": "Focused PR 7604 regression tests on JDK 25.0.3 with JaCoCo 0.8.16 (2 selected classes). Tests run: 18, Failures: 0, Errors: 0, Skipped: 0",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/enumerator/LabType.java": {
+      "executableLines": 23,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "9b094021d625385b744f82e6a65114e159f419b7"
+    }
+  }
+}

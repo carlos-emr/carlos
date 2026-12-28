@@ -25,17 +25,33 @@ package io.github.carlos_emr.carlos.documentManager.inbox;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
+import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
+import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData;
+import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData.ListingVersions;
+import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData.IncompleteCmlVersionChainException;
+import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.mds.data.CategoryData;
 import io.github.carlos_emr.carlos.mds.data.PatientInfo;
+import io.github.carlos_emr.carlos.utility.LogSafe;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.apache.logging.log4j.Logger;
 import org.springframework.stereotype.Service;
 
 /**
@@ -52,6 +68,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class InboxViewModelAssembler {
 
+    private static final Logger logger = MiscUtils.getLogger();
     private static final String DEFAULT_DATE_SEARCH_TYPE = "serviceObservation";
     private static final String RECEIVED_CREATED_DATE_SEARCH_TYPE = "receivedCreated";
 
@@ -229,13 +246,16 @@ public class InboxViewModelAssembler {
         String dateSearchType = resolveDateSearchType();
         OscarLogDao logDao = resolveOptionalOscarLogDao();
 
+        preloadListFlags(labdocs);
+        List<String> markers = unreadMarkers(labdocs, providerNo, logDao, "");
         List<InboxPageRowViewModel> rows = new ArrayList<>();
         if (labdocs != null) {
+            int index = 0;
             for (LabResultData data : labdocs) {
-                if (data == null) {
-                    continue;
+                String marker = markers.get(index++);
+                if (data != null) {
+                    rows.add(toRowViewModelWithUnread(data, coalesce(data.getSegmentID()), marker));
                 }
-                rows.add(toRowViewModel(data, providerNo, logDao));
             }
         }
 
@@ -265,6 +285,12 @@ public class InboxViewModelAssembler {
      */
     InboxPageRowViewModel toRowViewModel(LabResultData data, String providerNo, OscarLogDao logDao) {
         String segmentId = coalesce(data.getSegmentID());
+        String unreadMarker = resolveUnreadMarker(data, providerNo, segmentId, logDao, "");
+        return toRowViewModelWithUnread(data, segmentId, unreadMarker);
+    }
+
+    private InboxPageRowViewModel toRowViewModelWithUnread(
+            LabResultData data, String segmentId, String unreadMarker) {
         String labType = coalesce(data.getLabType());
         String acknowledgedStatus = coalesce(data.getAcknowledgedStatus());
         String patientName = coalesce(data.getPatientName());
@@ -287,7 +313,6 @@ public class InboxViewModelAssembler {
         String rowCssClass = (abnormal ? "AbnormalRes" : "NormalRes")
                 + (matchedToPatient ? "" : " UnassignedRes");
 
-        String unreadMarker = resolveUnreadMarker(data, providerNo, segmentId, logDao);
         InboxPageRowViewModel.ItemKind itemKind = classifyItemKind(data, rawDiscipline);
         String duplicateIdsCsv = joinDuplicateIds(data.getDuplicateLabIds());
 
@@ -316,6 +341,224 @@ public class InboxViewModelAssembler {
                 duplicateIdsCsv);
     }
 
+    /**
+     * Preloads patient matches and acknowledgement counts for the rows the two web lists
+     * display. Keep the caller's filtering, order and revision selection intact.
+     *
+     * @param rows visible results, which can include documents and other lab sources
+     */
+    public static void preloadListFlags(List<LabResultData> rows) {
+        if (rows == null || rows.isEmpty()) return;
+        preloadHl7PatientMatches(rows);
+        preloadAckCounts(rows);
+    }
+
+    private static void preloadHl7PatientMatches(List<LabResultData> rows) {
+        Map<Integer, List<LabResultData>> pending = new LinkedHashMap<>();
+        for (LabResultData row : rows) {
+            if (row == null || row.isMatchedToPatient != null || !LabResultData.HL7TEXT.equals(row.getLabType())) {
+                continue;
+            }
+            Integer id = parseIntOrNull(row.getSegmentID());
+            if (id != null) pending.computeIfAbsent(id, ignored -> new ArrayList<>()).add(row);
+        }
+        if (pending.isEmpty()) return;
+        Map<Integer, Integer> matches;
+        try {
+            matches = SpringUtils.getBean(PatientLabRoutingDao.class)
+                    .findFirstDemographicNosByLabTypeAndLabNos(LabResultData.HL7TEXT, pending.keySet());
+        } catch (RuntimeException failure) {
+            logger.warn("Unable to preload HL7 patient matches, retrying per report: {}",
+                    LogSafe.exceptionTrace(failure));
+            return;
+        }
+        if (matches == null) return;
+        pending.forEach((id, reports) -> {
+            Integer patient = matches.get(id);
+            boolean matched = patient != null && patient != 0;
+            reports.forEach(report -> report.isMatchedToPatient = matched);
+        });
+    }
+
+    /** Read markers in the same order as the Inbox Hub links, using the signed-in provider. */
+    public static List<String> unreadMarkers(List<LabResultData> items, String providerNo) {
+        if (items == null || items.isEmpty()) return List.of();
+        // Hub marks an item unread until a successful audit lookup confirms it was read.
+        return unreadMarkers(items, providerNo, SpringUtils.getBean(OscarLogDao.class), "*");
+    }
+
+    private static List<String> unreadMarkers(List<LabResultData> items, String providerNo,
+                                              OscarLogDao logDao, String unavailable) {
+        if (items == null || items.isEmpty()) return List.of();
+        var readByType = preloadReadContentIds(items, providerNo, logDao);
+        List<String> markers = new ArrayList<>(items.size());
+        for (LabResultData item : items) {
+            String id = item == null ? "" : coalesce(item.getSegmentID());
+            if (id.isEmpty()) {
+                markers.add(unavailable);
+                continue;
+            }
+            Set<String> read = readByType.get(contentTypeOf(item));
+            // Retry only the failed type, preserving the original per-row error isolation.
+            markers.add(read == null ? resolveUnreadMarker(item, providerNo, id, logDao, unavailable)
+                    : read.contains(id) ? "" : "*");
+        }
+        return markers;
+    }
+
+    private static Map<String, Set<String>> preloadReadContentIds(
+            List<LabResultData> labdocs, String providerNo, OscarLogDao logDao) {
+        if (labdocs == null || labdocs.isEmpty() || logDao == null || providerNo == null || providerNo.isBlank()) {
+            return Map.of();
+        }
+        Map<String, Set<String>> idsByType = new LinkedHashMap<>();
+        for (LabResultData data : labdocs) {
+            if (data == null) {
+                continue;
+            }
+            String segmentId = coalesce(data.getSegmentID());
+            if (segmentId.isEmpty()) {
+                continue;
+            }
+            String type = contentTypeOf(data);
+            idsByType.computeIfAbsent(type, ignored -> new LinkedHashSet<>()).add(segmentId);
+        }
+        if (idsByType.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, Set<String>> readByType = new HashMap<>();
+        for (Map.Entry<String, Set<String>> entry : idsByType.entrySet()) {
+            try {
+                Set<String> readIds = logDao.findReadContentIds(providerNo, entry.getKey(), entry.getValue());
+                if (readIds != null) {
+                    readByType.put(entry.getKey(), readIds);
+                }
+            } catch (RuntimeException failure) {
+                logger.warn("Unable to preload inbox read status, retrying per item: {}",
+                        LogSafe.exceptionTrace(failure));
+            }
+        }
+        return readByType;
+    }
+
+    private static void preloadAckCounts(List<LabResultData> labdocs) {
+        Map<String, List<LabResultData>> pending = new LinkedHashMap<>();
+        for (LabResultData row : labdocs) {
+            if (row != null && row.getLabType() != null
+                    && (!row.hasPreloadedAckCount() || !row.hasPreloadedMultipleAckCount())) {
+                pending.computeIfAbsent(row.getLabType(), key -> new ArrayList<>()).add(row);
+            }
+        }
+        pending.forEach(InboxViewModelAssembler::preloadAckCountsForType);
+    }
+
+    private static void preloadAckCountsForType(String type, List<LabResultData> rows) {
+        Set<Integer> ids = new LinkedHashSet<>();
+        ListingVersions hl7Versions = preloadHl7Versions(type, rows);
+        Map<LabResultData, List<Integer>> versions = new IdentityHashMap<>();
+        CommonLabResultData labs = null;
+        for (LabResultData row : rows) {
+            Integer id = parseIntOrNull(row.getSegmentID());
+            if (id == null) {
+                continue;
+            }
+            if (!row.hasPreloadedAckCount()) {
+                ids.add(id);
+            }
+            if (!row.hasPreloadedMultipleAckCount()) {
+                if (row.isHRM() || row.isDocument()) {
+                    row.setMultipleAckCount(-1);
+                } else {
+                    List<Integer> chain = hl7Versions.ordinaryIds(id);
+                    if (chain == null) {
+                        if (labs == null) labs = new CommonLabResultData();
+                        chain = versionIds(row, labs, hl7Versions, id);
+                    }
+                    if (chain.size() == 1) {
+                        row.setMultipleAckCount(-1);
+                    } else if (!chain.isEmpty()) {
+                        versions.put(row, chain);
+                        ids.addAll(chain);
+                    }
+                }
+            }
+        }
+        Map<Integer, Integer> counts = loadAckCounts(type, ids);
+        if (counts == null) {
+            return; // Preserve the lazy, per-row fallback on lookup failure.
+        }
+        for (LabResultData row : rows) {
+            Integer id = parseIntOrNull(row.getSegmentID());
+            if (id != null && !row.hasPreloadedAckCount()) {
+                row.setAckCount(counts.getOrDefault(id, 0));
+            }
+        }
+        versions.forEach((row, chain) -> row.setMultipleAckCount(
+                chain.stream().mapToInt(id -> counts.getOrDefault(id, 0)).sum()));
+    }
+
+    private static ListingVersions preloadHl7Versions(String type, List<LabResultData> rows) {
+        if (!LabResultData.HL7TEXT.equals(type)) return ListingVersions.EMPTY;
+        Set<Integer> ids = new LinkedHashSet<>();
+        for (LabResultData row : rows) {
+            if (row.hasPreloadedMultipleAckCount()) continue;
+            Integer id = parseIntOrNull(row.getSegmentID());
+            if (id != null) ids.add(id);
+        }
+        return Hl7textResultsData.preloadListingVersions(ids);
+    }
+
+    private static List<Integer> versionIds(LabResultData row, CommonLabResultData labs,
+                                            ListingVersions hl7Versions, int reportId) {
+        try {
+            String matching = hl7Versions.specializedHistory(reportId);
+            if (matching == null) {
+                matching = labs.getMatchingLabs(row.getSegmentID(), row.getLabType());
+            }
+            if (matching == null) {
+                return List.of();
+            }
+            String[] parts = matching.split(",");
+            if (parts.length == 1) {
+                row.setMultipleAckCount(-1);
+                return List.of();
+            }
+            List<Integer> ids = new ArrayList<>(parts.length);
+            for (String part : parts) {
+                Integer id = parseIntOrNull(part);
+                if (id == null) {
+                    return List.of();
+                }
+                ids.add(id);
+            }
+            return ids;
+        } catch (IncompleteCmlVersionChainException unavailable) {
+            logger.warn("CML acknowledgement history is incomplete, aggregate count withheld");
+            row.markMultipleAckCountUnavailable();
+        } catch (RuntimeException failure) {
+            logger.warn("Unable to preload inbox versions, retrying per item: {}", LogSafe.exceptionTrace(failure));
+        }
+        return List.of();
+    }
+
+    private static Map<Integer, Integer> loadAckCounts(String type, Set<Integer> ids) {
+        if (ids.isEmpty()) {
+            return null;
+        }
+        try {
+            if (LabResultData.HRM.equals(type)) {
+                HRMDocumentToProviderDao dao = SpringUtils.getBean(HRMDocumentToProviderDao.class);
+                return dao == null ? null : dao.countSignedByHrmDocumentIds(ids);
+            }
+            ProviderLabRoutingDao dao = SpringUtils.getBean(ProviderLabRoutingDao.class);
+            return dao == null ? null : dao.countByLabNosAndTypeAndStatus(ids, type, "A");
+        } catch (RuntimeException failure) {
+            logger.warn("Unable to preload inbox acknowledgement counts, retrying per item: {}",
+                    LogSafe.exceptionTrace(failure));
+            return null;
+        }
+    }
+
     private InboxPageRowViewModel.ItemKind classifyItemKind(LabResultData data, String rawDiscipline) {
         if (data.isDocument()) {
             return InboxPageRowViewModel.ItemKind.DOCUMENT;
@@ -338,16 +581,36 @@ public class InboxViewModelAssembler {
         return InboxPageRowViewModel.ItemKind.BC_LAB;
     }
 
-    private String resolveUnreadMarker(
-            LabResultData data, String providerNo, String segmentId, OscarLogDao logDao) {
+    private static String contentTypeOf(LabResultData data) {
+        if (data.isHRM()) return "hrm";
+        return data.isDocument() ? "document" : "lab";
+    }
+
+    private static String resolveUnreadMarker(
+            LabResultData data, String providerNo, String segmentId, OscarLogDao logDao, String unavailable) {
         if (logDao == null || providerNo == null || providerNo.isBlank() || segmentId.isEmpty()) {
-            return "";
+            return unavailable;
         }
         try {
-            String type = data.isHRM() ? "hrm" : (data.isDocument() ? "document" : "lab");
-            return logDao.hasRead(providerNo, type, segmentId) ? "" : "*";
-        } catch (RuntimeException ignored) {
-            return "";
+            return logDao.hasRead(providerNo, contentTypeOf(data), segmentId) ? "" : "*";
+        } catch (RuntimeException failure) {
+            logger.warn("Unable to read inbox item status ({})", failure.getClass().getSimpleName());
+            return unavailable;
+        }
+    }
+
+    private static Integer parseIntOrNull(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        try {
+            return Integer.valueOf(trimmed);
+        } catch (NumberFormatException ignored) {
+            return null;
         }
     }
 
@@ -374,7 +637,8 @@ public class InboxViewModelAssembler {
         }
         try {
             return SpringUtils.getBean(OscarLogDao.class);
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException failure) {
+            logger.warn("Inbox read status is unavailable ({})", failure.getClass().getSimpleName());
             return null;
         }
     }
@@ -454,7 +718,8 @@ public class InboxViewModelAssembler {
     private static int safeCount(IntSupplierWithException supplier, int fallback) {
         try {
             return supplier.getAsInt();
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException failure) {
+            logger.warn("Unable to read an inbox count, using the display default ({})", failure.getClass().getSimpleName());
             return fallback;
         }
     }
@@ -462,7 +727,8 @@ public class InboxViewModelAssembler {
     private static boolean safeBoolean(BooleanSupplierWithException supplier) {
         try {
             return supplier.getAsBoolean();
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException failure) {
+            logger.warn("Unable to read an inbox flag, using the display default ({})", failure.getClass().getSimpleName());
             return false;
         }
     }

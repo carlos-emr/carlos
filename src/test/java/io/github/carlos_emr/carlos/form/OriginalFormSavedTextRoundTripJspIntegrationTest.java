@@ -258,14 +258,14 @@ class OriginalFormSavedTextRoundTripJspIntegrationTest {
         return answers;
     }
 
-    private static int save(BcFormTables database, String table, FrmRecord record, EntityManager manager,
+    private static int save(BcFormTables database, String table, FrmRecord formRecord, EntityManager manager,
             int previous, Map<String, String> boxes) throws Exception {
         var values = answers(boxes, previous);
         if (manager != null) {
             var transaction = manager.getTransaction();
             transaction.begin();
             try {
-                int id = record.saveFormRecord(actor(), values);
+                int id = formRecord.saveFormRecord(actor(), values);
                 transaction.commit();
                 manager.clear();
                 return id;
@@ -274,7 +274,7 @@ class OriginalFormSavedTextRoundTripJspIntegrationTest {
             }
         }
         // MariaDB numbers a row that is inserted with ID 0. H2 keeps the 0.
-        record.saveFormRecord(values);
+        formRecord.saveFormRecord(values);
         int number = database.jdbc.queryForObject("SELECT MAX(ID) FROM " + table, Integer.class) + 1;
         assertThat(database.jdbc.update("UPDATE " + table + " SET ID = ? WHERE ID = 0", number)).isEqualTo(1);
         return number;

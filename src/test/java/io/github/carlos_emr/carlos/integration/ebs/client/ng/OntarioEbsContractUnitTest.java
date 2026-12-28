@@ -10,8 +10,6 @@ import ca.ontario.health.edt.EDTDelegate;
 import ca.ontario.health.edt.UploadData;
 import ca.ontario.health.hcv.HCValidation;
 import ca.ontario.health.hcv.HCValidationService;
-import com.sun.xml.ws.developer.JAXWSProperties;
-import jakarta.xml.ws.BindingProvider;
 import jakarta.xml.ws.WebServiceException;
 
 import javax.net.ssl.SSLContext;
@@ -52,7 +50,7 @@ class OntarioEbsContractUnitTest {
             // Reusing the builder for another identity must not change existing ports.
             String originalService = builder.getConfig().getServiceId();
             builder.getConfig().setServiceId("TEST0002");
-            var context = ((BindingProvider) edt).getRequestContext();
+            var context = ((EbsSoapClient<?>) edt).getRequestContext();
             var cache = Files.createDirectory(dir.resolve("attachments"));
             context.put("attachment-directory", cache.toString());
             context.put("attachment-memory-threshold", 128);
@@ -100,13 +98,13 @@ class OntarioEbsContractUnitTest {
                 assertThatThrownBy(() -> edt.download(List.of(BigInteger.ONE)))
                         .isInstanceOf(WebServiceException.class).hasMessageContaining("configured limit");
                 context.remove("carlos.mcedt.response-max-size");
-                context.put(JAXWSProperties.REQUEST_TIMEOUT, 750);
+                context.put(EbsSoapClient.REQUEST_TIMEOUT, 750);
                 for (Mode mode : List.of(Mode.STALLED_HEADERS, Mode.STALLED_BODY)) {
                     peer.mode = mode;
                     assertThatThrownBy(() -> edt.download(List.of(BigInteger.ONE))).as(mode.name())
                             .isInstanceOf(WebServiceException.class).hasRootCauseInstanceOf(SocketTimeoutException.class);
                 }
-                context.put(JAXWSProperties.REQUEST_TIMEOUT, 5000);
+                context.put(EbsSoapClient.REQUEST_TIMEOUT, 5000);
                 peer.mode = Mode.TRUNCATED;
                 assertThatThrownBy(() -> edt.download(List.of(BigInteger.ONE))).as("truncation")
                         .isInstanceOf(WebServiceException.class);
@@ -115,7 +113,7 @@ class OntarioEbsContractUnitTest {
                 assertThat(peer.requests).hasSize(28);
                 assertThat(cache).isEmptyDirectory();
                 peer.mode = Mode.PROGRESSING_BODY;
-                context.put(JAXWSProperties.REQUEST_TIMEOUT, 1000);
+                context.put(EbsSoapClient.REQUEST_TIMEOUT, 1000);
                 long started = System.nanoTime();
                 assertThat(edt.download(List.of(BigInteger.ONE)).getData().getFirst().getContent()).containsExactly(PAYLOAD);
                 assertThat(java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)).isGreaterThan(1000);
@@ -126,7 +124,7 @@ class OntarioEbsContractUnitTest {
                     var jobs = new java.util.ArrayList<java.util.concurrent.Callable<Boolean>>();
                     for (int i = 0; i < 4; i++) {
                         var client = configure(ports, tls, builder.build(EDTDelegate.class));
-                        var scoped = ((BindingProvider) client).getRequestContext();
+                        var scoped = ((EbsSoapClient<?>) client).getRequestContext();
                         scoped.put("attachment-directory", cache.toString());
                         scoped.put("attachment-memory-threshold", 128);
                         jobs.add(() -> {
@@ -152,20 +150,7 @@ class OntarioEbsContractUnitTest {
 
     private static <T> T configure(Closer ports, SSLContext tls, T client) {
         ports.register((Closeable) client);
-        ((BindingProvider) client).getRequestContext().put(JAXWSProperties.SSL_SOCKET_FACTORY, tls.getSocketFactory());
+        ((EbsSoapClient<?>) client).getRequestContext().put(EbsSoapClient.SSL_SOCKET_FACTORY, tls.getSocketFactory());
         return client;
-    }
-
-    private static EdtClientBuilderConfig configuration(EbsHttpsTestFixture peer) {
-        var config = new EdtClientBuilderConfig();
-        config.setServiceUrl(peer.address() + "/ebs");
-        config.setConformanceKey("fixture-conformance");
-        config.setAuditId("fixture-audit");
-        config.setServiceId("TEST0001");
-        config.setKeystoreUser("client");
-        config.setKeystorePassword(PASSWORD);
-        config.setUserNameTokenUser("synthetic-user");
-        config.setUserNameTokenPassword(TOKEN_PASSWORD);
-        return config;
     }
 }

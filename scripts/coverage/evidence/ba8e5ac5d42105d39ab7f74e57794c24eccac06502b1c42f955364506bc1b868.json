@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "1c946afbf7e63f10c2f1340b9d352c8fa6880de1",
+  "comparisonSha256": "0586eadc654fe6ac91ba5dbe9adc4d4b10633406f786394bf5be84e459dae917",
+  "baselineCommit": "e3dacf4beb89be04c8339e521317253ac770b6bf",
+  "baselineSourceTree": "1c946afbf7e63f10c2f1340b9d352c8fa6880de1",
+  "baselineReportSha256": "3ccabba4a46a40785fef51088696caea9393f5f76cd75c65177c8f9354b066e4",
+  "baselineLane": "Focused PR 7604 regression tests on JDK 25.0.3 with JaCoCo 0.8.16 (18 selected classes). Tests run: 576, Failures: 0, Errors: 0, Skipped: 0",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/CMLHandler.java": {
+      "executableLines": 277,
+      "lines": 79.42238267148015,
+      "instructions": 89.02439024390245,
+      "branches": 84.87394957983193,
+      "sourceBlob": "f5fa7b93bdd287b7ae96880865bc8b9a634336e0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/SimpleXmlRpcClient.java": {
+      "executableLines": 181,
+      "lines": 81.76795580110497,
+      "instructions": 76.07433217189315,
+      "branches": 67.61904761904762,
+      "sourceBlob": "0b037a75da07a79927863f9e27def51f1b70259d"
+    }
+  }
+}

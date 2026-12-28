@@ -1121,8 +1121,9 @@ class OneIdProtocolConformanceUnitTest extends CarlosUnitTestBase {
 
         Set<String> seenJtis = ConcurrentHashMap.newKeySet();
         OneIdConsumedTokenJtiDao jtiDao = mock(OneIdConsumedTokenJtiDao.class);
-        when(jtiDao.tryRecordConsumed(any(), any(), any(), any(), any())).thenAnswer(inv -> {
-            String key = inv.getArgument(1, String.class) + ":" + OneIdExactBytes.fromUtf8Bytes(inv.getArgument(2));
+        when(jtiDao.tryRecordLogoutInTransaction(any(), any(), any(), any())).thenAnswer(inv -> {
+            String key = OneIdExactBytes.fromUtf8Bytes(inv.getArgument(0)) + ":"
+                    + OneIdExactBytes.fromUtf8Bytes(inv.getArgument(1));
             return seenJtis.add(key);
         });
 
@@ -1152,29 +1153,31 @@ class OneIdProtocolConformanceUnitTest extends CarlosUnitTestBase {
                     new OneIdJwksCacheService(transport, fixedClock), jtiDao, fixedClock);
 
             // Missing typ=logout+jwt rejected
-            assertThatThrownBy(() -> validator.validateLogoutToken(profile, 1L, missingTypLogoutJwt, Map.of(), null))
+            assertThatThrownBy(() -> validator.verifyLogoutTokenClaims(profile, 1L, missingTypLogoutJwt, Map.of(), null))
                     .isInstanceOf(OneIdTokenValidationException.class)
                     .extracting("reason")
                     .isEqualTo(OneIdTokenValidationException.Reason.TOKEN_TYPE_CONFUSION);
 
             // Plaintext JWS logout_token rejected when profile requires JWE
-            assertThatThrownBy(() -> validator.validateLogoutToken(
+            assertThatThrownBy(() -> validator.verifyLogoutTokenClaims(
                     simulatorProfile(OneIdJweMode.REQUIRED), 1L, logoutJwt, Map.of(), null))
                     .isInstanceOf(OneIdTokenValidationException.class)
                     .extracting("reason")
                     .isEqualTo(OneIdTokenValidationException.Reason.JWE_POLICY_VIOLATION);
 
-            OneIdVerifiedLogoutToken verified = validator.validateLogoutToken(profile, 1L, logoutJwt, Map.of(), null);
+            OneIdVerifiedLogoutToken verified = validator.verifyLogoutTokenClaims(profile, 1L, logoutJwt, Map.of(), null);
+            validator.consumeLogoutToken(profile, verified);
             assertThat(OneIdExactBytes.fromUtf8Bytes(verified.brokerSidExact())).isEqualTo("sid-logout-1");
 
             // Replay rejected
-            assertThatThrownBy(() -> validator.validateLogoutToken(profile, 1L, logoutJwt, Map.of(), null))
+            assertThatThrownBy(() -> validator.consumeLogoutToken(profile,
+                    validator.verifyLogoutTokenClaims(profile, 1L, logoutJwt, Map.of(), null)))
                     .isInstanceOf(OneIdTokenValidationException.class)
                     .extracting("reason")
                     .isEqualTo(OneIdTokenValidationException.Reason.LOGOUT_TOKEN_REPLAY_DETECTED);
 
             // Nonce forbidden on logout_token
-            assertThatThrownBy(() -> validator.validateLogoutToken(profile, 1L, badNonceJwt, Map.of(), null))
+            assertThatThrownBy(() -> validator.verifyLogoutTokenClaims(profile, 1L, badNonceJwt, Map.of(), null))
                     .isInstanceOf(OneIdTokenValidationException.class)
                     .extracting("reason")
                     .isEqualTo(OneIdTokenValidationException.Reason.TOKEN_TYPE_CONFUSION);

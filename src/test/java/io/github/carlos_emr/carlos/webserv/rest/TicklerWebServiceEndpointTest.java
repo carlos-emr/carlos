@@ -30,8 +30,8 @@ import static org.mockito.Mockito.when;
 import java.util.Collections;
 import java.util.List;
 
-import jakarta.ws.rs.client.Entity;
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.test.base.RestTestEntity;
+import io.github.carlos_emr.carlos.test.base.RestTestResponse;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -106,10 +106,10 @@ class TicklerWebServiceEndpointTest extends CarlosRestTestBase {
 
             String searchJson = "{\"status\":\"C\"}";
 
-            Response response = request().path("/tickler/search")
+            RestTestResponse response = request().path("/tickler/search")
                 .query("startIndex", 0)
                 .query("limit", 10)
-                .post(Entity.json(searchJson));
+                .post(RestTestEntity.json(searchJson));
 
             assertThat(response.getStatus()).isEqualTo(200);
             TicklerResponse body = response.readEntity(TicklerResponse.class);
@@ -128,7 +128,7 @@ class TicklerWebServiceEndpointTest extends CarlosRestTestBase {
             when(mockTicklerManager.getTicklers(any(LoggedInInfo.class), any(CustomFilter.class), eq(0), eq(500), eq(false), eq(false), eq(false), eq(false)))
                 .thenReturn(Collections.emptyList());
 
-            Response response = request().path("/tickler/mine")
+            RestTestResponse response = request().path("/tickler/mine")
                 .query("limit", 10)
                 .get();
 
@@ -149,7 +149,7 @@ class TicklerWebServiceEndpointTest extends CarlosRestTestBase {
             when(mockTicklerManager.getActiveTicklerByDemoCount(any(LoggedInInfo.class), eq(123)))
                 .thenReturn(5);
 
-            Response response = request().path("/tickler/123/count/overdue").get();
+            RestTestResponse response = request().path("/tickler/123/count/overdue").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -181,7 +181,7 @@ class TicklerWebServiceEndpointTest extends CarlosRestTestBase {
     void shouldApplyPatientOverridesToJsonSearch_beforeQueryingTicklers() {
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo,"_tickler","r","123")).thenReturn(false);
         assertThat(request().path("/tickler/search").query("startIndex",0).query("limit",10)
-                .post(jakarta.ws.rs.client.Entity.json("{\"demographicNo\":123}")).getStatus()).isEqualTo(403);
+                .post(io.github.carlos_emr.carlos.test.base.RestTestEntity.json("{\"demographicNo\":123}")).getStatus()).isEqualTo(403);
         org.mockito.Mockito.verifyNoInteractions(mockTicklerManager);
     }
 
@@ -209,7 +209,7 @@ class TicklerWebServiceEndpointTest extends CarlosRestTestBase {
             when(mockTicklerManager.getActiveTextSuggestions(any(LoggedInInfo.class)))
                 .thenReturn(List.of(suggestion));
 
-            Response response = request().path("/tickler/textSuggestions").get();
+            RestTestResponse response = request().path("/tickler/textSuggestions").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -217,6 +217,52 @@ class TicklerWebServiceEndpointTest extends CarlosRestTestBase {
             assertThat(wireJson.at("/content").isArray()).isTrue();
             assertThat(wireJson.at("/content")).hasSize(1);
             assertThat(wireJson.at("/content/0/id").intValue()).isEqualTo(1);
+        }
+    }
+
+    /** Tests for POST /tickler/add endpoint. */
+    @Nested
+    @DisplayName("POST /tickler/add")
+    class AddTickler {
+
+        @Test
+        @DisplayName("should create tickler with expected defaults and ignore server-controlled fields")
+        void shouldCreateTickler_withExpectedDefaultsAndIgnoredServerFields() {
+            when(mockTicklerManager.addTickler(eq(mockLoggedInInfo), any(Tickler.class))).thenReturn(true);
+
+            String json = "{\"id\":999,\"creator\":\"spoofed\",\"demographicNo\":123,"
+                    + "\"message\":\"Check lab results\",\"taskAssignedTo\":\"999998\","
+                    + "\"serviceDate\":\"2027-02-04\",\"priority\":\"High\",\"categoryId\":7}";
+
+            RestTestResponse response = request().path("/tickler/add").post(RestTestEntity.json(json));
+
+            assertThat(response.getStatus()).isEqualTo(200);
+            var wireJson = responseJson(response);
+            assertThat(wireJson.at("/status").textValue()).isEqualTo("SUCCESS");
+
+            var captor = org.mockito.ArgumentCaptor.forClass(Tickler.class);
+            org.mockito.Mockito.verify(mockTicklerManager).addTickler(eq(mockLoggedInInfo), captor.capture());
+            Tickler saved = captor.getValue();
+            assertThat(saved.getId()).isNull();
+            assertThat(saved.getDemographicNo()).isEqualTo(123);
+            assertThat(saved.getMessage()).isEqualTo("Check lab results");
+            assertThat(saved.getTaskAssignedTo()).isEqualTo("999998");
+            assertThat(saved.getStatus()).isEqualTo(Tickler.STATUS.A);
+            assertThat(saved.getPriority()).isEqualTo(Tickler.PRIORITY.High);
+            assertThat(saved.getCategoryId()).isEqualTo(7);
+            assertThat(saved.getCreator()).isEqualTo(mockLoggedInInfo.getLoggedInProviderNo());
+        }
+
+        @Test
+        @DisplayName("should reject JPA association fields in JSON payload")
+        void shouldRejectJpaAssociationFields_whenProvidedInJsonPayload() {
+            String json = "{\"demographicNo\":123,\"message\":\"Test\",\"taskAssignedTo\":\"999998\","
+                    + "\"updates\":[{\"status\":\"C\"}]}";
+
+            RestTestResponse response = request().path("/tickler/add").post(RestTestEntity.json(json));
+
+            assertThat(response.getStatus()).isEqualTo(400);
+            org.mockito.Mockito.verifyNoInteractions(mockTicklerManager);
         }
     }
 }

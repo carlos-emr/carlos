@@ -111,4 +111,94 @@ class FixedDaySheetReportServiceUnitTest {
             assertThat(response.getContentType()).isNull();
         } finally { System.setProperty("user.home", previous); }
     }
+
+    @Test
+    void shouldPreserveExplicitQueryTimeout_whenFillingConfiguredTemplate() throws Exception {
+        String timeoutKey = net.sf.jasperreports.engine.query.JRJdbcQueryExecuterFactory.PROPERTY_JDBC_QUERY_TIMEOUT;
+        var report = mock(net.sf.jasperreports.engine.JasperReport.class);
+        when(report.getProperty(timeoutKey)).thenReturn("45");
+        var connection = mock(java.sql.Connection.class);
+        var expected = new net.sf.jasperreports.engine.JasperPrint();
+        try (var jdbc = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.db.LegacyJdbcQuery.class);
+             var fill = org.mockito.Mockito.mockStatic(net.sf.jasperreports.engine.JasperFillManager.class)) {
+            jdbc.when(io.github.carlos_emr.carlos.db.LegacyJdbcQuery::getConnection).thenReturn(connection);
+            fill.when(() -> net.sf.jasperreports.engine.JasperFillManager.fillReport(
+                    org.mockito.ArgumentMatchers.eq(report),
+                    org.mockito.ArgumentMatchers.anyMap(),
+                    org.mockito.ArgumentMatchers.eq(connection)))
+                    .thenReturn(expected);
+            assertThat(ConfiguredJasperTemplateRenderer.fill(report, java.util.Map.of())).isSameAs(expected);
+            verify(report, never()).setProperty(eq(timeoutKey), anyString());
+            verify(connection).close();
+        }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({",60", "5,5"})
+    void shouldInheritReportTimeout_whenSubdatasetHasNoOverride(String configuredTimeout, int expectedTimeout)
+            throws Exception {
+        String jrxml = """
+                <jasperReport name="daySheetTimeoutTest" pageWidth="300" pageHeight="75" columnWidth="300" leftMargin="0" rightMargin="0" topMargin="0" bottomMargin="0">
+                  <dataset name="Inherited">
+                    <query><![CDATA[SELECT 'inherited' AS LABEL]]></query>
+                    <field name="LABEL" class="java.lang.String"/>
+                  </dataset>
+                  <dataset name="Overridden">
+                    <property name="net.sf.jasperreports.jdbc.query.timeout" value="3"/>
+                    <query><![CDATA[SELECT 'overridden' AS LABEL]]></query>
+                    <field name="LABEL" class="java.lang.String"/>
+                  </dataset>
+                  <query><![CDATA[SELECT 'ok' AS LABEL]]></query>
+                  <field name="LABEL" class="java.lang.String"/>
+                  <title height="20"><element kind="textField" x="0" y="0" width="280" height="20"><expression>$F{LABEL}</expression></element></title>
+                  <detail><band height="40">
+                    <element kind="component" x="0" y="0" width="280" height="20">
+                      <component kind="list">
+                        <datasetRun subDataset="Inherited"><connectionExpression>$P{REPORT_CONNECTION}</connectionExpression></datasetRun>
+                        <contents height="20"><element kind="textField" x="0" y="0" width="280" height="20"><expression>$F{LABEL}</expression></element></contents>
+                      </component>
+                    </element>
+                    <element kind="component" x="0" y="20" width="280" height="20">
+                      <component kind="list">
+                        <datasetRun subDataset="Overridden"><connectionExpression>$P{REPORT_CONNECTION}</connectionExpression></datasetRun>
+                        <contents height="20"><element kind="textField" x="0" y="0" width="280" height="20"><expression>$F{LABEL}</expression></element></contents>
+                      </component>
+                    </element>
+                  </band></detail>
+                </jasperReport>
+                """;
+        var compiled = net.sf.jasperreports.engine.JasperCompileManager.compileReport(
+                new java.io.ByteArrayInputStream(jrxml.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        if (configuredTimeout != null) {
+            compiled.setProperty(net.sf.jasperreports.engine.query.JRJdbcQueryExecuterFactory.PROPERTY_JDBC_QUERY_TIMEOUT,
+                    configuredTimeout);
+        }
+        java.sql.Connection raw = java.sql.DriverManager.getConnection("jdbc:h2:mem:configuredTemplateTimeout");
+        var recordedTimeouts = new java.util.ArrayList<Integer>();
+        java.sql.Connection spyConn = (java.sql.Connection) java.lang.reflect.Proxy.newProxyInstance(
+                java.sql.Connection.class.getClassLoader(),
+                new Class<?>[] {java.sql.Connection.class},
+                (proxy, method, args) -> {
+                    Object res = method.invoke(raw, args);
+                    if (res instanceof java.sql.PreparedStatement ps) {
+                        return java.lang.reflect.Proxy.newProxyInstance(
+                                java.sql.PreparedStatement.class.getClassLoader(),
+                                new Class<?>[] {java.sql.PreparedStatement.class},
+                                (p, m, a) -> {
+                                    if ("setQueryTimeout".equals(m.getName()) && a != null && a.length == 1) {
+                                        recordedTimeouts.add((Integer) a[0]);
+                                    }
+                                    return m.invoke(ps, a);
+                                });
+                    }
+                    return res;
+                });
+        try (var jdbc = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.db.LegacyJdbcQuery.class)) {
+            jdbc.when(io.github.carlos_emr.carlos.db.LegacyJdbcQuery::getConnection).thenReturn(spyConn);
+            var print = ConfiguredJasperTemplateRenderer.fill(compiled, java.util.Map.of());
+            assertThat(print.getPages()).isNotEmpty();
+        }
+        assertThat(recordedTimeouts).containsExactlyInAnyOrder(expectedTimeout, expectedTimeout, 3);
+        assertThat(raw.isClosed()).isTrue();
+    }
 }

@@ -124,6 +124,7 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
   </c:if>
 </c:if>
 <c:set var="ctx" value="${pageContext.request.contextPath}" />
+<c:set var="rxActionPath" value="rx"/>
 <%
 	RxSessionBean rxSessionBean = (RxSessionBean) pageContext.findAttribute("bean");
     // Resolve clinical data only after the patient-level authorization guard has returned.
@@ -244,6 +245,8 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
         <script type="text/javascript" src="${ctx}/share/javascript/Oscar.js"></script>
         <script type="text/javascript" src="${ctx}/js/checkDate.js"></script>
         <script type="text/javascript" src="${ctx}/share/javascript/rx-input-validation.js"></script>
+        <script type="text/javascript" src="${ctx}/share/javascript/rx-sig-card.js"
+                data-rx-action-path="${carlos:forHtmlAttribute(rxActionPath)}" integrity="sha384-qe1bxp2s2AS6f9vaxYXLZRWsV3zWdpmQn3Pn0DIqTXTA99QLEpFeVsk6PlRLxd4G"></script>
         <script type="text/javascript" src="${ctx}/share/javascript/rx-hide-cpp.js"></script>
 
 
@@ -278,6 +281,7 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
         <fmt:message key="SearchDrug.js.saveWarning"               var="msg_saveWarning"/>
         <fmt:message key="SearchDrug.js.savePrompt"                var="msg_savePrompt"/>
         <fmt:message key="SearchDrug.js.saveRefused"               var="msg_saveRefused"/>
+        <fmt:message key="oscarRx.reorderStaged" var="msg_reorderStaged"/>
         <fmt:message key="oscarRx.stagedSourceChanged" var="msg_sourceChanged"/>
         <fmt:message key="SearchDrug.js.longTermConflict" var="msg_longTermConflict"/>
         <fmt:message key="oscarRx.saveAlreadySaved" var="msg_saveAlreadySaved"/>
@@ -291,6 +295,7 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
         <fmt:message key="SearchDrug.js.requestRefused"            var="msg_requestRefused"/>
         <fmt:message key="SearchDrug.js.dispensingReviewRequired" var="msg_dispensingReviewRequired"/>
         <fmt:message key="WriteScript.favoriteCourseEndDate" var="msg_favoriteCourseEndDate"/>
+        <fmt:message key="carlosrx.reviewVoidedOrder" var="msg_omittedOrder"/>
         <fmt:message key="SearchDrug.js.cdsReviewRequired" var="msg_cdsReviewRequired"/>
         <fmt:message key="SearchDrug.js.limitedUseLookupFailed"    var="msg_limitedUseLookupFailed"/>
         <fmt:message key="SearchDrug.js.costLookupFailed"          var="msg_costLookupFailed"/>
@@ -343,6 +348,7 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
                 saveWarning: '${carlos:forJavaScript(msg_saveWarning)}',
                 savePrompt: '${carlos:forJavaScript(msg_savePrompt)}',
                 saveRefused: '${carlos:forJavaScript(msg_saveRefused)}',
+                reorderStaged: '${carlos:forJavaScript(msg_reorderStaged)}',
                 sourceChanged: '${carlos:forJavaScript(msg_sourceChanged)}',
                 longTermConflict: '${carlos:forJavaScript(msg_longTermConflict)}',
                 alreadySaved: '${carlos:forJavaScript(msg_saveAlreadySaved)}',
@@ -356,6 +362,7 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
                 requestRefused: '${carlos:forJavaScript(msg_requestRefused)}',
                 dispensingReviewRequired: '${carlos:forJavaScript(msg_dispensingReviewRequired)}',
                 favoriteCourseEndDate: '${carlos:forJavaScript(msg_favoriteCourseEndDate)}',
+                omittedOrder: '${carlos:forJavaScript(msg_omittedOrder)}',
                 cdsReviewRequired: '${carlos:forJavaScript(msg_cdsReviewRequired)}',
                 limitedUseLookupFailed: '${carlos:forJavaScript(msg_limitedUseLookupFailed)}',
                 costLookupFailed: '${carlos:forJavaScript(msg_costLookupFailed)}',
@@ -407,15 +414,6 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
                 el.style.display = 'none';
             }
           }
-
-			function onPrint(cfgPage) {
-				var docF = document.getElementById('printFormDD');
-
-                docF.action = "<%= request.getContextPath() %>/form/createpdf?__title=Rx&__cfgfile=" + cfgPage + "&__template=a6blank";
-                docF.target="_blank";
-                docF.submit();
-               return true;
-            }
 
             function buildRoute() {
 
@@ -748,24 +746,24 @@ function renderRxStage() {
     }
 
 
-    function moveDrugDown(drugId,swapDrugId,demographicNo) {
-    	CarlosAjax.request('${carlos:forJavaScript(ctx)}/rx/reorderDrug', {
-  		  method: 'post',
-  		  parameters: {method: 'update', direction: 'down', drugId: drugId, swapDrugId: swapDrugId, demographicNo: demographicNo},
-  		  onSuccess: function(transport) {
-            refreshDrugProfile();
-  		  }
-  		});
+    function moveDrug(direction, drugId, swapDrugId, demographicNo) {
+        CarlosAjax.request('${carlos:forJavaScript(ctx)}/rx/reorderDrug', {
+            method: 'post',
+            parameters: {method: 'update', direction, drugId, swapDrugId, demographicNo},
+            onSuccess: function (transport) {
+                if (transport.responseText?.trim() === 'ok') refreshDrugProfile();
+                else reportRefusedRequest(transport);
+            },
+            onFailure: reportRefusedRequest
+        });
     }
 
-    function moveDrugUp(drugId,swapDrugId,demographicNo) {
-    	CarlosAjax.request('${carlos:forJavaScript(ctx)}/rx/reorderDrug', {
-    		  method: 'post',
-    		  parameters: {method: 'update', direction: 'up', drugId: drugId, swapDrugId: swapDrugId, demographicNo: demographicNo},
-    		  onSuccess: function(transport) {
-                  refreshDrugProfile();
-    		  }
-    		});
+    function moveDrugDown(drugId, swapDrugId, demographicNo) {
+        moveDrug('down', drugId, swapDrugId, demographicNo);
+    }
+
+    function moveDrugUp(drugId, swapDrugId, demographicNo) {
+        moveDrug('up', drugId, swapDrugId, demographicNo);
     }
 
 	function showPreviousPrints(scriptNo) {
@@ -1099,7 +1097,7 @@ function renderRxStage() {
                                                     <div class="reprintRxItem">
                                                         <div class="reprintRxItemHeading">
                                                             <div>
-                                                            <strong>Rx: <%=drug.getRxDate()%></strong>
+                                                            <%@ include file="/WEB-INF/jspf/rx-script-entered-date.jspf" %>
                                                             </div>
                                                             <div>
                                                             <a href="javascript:void(0)" onclick="showPreviousPrints(<%=drug.getScript_no() %>);return false;">
@@ -1467,8 +1465,9 @@ function renderRxStage() {
    function hideMedHistory(){
        mb.hide();
    }
+    <%@ include file="/WEB-INF/jspf/rx-card-history.jspf" %>
    var modalBox=function(){
-       this.show=function(randomId, displaySRC, H){
+       this.show=function(randomId, displaySRC, H, selection){
            if(!document.getElementById("xmaskframe")){
                var divFram=document.createElement('iframe');
                divFram.setAttribute("id","xmaskframe");
@@ -1487,6 +1486,8 @@ function renderRxStage() {
                //divSty.cursor="move";
            }
            this.waitifrm=document.getElementById("xmaskframe");
+           if (selection) selection.guard(this.waitifrm);
+           else this.waitifrm.onload = null;
 
            // An iframe src is not tagged by rx-patient-context.js, so name the patient here (#3908).
            this.waitifrm.setAttribute("src",RxPatientContext.withPatient(displaySRC+"?randomId="+encodeURIComponent(randomId)));
@@ -1506,10 +1507,13 @@ function renderRxStage() {
     }
     var mb=new modalBox();
     function displayMedHistory(randomId){
+           const selection = rxHistorySelection(randomId);
+           // Preserve the legacy unavailable-history response for an unknown row.
+           if (!selection && document.getElementById('set_' + randomId)) return reportRefusedRequest({status: 409});
            var data="randomId="+randomId;
            CarlosAjax.request(ctx + "/rx/WriteScript?parameterValue=listPreviousInstructions",
            {method: 'post',parameters:data,synchronous:true,onSuccess:function(transport){
-                 mb.show(randomId, ctx + '/rx/ViewDisplayMedHistory', '200px');
+                 mb.show(randomId, ctx + '/rx/ViewDisplayMedHistory', '200px', selection);
                 }});
     }
 
@@ -1518,336 +1522,8 @@ function renderRxStage() {
         displayMedHistory(randomId);
     }
 
-    function updateProperty(elementId){
-         var randomId=elementId.split("_")[1];
-         if(randomId!=null){
-             var special = elementId === 'siInput_' + randomId;
-             var url = ctx + "/rx/WriteScript" + (special ? "" : "?parameterValue=updateProperty");
-             var el=document.getElementById(elementId);
-             var data="";
-             var value = el.value;
-             // Only the field's latest edit decides its invalid state: a late answer to an older
-             // request must not clear or set it over a newer edit, including one refused here.
-             var version = (el.carlosPropertyVersion || 0) + 1;
-             el.carlosPropertyVersion = version;
-             var card = document.getElementById('set_' + randomId);
-             if (card && card._rxCalculationConflict) return;
-             if (/^(minimum|maximum)_/.test(elementId)) el._rxUnsentDose = false;
-             if (card?._rxTypingProperties?.delete(elementId)) showRxCalculationState(card, randomId);
-             var affectsCalculation = /^(method|route|frequency|minimum|maximum|duration|durationUnit|prnVal)_/.test(elementId);
-             var startedDuringCalculation = Boolean(card && card._rxCalculationPending);
-             if (card) {
-                 card._rxPropertyVersions = card._rxPropertyVersions || {};
-                 var propName = elementId.split('_')[0];
-                 card._rxPropertyVersions[propName] = (card._rxPropertyVersions[propName] || 0) + 1;
-                 if (startedDuringCalculation && affectsCalculation) {
-                     card._rxNeedsReconciliation = true;
-                 }
-             }
-             var hasPendingCalculationEdit = function () {
-                 if (!card || !card._rxPendingPropertyEdits) return false;
-                 return Object.keys(card._rxPendingPropertyEdits).some(function (id) {
-                     return /^(method|route|frequency|minimum|maximum|duration|durationUnit|prnVal)_/.test(id);
-                 });
-             };
-             // A Min/Max that is not a number is refused here, on the field, and the card keeps
-             // its staged dose; the server refuses it too (400, never the old HTTP 500) (#5003).
-             if (/^(minimum|maximum)_/.test(elementId) && !RxInputValidation.isDoseAmount(value, el.dataset.storedDose,
-                        document.getElementById(elementId.replace(/^(minimum|maximum)/, bound => bound === 'minimum' ? 'maximum' : 'minimum'))?.dataset?.storedDose)) {
-                 if (card && card._rxPendingPropertyEdits) delete card._rxPendingPropertyEdits[elementId];
-                 if (card) {
-                     card._rxFailedPropertyEdits = card._rxFailedPropertyEdits || {};
-                     card._rxFailedPropertyEdits[propName] = true;
-                 }
-                 if (card && card._rxNeedsReconciliation && !card._rxBatchAcceptedCalculationEdit && !hasPendingCalculationEdit()) {
-                     card._rxNeedsReconciliation = false;
-                     if (typeof showRxCalculationState === 'function' && card._rxCalculationErrors) {
-                         showRxCalculationState(card, randomId);
-                     }
-                 }
-                 reportInvalidProperty(el, RxInputValidation.format(jsMsg.doseInvalid, value));
-                 return;
-             }
-             if (startedDuringCalculation) {
-                 // Wait for this window's calculation acknowledgement before sending a
-                 // conditional edit; a synchronous XHR cannot run the pending callback.
-                 card._rxPendingPropertyEdits = card._rxPendingPropertyEdits || {};
-                 card._rxPendingPropertyEdits[elementId] = function () { updateProperty(elementId); };
-                 return;
-             }
-             var revision = document.getElementById('draftRevision_' + randomId);
-             var acknowledgement = document.getElementById('calculationAck_' + randomId);
-             var ackValue = acknowledgement ? acknowledgement.value : '';
-             if (card && Number.isInteger(card._rxObservedSequence)) {
-                 var domAck = /^\d+$/.test(String(ackValue)) ? Number(ackValue) : -1;
-                 if (card._rxObservedSequence > domAck) {
-                     ackValue = String(card._rxObservedSequence);
-                 }
-             }
-             data = special
-                 ? "parameterValue=updateSpecialInstruction&randomId=" + encodeURIComponent(randomId) + "&specialInstruction=" + encodeURIComponent(value)
-                 : "elementId=" + elementId + "&propertyValue=" + encodeURIComponent(value);
-             data += "&draftRevision=" + encodeURIComponent(revision ? revision.value : '')
-                 + "&calculationAck=" + encodeURIComponent(ackValue);
-             data = data + "&rand="+Math.floor(Math.random()*10001);
-             // Finish the card update before a Save click can submit the previous staged dose.
-             CarlosAjax.request(url, {method: 'post',parameters:data,synchronous:true,
-                 onSuccess: function (transport) {
-                     var parsed = null;
-                     if (transport && transport.responseJSON) {
-                         parsed = transport.responseJSON;
-                     } else if (transport && typeof transport.responseText === 'string' && transport.responseText.trim()) {
-                         try {
-                             parsed = JSON.parse(transport.responseText);
-                         } catch (ignore) {}
-                     }
-                     // A corrected value was accepted: the field is no longer invalid.
-                     if (el.carlosPropertyVersion === version && !el._rxUnsentDose && !card?._rxTypingProperties?.has(elementId)) {
-                         if (special) el.defaultValue = value;
-                         if (parsed && typeof parsed.restoredValue === 'string') {
-                             el.value = parsed.restoredValue;
-                             if (typeof RxInputValidation !== 'undefined' && typeof RxInputValidation.showDoseNotation === 'function') {
-                                 RxInputValidation.showDoseNotation(el, 'rxDoseNotation_' + randomId);
-                             }
-                         }
-                         if (/^(minimum|maximum)_/.test(elementId)) el.dataset.storedDose = el.value.trim();
-                         el.removeAttribute('aria-invalid');
-                         if (card && card._rxFailedPropertyEdits) delete card._rxFailedPropertyEdits[propName];
-                         delete el._rxInvalidMessage;
-                     }
-                     // Apply server-clamped dose values (for example Min raising Max) before
-                     // accepting the acknowledgement so Save matches the displayed card.
-                     var syncDoseField = function (fieldName, doseText) {
-                         if (typeof doseText !== 'string') return;
-                         var fieldId = fieldName + '_' + randomId;
-                         var targetEl = document.getElementById(fieldId);
-                         if (!targetEl || targetEl._rxUnsentDose || card?._rxTypingProperties?.has(fieldId)) return;
-                         if (targetEl === el && el.carlosPropertyVersion !== version) return;
-                         if (targetEl !== el && (fieldName === 'duration' || fieldName === 'durationUnit')
-                                 && card?._rxFailedPropertyEdits?.[fieldName]) return;
-                         if (targetEl !== el && card && card._rxPendingPropertyEdits
-                                 && Object.prototype.hasOwnProperty.call(card._rxPendingPropertyEdits, fieldId)) {
-                             return;
-                         }
-                         targetEl.value = doseText;
-                         if (fieldName === 'minimum' || fieldName === 'maximum') targetEl.dataset.storedDose = doseText;
-                         if (typeof targetEl.removeAttribute === 'function') targetEl.removeAttribute('aria-invalid');
-                         if (card && card._rxFailedPropertyEdits) delete card._rxFailedPropertyEdits[fieldName];
-                         delete targetEl._rxInvalidMessage;
-                         if ((fieldName === 'minimum' || fieldName === 'maximum') && typeof RxInputValidation !== 'undefined'
-                                 && typeof RxInputValidation.showDoseNotation === 'function') {
-                             RxInputValidation.showDoseNotation(targetEl, 'rxDoseNotation_' + randomId);
-                         }
-                     };
-                     if (parsed) {
-                         syncDoseField('minimum', parsed.takeMin);
-                         syncDoseField('maximum', parsed.takeMax);
-                         syncDoseField('duration', parsed.duration);
-                         syncDoseField('durationUnit', parsed.durationUnit);
-                         const courseEnd = document.getElementById('favoriteCourseEnd_' + randomId);
-                         if (courseEnd && typeof parsed.favoriteEndDateRequired === 'boolean') {
-                             courseEnd.hidden = !parsed.favoriteEndDateRequired;
-                         }
-                     }
-                     var serverSequence = parsed && Number.isInteger(parsed.calculationSequence) ? parsed.calculationSequence : null;
-                     if (serverSequence !== null) {
-                         if (card) {
-                             card._rxObservedSequence = Math.max(card._rxObservedSequence ?? -1, serverSequence);
-                             card._rxSequence = Math.max(card._rxSequence ?? Number(card.dataset?.calculationSequence || 0), serverSequence);
-                             if (card.dataset) card.dataset.calculationSequence = String(card._rxSequence);
-                         }
-                         if (!card || (!card._rxCalculationPending && !card._rxNeedsReconciliation && !card._rxDrainingPropertyEdits)) {
-                             var ackEl = document.getElementById('calculationAck_' + randomId);
-                             if (ackEl) ackEl.value = String(serverSequence);
-                         }
-                     }
-                     // If an async calculation was already in flight, supersede it so its stale
-                     // response cannot overwrite this newer edit and dependent fields stay aligned.
-                     if (affectsCalculation && card && (card._rxCalculationPending || card._rxNeedsReconciliation)) {
-                         if (card._rxDrainingPropertyEdits) {
-                             card._rxBatchAcceptedCalculationEdit = true;
-                         } else {
-                             var qtyEl = document.getElementById('quantity_' + randomId);
-                             card._rxNeedsReconciliation = false;
-                             if (typeof updateQty === 'function' && qtyEl) {
-                                 updateQty(qtyEl);
-                             } else {
-                                 var fallbackAck = document.getElementById('calculationAck_' + randomId);
-                                 if (fallbackAck && Number.isInteger(card._rxObservedSequence)) {
-                                     fallbackAck.value = String(card._rxObservedSequence);
-                                 }
-                                 if (typeof showRxCalculationState === 'function' && card._rxCalculationErrors) {
-                                     showRxCalculationState(card, randomId);
-                                 }
-                             }
-                         }
-                     }
-                 },
-                 onFailure: function (transport) {
-                     if (isStaleRxCalculationConflict(transport)) {
-                         if (card) {
-                             card._rxCalculation = null;
-                             card._rxCalculationPending = false;
-                             card._rxNeedsReconciliation = false;
-                             card._rxDrainingPropertyEdits = false;
-                             card._rxBatchAcceptedCalculationEdit = false;
-                             card._rxPendingPropertyEdits = {};
-                             card._rxFailedPropertyEdits = {};
-                             card._rxCalculationConflict = true;
-                             card._rxCalculationErrors = {};
-                             showRxCalculationState(card, randomId);
-                         }
-                         return;
-                     }
-                     var error = transport && transport.responseJSON ? transport.responseJSON.error : null;
-                     if (!error && transport && typeof transport.responseText === 'string' && transport.responseText.trim()) {
-                         try {
-                             error = JSON.parse(transport.responseText).error || null;
-                         } catch (ignore) {}
-                     }
-                     var isValidationError = error === 'INVALID_RX_DOSE' || error === 'INVALID_RX_DOSE_RANGE'
-                         || error === 'INVALID_RX_REPEATS' || error === 'INVALID_RX_DURATION';
-                     if (el.carlosPropertyVersion === version) {
-                         if (card) {
-                             card._rxFailedPropertyEdits = card._rxFailedPropertyEdits || {};
-                             card._rxFailedPropertyEdits[propName] = true;
-                         }
-                         if (!isValidationError) {
-                             delete el._rxInvalidMessage;
-                             el.setAttribute('aria-invalid', 'true');
-                         }
-                     }
-                     if (affectsCalculation && card && card._rxNeedsReconciliation && !card._rxBatchAcceptedCalculationEdit && !hasPendingCalculationEdit()) {
-                         card._rxNeedsReconciliation = false;
-                         if (!isValidationError && !card._rxDrainingPropertyEdits
-                                 && !card._rxCalculationPending && typeof updateQty === 'function') {
-                             var retryQtyEl = document.getElementById('quantity_' + randomId);
-                             if (retryQtyEl) updateQty(retryQtyEl);
-                         } else if (typeof showRxCalculationState === 'function' && card._rxCalculationErrors) {
-                             showRxCalculationState(card, randomId);
-                         }
-                     }
-                     if (el.carlosPropertyVersion !== version && isValidationError) {
-                         return;
-                     }
-                     if (error === 'INVALID_RX_DOSE') {
-                         reportInvalidProperty(el, RxInputValidation.format(jsMsg.doseInvalid, value));
-                     } else if (error === 'INVALID_RX_DOSE_RANGE') {
-                         reportInvalidProperty(el, jsMsg.doseRangeInvalid);
-                     } else if (error === 'INVALID_RX_DURATION') {
-                         reportInvalidProperty(el, RxInputValidation.format(jsMsg.durationInvalid, value));
-                     } else if (error === 'INVALID_RX_REPEATS') {
-                         reportInvalidProperty(el, RxInputValidation.format(jsMsg.repeatsInvalid, value));
-                     } else {
-                         if (el.carlosPropertyVersion === version) {
-                             delete el._rxInvalidMessage;
-                             el.setAttribute('aria-invalid', 'true');
-                         }
-                         reportRefusedRequest(transport);
-                     }
-                 }});
-         }
-    }
+    <%@ include file="/WEB-INF/jspf/rx-card-properties.jspf" %>
 
-    /**
-     * The card's optional pick-up date/time (#5002). Clearing either is a valid choice and saves
-     * as no pick-up, so a blank value raises nothing; checkDate.js's isValidDate/isValidTime
-     * alerted on it, and quoted a regular expression instead of the entry. A non-blank value
-     * that is not a real yyyy-mm-dd day / HH:MM time is named in the message and cleared, as
-     * before, so it cannot be saved.
-     */
-    function checkPickupField(el, kind) {
-        var result = kind === 'time' ? RxInputValidation.pickupTime(el.value) : RxInputValidation.pickupDate(el.value);
-        el.value = result.value;
-        if (!result.ok) {
-            alert(RxInputValidation.format(kind === 'time' ? jsMsg.pickupTimeInvalid : jsMsg.pickupDateInvalid, result.value));
-            el.value = '';
-        }
-    }
-
-    /** Marks a card field whose value was refused and tells the prescriber how to correct it. */
-    function reportInvalidProperty(el, message) {
-        el._rxInvalidMessage = message;
-        el.className = 'highlight';
-        el.setAttribute('aria-invalid', 'true');
-        alert(message);
-    }
-
-    /** A refused inline edit must be corrected before saving the older staged value. */
-    function validateCardProperties() {
-        // Enter or a programmatic Save can submit while this clinical text box still has focus.
-        // Persist the edit through its dedicated POST before submitting the rest of the card.
-        for (const input of document.querySelectorAll('#drugForm textarea[id^="siInput_"]')) {
-            if (typeof input.defaultValue === 'string' && input.value !== input.defaultValue
-                    && input.getAttribute('aria-invalid') !== 'true') updateProperty(input.id);
-        }
-        for (const input of document.querySelectorAll('#drugForm input[data-custom-note]')) {
-            if (input.value !== (input._rxAcceptedName ?? input.defaultValue)) saveCustomName(input);
-        }
-        var calculating = document.querySelector('#drugForm [data-calculation-blocked]');
-        if (calculating) {
-            var status = calculating.querySelector('[data-calculation-status]');
-            if (status && status.textContent) alert(status.textContent);
-            return false;
-        }
-        var invalid = document.querySelector('#drugForm [aria-invalid="true"]');
-        if (invalid) {
-            var message = invalid._rxInvalidMessage;
-            if (!message) {
-                var value = invalid.value;
-                if (/^(minimum|maximum)_/.test(invalid.id) && !RxInputValidation.isDoseAmount(value, invalid.dataset.storedDose,
-                        document.getElementById(invalid.id.replace(/^(minimum|maximum)/, bound => bound === 'minimum' ? 'maximum' : 'minimum'))?.dataset?.storedDose)) {
-                    message = RxInputValidation.format(jsMsg.doseInvalid, value);
-                } else if (/^duration_/.test(invalid.id) && !/^\d{0,9}$/.test((value || '').trim())) {
-                    message = RxInputValidation.format(jsMsg.durationInvalid, value);
-                } else if (/^repeats_/.test(invalid.id) && !/^\d{0,9}$/.test((value || '').trim())) {
-                    message = RxInputValidation.format(jsMsg.repeatsInvalid, value);
-                } else {
-                    message = jsMsg.requestRefused;
-                }
-            }
-            reportInvalidProperty(invalid, message);
-            if (typeof invalid.focus === 'function') invalid.focus();
-            return false;
-        }
-        if (typeof document.querySelectorAll === 'function') {
-            var cards = document.querySelectorAll('#drugForm [id^="set_"]');
-            for (var i = 0; i < cards.length; i++) {
-                var failed = cards[i]._rxFailedPropertyEdits;
-                if (failed && Object.keys(failed).length > 0) {
-                    alert(jsMsg.requestRefused);
-                    return false;
-                }
-            }
-        }
-        return true;
-    }
-    function finishDoseOnEnter(event, field) {
-        if (event.key === 'Enter' && !event.isComposing) {
-            event.preventDefault();
-            field.blur();
-        }
-    }
-    function lookNonEdittable(elementId){
-        document.getElementById(elementId).className='';
-    }
-    function lookEdittable(elementId){
-        document.getElementById(elementId).className='highlight';
-    }
-    function setPrn(randomId){
-        var prnEl=document.getElementById('prn_'+randomId);
-        var prnStr=prnEl.textContent.trim();
-        var prnStyle=prnEl.style.textDecoration || getComputedStyle(prnEl).textDecoration;
-        if(prnStr=='prn' || prnStr=='PRN'|| prnStr=='Prn'){
-            if(prnStyle.match("line-through")!=null){
-                prnEl.style.textDecoration='none';
-                document.getElementById('prnVal_'+randomId).value=true;
-            }else{
-                prnEl.style.textDecoration='line-through';
-                document.getElementById('prnVal_'+randomId).value=false;
-            }
-        }
-    }
     function updateMoreLess(elementId){
         var el=document.getElementById(elementId);
         if(el.textContent==='more')
@@ -1859,10 +1535,19 @@ function renderRxStage() {
     function changeDrugName(randomId, origDrugName) {
         const card = document.getElementById('set_' + randomId);
         const input = document.getElementById('drugName_' + randomId);
-        if (!card || !input || card._rxCalculationConflict) return;
+        if (!card || !input || card._rxCalculationConflict || input.value === origDrugName) return;
         if (card._rxCalculationPending) {
             card._rxPendingPropertyEdits = card._rxPendingPropertyEdits || {};
             card._rxPendingPropertyEdits[input.id] = () => changeDrugName(randomId, origDrugName);
+            return;
+        }
+        // Conversion replaces the card with server values. Keep rejected edits visible for correction.
+        const invalid = card.querySelector?.('[aria-invalid="true"]');
+        if (invalid || Object.keys(card._rxFailedPropertyEdits || {}).length
+                || Object.keys(card._rxCalculationErrors || {}).length) {
+            input.value = origDrugName;
+            reportRefusedRequest({status: 409});
+            invalid?.focus?.();
             return;
         }
         if (!input.value.trim() || Array.from(input.value).length > 120 || !confirm(jsMsg.confirmChangeDrugName)) {
@@ -2020,12 +1705,23 @@ function renderRxStage() {
 
     function calculateRxData(randomId, initialPriceQuantity, carriedDirections){
 	    if (carriedDirections) {
+            const policy = document.getElementById('rxCalculationStatus_' + randomId)?.dataset?.policy;
+            if (policy) {
+                const card = document.getElementById('set_' + randomId);
+                card._rxPolicy = [policy];
+                showRxCalculationState(card, randomId);
+            }
             refreshDrugPrice(randomId, initialPriceQuantity);
 		    return false;
 	    }
         // The staging update will quote the acknowledged quantity after parsing the directions.
         if (parseIntr(document.getElementById('instructions_'+randomId), true)) {
-            updateQty(document.getElementById('quantity_'+randomId));
+            var qtyEl = document.getElementById('quantity_'+randomId);
+            if (qtyEl && typeof qtyEl.value === 'string' && qtyEl.value.trim()) {
+                updateQty(qtyEl);
+            } else if (typeof clearDrugPrice === 'function') {
+                clearDrugPrice('cost_' + randomId);
+            }
         }
     }
    function Delete2(element){
@@ -2228,59 +1924,7 @@ function customWarning2(){
     }
 
 }
-function saveCustomName(element) {
-    if (!validateCustomName(element)) return;
-    const cardId = element.id.substring('drugName_'.length);
-    const card = document.getElementById('set_' + cardId);
-    if (!card || card._rxCalculationConflict) return;
-    if (card._rxCalculationPending) {
-        card._rxPendingPropertyEdits = card._rxPendingPropertyEdits || {};
-        card._rxPendingPropertyEdits[element.id] = () => saveCustomName(element);
-        return;
-    }
-    if (element._rxAcceptedName === element.value) return;
-    const acknowledgement = document.getElementById('calculationAck_' + cardId);
-    const observed = Number.isInteger(card._rxObservedSequence) ? card._rxObservedSequence : -1;
-    const sequence = Math.max(observed, Number(acknowledgement.value));
-    const data = 'parameterValue=saveCustomName&customName=' + encodeURIComponent(element.value)
-        + '&randomId=' + encodeURIComponent(cardId)
-        + '&draftRevision=' + encodeURIComponent(document.getElementById('draftRevision_' + cardId)?.value || '')
-        + '&calculationAck=' + encodeURIComponent(sequence);
-    CarlosAjax.request(ctx + '/rx/WriteScript', {method: 'post', synchronous: true, parameters: data,
-        onFailure(transport) {
-            element.setAttribute('aria-invalid', 'true');
-            if (isStaleRxCalculationConflict(transport)) {
-                card._rxCalculationConflict = true;
-                showRxCalculationState(card, cardId);
-            } else {
-                reportRefusedRequest(transport);
-            }
-        },
-        onSuccess(transport) {
-            let accepted;
-            try {
-                accepted = JSON.parse(transport.responseText)?.calculationSequence;
-            } catch {
-                accepted = null;
-            }
-            if (!Number.isSafeInteger(accepted) || accepted < sequence) {
-                element.setAttribute('aria-invalid', 'true');
-                reportRefusedRequest(transport);
-                return;
-            }
-            element.removeAttribute('aria-invalid');
-            element._rxAcceptedName = element.value;
-            card._rxObservedSequence = accepted;
-            card._rxSequence = accepted;
-            acknowledgement.value = String(accepted);
-        }});
-}
-function validateCustomName(element) {
-    const valid = Array.from(element.value).length <= 120 && !/^[Nn][Uu][Ll][Ll]$/.test(element.value.trim());
-    if (valid) element.removeAttribute('aria-invalid');
-    else element.setAttribute('aria-invalid', 'true');
-    return valid;
-}
+    <%@ include file="/WEB-INF/jspf/rx-card-custom-name.jspf" %>
 
 function openSavedPrescriptionPreview(transport) {
     var saved;
@@ -2517,96 +2161,9 @@ function popForm2(scriptId, saveAndPrint){
 					alertNode.textContent = text;
 				}
 
-				let drugSearchSequence = 0;
-				let pendingDrugSearch = null;
+    <%@ include file="/WEB-INF/jspf/rx-card-search.jspf" %>
 
-				function cancelDrugSearch() {
-					drugSearchSequence++;
-					if (pendingDrugSearch) {
-						pendingDrugSearch.abort();
-						pendingDrugSearch = null;
-					}
-				}
-
-				const drugSearchBox = jQuery("#searchString");
-				function closePreviousDrugSuggestions() {
-					cancelDrugSearch();
-					drugSearchBox.autocomplete("close");
-				}
-				drugSearchBox.on("input", closePreviousDrugSuggestions);
-				jQuery("#searchParamSet, #drugCategorySet").on("change", function () {
-					closePreviousDrugSuggestions();
-					drugSearchBox.autocomplete("search");
-				});
-				drugSearchBox.autocomplete({
-					source: function (request, respond) {
-						cancelDrugSearch();
-						const sequence = drugSearchSequence;
-						const parameters = jQuery("#drugCategorySet").serialize()
-							+ "&" + jQuery("#searchParamSet").serialize()
-							+ "&query=" + encodeURIComponent(request.term.toUpperCase());
-						const search = jQuery.ajax({
-							url: "${ctx}/rx/searchDrug",
-							type: "POST",
-							timeout: 30000,
-							data: parameters,
-							dataType: "json",
-							success: function (data) {
-								if (sequence !== drugSearchSequence) {
-									respond([]);
-									return;
-								}
-								if (!data || !Array.isArray(data.results) || !data.results.length
-										|| data.results.some(item => !item || item.id == null)) {
-									setDrugSearchAlert(msgDrugrefUnavailableContact);
-									respond([]);
-									return;
-								}
-								setDrugSearchAlert(null);
-								respond(jQuery.map(data.results, function (item) {
-									return toDrugSearchItem(item, request.term);
-								}));
-							},
-							error: function (xhr, status) {
-								respond([]);
-								if (sequence === drugSearchSequence && status !== "abort" && xhr.statusText !== "abort") {
-									setDrugSearchAlert(msgDrugrefUnavailableContact);
-								}
-							}
-						});
-						pendingDrugSearch = search;
-						search.always(function () {
-							if (pendingDrugSearch === search) pendingDrugSearch = null;
-						});
-					},
-					delay: 400,
-					minLength: 3,
-					search: function (event, ui) {
-						jQuery(ui).empty();
-					},
-					focus: function (event, ui) {
-						event.preventDefault();
-					},
-					select: function (event, ui) {
-						event.preventDefault();
-						// The arrow keys can highlight the no-match note and Enter selects it, so refuse it here:
-						// it stages nothing and keeps the typed text.
-						if (ui.item.noMatch) {
-							return;
-						}
-						searchResultsHandler(null, ui.item);
-						jQuery('#searchString').val("");
-					},
-					open: function () {
-						jQuery(this).removeClass("ui-corner-all").addClass("ui-corner-top");
-						jQuery(this).autocomplete("widget").css({"width": (jQuery(this).width() + "px")});
-						jQuery(".ui-autocomplete").css("z-index", 1000);
-					},
-					close: function () {
-						jQuery(this).removeClass("ui-corner-top").addClass("ui-corner-all");
-					}
-
-				}).data("ui-autocomplete")._renderItem = function (ul, item) {
+				drugSearchBox.data("ui-autocomplete")._renderItem = function (ul, item) {
 					if (item.noMatch) {
 						// ui-state-disabled: the menu ignores a click on it. No link, so nothing looks pickable.
 						return jQuery("<li class='ui-state-disabled'></li>")
@@ -2630,7 +2187,8 @@ function popForm2(scriptId, saveAndPrint){
 
 function addFav(randomId, brandName) {
     const field = document.getElementById('drugName_' + randomId);
-    if (field?.dataset.customNote !== undefined && !validateCustomName(field)) return;
+    // Local syntax validation cannot confirm that the server accepted a rename.
+    const reviewedName = field?.value;
     const suggested = Array.from(field?.value ?? brandName ?? '').slice(0, 50).join('');
     const name = window.prompt('Please enter a name for the Favorite:', suggested);
     if (name == null || !name.trim()) return;
@@ -2641,10 +2199,16 @@ function addFav(randomId, brandName) {
     const card = document.getElementById('set_' + randomId);
     const revision = document.getElementById('draftRevision_' + randomId)?.value;
     if (!card || !revision) { reportRefusedRequest({status: 409}); return; }
+    const noSubs = document.getElementById('nosubs_' + randomId);
+    const favoriteNoSubstitutions = noSubs?.checked;
     if (card._rxSavingFavorite) return;
+    const formChoice = card.querySelector('select[name^="drugForm_"]');
+    const favoriteDrugForm = formChoice?.value;
     card._rxSavingFavorite = true;
     function saveReviewedCard() {
         if (document.getElementById('set_' + randomId) !== card
+                || noSubs?.checked !== favoriteNoSubstitutions
+                || formChoice?.value !== favoriteDrugForm
                 || document.getElementById('draftRevision_' + randomId)?.value !== revision || card._rxCalculationConflict
                 || Object.keys(card._rxCalculationErrors || {}).length || Object.keys(card._rxFailedPropertyEdits || {}).length
                 || card._rxPolicy?.length || card.querySelector('[aria-invalid="true"]')) {
@@ -2657,9 +2221,19 @@ function addFav(randomId, brandName) {
             window.setTimeout(saveReviewedCard, 50);
             return;
         }
+        // The queued rename must have completed on the same card before we copy it.
+        if (field?.value !== reviewedName || (field?.dataset.customNote !== undefined
+                && reviewedName !== (field._rxAcceptedName ?? field.defaultValue))) {
+            card._rxSavingFavorite = false;
+            reportRefusedRequest({status: 409});
+            field?.focus();
+            return;
+        }
         const acknowledgement = document.getElementById('calculationAck_' + randomId)?.value;
         const data = new URLSearchParams({parameterValue: 'addFav2', randomId, favoriteName: name,
             draftRevision: revision, calculationAck: acknowledgement ?? ''});
+        if (noSubs) data.set('favoriteNoSubstitutions', String(favoriteNoSubstitutions));
+        if (formChoice) data.set('favoriteDrugForm', favoriteDrugForm);
         CarlosAjax.request(ctx + "/rx/addFavorite2", {method: 'post', parameters: data.toString(),
             onFailure(transport) { card._rxSavingFavorite = false; reportRefusedRequest(transport); },
             onSuccess() { window.location.href = RxPatientContext.withPatient(ctx + "/rx/choosePatient"); }
@@ -2667,83 +2241,7 @@ function addFav(randomId, brandName) {
     }
     saveReviewedCard();
 }
-    var resHidden2 = 0;
-    function showHiddenRes(){
-        var list = document.querySelectorAll('div.hiddenResource');
-        if(resHidden2 == 0){
-          list.forEach(function(el) { el.style.display = ''; });
-          resHidden2 = 1;
-          document.getElementById('showHiddenResWord').textContent='hide';
-          var url = ctx + "/rx/ViewUpdateHiddenResources";
-          var params="hiddenResources=&rand="+ Math.floor(Math.random()*10001);
-          CarlosAjax.request(url, {method: 'post',parameters:params});
-        }else{
-            document.getElementById('showHiddenResWord').textContent='show';
-            list.forEach(function(el) { el.style.display = 'none'; });
-            resHidden2 = 0;
-        }
-    }
-    var showOrHide=0;
-    function showOrHideRes(hiddenRes){
-        hiddenRes=hiddenRes.replace(/\{/g,"");
-        hiddenRes=hiddenRes.replace(/\}/g,"");
-        hiddenRes=hiddenRes.replace(/\s/g,"");
-        var arr=hiddenRes.split(",");
-        var numberOfHiddenResources=0;
-        if(showOrHide==0){
-            numberOfHiddenResources=0;
-            for(var i=0;i<arr.length;i++){
-                var element=arr[i];
-                element=element.replace("mydrugref","");
-                var elementArr=element.split("=");
-                var resId=elementArr[0];
-                var resUpdated=elementArr[1];
-                var id=resId+"."+resUpdated;
-                document.getElementById(id).style.display="";
-                document.getElementById('show_'+id).style.display="none";
-                document.getElementById('showHideWord').textContent='hide';
-
-                showOrHide=1;
-                numberOfHiddenResources++;
-            }
-        }else{
-            numberOfHiddenResources=0
-            for(var i=0;i<arr.length;i++){
-                var element=arr[i];
-                element=element.replace("mydrugref","");
-                var elementArr=element.split("=");
-                var resId=elementArr[0];
-                var resUpdated=elementArr[1];
-                var id=resId+"."+resUpdated;
-                oscarLog("id="+id);
-                document.getElementById(id).style.display="none";
-                document.getElementById('show_'+id).style.display="";
-                document.getElementById('showHideWord').textContent='show';
-                showOrHide=0;
-                numberOfHiddenResources++;
-            }
-        }
-        document.getElementById('showHideNumber').textContent=numberOfHiddenResources;
-
-    }
-   // var totalHiddenResources=0;
-
-
-    var addTextView=0;
-    function showAddText(randId){
-        var addTextId="addText_"+randId;
-        var addTextWordId="addTextWord_"+randId;
-        if(addTextView==0){
-            document.getElementById(addTextId).style.display="";
-            addTextView=1;
-            document.getElementById(addTextWordId).textContent="less"
-        }
-        else{
-            document.getElementById(addTextId).style.display="none";
-            addTextView=0;
-            document.getElementById(addTextWordId).textContent="more"
-        }
-    }
+    <%@ include file="/WEB-INF/jspf/rx-card-resources.jspf" %>
 
 			function setSearchedDrug(drugId, name) {
 
@@ -2813,7 +2311,9 @@ function reportRefusedRequest(transport) {
     const review = transport?.status === 409 && typeof transport.getResponseHeader === 'function'
         ? transport.getResponseHeader('X-Carlos-Rx-Review') : null;
     if (review === 'dose-range') alert(jsMsg.doseRangeInvalid);
+    else if (review === 'staged-renewal') alert(jsMsg.reorderStaged);
     else if (review === 'dispensing') alert(jsMsg.dispensingReviewRequired);
+    else if (review === 'voided-order') alert(jsMsg.omittedOrder);
     else if (review === 'cds-reconciliation') alert(jsMsg.cdsReviewRequired);
     else alert(jsMsg.requestRefused);
 }
@@ -3092,507 +2592,7 @@ function getReRxCheckboxByUiRefId(uiRefId) {
     return document.getElementById('reRxCheckBox_' + uiRefId);
 }
 
-// Quantity blur displays a calculation status above the buttons. Keep the pressed
-// button under the pointer until a real click (including touch) has completed.
-function keepQuantityFocusedUntilSaveClick(event) {
-    if (event.isPrimary && event.button === 0 && document.activeElement?.matches('#drugForm input[id^="quantity_"]')) {
-        event.preventDefault();
-    }
-}
-
-function updateQty(element, nextFocus) {
-    // The button's click focuses it and commits the edit before the existing save
-    // validation runs. A refused calculation still blocks both saving and printing.
-    const movingToSave = nextFocus?.id === 'saveButton' || nextFocus?.id === 'saveOnlyButton';
-    return requestRxCalculation(element, 'updateQty', false, movingToSave);
-}
-
-function parseIntr(element, deferPrice) {
-    return requestRxCalculation(element, 'parseInstructions', deferPrice);
-}
-
-function formatPlainDose(value) {
-    if (typeof value !== 'number' || !Number.isFinite(value)) return value == null ? '' : String(value);
-    const text = String(value);
-    const match = /^(-?)(\d+)(?:\.(\d+))?[eE]([+-]?\d+)$/.exec(text);
-    if (!match) return text;
-    const sign = match[1];
-    const digits = match[2] + (match[3] || '');
-    const pos = match[2].length + Number(match[4]);
-    if (pos <= 0) return sign + '0.' + '0'.repeat(-pos) + digits;
-    if (pos >= digits.length) return sign + digits + '0'.repeat(pos - digits.length);
-    return sign + digits.slice(0, pos) + '.' + digits.slice(pos);
-}
-
-function isStaleRxCalculationConflict(transport) {
-    if (!transport || Number(transport.status) !== 409) return false;
-    if (transport.responseJSON && transport.responseJSON.error === 'STALE_RX_STASH') return true;
-    try {
-        return JSON.parse(transport.responseText || '{}').error === 'STALE_RX_STASH';
-    } catch (error) {
-        return false;
-    }
-}
-
-function markRxDoseInput(field) {
-    field._rxUnsentDose = field.value !== (field.dataset.storedDose || '');
-    RxInputValidation.showDoseNotation(field, 'rxDoseNotation_' + field.id.split('_')[1]);
-}
-
-function markRxTextInput(field) {
-    const rand = field.id.split('_')[1];
-    const card = document.getElementById('set_' + rand);
-    if (!card) return;
-    card._rxTypingProperties ??= new Set();
-    card._rxTypingProperties.add(field.id);
-    if (card._rxCalculationPending) card._rxNeedsReconciliation = true;
-    showRxCalculationState(card, rand);
-}
-
-function requestRxCalculation(element, action, deferPrice, finishBeforeSave = false) {
-    if (!element) return false;
-    const rand = element.id.split('_')[1];
-    const card = document.getElementById('set_' + rand);
-    if (!card || card._rxCalculationConflict) return false;
-
-    const instructions = action === 'parseInstructions';
-    const revision = document.getElementById('draftRevision_' + rand);
-    const acknowledged = card._rxObservedSequence ?? Number(document.getElementById('calculationAck_' + rand).value);
-    // Windows can share a draft, but only this page may supersede its unacknowledged calculations.
-    requestRxCalculation.windowId ??= Array.from(crypto.getRandomValues(new Uint8Array(16)),
-        value => value.toString(16).padStart(2, '0')).join('');
-    const sequence = (card._rxSequence ?? Number(card.dataset?.calculationSequence || 0)) + 1;
-    const submittedValue = element.value;
-    const quantityAtSubmit = card.querySelector?.('#quantity_' + rand)?.value;
-    const calculation = {};
-    const propertyVersions = Object.assign({}, card._rxPropertyVersions);
-    card._rxSequence = sequence;
-    card._rxCalculation = calculation;
-    card._rxCalculationPending = true;
-    card._rxCalculationConflict = false;
-    card._rxCalculationErrors ??= {};
-    showRxCalculationState(card, rand);
-    const current = () => document.getElementById('set_' + rand) === card && card._rxCalculation === calculation;
-    const fail = transport => {
-        if (!current()) return;
-        card._rxCalculationPending = false;
-        if (isStaleRxCalculationConflict(transport)) {
-            card._rxCalculationConflict = true;
-            card._rxNeedsReconciliation = false;
-            card._rxPendingPropertyEdits = {};
-            card._rxFailedPropertyEdits = {};
-            delete card._rxCalculationErrors[action];
-        } else {
-            card._rxCalculationErrors[action] = element;
-            if (!instructions && element.value === submittedValue) {
-                const panel = clearDrugPrice('cost_' + rand);
-                if (panel) showRxLookupError(panel, jsMsg.quantityUpdateFailed, transport?.status);
-            }
-        }
-        showRxCalculationState(card, rand);
-    };
-    const data = 'parameterValue=updateDrug&randomId=' + rand + '&action=' + action
-        + '&' + (instructions ? 'instruction' : 'quantity') + '=' + encodeURIComponent(submittedValue)
-        + '&draftRevision=' + encodeURIComponent(revision.value) + '&calculationSequence=' + sequence
-        + '&calculationAck=' + acknowledged + '&calculationWindow=' + requestRxCalculation.windowId;
-
-    CarlosAjax.request(ctx + (instructions ? '/rx/UpdateScript' : '/rx/WriteScript'), {
-        method: 'POST', parameters: data, synchronous: instructions || finishBeforeSave,
-        requestHeaders: {Accept: 'application/json'},
-        onFailure: fail,
-        onSuccess(transport) {
-            if (!current()) return;
-            let result;
-            try { result = JSON.parse(transport.responseText); } catch (error) { fail(); return; }
-            if (!validRxCalculation(result, sequence)) {
-                fail();
-                return;
-            }
-            card._rxCalculationPending = false;
-            card._rxCalculationConflict = false;
-            card._rxObservedSequence = sequence;
-            delete card._rxCalculationErrors[action];
-            const acknowledgement = document.getElementById('calculationAck_' + rand);
-            if (acknowledgement) acknowledgement.value = sequence;
-            card._rxPolicy = result.policyViolations;
-            const field = name => document.getElementById(name + '_' + rand);
-            const hasPendingEdit = name => Boolean(card._rxPendingPropertyEdits
-                && (Object.prototype.hasOwnProperty.call(card._rxPendingPropertyEdits, name + '_' + rand)
-                    || Object.prototype.hasOwnProperty.call(card._rxPendingPropertyEdits, name)));
-            const hasFailedEdit = name => Boolean(!instructions && card._rxFailedPropertyEdits
-                && Object.prototype.hasOwnProperty.call(card._rxFailedPropertyEdits, name));
-            const isSuperseded = name => field(name)?._rxUnsentDose || card._rxTypingProperties?.has(name + '_' + rand) || hasPendingEdit(name)
-                || hasFailedEdit(name)
-                || (card._rxPropertyVersions?.[name] || 0) !== (propertyVersions[name] || 0);
-            const updateQuantity = !instructions || ((result.clearCalculatedQuantity === true || !['', '0'].includes(result.calQuantity))
-                && (quantityAtSubmit === undefined || field('quantity')?.value === quantityAtSubmit) && !isSuperseded('quantity'));
-            for (const [property, name] of Object.entries({
-                method: 'method', route: 'route', frequency: 'frequency', takeMin: 'minimum', takeMax: 'maximum',
-                duration: 'duration', durationUnit: 'durationUnit'
-            })) {
-                if (isSuperseded(name)) continue;
-                if (instructions && card._rxFailedPropertyEdits) delete card._rxFailedPropertyEdits[name];
-                const value = result[property];
-                const formatted = property === 'takeMin' || property === 'takeMax' ? formatPlainDose(value) : value;
-                const el = field(name);
-                const display = formatted == null || String(formatted).toLowerCase() === 'null' ? '' : formatted;
-                el.value = display;
-                if (name === 'minimum' || name === 'maximum') el.dataset.storedDose = display;
-                if (typeof el.removeAttribute === 'function') el.removeAttribute('aria-invalid');
-                delete el._rxInvalidMessage;
-            }
-            if (updateQuantity) {
-                for (const [property, name] of Object.entries({calQuantity: 'quantityStr', unitName: 'unitName'})) {
-                    const value = result[property];
-                    field(name).textContent = value == null || String(value).toLowerCase() === 'null' ? '' : value;
-                }
-            }
-            if (!isSuperseded('minimum')) {
-                field('minimum').removeAttribute('aria-invalid');
-                if (typeof RxInputValidation !== 'undefined' && typeof RxInputValidation.showDoseNotation === 'function') {
-                    RxInputValidation.showDoseNotation(field('minimum'), 'rxDoseNotation_' + rand);
-                }
-            }
-            if (!isSuperseded('maximum')) {
-                field('maximum').removeAttribute('aria-invalid');
-                if (typeof RxInputValidation !== 'undefined' && typeof RxInputValidation.showDoseNotation === 'function') {
-                    RxInputValidation.showDoseNotation(field('maximum'), 'rxDoseNotation_' + rand);
-                }
-            }
-            if (!isSuperseded('prnVal')) {
-                if (instructions && card._rxFailedPropertyEdits) delete card._rxFailedPropertyEdits['prnVal'];
-                field('prn').textContent = result.prn ? 'prn' : '';
-                field('prn').style.textDecoration = 'none';
-                const prnValEl = field('prnVal');
-                prnValEl.value = result.prn;
-                if (typeof prnValEl.removeAttribute === 'function') prnValEl.removeAttribute('aria-invalid');
-                delete prnValEl._rxInvalidMessage;
-            }
-            if (instructions && updateQuantity) {
-                delete card._rxCalculationErrors.updateQty;
-                field('quantity').value = [result.calQuantity, field('unitName').textContent].filter(Boolean).join(' ');
-            }
-            showRxCalculationState(card, rand);
-            if (!deferPrice && (instructions ? updateQuantity : element.value === submittedValue)) {
-                refreshDrugPrice(rand, result.priceQuantity);
-            }
-            // A normal-to-custom rename replaces the card. Apply its other queued edits first.
-            const pendingEntries = Object.entries(card._rxPendingPropertyEdits || {}).sort(([a], [b]) =>
-                Number(a.startsWith('drugName_')) - Number(b.startsWith('drugName_')));
-            if (pendingEntries.length > 0) {
-                const hadCalculationPending = pendingEntries.some(([id]) =>
-                    /^(method|route|frequency|minimum|maximum|duration|durationUnit|prnVal)_/.test(id));
-                card._rxDrainingPropertyEdits = true;
-                card._rxBatchAcceptedCalculationEdit = false;
-                try {
-                    for (const [pendingId, resume] of pendingEntries) {
-                        if (card._rxCalculationConflict) break;
-                        if (!card._rxPendingPropertyEdits || card._rxPendingPropertyEdits[pendingId] !== resume) continue;
-                        delete card._rxPendingPropertyEdits[pendingId];
-                        resume();
-                    }
-                } finally {
-                    card._rxDrainingPropertyEdits = false;
-                    card._rxBatchAcceptedCalculationEdit = false;
-                }
-                if (hadCalculationPending && card._rxNeedsReconciliation && !card._rxCalculationConflict && !card._rxCalculationPending) {
-                    const qtyEl = document.getElementById('quantity_' + rand);
-                    card._rxNeedsReconciliation = false;
-                    if (typeof updateQty === 'function' && qtyEl) {
-                        updateQty(qtyEl);
-                    } else {
-                        if (acknowledgement && Number.isInteger(card._rxObservedSequence)) {
-                            acknowledgement.value = String(card._rxObservedSequence);
-                        }
-                        showRxCalculationState(card, rand);
-                    }
-                } else if (!card._rxCalculationConflict && !card._rxCalculationPending && !card._rxNeedsReconciliation
-                        && acknowledgement && Number.isInteger(card._rxObservedSequence)) {
-                    acknowledgement.value = String(card._rxObservedSequence);
-                }
-            }
-        }
-    });
-    return true;
-}
-
-function validRxCalculation(result, sequence) {
-    return result && result.calculationSequence === sequence
-        && ['takeMin', 'takeMax'].every(key => result[key] === null || Number.isFinite(result[key]))
-        && typeof result.prn === 'boolean' && typeof result.calQuantity === 'string'
-        && Array.isArray(result.policyViolations)
-        && result.policyViolations.every(message => typeof message === 'string')
-        && ['method', 'route', 'frequency', 'duration', 'durationUnit', 'unitName', 'priceQuantity']
-            .every(key => result[key] === null || typeof result[key] === 'string');
-}
-
-function showRxCalculationState(card, rand) {
-    const errors = Object.keys(card._rxCalculationErrors || {});
-    const conflict = Boolean(card._rxCalculationConflict);
-    const pending = Boolean(card._rxCalculationPending || card._rxNeedsReconciliation || card._rxTypingProperties?.size);
-    const blocked = pending || conflict || errors.length > 0 || card._rxPolicy?.length;
-    if (blocked) card.setAttribute('data-calculation-blocked', 'true');
-    else card.removeAttribute('data-calculation-blocked');
-    const status = document.getElementById('rxCalculationStatus_' + rand);
-    status.textContent = conflict ? (status.dataset.conflict || status.dataset.failure)
-        : (errors.length ? status.dataset.failure
-            : (pending ? status.dataset.pending : (card._rxPolicy || []).join(' ')));
-    document.getElementById('rxCalculationRetry_' + rand).hidden = conflict || !errors.length || Boolean(card._rxCalculationPending);
-    if (conflict || card._rxCalculationReopenShown) {
-        const reopen = document.getElementById('rxCalculationReopen_' + rand);
-        if (reopen) reopen.hidden = !conflict;
-        card._rxCalculationReopenShown = conflict;
-    }
-}
-
-function retryRxCalculation(button) {
-    const card = button.closest('fieldset');
-    const errors = card._rxCalculationErrors || {};
-    const action = errors.parseInstructions ? 'parseInstructions' : 'updateQty';
-    if (errors[action]) requestRxCalculation(errors[action], action, false);
-}
-
-    function addLuCode(eleId,luCode){
-        document.getElementById(eleId).value = document.getElementById(eleId).value +" LU Code: "+luCode;
-    }
-
-         function getRenalDosingInformation(divId,atcCode){
-               var panel = document.getElementById(divId);
-               if (!panel) return;
-               var requestNumber = (panel.renalDosingRequest || 0) + 1;
-               panel.renalDosingRequest = requestNumber;
-               var url = "<%= request.getContextPath() %>/rx/ViewRenalDosing";
-               var ran_number=Math.round(Math.random()*1000000);
-               var params = "demographicNo=<%=demoNo%>&atcCode="+encodeURIComponent(atcCode)+"&divId="+encodeURIComponent(divId)+"&rand="+ran_number;
-               CarlosAjax.request(url, {method:'get',parameters:params,onComplete:function(transport) {
-                   // A slow earlier response must not replace more recently requested guidance.
-                   if (panel.renalDosingRequest === requestNumber && document.getElementById(divId) === panel) {
-                       if (transport.status === 200 && transport.responseJSON
-                               && transport.responseJSON.renalState === 'no-guidance') {
-                           panel.innerHTML = '';
-                           return;
-                       }
-                       var renderable = false;
-                       if ((transport.status >= 200 && transport.status < 300) || transport.status === 400) {
-                           var fragment = document.createElement('template');
-                           fragment.innerHTML = transport.responseText || '';
-                           renderable = !!fragment.content.querySelector('[data-renal-dosing-panel]');
-                       }
-                       if (renderable) {
-                           panel.innerHTML = transport.responseText;
-                       } else {
-                           // Clear stale guidance, including on an initial failure, and keep a retry.
-                           panel.innerHTML = '<div data-renal-dosing-unavailable><details open><summary>${carlos:forJavaScript(msg_renalUnavailable)}</summary><h3>Dosing Information <small><button type="button" class="btn btn-link">Refresh</button></small></h3><output>N/A</output></details></div>';
-                           panel.querySelector('button').onclick = function() {
-                               getRenalDosingInformation(divId, atcCode);
-                           };
-                       }
-                   }
-               }});
-         }
-         function getLUC(divId, randomId, din) {
-             var panel = document.getElementById(divId);
-             if (!panel) return;
-             var url = ctx + "/rx/ViewLimitedUseCode";
-             var params = "randomId=" + randomId + "&din=" + encodeURIComponent(din);
-             CarlosAjax.updater({success: panel}, url, {
-                 method: 'get',
-                 parameters: params,
-                 onSuccess: function (response) {
-                     checkRxLookupFragment(panel, jsMsg.limitedUseLookupFailed, url, response);
-                 },
-                 onFailure: function (response) {
-                     showRxLookupError(panel, jsMsg.limitedUseLookupFailed, response.status);
-                 }
-             });
-         }
-
-         function refreshDrugPrice(randomId, quantity) {
-            var panel = document.getElementById('cost_' + randomId);
-            if (!panel) return;
-            if (/^[0-9]{8}$/.test(panel.dataset.din)) {
-                getCost(panel.id, randomId, panel.dataset.din, quantity == null ? '' : quantity);
-            } else {
-                clearDrugPrice(panel.id);
-            }
-         }
-
-         function clearDrugPrice(divId) {
-            var costElement = document.getElementById(divId);
-            if (!costElement) return null;
-            var previousRequest = costElement._priceRequest;
-            costElement._priceRequest = null;
-            if (previousRequest) previousRequest.abort();
-            costElement.textContent = '';
-            return costElement;
-         }
-
-         function getCost(divId, randomId, din, qty) {
-            var costElement = clearDrugPrice(divId);
-            if (!costElement) return;
-            var url = ctx + "/rx/ViewDrugPrice";
-            var params = "randomId=" + randomId + "&din=" + encodeURIComponent(din) + "&qty=" + encodeURIComponent(qty);
-            var request = CarlosAjax.updater({success: costElement}, url, {
-                method: 'get',
-                parameters: params,
-                onSuccess: function (response) {
-                    if (costElement._priceRequest !== request) {
-                        response.responseText = null;
-                        return;
-                    }
-                    checkRxLookupFragment(costElement, jsMsg.costLookupFailed, url, response);
-                },
-                onFailure: function (response) {
-                    if (costElement._priceRequest === request) {
-                        showRxLookupError(costElement, jsMsg.costLookupFailed, response.status);
-                    }
-                },
-                onComplete: function () {
-                    if (costElement._priceRequest === request) costElement._priceRequest = null;
-                }
-            });
-            costElement._priceRequest = request;
-         }
-
-         function checkRxLookupFragment(panel, message, url, response) {
-             // An expired session can return an HTTP 200 sign-in page. The updater
-             // calls onSuccess before insertion, and skips a null response body.
-             try {
-                 var expected = new URL(url, window.location.href);
-                 var actual = new URL(response.responseURL, window.location.href);
-                 if (response.responseURL && actual.origin === expected.origin && actual.pathname === expected.pathname
-                         && !/<(?:!doctype\s+html|html)\b/i.test(response.responseText || '')) return;
-             } catch (invalidUrl) { /* An unrecognizable landing cannot confirm this lookup. */ }
-             response.responseText = null;
-             showRxLookupError(panel, message);
-         }
-
-         function showRxLookupError(panel, message, status) {
-             var notice = document.createElement('span');
-             notice.setAttribute('role', 'alert');
-             notice.textContent = status > 0 ? message + ' (HTTP ' + status + ')' : message;
-             panel.replaceChildren(notice);
-         }
-
-         function validateRxDate() {
-         	var x = true;
-             jQuery('input[name^="rxDate_"]:enabled').each(function(){
-                 var str1  = jQuery(this).val();
-
-                 var dt = str1.split("-");
-                 if (dt.length>3) {
-                 	jQuery(this).focus();
-                     alert(jsMsg.startDateWrongFormat);
-                     x = false;
-                     return;
-                 }
-
-                 var dt1=1, mon1=0, yr1=parseInt(dt[0],10);
-                 if (isNaN(yr1) || yr1<0 || yr1>9999) {
-                 	jQuery(this).focus();
-                     alert(jsMsg.startDateInvalidYear);
-                     x = false;
-                     return;
-                 }
-                 if (dt.length>1) {
-                 	mon1 = parseInt(dt[1],10)-1;
-                 	if (isNaN(mon1) || mon1<0 || mon1>11) {
-                 		jQuery(this).focus();
-                 		alert(jsMsg.startDateInvalidMonth);
-                         x = false;
-                         return;
-                 	}
-                 }
-                 if (dt.length>2) {
-                 	dt1 = parseInt(dt[2],10);
-                     if (isNaN(dt1) || dt1<1 || dt1>31) {
-                     	jQuery(this).focus();
-                         alert(jsMsg.startDateInvalidDay);
-                         x = false;
-                         return;
-                     }
-                 }
-                 if (dt.length === 3 && !RxInputValidation.fullDateIsReal(str1)) {
-                     jQuery(this).focus();
-                     alert(RxInputValidation.format(jsMsg.dateNotOnCalendar, str1));
-                     x = false;
-                     return;
-                 }
-                 var date1 = new Date(yr1, mon1, dt1);
-                 var now  = new Date();
-
-                 if(date1 > now) {
-                 	jQuery(this).focus();
-                     alert(jsMsg.startDateFuture + ' (' + str1 +')');
-                     x = false;
-                     return;
-     	        }
-             });
-             return x;
-         }
-
-         
-
-
-    function validateWrittenDate() {
-    	var x = true;
-        jQuery('input[name^="writtenDate_"]').each(function(){
-            var str1  = jQuery(this).val();
-
-            var dt = str1.split("-");
-            if (dt.length>3) {
-            	jQuery(this).focus();
-                alert(jsMsg.writtenDateWrongFormat);
-                x = false;
-                return;
-            }
-
-            var dt1=1, mon1=0, yr1=parseInt(dt[0],10);
-            if (isNaN(yr1) || yr1<0 || yr1>9999) {
-            	jQuery(this).focus();
-                alert(jsMsg.writtenDateInvalidYear);
-                x = false;
-                return;
-            }
-            if (dt.length>1) {
-            	mon1 = parseInt(dt[1],10)-1;
-            	if (isNaN(mon1) || mon1<0 || mon1>11) {
-            		jQuery(this).focus();
-            		alert(jsMsg.writtenDateInvalidMonth);
-                    x = false;
-                    return;
-            	}
-            }
-            if (dt.length>2) {
-            	dt1 = parseInt(dt[2],10);
-                if (isNaN(dt1) || dt1<1 || dt1>31) {
-                	jQuery(this).focus();
-                    alert(jsMsg.writtenDateInvalidDay);
-                    x = false;
-                    return;
-                }
-                // The day-range check let 2026-02-31 through; the save then stored 2026-03-03,
-                // a date the prescriber never entered (#5003). Refuse it and keep the card.
-                if (!RxInputValidation.fullDateIsReal(str1)) {
-                    jQuery(this).focus();
-                    alert(RxInputValidation.format(jsMsg.dateNotOnCalendar, str1));
-                    x = false;
-                    return;
-                }
-            }
-            var date1 = new Date(yr1, mon1, dt1);
-            var now  = new Date();
-
-            if(date1 > now) {
-            	jQuery(this).focus();
-                alert(jsMsg.writtenDateFuture + ' (' + str1 +')');
-                x = false;
-                return;
-	        }
-        });
-        return x;
-    }
-
+    <%@ include file="/WEB-INF/jspf/rx-card-calculation.jspf" %>
 
     /**
      * Counts the medications staged on this page.
@@ -3623,12 +2623,18 @@ function retryRxCalculation(button) {
             alert(jsMsg.pleaseAddDrugFirst);
             return false;
         }
+        if (typeof validateCardProperties === 'function' && !validateCardProperties()) {
+            return false;
+        }
         afterRxChecks(updateSaveAllDrugsPrintContinue, showUnstagedReRxConfirmation);
     }
 
     function updateSaveAllDrugsCheckContinue() {
         if (countStagedMedications() === 0) {
             alert(jsMsg.pleaseAddDrugFirst);
+            return false;
+        }
+        if (typeof validateCardProperties === 'function' && !validateCardProperties()) {
             return false;
         }
         afterRxChecks(updateSaveAllDrugsContinue, showUnstagedReRxConfirmation);
@@ -3672,300 +2678,14 @@ function retryRxCalculation(button) {
 <%--	%>--%>
 
 
-    function updateSaveAllDrugsPrintContinue(){
-        if (!validateCardProperties()) return false;
-    	if(!validateWrittenDate()) {
-    		return false;
-    	}
-		if(!validateRxDate()) {
-    		return false;
-    	}
-
-		<%if (CarlosProperties.getInstance().isPropertyActive("rx_strict_med_term")) {%>
-		if(!checkMedTerm()){
-			return false;
-		}
-		<%}%>
-		setPharmacyId();
-        // The search box is not prescription data; submitting it again can trigger
-        // WAF signatures even though the staged drug's name has a prose exclusion.
-        var saveFields = new FormData(document.getElementById('drugForm'));
-        saveFields.delete('searchString');
-        var data=new URLSearchParams(saveFields).toString();
-        var url= ctx + "/rx/WriteScript?parameterValue=updateSaveAllDrugs&rand="+ Math.floor(Math.random()*10001);
-        CarlosAjax.request(url,
-        {method: 'post',postBody:data,synchronous:true,
-          requestHeaders: { 'Accept': 'application/json' },
-            onSuccess:function(transport){
-                const hasDrugs = jQuery("[id^='drugName_']").length > 0;
-                if (hasDrugs) {
-                    openSavedPrescriptionPreview(transport);
-                } else {
-                    alert(jsMsg.pleaseAddDrugFirst);
-                }
-            },
-            // The server refuses (409) a save that does not name an open Rx window's patient, e.g.
-            // after the session's per-patient state was dropped. Say so: failing silently leaves
-            // the prescriber believing the prescription was saved (#3875).
-            onFailure: reportRefusedSave});
-        return false;
-    }
-    
-    function updateSaveAllDrugsContinue(){
-        if (!validateCardProperties()) return false;
-    	if(!validateWrittenDate()) {
-    		return false;
-    	}
-		if(!validateRxDate()) {
-    		return false;
-    	}
-		
-		<%if (CarlosProperties.getInstance().isPropertyActive("rx_strict_med_term")) {%>
-		if(!checkMedTerm()){
-			return false;
-		}
-		<%}%>		
-		setPharmacyId();
-        // The search box is not prescription data; submitting it again can trigger
-        // WAF signatures even though the staged drug's name has a prose exclusion.
-        var saveFields = new FormData(document.getElementById('drugForm'));
-        saveFields.delete('searchString');
-        var data=new URLSearchParams(saveFields).toString() + '&clearSaved=true';
-        var url= ctx + "/rx/WriteScript?parameterValue=updateSaveAllDrugs&rand="+ Math.floor(Math.random()*10001);
-        CarlosAjax.request(url,
-        {method: 'post',postBody:data,synchronous:true,
-            requestHeaders: { 'Accept': 'application/json' },
-            onSuccess:function(transport){
-                // The save removes its persisted cards while holding the workspace lock. A
-                // separate clearStash request could delete a draft staged by another window.
-                var saved;
-                try { saved = JSON.parse(transport.responseText); } catch (error) { saved = null; }
-                if (!saved || !/^[1-9]\d*$/.test(String(saved.scriptId))) {
-                    reportRefusedSave(transport);
-                    return;
-                }
-                rxSaveNeedsReconciliation = false;
-                refreshDrugProfile();
-                clearStashDisplay();
-            },
-            onFailure: reportRefusedSave});
-        return false;
-    }
-
-    /**
-     * Error codes updateSaveAllDrugs sends with a 5xx status only when it refuses a save before
-     * writing anything. Any other 5xx may follow a commit (#5686).
-     */
-    var RX_SAVE_PRE_WRITE_ERRORS = ['RX_DRAFT_VALIDATION_FAILED'];
-    var rxSaveNeedsReconciliation = false;
-    /**
-     * Set once this page shows cards whose rendered versions the server has consumed and will not
-     * give back: an earlier version of them was saved, or their save cannot be settled from here.
-     * Nothing this page sends for those cards can succeed any more.
-     */
-    var rxPageNeedsReopen = false;
-
-    /**
-     * Shows the standing recovery notice: what happened and the way on. An alert alone left the
-     * page where every further Save or Remove was refused, with a manual reload the only way out.
-     *
-     * @param {string} message the translated explanation
-     * @param {(string|number)} [scriptId] a prescription this page saved, offered for printing
-     */
-    function showRxRecoveryNotice(message, scriptId) {
-        if (typeof document === 'undefined') return;
-        var notice = document.getElementById('rxRecoveryNotice');
-        if (!notice) return;
-        document.getElementById('rxRecoveryMessage').textContent = message;
-        var openSaved = document.getElementById('rxRecoveryOpenSaved');
-        var canOpen = /^[1-9]\d*$/.test(String(scriptId));
-        // Offered, never opened unasked: opening for print can sign the prescription.
-        openSaved.onclick = canOpen ? function () { popForm2(scriptId, true); } : null;
-        openSaved.style.display = canOpen ? '' : 'none';
-        notice.style.display = '';
-    }
+    <%@ include file="/WEB-INF/jspf/rx-card-save.jspf" %>
 
     /** Reopens prescribing for this patient: the server drops saved cards and renders current drafts. */
     function reopenRxPage() {
         window.location.href = RxPatientContext.withPatient(ctx + "/rx/choosePatient");
     }
 
-    /**
-     * Brings the page in line with a save the server confirms it already stored unchanged, as the
-     * lost reply would have. Cards the server still keeps staged (Save And Print keeps them for
-     * correction) take their acknowledged versions, so they can be saved or removed again; any
-     * other spent cards leave the page. Nothing unsaved is lost: the server answers "already saved"
-     * only when this page posted exactly what was stored.
-     *
-     * @param {Object} saved the RX_ALREADY_SAVED answer: scriptId and, optionally, draftRevisions
-     */
-    function acknowledgeSavedCards(saved) {
-        if (typeof document === 'undefined') return;
-        var form = document.getElementById('drugForm');
-        var revisions = saved && saved.draftRevisions ? saved.draftRevisions : {};
-        var keys = Object.keys(revisions).filter(function (key) { return /^[0-9]+$/.test(key); });
-        if (form && keys.length) {
-            keys.forEach(function (key) {
-                var field = form.elements.namedItem('draftRevision_' + key);
-                if (field) field.value = revisions[key];
-                var acknowledgement = document.getElementById('calculationAck_' + key);
-                if (acknowledgement) acknowledgement.value = '0';
-                var card = document.getElementById('set_' + key);
-                if (card) {
-                    card._rxSequence = 0;
-                    card._rxObservedSequence = 0;
-                    if (card.dataset) card.dataset.calculationSequence = '0';
-                }
-            });
-        } else {
-            clearStashDisplay();
-        }
-        showRxRecoveryNotice(jsMsg.alreadySaved, saved ? saved.scriptId : null);
-    }
-
-    /**
-     * Whether a save the server did not confirm may still have committed (#5686). Only a refusal
-     * proves nothing was written, so only a refusal may be reported as NOT saved:
-     * - a 4xx: the action, a filter (login, CSRFGuard, method guard), the WAF or the proxy refused
-     *   the request before the action wrote anything;
-     * - a 5xx naming one of RX_SAVE_PRE_WRITE_ERRORS;
-     * - a 2xx from another page: a login or facility-selection redirect, followed by the XHR,
-     *   means the request never reached the save action.
-     * Everything else may follow a commit, and a retry can then issue a duplicate prescription:
-     * no response at all (status 0: a lost or aborted reply, a timeout, a network failure), any
-     * other 5xx (the action can fail after its transaction commits, and a proxy can time out while
-     * Tomcat completes the save) and a 2xx from the save action without the saved script id.
-     *
-     * @param {Object} transport the CarlosAjax transport of the request, or nothing
-     * @return {boolean} true when the prescriber must check the medication profile before retrying
-     */
-    function isUncertainSaveOutcome(transport) {
-        var status = transport ? Number(transport.status) : 0;
-        if (!(status > 0)) return true;
-        if (status >= 400 && status < 500) return false;
-        if (status >= 500) {
-            var error = transport.responseJSON ? transport.responseJSON.error : null;
-            return RX_SAVE_PRE_WRITE_ERRORS.indexOf(error) === -1;
-        }
-        var landed = String(transport.responseURL || '').split(/[?#]/)[0];
-        return !(status < 300 && landed && !/\/rx\/WriteScript$/.test(landed));
-    }
-
-    /**
-     * Tells the prescriber a save was not confirmed. A definite refusal says the prescription was
-     * NOT saved: updateSaveAllDrugs answers 409 when the request does not name the patient of an
-     * open Rx window (per-patient Rx state, #3875). An outcome that may follow a commit says so
-     * instead and reloads the medication profile to check against (#5686).
-     *
-     * @param {Object} transport the CarlosAjax transport of the failed or unconfirmed request
-     */
-    function reportRefusedSave(transport) {
-        if (transport && transport.responseJSON && transport.responseJSON.error === 'RX_DRAFT_REVIEW_REQUIRED') {
-            rxSaveNeedsReconciliation = false;
-            alert('${carlos:forJavaScript(msg_rxDraftReviewRequired)}');
-            reopenRxPage();
-        } else if (transport && transport.responseJSON
-                && /^RX_(ALREADY_SAVED|SAVED_EARLIER_VERSION)$/.test(transport.responseJSON.error)) {
-            // The draft these cards were rendered from is saved, so the outcome is known. Whether
-            // this request is that save again or an edit of it is the server's call, from what was
-            // posted: an edit is neither "already saved" (it is not) nor "may be saved".
-            var editedSinceSaved = transport.responseJSON.error === 'RX_SAVED_EARLIER_VERSION';
-            alert(editedSinceSaved ? jsMsg.earlierVersionSaved : jsMsg.alreadySaved);
-            rxSaveNeedsReconciliation = false;
-            refreshDrugProfile();
-            if (editedSinceSaved) {
-                // The edited cards stay on screen to read from; they cannot be saved from here.
-                rxPageNeedsReopen = true;
-                showRxRecoveryNotice(jsMsg.earlierVersionSaved);
-            } else {
-                acknowledgeSavedCards(transport.responseJSON);
-            }
-        } else if (rxSaveNeedsReconciliation) {
-            // A later CSRF/login/stale refusal cannot establish the outcome of the earlier attempt.
-            alert(jsMsg.saveUncertain);
-            refreshDrugProfile();
-            // A conflict on top of it means the server no longer accepts these cards from here.
-            if (transport && transport.status === 409) showRxRecoveryNotice(jsMsg.reopenToContinue);
-        } else if (transport && transport.responseJSON && transport.responseJSON.error === 'RX_SOURCE_CHANGED') {
-            alert(jsMsg.sourceChanged);
-            refreshDrugProfile();
-        } else if (transport && transport.responseJSON && transport.responseJSON.error === 'RX_SAVE_OUTCOME_UNKNOWN') {
-            // The server holds these cards locked under versions this page was never given.
-            rxSaveNeedsReconciliation = true;
-            rxPageNeedsReopen = true;
-            alert(jsMsg.saveUncertain);
-            refreshDrugProfile();
-            showRxRecoveryNotice(jsMsg.reopenToContinue);
-        } else if (transport && transport.responseJSON && transport.responseJSON.error === 'INCOMPLETE_RX_SAVE') {
-            alert(jsMsg.saveIncomplete);
-        } else if (transport && transport.status === 409 && transport.responseJSON
-                && transport.responseJSON.error === 'STALE_RX_STASH') {
-            alert(jsMsg.staleDraft);
-        } else if (transport && transport.status === 409) {
-            var dispensing = typeof transport.getResponseHeader === 'function'
-                && transport.getResponseHeader('X-Carlos-Rx-Review') === 'dispensing';
-            alert(dispensing ? jsMsg.dispensingReviewRequired : jsMsg.saveRefused);
-        } else if (transport && transport.responseJSON && /^INVALID_RX_PICKUP_(DATE|TIME)$/.test(transport.responseJSON.error)) {
-            var kind = transport.responseJSON.error === 'INVALID_RX_PICKUP_TIME' ? 'time' : 'date';
-            var badPickup = jQuery('input[name^="' + (kind === 'time' ? 'pickupTime_' : 'pickupDate_') + '"]').filter(function () {
-                return !(kind === 'time' ? RxInputValidation.pickupTime(this.value) : RxInputValidation.pickupDate(this.value)).ok;
-            }).first();
-            alert(RxInputValidation.format(kind === 'time' ? jsMsg.pickupTimeInvalid : jsMsg.pickupDateInvalid,
-                badPickup.length ? badPickup.val() : ''));
-            if (badPickup.length) badPickup.focus();
-        } else if (transport && transport.responseJSON && transport.responseJSON.error === 'INVALID_RX_DOSE_RANGE') {
-            alert(jsMsg.doseRangeInvalid);
-        } else if (transport?.responseJSON?.error === 'AMBIGUOUS_RX_DIRECTIONS') {
-            alert(transport.responseJSON.message);
-        } else if (transport && transport.responseJSON && transport.responseJSON.error === 'INVALID_RX_DRAFT') {
-            alert(jsMsg.invalidDraft);
-        } else if (transport && transport.responseJSON && transport.responseJSON.error === 'INVALID_FAVORITE_END_DATE') {
-            var cardId = transport.responseJSON.cardId;
-            var courseEnd = document.getElementById('favoriteCourseEnd_' + cardId);
-            var endDate = document.getElementById('favoriteEndDate_' + cardId);
-            if (courseEnd) courseEnd.hidden = false;
-            alert(jsMsg.favoriteCourseEndDate);
-            if (endDate) endDate.focus();
-        } else if (transport && transport.responseJSON && transport.responseJSON.error === 'INVALID_RX_DATE') {
-            // The server refused a written/start date that is not a real day (#5003); the cards
-            // stay staged, so point at the field to correct.
-            var badDate = jQuery('input[name^="writtenDate_"], input[name^="rxDate_"]').filter(function () {
-                return !RxInputValidation.fullDateIsReal(this.value);
-            }).first();
-            alert(RxInputValidation.format(jsMsg.dateNotOnCalendar, badDate.length ? badDate.val() : ''));
-            if (badDate.length) badDate.focus();
-        } else if (isUncertainSaveOutcome(transport)) {
-            // The staged cards stay as they are: an unsaved draft must survive, and the server
-            // refuses a replay of cards a committed save consumed. The profile is reloaded after
-            // the alert, which blocks the page, so it shows what the server now holds.
-            var status = transport ? Number(transport.status) : 0;
-            rxSaveNeedsReconciliation = true;
-            alert(jsMsg.saveUncertain + (status > 0 ? ' (HTTP ' + status + ')' : ''));
-            refreshDrugProfile();
-        } else {
-            alert(jsMsg.saveRefused + ' (HTTP ' + (transport ? transport.status : '?') + ')');
-        }
-    }
-    
-    /**
-    * Gets the selected preferred pharmacy id and then sets it into the 
-    * rxPharmacyId hidden input for submission with each drug in 
-    * a prescription. 
-    */
-    function setPharmacyId() {
-    	var selectedPharmacy = jQuery("#Calcs option:selected").val();
-    	var selectedPharmacyId = "";
-    	if(selectedPharmacy) {
-    		selectedPharmacyId = JSON.parse(selectedPharmacy).id;
-    	}
-    	jQuery("#rxPharmacyId").val(selectedPharmacyId);	
-    }
-
-function checkEnterSendRx(){
-        popupRxSearchWindow();
-        return false;
-}
-
+    <%@ include file="/WEB-INF/jspf/rx-card-recovery.jspf" %>
 
 <%if (CarlosProperties.getInstance().isPropertyActive("rx_strict_med_term")) {%>
 function checkMedTerm(){

@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "eba29876a8f1be1b9f6f686b0263bc5cea09afb1",
+  "comparisonSha256": "381cddfa618574686b1b70020824bc7717fb58ba23756593c84020d2754304ce",
+  "baselineCommit": "61c196149625a62c369836b4b6d4cb1bdc82c14c",
+  "baselineSourceTree": "eba29876a8f1be1b9f6f686b0263bc5cea09afb1",
+  "baselineReportSha256": "585841fd924d341435617399bbbe62bd3467adaa151dd8851e1c4e0d9dee1700",
+  "baselineLane": "JDK 25.0.3 and JaCoCo 0.8.16. Focused Maven Surefire runs of SOAP dispatch, Ontario HTTPS, OLIS and envelope contracts (988 tests, 40 endpoint and delegate tests, 13 overlapping wire tests, all passed). Packaged WAR replay passed 231 comparisons and both generated-client suites. Changed-line coverage with matching classes. Full release union is separate.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/integration/SoapHttpsTransport.java": {
+      "lines": 98.52941176470588,
+      "instructions": 96.15384615384616,
+      "branches": 86.84210526315789,
+      "executableLines": 68,
+      "sourceBlob": "e914c66857c6e8bea0854f2e2719882fc1b5b88b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EbsSoapClient.java": {
+      "lines": 95.01915708812261,
+      "instructions": 94.0934065934066,
+      "branches": 76.71232876712328,
+      "executableLines": 261,
+      "sourceBlob": "c4de4fa5139eafee6469ca7a5374fc813e3eb5b3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/soap/OlisSoapEnvelopeCodec.java": {
+      "lines": 93.15068493150685,
+      "instructions": 90.56603773584905,
+      "branches": 64.51612903225806,
+      "executableLines": 146,
+      "sourceBlob": "071916779e34ba6e507da902c6df7026ce86fce2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/SoapEnvelopeOrder.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 90.625,
+      "executableLines": 19,
+      "sourceBlob": "f010461e9e42e7ab49339f5908c962de8fb7a531"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapEndpoint.java": {
+      "lines": 94.28571428571429,
+      "instructions": 95.3804347826087,
+      "branches": 91.30434782608695,
+      "executableLines": 70,
+      "sourceBlob": "f5514f64295f537a1f3ca61bb03ec37ce87918cc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapHandler.java": {
+      "lines": 97.11538461538461,
+      "instructions": 91.37931034482759,
+      "branches": 67.56756756756756,
+      "executableLines": 104,
+      "sourceBlob": "7468d670e3fd04bd6db65b5b15e37ea2d15867d6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapServlet.java": {
+      "lines": 94.83870967741936,
+      "instructions": 95.86523736600306,
+      "branches": 97.05882352941177,
+      "executableLines": 155,
+      "sourceBlob": "c76979a2b5080d2cbc212b71dec0d5a847646e96"
+    }
+  }
+}

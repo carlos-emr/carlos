@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/PreventionMergedDemographicDaoImpl.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 35,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "cc3e69d47b1294c8573eee2d1353aa89c72027a8"
+    "executableLines": 22,
+    "sourceBlob": "8e0e653643621e4789a30a459fd8375bcf35a87e"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "2b3354bb8be77f4b4bdb48d5db70501278de3dda7474e40f016597a37abca1f4"
 }

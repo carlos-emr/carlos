@@ -30,7 +30,7 @@ import static org.mockito.Mockito.when;
 import java.util.Collections;
 import java.util.List;
 
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.test.base.RestTestResponse;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import org.junit.jupiter.api.DisplayName;
@@ -120,7 +120,7 @@ class ReportingServiceEndpointTest extends CarlosRestTestBase {
             when(mockDemographicSetsManager.getNames(any(LoggedInInfo.class)))
                 .thenReturn(List.of("Diabetes Patients", "Heart Failure Cohort"));
 
-            Response response = request().path("/reporting/demographicSets/list").get();
+            RestTestResponse response = request().path("/reporting/demographicSets/list").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -137,7 +137,7 @@ class ReportingServiceEndpointTest extends CarlosRestTestBase {
             when(mockDemographicSetsManager.getNames(any(LoggedInInfo.class)))
                 .thenReturn(Collections.emptyList());
 
-            Response response = request().path("/reporting/demographicSets/list").get();
+            RestTestResponse response = request().path("/reporting/demographicSets/list").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -181,7 +181,7 @@ class ReportingServiceEndpointTest extends CarlosRestTestBase {
                     .at("/content/0").textValue();
             assertThat(listed).isEqualTo(NAME);
 
-            Response response = request().path("/reporting/demographicSets/demographicSet")
+            RestTestResponse response = request().path("/reporting/demographicSets/demographicSet")
                     .query("name", listed).get();
 
             assertThat(response.getStatus()).isEqualTo(200);
@@ -208,7 +208,7 @@ class ReportingServiceEndpointTest extends CarlosRestTestBase {
         @Test
         @DisplayName("should answer 400 when the name is missing")
         void shouldAnswer400_whenTheNameIsMissing() {
-            Response response = request().path("/reporting/demographicSets/demographicSet").get();
+            RestTestResponse response = request().path("/reporting/demographicSets/demographicSet").get();
 
             assertThat(response.getStatus()).isEqualTo(400);
             org.mockito.Mockito.verifyNoInteractions(mockDemographicSetsManager);
@@ -217,7 +217,7 @@ class ReportingServiceEndpointTest extends CarlosRestTestBase {
         @Test
         @DisplayName("should answer 400 when the name is empty")
         void shouldAnswer400_whenTheNameIsEmpty() {
-            Response response = request().path("/reporting/demographicSets/demographicSet")
+            RestTestResponse response = request().path("/reporting/demographicSets/demographicSet")
                     .query("name", "").get();
 
             assertThat(response.getStatus()).isEqualTo(400);
@@ -242,7 +242,7 @@ class ReportingServiceEndpointTest extends CarlosRestTestBase {
             when(mockEformReportToolManager.findAll(any(LoggedInInfo.class), eq(0), anyInt()))
                 .thenReturn(List.of(tool));
 
-            Response response = request().path("/reporting/eformReportTool/list").get();
+            RestTestResponse response = request().path("/reporting/eformReportTool/list").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -260,7 +260,7 @@ class ReportingServiceEndpointTest extends CarlosRestTestBase {
             when(mockEformReportToolManager.findAll(any(LoggedInInfo.class), eq(0), anyInt()))
                 .thenReturn(Collections.emptyList());
 
-            Response response = request().path("/reporting/eformReportTool/list").get();
+            RestTestResponse response = request().path("/reporting/eformReportTool/list").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -284,7 +284,7 @@ class ReportingServiceEndpointTest extends CarlosRestTestBase {
             when(mockPreventionReportDao.getPreventionReports())
                 .thenReturn(List.of(report));
 
-            Response response = request().path("/reporting/preventionReport/getList").get();
+            RestTestResponse response = request().path("/reporting/preventionReport/getList").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -299,7 +299,7 @@ class ReportingServiceEndpointTest extends CarlosRestTestBase {
             when(mockPreventionReportDao.getPreventionReports())
                 .thenReturn(Collections.emptyList());
 
-            Response response = request().path("/reporting/preventionReport/getList").get();
+            RestTestResponse response = request().path("/reporting/preventionReport/getList").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);

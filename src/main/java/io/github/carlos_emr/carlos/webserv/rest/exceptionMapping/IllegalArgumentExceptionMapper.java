@@ -26,25 +26,25 @@ import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.webserv.rest.response.ErrorResponse;
-import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.core.Response;
-import jakarta.ws.rs.ext.ExceptionMapper;
-import jakarta.ws.rs.ext.Provider;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestExceptionMapper;
 import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.Logger;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 
 /** Returns a stable client-safe error; diagnostic messages, paths and identifiers stay redacted. */
-@Provider
-public class IllegalArgumentExceptionMapper implements ExceptionMapper<IllegalArgumentException> {
+public class IllegalArgumentExceptionMapper implements RestExceptionMapper<IllegalArgumentException> {
     private static final Logger logger = MiscUtils.getLogger();
 
     @Override
-    public Response toResponse(IllegalArgumentException exception) {
+    public ResponseEntity<ErrorResponse> toResponse(IllegalArgumentException exception) {
         RestErrorDiagnostics.log(logger, Level.WARN, exception);
         if (exception instanceof PrescriptionDispensingFooter.ConflictingInstructionsException conflict && conflict.hasUnconfirmedUnit()) {
-            return Response.status(Response.Status.CONFLICT).type(MediaType.APPLICATION_JSON)
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .contentType(MediaType.APPLICATION_JSON)
                     .header("X-Carlos-Rx-Review", "dispensing")
-                    .entity(ErrorResponse.of("UNCONFIRMED_RX_DISPENSE_UNIT", "Review the historical dispensing unit before renewing this prescription.")).build();
+                    .body(ErrorResponse.of("UNCONFIRMED_RX_DISPENSE_UNIT", "Review the historical dispensing unit before renewing this prescription."));
         }
         ErrorResponse body = switch (exception) {
             case io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails.FieldCapacityException _ ->
@@ -55,6 +55,6 @@ public class IllegalArgumentExceptionMapper implements ExceptionMapper<IllegalAr
                     "Review the quantity and repeats in the written instructions before saving this prescription.");
             default -> ErrorResponse.of("VALIDATION_ERROR", "One or more request parameters are invalid or malformed.");
         };
-        return Response.status(Response.Status.BAD_REQUEST).type(MediaType.APPLICATION_JSON).entity(body).build();
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).contentType(MediaType.APPLICATION_JSON).body(body);
     }
 }

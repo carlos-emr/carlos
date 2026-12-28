@@ -40,6 +40,12 @@ public interface ScheduleDateDao extends AbstractDao<ScheduleDate> {
     /** Returns the active day with highest priority (manual c before generated b/a), newest ID for ties. */
     ScheduleDate findByProviderNoAndDate(String providerNo, Date date);
 
+    /** A provider day whose highest-priority active schedule is available. */
+    record AvailableDay(String providerNo, Date date) { }
+
+    /** Applies the same priority and tie break as findByProviderNoAndDate to an inclusive range. */
+    List<AvailableDay> findAvailableDays(Date start, Date end, List<String> providerNos);
+
     /**
      * Locks the provider's row ({@code select ... for update}) until the current transaction ends,
      * so that schedule override changes for one provider run one at a time.
@@ -71,6 +77,12 @@ public interface ScheduleDateDao extends AbstractDao<ScheduleDate> {
     List<ScheduleDate> search_numgrpscheduledate(String myGroupNo, Date sDate);
 
     List<Object[]> search_appttimecode(Date sDate, String providerNo);
+
+    /** A matching timecode, keyed by the scheduled provider even for a public template. */
+    record TemplateTimecode(String providerNo, Date date, String timecode) { }
+
+    /** All matches of search_appttimecode for one provider batch and an inclusive date range. */
+    List<TemplateTimecode> findTemplateTimecodes(Date start, Date end, List<String> providerNos);
 
     List<ScheduleDate> search_scheduledate_teamp(Date date, Date date2, Character status, List<String> providerNos);
 

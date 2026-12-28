@@ -1,0 +1,26 @@
+directions	form	strength	name	quantity	reason	dose	frequency	length	question	working	reader	note	2026.08	change
+take 2 tablets 4 times a day x 84 days				672		2	QID	84 D		672	same	length added to the published text	same	
+2 tabs qid x 84 days				672		2	qid	84 D		672	same	length added to the published text	same	
+a half to one tablet to 2 three times a day when required x 84 days				none	UNREAD_TEXT: 2	0.5-1	TID	84 D			504	length added to the published text	504 (2, TID, 84 D)	word-not-understood
+10 mg to be taken weekly x 84 days				none	STRENGTH_UNKNOWN		Q1Week	84 D			same	length added to the published text	12 (1, Q1Week, 84 D)	strength-not-known
+2 with each meal x 84 days				504		2	TID	84 D		504	same	length added to the published text	none (2, -, 84 D)	frequency-wording
+take 2.5 ml twice a day x 84 days				420		2.5	BID	84 D		420	same	length added to the published text	same	
+half a tablet twice a day when required x 84 days				84		0.5	BID	84 D		84	same	length added to the published text	same	
+2 puffs 6 hrly prn x 84 days				672		2	Q6H	84 D		672	same	length added to the published text	none (2, -, 84 D)	frequency-wording
+1 to 3 every day x 84 days				252		1-3	OD	84 D		252	same	length added to the published text	252 (3, OD, 84 D)	fields-changed
+take as directed x 84 days				none	NO_DOSE			84 D			same	length added to the published text	same	
+one every 8 hrs x 84 days				252		1	Q8H	84 D		252	same	length added to the published text	same	
+5mls daily when required x 84 days				420		5	OD	84 D		420	same	length added to the published text	none (-, OD, 84 D)	dose-wording
+two drops every 3 hrs when required x 84 days				1344		2	Q3H	84 D		1344	same	length added to the published text	none (2, -, 84 D) asks	frequency-wording
+up to three 5 ml spoonsful to be taken twice a day x 84 days				2520		15	BID	84 D		2520	same	length added to the published text	none (-, BID, 84 D)	up-to-the-maximum
+one drop once daily l eye x 84 days				84		1	OD	84 D		84	same	length added to the published text	same	
+one to be applied two times week x 84 days				24		1	twice weekly	84 D		24	same	length added to the published text	same	
+one in morning and half at night x 84 days				126				84 D		126	same	length added to the published text	none (1, -, 84 D)	different-doses
+6 per day x 84 days				504		6	OD	84 D		504	same	length added to the published text	none (6, -, 84 D)	frequency-wording
+1 at 8am 1 at 4pm x 84 days				168		1	BID	84 D		168	same	length added to the published text	none (1, -, 84 D)	times-of-the-day
+take 1 mane/1 at night x 84 days				168		1	BID	84 D		168	same	length added to the published text	none (1, -, 84 D)	times-of-the-day
+half tablet(s) or one tab alternate days x 84 days				42		0.5-1	every 2 days	84 D		42	same	length added to the published text	none (0.5, -, 84 D)	interval-of-days
+take 1 at 8 o clock x 84 days				84		1	OD	84 D		84	same	length added to the published text	none (1, -, 84 D)	times-of-the-day
+1 tablet(s) with breakfast x 84 days				84		1	QAM	84 D		84	same	length added to the published text	none (1, -, 84 D)	times-of-the-day
+10 ml in bath if required x 84 days				none	NO_FREQUENCY	10		84 D			same	length added to the published text	same	
+a half to one tablet to 2 three times a day x 84 days	TABLET			none	UNREAD_TEXT: 2	0.5-1	TID	84 D			same, unsure	"when required" left out and length added to the published text	504 (2, TID, 84 D)	word-not-understood

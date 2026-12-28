@@ -27,9 +27,10 @@ public final class PrescriptionDispensingFooter {
 
     // Stored labels include translations emitted by WriteScript.jsp (WriteScript.msgQtyMitte and
     // WriteScript.msgRepeats) and the fixed English labels emitted by RxWriteScript2Action.
-    private static final Pattern QUANTITY_LABEL = Pattern.compile(
-            "(?:^|\\h)(?:Qty(?:/Mitte)?|Mitte|Qt\u00e9/Mitte|Cant/Mitte|Qtd/Mitte|Ilo\u015b\u0107/Mitte):", Pattern.CANON_EQ);
-    private static final String REPEAT_LABEL = "(?:^|\\h)(?:Repeats|R\u00e9p\u00e9titions|Repite|Repeti\u00e7\u00f5es|ponownie):";
+    private static final String QUANTITY_NAMES = "(?:Qty(?:/Mitte)?|Mitte|Qt\u00e9/Mitte|Cant/Mitte|Qtd/Mitte|Ilo\u015b\u0107/Mitte)";
+    private static final String REPEAT_NAMES = "(?:Repeats|R\u00e9p\u00e9titions|Repite|Repeti\u00e7\u00f5es|ponownie)";
+    private static final Pattern QUANTITY_LABEL = Pattern.compile("(?:^|\\h)" + QUANTITY_NAMES + ":", Pattern.CANON_EQ);
+    private static final String REPEAT_LABEL = "(?:^|\\h)" + REPEAT_NAMES + ":";
     private static final Pattern REPEAT_FIELD = Pattern.compile(REPEAT_LABEL, Pattern.CANON_EQ);
     private static final String REPEAT_COUNT = REPEAT_LABEL + "(?:\\h++(?=\\p{Nd}))?+(\\p{Nd}*+)";
     private static final Pattern REPEATS = Pattern.compile(REPEAT_COUNT + "(?:\\h++No Subs)?+\\z", Pattern.CANON_EQ);
@@ -60,8 +61,84 @@ public final class PrescriptionDispensingFooter {
             + "|" + String.join("|", QUANTITY_TENS) + "|hundred|thousand|million|billion|trillion)[\\h-]++(?:and[\\h-]++)?+)++",
             Pattern.CASE_INSENSITIVE);
     private static final String LIMITED_USE_LABEL = "LU Code:";
+    private static final Pattern SUMMARY_FIELD = Pattern.compile(
+            "(?:^|\\s)(?:(?<refill>Refill\\h*+:\\h*+Qty)|(?<quantity>" + QUANTITY_NAMES + ")|" + REPEAT_NAMES + ")\\h*+:",
+            WRITTEN_LABEL_FLAGS);
+    private static final Pattern SUMMARY_REFILL = Pattern.compile(
+            "(?:\\p{Nd}++|Unknown)(?:\\h++Duration\\h*+:\\h*+(?:\\p{Nd}++\\h++Days|Unknown))?+", WRITTEN_LABEL_FLAGS);
+    // Both chart views flatten the "; " line separator from Prescription.getFullOutLine() to two spaces.
+    private static final String SUMMARY_NO_SUBSTITUTION = "  SUBSTITUTION NOT ALLOWED";
 
     private PrescriptionDispensingFooter() {
+    }
+
+    /**
+     * Strips any trailing localized quantity, mitte, repeat, or refill dispensing footer from a
+     * medication summary outline.
+     *
+     * @param text String summary outline, possibly {@code null}
+     * @return String trimmed summary without trailing dispensing metadata, or empty when {@code null}
+     */
+    public static String stripSummaryFooter(String text) {
+        if (text == null) {
+            return "";
+        }
+        String summary = withoutSummaryFooter(text);
+        // The generated substitution restriction follows the quantity and precedes any refill line.
+        // Keep it visible, and leave the same words in an authored line alone.
+        if (summary.endsWith(SUMMARY_NO_SUBSTITUTION)) {
+            String prescription = summary.substring(0, summary.length() - SUMMARY_NO_SUBSTITUTION.length());
+            return (withoutSummaryFooter(prescription) + SUMMARY_NO_SUBSTITUTION).trim();
+        }
+        return summary;
+    }
+
+    private static String withoutSummaryFooter(String text) {
+        int start = summaryFooterStart(text);
+        return (start < 0 ? text : text.substring(0, start)).trim();
+    }
+
+    /**
+     * Returns whether a single line of written directions is a dispensing metadata footer line
+     * (localized quantity, mitte, repeats, or refill line).
+     *
+     * @param line String single line of directions, possibly {@code null}
+     * @return boolean {@code true} if the line is a dispensing metadata line
+     */
+    public static boolean isDispensingLine(String line) {
+        return line != null && line.indexOf('\n') < 0 && line.indexOf('\r') < 0
+                && summaryFooterStart(line.strip()) == 0;
+    }
+
+    /**
+     * Chart outlines can have the line breaks replaced by spaces. Only drop a suffix of complete
+     * dispensing fields. A label within directions ("if pain repeats: take ...") is clinical text.
+     */
+    private static int summaryFooterStart(String text) {
+        Matcher field = SUMMARY_FIELD.matcher(text);
+        int start = -1;
+        boolean found = field.find();
+        while (found) {
+            int labelStart = field.start();
+            int valueStart = field.end();
+            boolean refill = field.start("refill") >= 0;
+            boolean quantity = field.start("quantity") >= 0;
+            found = field.find();
+            int end = echoedContentEnd(text, valueStart, found ? field.start() : text.length());
+            String value = text.substring(valueStart, withoutNoSubs(text, valueStart, end)).strip();
+            if (!isSummaryValue(value, refill, quantity)) {
+                start = -1;
+            } else if (start < 0) {
+                start = labelStart;
+            }
+        }
+        return start;
+    }
+
+    private static boolean isSummaryValue(String value, boolean refill, boolean quantity) {
+        if (refill) return SUMMARY_REFILL.matcher(value).matches();
+        if (!quantity) return StringUtils.isNumeric(value) || ZERO_REFILLS.matcher(value).matches();
+        return isRecognizedWrittenQuantity(value, null, null);
     }
 
     private record Footer(int start, int amountStart, int amountEnd, int repeatStart, int repeatEnd, int end) {

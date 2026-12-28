@@ -183,7 +183,7 @@ public interface TicklerManager {
      * @param renderedStatus Tickler.STATUS the status the caller's page showed for the task, or {@code null} when unknown
      * @param status Tickler.STATUS the status to set
      * @return StatusChange what was done; {@link StatusChange#STALE} means the task was left as it is
-     * @throws jakarta.ws.rs.NotFoundException when there is no such tickler
+     * @throws io.github.carlos_emr.carlos.webserv.rest.util.RestNotFoundException when there is no such tickler
      * @since 2026-11-12
      */
     default StatusChange updateStatusIfCurrent(LoggedInInfo loggedInInfo, Integer ticklerId, String provider,

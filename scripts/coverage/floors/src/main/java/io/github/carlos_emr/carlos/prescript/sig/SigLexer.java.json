@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/SigLexer.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 382,
+    "lines": 98.42931937172774,
+    "instructions": 97.11961301671064,
+    "branches": 92.40506329113924,
+    "sourceBlob": "15d315a8490ff64433822fc730fc580f8e6da4df"
+  },
+  "evidenceSha256": "8bcc02076568390ee42e4318a472a73fb843926dfb8dee693d56dfee3b277c6f"
+}

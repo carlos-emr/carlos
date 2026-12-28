@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "ff5611c0b48ba046a4a7dd9f15361d2178403837",
+  "comparisonSha256": "72e3ff9e13beb5a5c7481ca94866f6639eb62391060b1dca75a90a1bf5e2fd38",
+  "baselineCommit": "078e888ad14271c547fa80449628368da0679955",
+  "baselineSourceTree": "ff5611c0b48ba046a4a7dd9f15361d2178403837",
+  "baselineReportSha256": "5e0c94b81d5e561ed160882e782210018cf735713b9ddbcff24aa0d1f6ca509d",
+  "baselineLane": "JDK 25.0.3 and JaCoCo 0.8.16. Maven Surefire SOAP and schedule checks (470 tests, no failures or skips). Packaged WAR replay passed 231 comparisons and both generated-client suites. Changed-line coverage with matching classes. Full release union is separate.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/webserv/ScheduleWs.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 92,
+      "sourceBlob": "b91d1f5f20b3cc5bae66544bdada2d562f791325"
+    }
+  }
+}

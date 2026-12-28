@@ -31,8 +31,8 @@ import static org.mockito.Mockito.when;
 import java.io.IOException;
 import java.util.List;
 
-import jakarta.ws.rs.client.Entity;
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.test.base.RestTestEntity;
+import io.github.carlos_emr.carlos.test.base.RestTestResponse;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -113,7 +113,7 @@ class DocumentServiceEndpointTest extends CarlosRestTestBase {
         document.setQueue(1);
 
         for (String route : List.of("saveDocumentToDemographic", "uploadPendingDocuments")) {
-            try (Response response = request().path("/document/" + route).post(Entity.json(document))) {
+            try (RestTestResponse response = request().path("/document/" + route).post(RestTestEntity.json(document))) {
                 assertThat(response.getStatus()).as(route).isEqualTo(403);
                 assertThat(responseJson(response).path("code").textValue()).isEqualTo("SECURITY_ERROR");
             }
@@ -136,8 +136,8 @@ class DocumentServiceEndpointTest extends CarlosRestTestBase {
             when(mockDocumentManager.createDocument(any(LoggedInInfo.class), any(Document.class), eq(123), eq("999"), any(byte[].class)))
                 .thenReturn(savedDoc);
 
-            Response response = request().path("/document/saveDocumentToDemographic")
-                .post(Entity.json(docTo1));
+            RestTestResponse response = request().path("/document/saveDocumentToDemographic")
+                .post(RestTestEntity.json(docTo1));
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -151,8 +151,8 @@ class DocumentServiceEndpointTest extends CarlosRestTestBase {
         void shouldReturn400_whenRequiredFieldsMissing() {
             DocumentTo1 emptyDoc = new DocumentTo1();
 
-            Response response = request().path("/document/saveDocumentToDemographic")
-                .post(Entity.json(emptyDoc));
+            RestTestResponse response = request().path("/document/saveDocumentToDemographic")
+                .post(RestTestEntity.json(emptyDoc));
 
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(response.readEntity(String.class)).isEqualTo(
@@ -168,8 +168,8 @@ class DocumentServiceEndpointTest extends CarlosRestTestBase {
             when(mockDocumentManager.createDocument(any(LoggedInInfo.class), any(Document.class), eq(123), eq("999"), any(byte[].class)))
                 .thenThrow(new IOException("Disk full"));
 
-            Response response = request().path("/document/saveDocumentToDemographic")
-                .post(Entity.json(docTo1));
+            RestTestResponse response = request().path("/document/saveDocumentToDemographic")
+                .post(RestTestEntity.json(docTo1));
 
             assertThat(response.getStatus()).isEqualTo(500);
             assertThat(response.readEntity(String.class)).isEqualTo("The document could not be saved.");
@@ -187,8 +187,8 @@ class DocumentServiceEndpointTest extends CarlosRestTestBase {
             DocumentTo1 emptyDoc = new DocumentTo1();
             emptyDoc.setFileName("test.pdf");
 
-            Response response = request().path("/document/uploadPendingDocuments")
-                .post(Entity.json(emptyDoc));
+            RestTestResponse response = request().path("/document/uploadPendingDocuments")
+                .post(RestTestEntity.json(emptyDoc));
 
             assertThat(response.getStatus()).isEqualTo(400);
             var wireJson = responseJson(response);
@@ -207,8 +207,8 @@ class DocumentServiceEndpointTest extends CarlosRestTestBase {
             docTo1.setQueue(1);
             docTo1.setContentType("application/pdf");
 
-            Response response = request().path("/document/uploadPendingDocuments")
-                .post(Entity.json(docTo1));
+            RestTestResponse response = request().path("/document/uploadPendingDocuments")
+                .post(RestTestEntity.json(docTo1));
 
             assertThat(response.getStatus()).isEqualTo(403);
             var wireJson = responseJson(response);

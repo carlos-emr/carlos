@@ -22,10 +22,10 @@
 package io.github.carlos_emr.carlos.app;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.eform.util.EFormRendererRequestAuthorization;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.utility.BuildInfo;
 import io.github.carlos_emr.carlos.utility.ResponseSanitizationFilter;
-import io.github.carlos_emr.carlos.web.eform.EformViewForPdfGenerationServlet;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.FilterConfig;
@@ -212,13 +212,13 @@ class LogoutBroadcastFilterUnitTest {
     @Test
     @DisplayName("should skip injection when renderer servlet marks the request during the chain")
     void shouldSkipInjection_whenRendererServletMarksRequestDuringChain() throws Exception {
-        MockHttpServletRequest request = authenticatedRequest("/eformViewForPdfGenerationServlet");
+        MockHttpServletRequest request = authenticatedRequest("/EFormViewForPdfGenerationServlet");
         request.setContextPath("/carlos");
         request.setDispatcherType(DispatcherType.REQUEST);
         TrackingMockHttpServletResponse response = new TrackingMockHttpServletResponse();
 
         FilterChain rendererChain = (servletRequest, servletResponse) -> {
-            servletRequest.setAttribute(EformViewForPdfGenerationServlet.SKIP_HTML_INJECTION_ATTRIBUTE, Boolean.TRUE);
+            servletRequest.setAttribute(EFormRendererRequestAuthorization.SKIP_HTML_INJECTION_ATTRIBUTE, Boolean.TRUE);
             servletResponse.setContentType("text/html;charset=UTF-8");
             servletResponse.getWriter().write("<html><body>renderer output</body></html>");
         };
@@ -232,14 +232,14 @@ class LogoutBroadcastFilterUnitTest {
     @Test
     @DisplayName("should preserve an explicit Content-Length on the skip-injection renderer path")
     void shouldPreserveContentLength_whenRendererSkipsInjection() throws Exception {
-        MockHttpServletRequest request = authenticatedRequest("/eformViewForPdfGenerationServlet");
+        MockHttpServletRequest request = authenticatedRequest("/EFormViewForPdfGenerationServlet");
         request.setContextPath("/carlos");
         request.setDispatcherType(DispatcherType.REQUEST);
         TrackingMockHttpServletResponse response = new TrackingMockHttpServletResponse();
         byte[] body = "<html><body>renderer output</body></html>".getBytes(StandardCharsets.UTF_8);
 
         FilterChain rendererChain = (servletRequest, servletResponse) -> {
-            servletRequest.setAttribute(EformViewForPdfGenerationServlet.SKIP_HTML_INJECTION_ATTRIBUTE, Boolean.TRUE);
+            servletRequest.setAttribute(EFormRendererRequestAuthorization.SKIP_HTML_INJECTION_ATTRIBUTE, Boolean.TRUE);
             servletResponse.setContentType("text/html;charset=UTF-8");
             servletResponse.setContentLength(body.length);
             servletResponse.getOutputStream().write(body);

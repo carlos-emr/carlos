@@ -4,7 +4,7 @@ The [40-workstream matrix](release-2026.08-verification.json) is the executable
 version of the reviewed plan. It records the cases, existing test sources,
 required checks, profiles, prerequisites and repetition counts. The
 [outcome ledger](release-2026.08-known-outcomes.json) retains every current browser
-expected-failure pin and the five former Node TODO dispositions.
+expected-failure pin and records the disposition of former Node TODOs.
 
 **Release qualification remains incomplete.** Passing the tooling workflow or
 the ordinary Maven/Node commands does not certify this release. Coverage
@@ -81,10 +81,12 @@ and the branch version/SCM metadata.
 * Document first/additional reviews derive the actor from the session. Extra
   review preserves the stored first reviewer and time. Forged hidden reviewer
   fields have active regressions.
-* Both clinical risk calculators reject HDL at/above total cholesterol, clear
-  stale figures and recover after correction. Four former TODOs are active;
-  the fifth former TODO is an active nginx configuration check with a nonempty
-  server-selection assertion. Installed HTTP throttling remains a separate check.
+* The webapp excludes the retired Framingham/UKPDS calculator. The source checks
+  verify its absence and the menu and URL restrictions. Installed checks require
+  HTTP 403 for both bookmarked pages and their shared script. These checks
+  replace the four HDL input cases for the removed pages.
+* The nginx configuration check requires a nonempty server selection.
+  Installed HTTP throttling remains a separate check.
 * Strict browser mode rejects missing structured results, required skips,
   known failures, unexpected passes, incomplete selections, cleanup failures
   and missing/changed deployment identity. Province matching handles `ON` and
@@ -407,9 +409,10 @@ Chromium executable and Playwright's selected default headless executable are
 hashed before the run and checked for changes afterward.
 The observer verifies that each browser uses the locked Chromium version
 and disconnects after the check. The [fixture contract](release-2026.08-ci-browser-fixtures.json)
-defines 24 fixtures whose `minimumAssertions` sum to 5,067. Recompute these totals from the contract
-when updating the workflow. The navigation, job-save and facility-disable fixtures
-require six, sixteen and four exact Node engine cases, respectively, with no skips,
+defines 26 fixtures whose `minimumAssertions` sum to 11,447. Recompute these totals from the contract
+when updating the workflow. The navigation, facility-disable, job-save,
+classic inbox, document-split keyboard and native-form fixtures require
+6, 4, 16, 27, 9 and 416 exact Node engine cases, respectively, with no skips,
 TODOs or cancellations. The observer delegates original
 assertions and browser calls, preserving arguments, results and failures. Missing
 commands, changed fixture sources, zero-assertion success and incomplete browser

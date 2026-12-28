@@ -117,7 +117,6 @@ public class CaseManagementView2Action extends ActionSupport {
     private transient SecUserRoleDao secUserRoleDao;
     private transient GroupNoteDao groupNoteDao;
     private transient DemographicDao demographicDao;
-    private transient CaseManagementIssueNotesDao cmeIssueNotesDao;
     private transient BillingONCHeader1Dao billingONCHeader1Dao;
     private transient NoteService noteService;
     private transient TicklerManager ticklerManager;
@@ -136,7 +135,6 @@ public class CaseManagementView2Action extends ActionSupport {
                 SpringUtils.getBean(SecUserRoleDao.class),
                 SpringUtils.getBean(GroupNoteDao.class),
                 SpringUtils.getBean(DemographicDao.class),
-                SpringUtils.getBean(CaseManagementIssueNotesDao.class),
                 SpringUtils.getBean(BillingONCHeader1Dao.class),
                 SpringUtils.getBean(NoteService.class),
                 SpringUtils.getBean(TicklerManager.class),
@@ -148,23 +146,10 @@ public class CaseManagementView2Action extends ActionSupport {
     }
 
     /**
-     * Constructs a {@code CaseManagementView2Action} with explicit collaborator dependencies.
-     *
-     * @param issueDao IssueDAO for clinical issue lookups
-     * @param caseManagementNoteDao CaseManagementNoteDAO for clinical note queries
-     * @param secUserRoleDao SecUserRoleDao for security role lookups
-     * @param groupNoteDao GroupNoteDao for group note persistence
-     * @param demographicDao DemographicDao for patient demographic lookups
-     * @param cmeIssueNotesDao CaseManagementIssueNotesDao for issue-note associations
-     * @param billingONCHeader1Dao BillingONCHeader1Dao for Ontario billing lookups
-     * @param noteService NoteService for note operations
-     * @param ticklerManager TicklerManager for tickler operations
-     * @param caseManagementMgr CaseManagementManager for case management operations
-     * @param clientImageMgr ClientImageManager for patient photo lookups
-     * @param programMgr ProgramManager for the program search options
-     * @param roleMgr RolesManager for role management
-     * @param securityInfoManager SecurityInfoManager for authorization checks
+     * @deprecated Retained for callers compiled before the note issue links were loaded with the chart.
+     * Use the constructor without the separate issue-note DAO.
      */
+    @Deprecated(since = "2026.08", forRemoval = false)
     @SuppressWarnings("java:S107")
     public CaseManagementView2Action(IssueDAO issueDao,
             CaseManagementNoteDAO caseManagementNoteDao,
@@ -180,12 +165,47 @@ public class CaseManagementView2Action extends ActionSupport {
             ProgramManager programMgr,
             RolesManager roleMgr,
             SecurityInfoManager securityInfoManager) {
+        this(issueDao, caseManagementNoteDao, secUserRoleDao, groupNoteDao, demographicDao,
+                billingONCHeader1Dao, noteService, ticklerManager, caseManagementMgr, clientImageMgr,
+                programMgr, roleMgr, securityInfoManager);
+    }
+
+    /**
+     * Constructs a {@code CaseManagementView2Action} with explicit collaborator dependencies.
+     *
+     * @param issueDao IssueDAO for clinical issue lookups
+     * @param caseManagementNoteDao CaseManagementNoteDAO for clinical note queries
+     * @param secUserRoleDao SecUserRoleDao for security role lookups
+     * @param groupNoteDao GroupNoteDao for group note persistence
+     * @param demographicDao DemographicDao for patient demographic lookups
+     * @param billingONCHeader1Dao BillingONCHeader1Dao for Ontario billing lookups
+     * @param noteService NoteService for note operations
+     * @param ticklerManager TicklerManager for tickler operations
+     * @param caseManagementMgr CaseManagementManager for case management operations
+     * @param clientImageMgr ClientImageManager for patient photo lookups
+     * @param programMgr ProgramManager for the program search options
+     * @param roleMgr RolesManager for role management
+     * @param securityInfoManager SecurityInfoManager for authorization checks
+     */
+    @SuppressWarnings("java:S107")
+    public CaseManagementView2Action(IssueDAO issueDao,
+            CaseManagementNoteDAO caseManagementNoteDao,
+            SecUserRoleDao secUserRoleDao,
+            GroupNoteDao groupNoteDao,
+            DemographicDao demographicDao,
+            BillingONCHeader1Dao billingONCHeader1Dao,
+            NoteService noteService,
+            TicklerManager ticklerManager,
+            CaseManagementManager caseManagementMgr,
+            ClientImageManager clientImageMgr,
+            ProgramManager programMgr,
+            RolesManager roleMgr,
+            SecurityInfoManager securityInfoManager) {
         this.issueDao = issueDao;
         this.caseManagementNoteDao = caseManagementNoteDao;
         this.secUserRoleDao = secUserRoleDao;
         this.groupNoteDao = groupNoteDao;
         this.demographicDao = demographicDao;
-        this.cmeIssueNotesDao = cmeIssueNotesDao;
         this.billingONCHeader1Dao = billingONCHeader1Dao;
         this.noteService = noteService;
         this.ticklerManager = ticklerManager;
@@ -422,9 +442,20 @@ public class CaseManagementView2Action extends ActionSupport {
         logger.debug("client in program {}", current - start);
         start = current;
 
-        request.setAttribute("casemgmt_demoName", getDemoName(demoNo));
-        request.setAttribute("casemgmt_demoAge", getDemoAge(demoNo));
-        request.setAttribute("casemgmt_demoDOB", getDemoDOB(demoNo));
+        if (demographicDao != null) {
+            Demographic demo = demographicDao.getClientByDemographicNo(Integer.valueOf(demoNo));
+            String demoName = demo == null ? ""
+                    : (StringUtils.defaultString(demo.getFirstName()) + " " + StringUtils.defaultString(demo.getLastName())).trim();
+            String demoAge = demo == null ? "" : demo.getAge();
+            String demoDob = demo == null ? "" : demo.getFormattedDob();
+            request.setAttribute("casemgmt_demoName", demoName);
+            request.setAttribute("casemgmt_demoAge", demoAge);
+            request.setAttribute("casemgmt_demoDOB", demoDob);
+        } else {
+            request.setAttribute("casemgmt_demoName", getDemoName(demoNo));
+            request.setAttribute("casemgmt_demoAge", getDemoAge(demoNo));
+            request.setAttribute("casemgmt_demoDOB", getDemoDOB(demoNo));
+        }
         request.setAttribute("demographicNo", demoNo);
 
         logger.debug("client Image?");
@@ -646,8 +677,10 @@ public class CaseManagementView2Action extends ActionSupport {
 
         caseManagementMgr.getEditors(localNotes);
 
+        Map<Long, List<CaseManagementIssue>> issuesByNoteId = loadTimelineIssues(localNotes);
         for (CaseManagementNote noteTemp : localNotes)
-            notesToDisplay.add(new NoteDisplayLocal(loggedInInfo, noteTemp));
+            notesToDisplay.add(new NoteDisplayLocal(loggedInInfo, noteTemp,
+                    issuesByNoteId.getOrDefault(noteTemp.getId(), Collections.emptyList())));
         logger.debug("FETCHED {} NOTES in time : {}", localNotes.size(), System.currentTimeMillis() - startTime);
 
         // deal with group notes
@@ -791,7 +824,11 @@ public class CaseManagementView2Action extends ActionSupport {
         logger.debug("Filter on issues");
         startTime = System.currentTimeMillis();
 
-        if (checkedIssues != null && checkedIssues.length > 0) notes = applyIssueFilter(notes, checkedIssues);
+        // Filter and render the same issue snapshot, keyed by full-width note IDs.
+        Map<Long, List<CaseManagementIssue>> issuesByNoteId = loadTimelineIssues(notes);
+        if (checkedIssues != null && checkedIssues.length > 0) {
+            notes = applyIssueFilter(notes, checkedIssues, issuesByNoteId);
+        }
         logger.debug("Filter on issue {}", System.currentTimeMillis() - startTime);
 
         // apply issue filter
@@ -802,7 +839,8 @@ public class CaseManagementView2Action extends ActionSupport {
 
         ArrayList<NoteDisplay> notesToDisplay = new ArrayList<NoteDisplay>();
         for (CaseManagementNote noteTemp : notes) {
-            notesToDisplay.add(new NoteDisplayLocal(loggedInInfo, noteTemp));
+            notesToDisplay.add(new NoteDisplayLocal(loggedInInfo, noteTemp,
+                    issuesByNoteId.getOrDefault(noteTemp.getId(), Collections.emptyList())));
         }
 
         if (request.getParameter("offset") == null || request.getParameter("offset").equalsIgnoreCase("0")) {
@@ -895,6 +933,25 @@ public class CaseManagementView2Action extends ActionSupport {
         }
     }
 
+    private Map<Long, List<CaseManagementIssue>> loadTimelineIssues(Collection<CaseManagementNote> notes) {
+        if (notes == null || notes.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        List<Long> noteIds = new ArrayList<>(notes.size());
+        for (CaseManagementNote note : notes) {
+            if (note != null && note.getId() != null) {
+                noteIds.add(note.getId());
+            }
+        }
+        if (noteIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        if (caseManagementNoteDao == null) {
+            caseManagementNoteDao = SpringUtils.getBean(CaseManagementNoteDAO.class);
+        }
+        return caseManagementNoteDao.getTimelineIssues(noteIds);
+    }
+
     private List<CaseManagementNote> applyRoleFilter(List<CaseManagementNote> notes, String[] roleId) {
 
         // if no filter return everything
@@ -911,30 +968,20 @@ public class CaseManagementView2Action extends ActionSupport {
         return filteredNotes;
     }
 
-    private List<CaseManagementNote> applyIssueFilter(List<CaseManagementNote> notes, String[] issueId) {
+    private List<CaseManagementNote> applyIssueFilter(List<CaseManagementNote> notes, String[] issueIds,
+                                                       Map<Long, List<CaseManagementIssue>> issuesByNoteId) {
+        // Checkbox values arrive in form order, which need not be sorted by issue ID.
+        Set<String> selected = new HashSet<>(Arrays.asList(issueIds));
+        if (selected.contains("a")) return notes;
 
-        // if no filter return everything
-        if (Arrays.binarySearch(issueId, "a") >= 0) return notes;
-
-        boolean none = (Arrays.binarySearch(issueId, "n") >= 0) ? true : false;
-
-        List<CaseManagementNote> filteredNotes = new ArrayList<CaseManagementNote>();
-
-        for (Iterator<CaseManagementNote> iter = notes.listIterator(); iter.hasNext(); ) {
-            CaseManagementNote note = iter.next();
-            List<CaseManagementIssue> issues = cmeIssueNotesDao.getNoteIssues((Integer.valueOf(note.getId().toString())));
-            if (issues.size() == 0 && none) {
+        List<CaseManagementNote> filteredNotes = new ArrayList<>();
+        for (CaseManagementNote note : notes) {
+            List<CaseManagementIssue> linked = issuesByNoteId.getOrDefault(note.getId(), Collections.emptyList());
+            if (linked.isEmpty() ? selected.contains("n")
+                    : linked.stream().anyMatch(issue -> selected.contains(String.valueOf(issue.getId())))) {
                 filteredNotes.add(note);
-            } else {
-                for (CaseManagementIssue issue : issues) {
-                    if (Arrays.binarySearch(issueId, String.valueOf(issue.getId())) >= 0) {
-                        filteredNotes.add(note);
-                        break;
-                    }
-                }
             }
         }
-
         return filteredNotes;
     }
 
@@ -1292,12 +1339,15 @@ public class CaseManagementView2Action extends ActionSupport {
         notes = caseManagementMgr.filterNotes(loggedInInfo, providerNo, notes, programId);
         this.caseManagementMgr.getEditors(notes);
 
-        List<CaseManagementNoteExt> lcme = new ArrayList<CaseManagementNoteExt>();
-        for (Object obj : notes) {
-            CaseManagementNote cmn = (CaseManagementNote) obj;
-            lcme.addAll(caseManagementMgr.getExtByNote(cmn.getId()));
+        // Keep visible note order and the newest-first order of getExtByNote within each set.
+        List<CaseManagementNoteExt> extensions = new ArrayList<>();
+        Comparator<CaseManagementNoteExt> newestFirst = Comparator.comparing(CaseManagementNoteExt::getId).reversed();
+        for (CaseManagementNote note : notes) {
+            if (note != null && note.getId() != null && note.getExtend() != null) {
+                note.getExtend().stream().sorted(newestFirst).forEachOrdered(extensions::add);
+            }
         }
-        request.setAttribute("NoteExts", lcme);
+        request.setAttribute("NoteExts", extensions);
         request.setAttribute("Notes", notes);
 
         boolean isJsonRequest = request.getParameter("json") != null && request.getParameter("json").equalsIgnoreCase("true");

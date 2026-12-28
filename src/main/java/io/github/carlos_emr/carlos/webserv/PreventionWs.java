@@ -39,6 +39,7 @@ import jakarta.jws.WebService;
 
 import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.commn.model.PreventionExt;
+import io.github.carlos_emr.carlos.managers.AppointmentUpdatePages;
 import io.github.carlos_emr.carlos.managers.PreventionManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.PreventionTransfer;
@@ -92,6 +93,7 @@ public class PreventionWs extends AbstractWs {
             requirePatientAccess("_prevention", "r", demographicId);
         }
         LoggedInInfo loggedInInfo = getLoggedInInfo();
+        AppointmentUpdatePages.checkSoapFeedLimit(itemsToReturn);
         List<Prevention> preventions = preventionManager.getPreventionsByProgramProviderDemographicDate(loggedInInfo, programId, providerNo, demographicId, updatedAfterThisDateExclusive, itemsToReturn);
         if (demographicId == null) {
             projections.requireSoapFeedSupported(java.util.Set.of("Immunizations"));

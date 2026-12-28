@@ -42,6 +42,7 @@ import io.github.carlos_emr.carlos.managers.PharmacyManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxDrugData;
 import io.github.carlos_emr.carlos.prescript.data.RxPatientData;
+import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
@@ -141,7 +142,9 @@ class RxPageOutputEncodingJspIntegrationTest {
         when(spring.getBean(UserPropertyDAO.class)).thenReturn(properties);
         server = JspRenderServer.builder(directory)
                 .jsp(RX + "DisplayRxRecord.jsp", RX + "ChooseAllergy2.jsp", RX + "ChooseDrug.jsp",
-                        RX + "Preview2.jsp", RX + "SelectReason.jsp", RX + "InteractionDisplay.jsp")
+                        RX + "Preview2.jsp", RX + "SelectReason.jsp", RX + "InteractionDisplay.jsp",
+                        RX + "prescribe.jsp", "/WEB-INF/jsp/carlosrx/prescribe.jsp",
+                        "/WEB-INF/jsp/carlosrx/displayMedHistory.jsp")
                 .file("WEB-INF/jsp/rx/SideLinksNoEditFavorites2.jsp", "<td></td>")
                 .file("WEB-INF/jsp/rx/SideLinksNoEditFavorites.jsp", "<td></td>")
                 .file("WEB-INF/jsp/oscarResearch/oscarDxResearch/dxJSONCodeSearch.jsp", "")
@@ -182,8 +185,13 @@ class RxPageOutputEncodingJspIntegrationTest {
 
     /** Renders a page for the patient; {@code before} puts what the page's action would have left. */
     private static Document render(String page, RxSessionBean bean, JspRenderServer.RequestSetup before) throws Exception {
-        return server.request(RX + page).parameter("id", "7").parameter("drugId", "7")
-                .parameter("demographicNo", String.valueOf(PATIENT)).render(request -> {
+        return render(page, bean, before, server.request(page.startsWith("/") ? page : RX + page)
+                .parameter("id", "7").parameter("drugId", "7"));
+    }
+
+    private static Document render(String page, RxSessionBean bean, JspRenderServer.RequestSetup before,
+            JspRenderServer.Request view) throws Exception {
+        return view.parameter("demographicNo", String.valueOf(PATIENT)).render(request -> {
                     request.getServletContext()
                             .setAttribute(WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, spring);
                     Provider provider = new Provider();
@@ -196,12 +204,67 @@ class RxPageOutputEncodingJspIntegrationTest {
                     bean.setDemographicNo(PATIENT);
                     bean.setProviderNo(PROVIDER);
                     RxSessionBeanResolver.register(request.getSession(), bean);
+                    if ("DisplayRxRecord.jsp".equals(page)) request.setAttribute("reviewedDrug", DRUG);
                     before.prepare(request);
                 }).assertOk().document();
     }
 
     private static Document render(String page, JspRenderServer.RequestSetup before) throws Exception {
         return render(page, new RxSessionBean(), before);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldCheckTheMedicationSequence_whenRequestingPreviousDirections(boolean stale) throws Exception {
+        var card = new RxPrescriptionData.Prescription(0, PROVIDER, PATIENT);
+        card.setRandomId(71);
+        card.setCustomName("FAKE product A");
+        String revision = card.getDraftRevision();
+        String sequence = Integer.toString(card.getCalculationSequence());
+        if (stale) {
+            card.setCustomName("FAKE product B");
+            card.advanceCalculationSequence();
+        }
+        var bean = new RxSessionBean() {
+            @Override
+            public RxPrescriptionData.Prescription getStashItem2(int key) {
+                return key == 71 ? card : null;
+            }
+        };
+        String history = "/WEB-INF/jsp/carlosrx/displayMedHistory.jsp";
+        Document page = render(history, bean, request -> { }, server.request(history)
+                .parameter("randomId", "71").parameter("draftRevision", revision).parameter("calculationAck", sequence));
+        if (stale) {
+            assertThat(page.text()).contains("Medication history is unavailable").doesNotContain("FAKE product B");
+        } else {
+            assertThat(page.text()).contains("FAKE product A", "No previous instructions recorded");
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {RX + "prescribe.jsp", "/WEB-INF/jsp/carlosrx/prescribe.jsp"})
+    void shouldRestoreWarningsOnlyOnTheAffectedCard_whenRenderingCarriedDirections(String editor) throws Exception {
+        var flagged = new RxPrescriptionData.Prescription(0, PROVIDER, PATIENT);
+        flagged.setRandomId(71);
+        flagged.setBrandName("FAKE drug");
+        flagged.setSpecial("Take 1 tablet q.d.");
+        flagged.setQuantity("21");
+        flagged.retainStructuredDirections();
+        flagged.setPolicyViolations(List.of("Review 'q.d.'", "Use daily </script>" + SCRIPT));
+        var other = flagged.copyForCalculation();
+        other.setRandomId(72);
+        other.setSpecial("Take 1 tablet daily");
+        other.setPolicyViolations(List.of());
+
+        Document page = render(editor, request -> request.setAttribute("listRxDrugs", List.of(flagged, other)));
+
+        assertThat(page.select("[onerror]")).isEmpty();
+        assertThat(page.select("#quantity_71").val()).isEqualTo("21");
+        List<String> warnings = page.select("script").stream().map(org.jsoup.nodes.Element::data)
+                .filter(script -> script.contains("card._rxPolicy")).toList();
+        assertThat(warnings).singleElement().satisfies(script -> assertThat(script)
+                .contains("const row = '71'", "Review", "Use\\x20daily", "showRxCalculationState(card, row)")
+                .doesNotContain(SCRIPT, "const row = '72'"));
     }
 
     /** No stored tag became an element, and every stored text can still be read as it was typed. */
@@ -286,6 +349,18 @@ class RxPageOutputEncodingJspIntegrationTest {
         assertThat(page.select("[name=clinicPhone]").val()).isEqualTo("555-0102 \"" + SCRIPT);
     }
 
+    @Test
+    void shouldDistinguishAnUnavailableAllergySearchFromNoMatches() throws Exception {
+        Document unavailable = render("ChooseAllergy2.jsp",
+                request -> request.setAttribute("allergySearchUnavailable", Boolean.TRUE));
+        assertThat(unavailable.select("#searchResultsContainer [role=alert]").text()).contains("Try a more specific search term or try again later");
+        assertThat(unavailable.text()).doesNotContain("Search returned no results");
+
+        Document empty = render("ChooseAllergy2.jsp", request -> {});
+        assertThat(empty.select("#searchResultsContainer").text()).contains("Search returned no results");
+        assertThat(empty.select("#searchResultsContainer [role=alert]")).isEmpty();
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"true", "false"})
     void shouldShowDrugRefNamesAsText_inTheAllergySearch(String flat) throws Exception {
@@ -301,9 +376,12 @@ class RxPageOutputEncodingJspIntegrationTest {
             request.setAttribute("allergies", new Allergy[]{found});
             request.setAttribute("allergyResults", Map.of("13", List.of(found)));
             request.setAttribute("flatMap", Map.of("FAKE", found));
+            request.setAttribute("allergyClassesUnavailable", Boolean.TRUE);
         });
 
         assertShownAsText(page, "FAKE allergy " + SCRIPT);
+        assertThat(page.select("#searchResultsContainer [role=alert]").text()).contains("Drug classes");
+        assertThat(page.select("#searchResultsContainer a[data-id=9]").text()).contains("FAKE allergy");
     }
 
     @Test
@@ -330,7 +408,31 @@ class RxPageOutputEncodingJspIntegrationTest {
     }
 
     @Test
-    void shouldShowDrugRefTextsAsText_inTheInteractionList() throws Exception {
+    void shouldWarnWhenTheInteractionCheckFailsWithOneStagedDrug() throws Exception {
+        Document unavailable = renderInteractions(new RxSessionBean.InteractionCheck(List.of(), true));
+        assertThat(unavailable.select("[role=alert]").text())
+                .isEqualTo("Not all drug interactions could be checked. Review the medications.");
+
+        Document empty = renderInteractions(new RxSessionBean.InteractionCheck(List.of(), false));
+        assertThat(empty.select("[role=alert]")).isEmpty();
+        assertThat(empty.body().text()).isEmpty();
+    }
+
+    @Test
+    void shouldShowAtcCodesAndUnknownGrades_whenInteractionDetailsAreMissing() throws Exception {
+        var interaction = mock(RxDrugData.Interaction.class);
+        interaction.affectingatc = "J01MA02";
+        interaction.affectedatc = "R03DA04";
+        interaction.affecteddrug = "  ";
+        Document page = renderInteractions(new RxSessionBean.InteractionCheck(List.of(interaction), true));
+        assertThat(page.select("[role=alert]")).hasSize(1);
+        assertThat(page.body().text()).contains("J01MA02 unknown effect on R03DA04",
+                "SIGNIFICANCE = unknown", "EVIDENCE = unknown");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldShowDrugRefTextsAsText_evenWhenTheInteractionCheckIsIncomplete(boolean incomplete) throws Exception {
         RxDrugData.Interaction interaction = mock(RxDrugData.Interaction.class);
         interaction.affectingdrug = "FAKE one " + SCRIPT;
         interaction.affecteddrug = "FAKE two " + SCRIPT;
@@ -338,14 +440,21 @@ class RxPageOutputEncodingJspIntegrationTest {
         interaction.effect = "A";
         interaction.significance = "3";
         interaction.evidence = "G";
+
+        Document page = renderInteractions(new RxSessionBean.InteractionCheck(List.of(interaction), incomplete));
+        assertThat(page.select("[role=alert]")).hasSize(incomplete ? 1 : 0);
+        assertShownAsText(page,
+                "FAKE one " + SCRIPT + " augments FAKE two " + SCRIPT, "FAKE comment " + SCRIPT);
+    }
+
+    private static Document renderInteractions(RxSessionBean.InteractionCheck check) throws Exception {
         RxSessionBean bean = new RxSessionBean() {
             @Override
-            public RxDrugData.Interaction[] getInteractions() {
-                return new RxDrugData.Interaction[]{interaction};
+            public InteractionCheck checkInteractions() {
+                return check;
             }
         };
-
-        assertShownAsText(render("InteractionDisplay.jsp", bean, request -> { }),
-                "FAKE one " + SCRIPT + " augments FAKE two " + SCRIPT, "FAKE comment " + SCRIPT);
+        bean.getStashList().add(new RxPrescriptionData.Prescription(0, PROVIDER, PATIENT));
+        return render("InteractionDisplay.jsp", bean, request -> { });
     }
 }

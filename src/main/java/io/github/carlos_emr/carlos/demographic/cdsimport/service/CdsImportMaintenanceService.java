@@ -157,32 +157,43 @@ public class CdsImportMaintenanceService {
             }
             connection.commit();
             connection.setAutoCommit(true);
-            Lease lease = new Lease(token, generation, id);
-            if (!state.install(lease)) throw new CdsImportException("LOCAL_MAINTENANCE_OWNER_BUSY");
-            return new Owner(connection, state, lease);
-        } catch (SQLException | RuntimeException failure) {
-            if (connection != null) {
-                try {
-                    connection.rollback();
-                } catch (SQLException cleanup) {
-                    failure.addSuppressed(cleanup);
-                }
-                if (locked) {
-                    try {
-                        scalar(connection, "SELECT RELEASE_LOCK(?)", state.lockName());
-                    } catch (SQLException cleanup) {
-                        failure.addSuppressed(cleanup);
-                    }
-                }
-                try {
-                    connection.close();
-                } catch (SQLException cleanup) {
-                    failure.addSuppressed(cleanup);
-                }
-            }
+            return new Owner(connection, state, new Lease(token, generation, id));
+        } catch (SQLException | RuntimeException | Error failure) {
+            String lockName = locked ? state.lockName() : null;
+            Throwable result = connection == null ? failure : closeSession(connection, lockName, failure);
+            if (result instanceof Error fatal) throw fatal;
             if (failure instanceof CdsImportException domain) throw domain;
             throw new CdsImportException("MAINTENANCE_ACQUISITION_FAILED", false, failure);
         }
+    }
+
+    @FunctionalInterface
+    private interface Cleanup {
+        void run() throws SQLException;
+    }
+
+    // Keep the original failure even if a driver repeats the very same exception during cleanup.
+    // An unchecked failure in one step must not strand the lock or skip physical close.
+    private static Throwable attemptCleanup(Throwable primary, Cleanup action) {
+        try {
+            action.run();
+        } catch (SQLException | RuntimeException | Error cleanup) {
+            if (primary == null) return cleanup;
+            if (cleanup instanceof Error && !(primary instanceof Error)) {
+                cleanup.addSuppressed(primary);
+                return cleanup;
+            }
+            if (primary != cleanup) primary.addSuppressed(cleanup);
+        }
+        return primary;
+    }
+
+    private static Throwable closeSession(Connection connection, String lockName, Throwable failure) {
+        if (failure != null) failure = attemptCleanup(failure, connection::rollback);
+        if (lockName != null) {
+            failure = attemptCleanup(failure, () -> requireAdvisoryRelease(connection, lockName));
+        }
+        return attemptCleanup(failure, connection::close);
     }
 
     /**
@@ -254,6 +265,9 @@ public class CdsImportMaintenanceService {
             this.connection = connection;
             this.state = state;
             this.lease = lease;
+            // Acquire owns cleanup until construction succeeds. Publish only the completed
+            // lease, as the last step, so a failed handoff cannot displace a local owner.
+            if (!state.install(lease)) throw new CdsImportException("LOCAL_MAINTENANCE_OWNER_BUSY");
         }
 
         /** Dedicated metadata pins share this owner's lifetime, without exposing a raw connection. */
@@ -369,124 +383,104 @@ public class CdsImportMaintenanceService {
         public synchronized void close() {
             if (closed) return;
             closed = true;
-            state.release(
-                    lease); // Stop admitting new units while previously admitted transactions
-                            // drain.
-            SQLException failure = null;
-            try {
-                if (scalar(connection, "SELECT IS_USED_LOCK(?)", state.lockName())
-                        != lease.connectionId()) {
-                    throw new SQLException("Maintenance advisory ownership was lost", "45000");
-                }
-                connection.setAutoCommit(false);
-                // Both locking reads wait for the database instead of failing on a clock: one the
-                // server ends at its deadline acquired nothing and is sent again in this same
-                // transaction (CdsImportStatementWaits).
-                String token =
-                        CdsImportStatementWaits.awaitOwned(
-                                connection,
-                                seconds -> {
-                                    try (PreparedStatement lock =
-                                            connection.prepareStatement(
-                                                    "SELECT maintenance_owner_token FROM cds_import_admission WHERE id=? FOR UPDATE")) {
-                                        lock.setQueryTimeout(seconds);
-                                        lock.setString(1, CdsJdbcAdmissionState.ROW);
-                                        try (ResultSet rows = lock.executeQuery()) {
-                                            return rows.next() ? rows.getString(1) : null;
-                                        }
-                                    }
-                                });
-                if (!lease.token().equals(token)) {
-                    throw new SQLException("Maintenance owner was fenced", "45000");
-                }
-                boolean held =
-                        CdsImportStatementWaits.awaitOwned(
-                                connection,
-                                seconds -> {
-                                    try (PreparedStatement query =
-                                            connection.prepareStatement(
-                                                    "SELECT id FROM cds_import_patient WHERE held=TRUE LIMIT 1 LOCK IN SHARE MODE")) {
-                                        // Current locking read: the metadata-pin transaction can
-                                        // predate imported holds.
-                                        query.setQueryTimeout(seconds);
-                                        try (ResultSet rows = query.executeQuery()) {
-                                            return rows.next();
-                                        }
-                                    }
-                                });
-                if (reopenRequested && !held) {
-                    try (PreparedStatement reopen =
-                            connection.prepareStatement(
-                                    """
-                            UPDATE cds_import_admission SET maintenance_active=FALSE,
-                            maintenance_owner_token=NULL, maintenance_connection_id=NULL WHERE id=?
-                            """)) {
-                        reopen.setString(1, CdsJdbcAdmissionState.ROW);
-                        reopen.executeUpdate();
-                    }
-                }
-                connection.commit();
-                if (reopenRequested && !held) {
-                    // The advisory lock is still ours. A different node cannot acquire a new
-                    // maintenance generation between this commit and its proof readback.
-                    connection.setAutoCommit(true);
-                    // The release readback waits for the database like the reads before it.
-                    boolean reopened =
-                            CdsImportStatementWaits.awaitOwned(
-                                    connection,
-                                    seconds -> {
-                                        try (PreparedStatement proof =
-                                                connection.prepareStatement(
-                                                        """
-                            SELECT maintenance_active,maintenance_generation,maintenance_owner_token,
-                                maintenance_connection_id,EXISTS(SELECT 1 FROM cds_import_patient WHERE held=TRUE)
-                            FROM cds_import_admission WHERE id=?
-                            """)) {
-                                            proof.setQueryTimeout(seconds);
-                                            proof.setString(1, CdsJdbcAdmissionState.ROW);
-                                            try (ResultSet rows = proof.executeQuery()) {
-                                                return rows.next()
-                                                        && !rows.getBoolean(1)
-                                                        && rows.getLong(2) == lease.generation()
-                                                        && rows.getString(3) == null
-                                                        && rows.getObject(4) == null
-                                                        && !rows.getBoolean(5);
-                                            }
-                                        }
-                                    });
-                    if (!reopened)
-                        throw new SQLException(
-                                "Maintenance release readback did not prove reopening", "45000");
-                    releaseVerified = true;
-                }
-            } catch (SQLException problem) {
-                failure = problem;
-                try {
-                    connection.rollback();
-                } catch (SQLException cleanup) {
-                    failure.addSuppressed(cleanup);
-                }
-            } finally {
-                state.release(lease);
-                try {
-                    requireAdvisoryRelease(connection, state.lockName());
-                } catch (SQLException cleanup) {
-                    if (failure == null) failure = cleanup;
-                    else failure.addSuppressed(cleanup);
-                }
-                try {
-                    connection.close();
-                } catch (SQLException cleanup) {
-                    if (failure == null) failure = cleanup;
-                    else failure.addSuppressed(cleanup);
-                }
-            }
+            // Stop admitting new units while previously admitted transactions drain.
+            state.release(lease);
+            Throwable failure = attemptCleanup(null, this::finishMaintenance);
+            failure = closeSession(connection, state.lockName(), failure);
             if (failure != null) {
-                releaseVerified =
-                        false; // A retained/uncertain advisory connection can still deny ordinary
-                               // access.
+                releaseVerified = false;
+                if (failure instanceof Error fatal) throw fatal;
+                if (failure instanceof RuntimeException runtime) throw runtime;
                 throw new CdsImportException(
                         "MAINTENANCE_RELEASE_REQUIRES_RECONCILIATION", false, failure);
+            }
+        }
+
+        private void finishMaintenance() throws SQLException {
+            if (scalar(connection, "SELECT IS_USED_LOCK(?)", state.lockName())
+                    != lease.connectionId()) {
+                throw new SQLException("Maintenance advisory ownership was lost", "45000");
+            }
+            connection.setAutoCommit(false);
+            // Both locking reads wait for the database instead of failing on a clock: one the
+            // server ends at its deadline acquired nothing and is sent again in this same
+            // transaction (CdsImportStatementWaits).
+            String token =
+                    CdsImportStatementWaits.awaitOwned(
+                            connection,
+                            seconds -> {
+                                try (PreparedStatement lock =
+                                        connection.prepareStatement(
+                                                "SELECT maintenance_owner_token FROM cds_import_admission WHERE id=? FOR UPDATE")) {
+                                    lock.setQueryTimeout(seconds);
+                                    lock.setString(1, CdsJdbcAdmissionState.ROW);
+                                    try (ResultSet rows = lock.executeQuery()) {
+                                        return rows.next() ? rows.getString(1) : null;
+                                    }
+                                }
+                            });
+            if (!lease.token().equals(token)) {
+                throw new SQLException("Maintenance owner was fenced", "45000");
+            }
+            boolean held =
+                    CdsImportStatementWaits.awaitOwned(
+                            connection,
+                            seconds -> {
+                                try (PreparedStatement query =
+                                        connection.prepareStatement(
+                                                "SELECT id FROM cds_import_patient WHERE held=TRUE LIMIT 1 LOCK IN SHARE MODE")) {
+                                    // Current locking read: the metadata-pin transaction can
+                                    // predate imported holds.
+                                    query.setQueryTimeout(seconds);
+                                    try (ResultSet rows = query.executeQuery()) {
+                                        return rows.next();
+                                    }
+                                }
+                            });
+            if (reopenRequested && !held) {
+                try (PreparedStatement reopen =
+                        connection.prepareStatement(
+                                """
+                        UPDATE cds_import_admission SET maintenance_active=FALSE,
+                        maintenance_owner_token=NULL, maintenance_connection_id=NULL WHERE id=?
+                        """)) {
+                    reopen.setString(1, CdsJdbcAdmissionState.ROW);
+                    reopen.executeUpdate();
+                }
+            }
+            connection.commit();
+            if (reopenRequested && !held) {
+                // The advisory lock is still ours. A different node cannot acquire a new
+                // maintenance generation between this commit and its proof readback.
+                connection.setAutoCommit(true);
+                // The release readback waits for the database like the reads before it.
+                boolean reopened =
+                        CdsImportStatementWaits.awaitOwned(
+                                connection,
+                                seconds -> {
+                                    try (PreparedStatement proof =
+                                            connection.prepareStatement(
+                                                    """
+                        SELECT maintenance_active,maintenance_generation,maintenance_owner_token,
+                            maintenance_connection_id,EXISTS(SELECT 1 FROM cds_import_patient WHERE held=TRUE)
+                        FROM cds_import_admission WHERE id=?
+                        """)) {
+                                        proof.setQueryTimeout(seconds);
+                                        proof.setString(1, CdsJdbcAdmissionState.ROW);
+                                        try (ResultSet rows = proof.executeQuery()) {
+                                            return rows.next()
+                                                    && !rows.getBoolean(1)
+                                                    && rows.getLong(2) == lease.generation()
+                                                    && rows.getString(3) == null
+                                                    && rows.getObject(4) == null
+                                                    && !rows.getBoolean(5);
+                                        }
+                                    }
+                                });
+                if (!reopened)
+                    throw new SQLException(
+                            "Maintenance release readback did not prove reopening", "45000");
+                releaseVerified = true;
             }
         }
     }

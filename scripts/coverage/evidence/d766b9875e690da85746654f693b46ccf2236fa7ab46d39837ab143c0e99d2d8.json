@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "64f18765155ade7ce05c777481ae4e5742e18686",
+  "comparisonSha256": "b90ec7a419e1679d70ae3e8943e179a8bc3a4013a489eabc86645ce807476b58",
+  "baselineCommit": "c2f1e69aac1c8a193256c2f3ec3dfa0ac28b0775",
+  "baselineSourceTree": "64f18765155ade7ce05c777481ae4e5742e18686",
+  "baselineReportSha256": "b0a236c7b1718f637a7016a45d0e2c450167a8de285f75c863416198e7890d01",
+  "baselineLane": "JDK 25.0.3 and JaCoCo 0.8.16. Maven Surefire SOAP, demographic and prevention checks (485 tests, no failures or skips). Packaged WAR replay passed 231 comparisons and both generated-client suites. Changed-line coverage with matching classes. Full release union is separate.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/webserv/DemographicWs.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 49,
+      "sourceBlob": "5d4787df4ccf540d3f94f6236831a84328e6a1a6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapOperations.java": {
+      "lines": 98.44961240310077,
+      "instructions": 97.9565772669221,
+      "branches": 91.74311926605505,
+      "executableLines": 129,
+      "sourceBlob": "82777497890a50e2a83f6577d545868575845717"
+    }
+  }
+}

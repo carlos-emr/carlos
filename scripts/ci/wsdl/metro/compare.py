@@ -1,5 +1,5 @@
 # Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
-"""Compare Metro XML contracts and keep exact byte checks for REST."""
+"""Compare SOAP XML contracts and keep exact byte checks for REST."""
 import argparse
 from collections import Counter
 import csv
@@ -88,16 +88,16 @@ def compare(root, provider, schemas):
                 structural = xml(left, group) == xml(right, group)
             except (ValueError, ET.ParseError):
                 structural = False
-        metro_xml = group != "rest"
+        soap_xml = group != "rest"
         headers = all(baseline[name] == candidate[name] for name in ("profile", "vary"))
-        if metro_xml:
+        if soap_xml:
             headers &= content_type(baseline["contentType"]) == content_type(candidate["contentType"])
         else:
             headers &= baseline["contentType"] == candidate["contentType"]
         status = baseline["status"] == candidate["status"]
         dispatched = candidate["dispatch"] == "true"
         passed = (status and dispatched and headers and schema is not False
-                  and (structural if metro_xml else exact))
+                  and (structural if soap_xml else exact))
         rows.append({"case": key, "group": group, "status": status, "dispatch": dispatched,
                      "body": exact, "headers": headers, "xml": structural, "schema": schema, "passed": passed})
     with (root / provider / "comparison.tsv").open("w", newline="") as output:
@@ -149,7 +149,7 @@ def main(argv=None):
     frozen = compare(args.root, "trial", schemas)
     compatibility = compare_compatibility(args.root, "trial")
     if not (frozen and compatibility):
-        print("Metro differs from the published contracts. See trial/comparison.tsv and the response directories.")
+        print("SOAP replay differs from the published contracts. See trial/comparison.tsv and the response directories.")
         if not args.report_only:
             raise SystemExit(1)
 

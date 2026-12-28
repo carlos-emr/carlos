@@ -30,6 +30,7 @@ import jakarta.persistence.Query;
 import jakarta.persistence.TypedQuery;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import org.springframework.stereotype.Repository;
 
@@ -102,6 +103,38 @@ public class HRMDocumentToDemographicDao extends AbstractDaoImpl<HRMDocumentToDe
                 HRMDocumentToDemographic.class);
         query.setParameter("hrmDocumentId", hrmDocumentId);
         return query.getResultList();
+    }
+
+    /**
+     * Batch-loads all patient links for the given {@code hrmDocumentIds}, ordered deterministically
+     * by {@code hrmDocumentId ASC, id ASC}.
+     *
+     * @param hrmDocumentIds Collection of HRM document IDs
+     * @return List of {@link HRMDocumentToDemographic} rows
+     */
+    public List<HRMDocumentToDemographic> findByHrmDocumentIds(Collection<Integer> hrmDocumentIds) {
+        if (hrmDocumentIds == null || hrmDocumentIds.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<Integer> distinctIds = hrmDocumentIds.stream().filter(java.util.Objects::nonNull).distinct().toList();
+        if (distinctIds.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<HRMDocumentToDemographic> results = new java.util.ArrayList<>();
+        final int batchSize = 500;
+        for (int start = 0; start < distinctIds.size(); start += batchSize) {
+            List<Integer> batch = distinctIds.subList(start, Math.min(start + batchSize, distinctIds.size()));
+            TypedQuery<HRMDocumentToDemographic> query = entityManager.createQuery(
+                    "SELECT dd FROM HRMDocumentToDemographic dd WHERE dd.hrmDocumentId IN :ids",
+                    HRMDocumentToDemographic.class);
+            query.setParameter("ids", batch);
+            results.addAll(query.getResultList());
+        }
+        // MariaDB stores the document ID as text. Order the mapped numbers so links for
+        // "012" and "12" keep the same first patient as the single-document lookup.
+        results.sort(Comparator.comparing(HRMDocumentToDemographic::getHrmDocumentId)
+                .thenComparing(HRMDocumentToDemographic::getId));
+        return results;
     }
 
     /**

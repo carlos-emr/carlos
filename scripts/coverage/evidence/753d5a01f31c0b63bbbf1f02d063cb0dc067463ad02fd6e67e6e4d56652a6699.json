@@ -1,0 +1,117 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "06a46e40ee44cb0ee614d5217d7f5f002ccf02e2",
+  "comparisonSha256": "35eb25773facbf22d3702f13d8fc1d769772234e1132f893f6706313081548c4",
+  "baselineCommit": "c4c12e8e1e5fc89d51c63d5e12290fb932a60303",
+  "baselineSourceTree": "06a46e40ee44cb0ee614d5217d7f5f002ccf02e2",
+  "baselineReportSha256": "802a7b23e662e811e40afa1e43e479cb259c0f8719568aa1812d31018ed5683c",
+  "baselineLane": "SIG parser and RxUtil unit tests with corpus regressions",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/BesideDoseRules.java": {
+      "executableLines": 160,
+      "lines": 99.375,
+      "instructions": 96.35336414997433,
+      "branches": 92.05298013245033,
+      "sourceBlob": "0eccbf4307715802820c06ee304123c9981d7e1c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/ConditionParser.java": {
+      "executableLines": 232,
+      "lines": 98.70689655172414,
+      "instructions": 97.51439037153322,
+      "branches": 89.13934426229508,
+      "sourceBlob": "ddb6662315e801547ce09e85f0a58110cb6c9ebb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/CourseParser.java": {
+      "executableLines": 214,
+      "lines": 100.0,
+      "instructions": 99.52592592592593,
+      "branches": 96.7948717948718,
+      "sourceBlob": "63938a04cca0da4d39952385ddcca9c910a5e83d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/CycleParser.java": {
+      "executableLines": 304,
+      "lines": 100.0,
+      "instructions": 98.77314814814815,
+      "branches": 95.11400651465799,
+      "sourceBlob": "a2141d9d44f00db18c0fee8788185d8f7b6e995d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/NoteParser.java": {
+      "executableLines": 95,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 93.52941176470588,
+      "sourceBlob": "f5a196efbe61b362d4d277562f09f31aab3a23e8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/NoteRules.java": {
+      "executableLines": 322,
+      "lines": 98.75776397515529,
+      "instructions": 98.421372191864,
+      "branches": 94.4794952681388,
+      "sourceBlob": "9519f065197c5efe2132c9f2d7a409f3f013ddd9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/PharmacyRules.java": {
+      "executableLines": 261,
+      "lines": 99.61685823754789,
+      "instructions": 96.87065368567455,
+      "branches": 91.42367066895369,
+      "sourceBlob": "0b8e78724fec1f2372986e7690219bce0be07375"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/PhraseBorders.java": {
+      "executableLines": 38,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "3e2f29e101dfb18ae9c91a4cf376a9e9d2a8a4c2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/PlaceRules.java": {
+      "executableLines": 243,
+      "lines": 98.35390946502058,
+      "instructions": 97.29241877256318,
+      "branches": 91.40811455847255,
+      "sourceBlob": "a9a13173c9241a4fa0f12d1b39eb451f95e002dd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/RemarkRules.java": {
+      "executableLines": 214,
+      "lines": 98.59813084112149,
+      "instructions": 97.71591720199858,
+      "branches": 89.6788990825688,
+      "sourceBlob": "d517a80fe483c45c23b348ca310bb0a8eacb6910"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/SigLexer.java": {
+      "executableLines": 384,
+      "lines": 97.65625,
+      "instructions": 96.62895405218194,
+      "branches": 90.45521292217327,
+      "sourceBlob": "8043575041b713487fef7daac68e2f3e7795a1e3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/SigPhraseParser.java": {
+      "executableLines": 301,
+      "lines": 99.66777408637874,
+      "instructions": 99.41990182954038,
+      "branches": 92.25352112676056,
+      "sourceBlob": "b1a7c03815741eb37fff6dfe610b1779048e8439"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/SigVocabulary.java": {
+      "executableLines": 90,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 94.44444444444444,
+      "sourceBlob": "a8b8a8e73ef8dc7d1789e5aba2bb0fa61e4ace93"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/SiteParser.java": {
+      "executableLines": 285,
+      "lines": 99.64912280701755,
+      "instructions": 99.57924263674614,
+      "branches": 96.6,
+      "sourceBlob": "707264e179def854790d6030bb83293888638ed7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/SupplyParser.java": {
+      "executableLines": 202,
+      "lines": 100.0,
+      "instructions": 99.59138187221397,
+      "branches": 94.87870619946092,
+      "sourceBlob": "da529019496ca2b31ba88c6ca7eb2d2902183986"
+    }
+  }
+}

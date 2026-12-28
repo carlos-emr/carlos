@@ -22,6 +22,7 @@ import com.google.common.base.Ascii;
 import io.github.carlos_emr.carlos.demographic.cds.jdbc.CdsBinaryReads;
 import com.google.common.base.CharMatcher;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionState.Lease;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -33,7 +34,9 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -345,18 +348,27 @@ public final class CdsJdbcAdmissionGuard implements InvocationHandler {
                         || name.equals("setAutoCommit") && Boolean.TRUE.equals(args[0])) {
                     boolean restore = implicit && !closing && !name.equals("setAutoCommit");
                     reset();
-                    if (restore) raw.setAutoCommit(true);
+                    if (restore) restoreAutoCommit();
                 }
                 return result;
             } catch (Throwable failure) {
-                if (fullBoundary || name.equals("close")) {
+                if ((fullBoundary && !implicit) || name.equals("close")) {
                     try {
                         restoreImportSession(fullBoundary && !name.equals("rollback"), closing);
                     } catch (SQLException | RuntimeException | Error cleanup) {
                         if (failure != cleanup) failure.addSuppressed(cleanup);
                     }
                 }
-                if (closing) reset();
+                if (closing) {
+                    reset();
+                } else if (fullBoundary) {
+                    if (implicit) {
+                        discardSession(failure, false);
+                    } else {
+                        gateHeld = false;
+                        readLeaseOnly = false;
+                    }
+                }
                 throw failure;
             }
         }
@@ -520,9 +532,13 @@ public final class CdsJdbcAdmissionGuard implements InvocationHandler {
                                                 || name.equals("next")
                                                         && Boolean.FALSE.equals(result))) {
                                     releaseResult(rawRows);
-                                    // Closing an abandoned cursor during lease return
-                                    // must leave the implicit transaction for rollback.
-                                    if (lease == null || !lease.isClosed()) finishImplicit();
+                                    // Closing an abandoned cursor during lease return or on a
+                                    // quarantined lease must leave the implicit transaction for rollback.
+                                    if (lease == null
+                                            || (!lease.isClosed()
+                                                    && !CarlosDataSource.isConnectionQuarantined(lease))) {
+                                        finishImplicit();
+                                    }
                                 }
                                 return result;
                             } catch (Throwable failure) {
@@ -670,7 +686,13 @@ public final class CdsJdbcAdmissionGuard implements InvocationHandler {
     }
 
     private void abortImplicit(Throwable failure) {
-        if (!implicit) return;
+        if (!implicit) {
+            if (isServerTransactionRollback(failure)) {
+                gateHeld = false;
+                readLeaseOnly = false;
+            }
+            return;
+        }
         try {
             raw.rollback();
             restoreImportSession(false);
@@ -682,6 +704,33 @@ public final class CdsJdbcAdmissionGuard implements InvocationHandler {
         } finally {
             reset();
         }
+    }
+
+    private static boolean isServerTransactionRollback(Throwable failure) {
+        if (failure == null) return false;
+        var pending = new ArrayDeque<Throwable>();
+        var seen = Collections.newSetFromMap(new IdentityHashMap<Throwable, Boolean>());
+        pending.add(failure);
+        while (!pending.isEmpty()) {
+            Throwable current = pending.remove();
+            if (!seen.add(current)) continue;
+            if (current instanceof SQLException sql) {
+                if (canRollBackTransaction(sql)) return true;
+                if (sql.getNextException() != null) pending.add(sql.getNextException());
+            }
+            if (current.getCause() != null) pending.add(current.getCause());
+            Collections.addAll(pending, current.getSuppressed());
+        }
+        return false;
+    }
+
+    private static boolean canRollBackTransaction(SQLException sql) {
+        String state = sql.getSQLState();
+        // A lock timeout rolls back the entire transaction with innodb_rollback_on_timeout.
+        return sql instanceof java.sql.SQLTransactionRollbackException
+                || sql.getErrorCode() == 1205
+                || sql.getErrorCode() == 1213
+                || (state != null && state.startsWith("40"));
     }
 
     private void discardSession(Throwable failure, boolean closing) {
@@ -765,12 +814,16 @@ public final class CdsJdbcAdmissionGuard implements InvocationHandler {
             }
             restoreImportSession(true);
             reset();
-            try {
-                raw.setAutoCommit(true);
-            } catch (SQLException | RuntimeException | Error failure) {
-                discardSession(failure, false);
-                throw failure;
-            }
+            restoreAutoCommit();
+        }
+    }
+
+    private void restoreAutoCommit() throws SQLException {
+        try {
+            raw.setAutoCommit(true);
+        } catch (SQLException | RuntimeException | Error failure) {
+            discardSession(failure, false);
+            throw failure;
         }
     }
 

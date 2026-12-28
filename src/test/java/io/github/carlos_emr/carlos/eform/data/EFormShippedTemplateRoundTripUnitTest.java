@@ -45,7 +45,6 @@ import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -61,8 +60,7 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
  * developmental screens, the Ontario lab requisition and the Rourke Baby Record. Before the fix
  * the lab requisition lost four of 185 submitted values this way; small synthetic forms lose far
  * more (see {@link EFormSubmittedValueSaveUnitTest}), but this is the check that says whether a
- * form in use is affected. {@code RourkeEformNational.sql} holds the same template as
- * {@code RourkeEform.sql} and is not read twice.</p>
+ * form in use is affected.</p>
  *
  * <p>The templates live inside SQL {@code INSERT} statements, so they are read out of the string
  * literals here; nothing is loaded into a database.</p>
@@ -145,13 +143,6 @@ class EFormShippedTemplateRoundTripUnitTest extends CarlosUnitTestBase {
     private static List<String> repeated(List<String> values) {
         Set<String> seen = new HashSet<>();
         return values.stream().filter(value -> !seen.add(value)).toList();
-    }
-
-    @Test
-    @DisplayName("should keep the two copies of the Rourke loader the same")
-    void shouldShipOneRourkeTemplate_forBothLoaders() throws IOException {
-        assertThat(resolveProjectPath(Path.of("release", "RourkeEformNational.sql")))
-                .hasSameBinaryContentAs(resolveProjectPath(Path.of("release", "RourkeEform.sql")));
     }
 
     /** What a browser sends for one field name. */

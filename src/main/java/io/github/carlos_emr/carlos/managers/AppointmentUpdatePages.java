@@ -10,7 +10,25 @@ import java.util.function.Function;
 import java.util.function.ToIntFunction;
 
 /** Keyset scan within a request-owned repeatable-read transaction, including gaps caused by patient access restrictions. */
-final class AppointmentUpdatePages {
+public final class AppointmentUpdatePages {
+    /** The requested SOAP feed size is outside the permitted range. */
+    public static final class InvalidFeedLimitException extends IllegalArgumentException {
+        private static final long serialVersionUID = 1L;
+
+        private InvalidFeedLimitException(int limit) {
+            super(limit < 0 ? "Max results cannot be negative" : "Requested too large of a result list size : " + limit);
+        }
+    }
+
+    /** A timestamp-only SOAP feed cannot return its first visible group without losing rows. */
+    public static final class FeedTimestampOverflowException extends IllegalStateException {
+        private static final long serialVersionUID = 1L;
+
+        private FeedTimestampOverflowException() {
+            super("SOAP sync timestamp group exceeds the maximum page size");
+        }
+    }
+
     private static final org.apache.logging.log4j.Logger logger = io.github.carlos_emr.carlos.utility.MiscUtils.getLogger();
     static final int RAW_BATCH = 500;
     record Position(long millis, int id) implements Comparable<Position> {
@@ -91,16 +109,25 @@ final class AppointmentUpdatePages {
         return timestampOnly(after, Integer.MAX_VALUE, limit, fetch, filter, updated, identity, true);
     }
 
+    /**
+     * Enforces the same page bounds for direct DAO queries and timestamp-based SOAP feeds.
+     *
+     * @param limit {@code int} page size from zero through
+     *              {@value io.github.carlos_emr.carlos.commn.dao.AbstractDao#MAX_LIST_RETURN_SIZE}
+     *              inclusive. Zero requests an empty page.
+     * @throws InvalidFeedLimitException if the limit is negative or exceeds the maximum
+     */
+    public static void checkSoapFeedLimit(int limit) {
+        if (limit < 0 || limit > io.github.carlos_emr.carlos.commn.dao.AbstractDao.MAX_LIST_RETURN_SIZE) {
+            throw new InvalidFeedLimitException(limit);
+        }
+    }
+
     /** Reads a SOAP feed, including the last visible timestamp group, using stable raw batches. */
     static <T> List<T> soapFeed(Date after, boolean inclusive, int limit,
             BiFunction<Position, Integer, List<T>> fetch, Function<List<T>, List<T>> filter,
             Function<T, Date> updated, ToIntFunction<T> identity) {
-        if (limit > io.github.carlos_emr.carlos.commn.dao.AbstractDao.MAX_LIST_RETURN_SIZE) {
-            throw new IllegalArgumentException("Requested too large of a result list size : " + limit);
-        }
-        if (limit < 0) {
-            throw new IllegalArgumentException("Max results cannot be negative");
-        }
+        checkSoapFeedLimit(limit);
         if (after == null || limit == 0) return List.of();
         // All persisted IDs are positive. These two sentinels include or exclude the starting second.
         int afterId = inclusive ? 0 : Integer.MAX_VALUE;
@@ -135,7 +162,7 @@ final class AppointmentUpdatePages {
             if (!earlier.isEmpty()) {
                 return earlier;
             }
-            throw new IllegalStateException("SOAP sync timestamp group exceeds the maximum page size");
+            throw new FeedTimestampOverflowException();
         }
         // Counts only: the rows are appointments and must not be described in the log.
         logger.warn("Timestamp-only schedule page could not reach the end of the rows sharing its last update "

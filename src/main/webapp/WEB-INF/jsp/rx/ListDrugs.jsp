@@ -43,7 +43,6 @@
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
-<%@page import="io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager" %>
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo,io.github.carlos_emr.carlos.commn.dao.DrugReasonDao,io.github.carlos_emr.carlos.commn.model.DrugReason" %>
 <%@page import="io.github.carlos_emr.carlos.util.*,java.util.*,io.github.carlos_emr.carlos.commn.model.Drug,io.github.carlos_emr.carlos.commn.dao.*" %>
@@ -100,6 +99,9 @@
 
 
 <style>
+    /* The saved neighbors in the move handlers only apply in position order. */
+    .list-drugs:has(.sortarrow[sortdir]) .rx-reorder img { display: none; }
+
     /* Container for the drug-maintenance-switch */
     .drug-maintenance-switch {
         top: -2px;
@@ -187,6 +189,8 @@
             ? String.valueOf(patient.getDemographicNo()) : null;
     boolean hasRxWriteAccess = OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
             loggedInInfo, roleName$, "_rx", null, SecurityInfoManager.WRITE, rxDemoNo);
+    boolean hasRxUpdateAccess = OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
+            loggedInInfo, roleName$, "_rx", null, SecurityInfoManager.UPDATE, rxDemoNo);
     PartialDateDao partialDateDao = SpringUtils.getBean(PartialDateDao.class);
 
     boolean showall = false;
@@ -217,7 +221,7 @@
             <th ><b><fmt:message key="SearchDrug.msgPrescription"/></b></th>
 			<%if(hasRxWriteAccess) {%>
             <th ><b><fmt:message key="SearchDrug.msgReprescribe"/></b></th>
-            	<%if(!CarlosProperties.getInstance().getProperty("rx.delete_drug.hide","false").equals("true")) {%>
+            <%if (hasRxUpdateAccess && !CarlosProperties.getInstance().getProperty("rx.delete_drug.hide","false").equals("true")) {%>
             	<th ><b><fmt:message key="SearchDrug.msgDelete"/></b></th>
             <% 	}	 
 			}            
@@ -235,77 +239,54 @@
         </tr>
 
         <%
-            List<Drug> prescriptDrugs = null;
-            CaseManagementManager caseManagementManager = (CaseManagementManager) SpringUtils.getBean(CaseManagementManager.class);
-
-            if (showall) {
-                prescriptDrugs = caseManagementManager.getPrescriptions(loggedInInfo, patient.getDemographicNo(), showall);
-            } else {
-                prescriptDrugs = caseManagementManager.getCurrentPrescriptions(patient.getDemographicNo());
-            }
-
+            List<Drug> prescriptDrugs = RxPatientData.getMedicationProfile(
+                    loggedInInfo, patient.getDemographicNo(), showall, request.getParameter("status"),
+                    request.getParameter("longTermOnly"), request.getParameter("drugLocation"));
             DrugReasonDao drugReasonDao = (DrugReasonDao) SpringUtils.getBean(DrugReasonDao.class);
 
             List<String> reRxDrugList = bean.getReRxDrugIdList();
-            Collections.sort(prescriptDrugs, Drug.START_DATE_COMPARATOR);
 
             long now = System.currentTimeMillis();
             long month = 1000L * 60L * 60L * 24L * 30L;
-            String status = request.getParameter("status");
-            // An arrow moves a drug past its visible neighbour, skipping rows hidden by the filters.
-            List<Drug> shownDrugs = new ArrayList<>();
-            for (Drug prescriptDrug : prescriptDrugs) {
-                if (("active".equals(status) && !UniqueMedicationList.isActive(prescriptDrug))
-                        || ("inactive".equals(status) && UniqueMedicationList.isActive(prescriptDrug))) {
-                    continue;
-                }
-                if (request.getParameter("longTermOnly") != null && request.getParameter("longTermOnly").equals("true")) {
-                    if (!prescriptDrug.isLongTerm()) {
-                        continue;
-                    }
-                }
-
-                if (request.getParameter("longTermOnly") != null && request.getParameter("longTermOnly").equals("acute")) {
-                    if (prescriptDrug.isLongTerm()) {
-                        continue;
-                    }
-                }
-                if (request.getParameter("drugLocation") != null && request.getParameter("drugLocation").equals("external")) {
-                    if (!prescriptDrug.isExternal())
-                        continue;
-                }
-                shownDrugs.add(prescriptDrug);
-            }
-            for (int x = 0; x < shownDrugs.size(); x++) {
-                Drug prescriptDrug = shownDrugs.get(x);
+            for (int x = 0; x < prescriptDrugs.size(); x++) {
+                Drug prescriptDrug = prescriptDrugs.get(x);
                 boolean active = UniqueMedicationList.isActive(prescriptDrug);
-                String styleColor = getClassColour(prescriptDrug, active, now, month);
+                boolean localRow = Integer.valueOf(patient.getDemographicNo()).equals(prescriptDrug.getDemographicId());
+                boolean canWriteRow = localRow && hasRxWriteAccess;
+                boolean canUpdateRow = localRow && hasRxUpdateAccess;
+                boolean canRetireRow = canWriteRow && canUpdateRow && !prescriptDrug.isArchived();
+                String precision = partialDateDao.getFormat(PartialDate.DRUGS, prescriptDrug.getId(), PartialDate.DRUGS_STARTDATE);
+                boolean partial = UniqueMedicationList.partialDate(precision);
+                boolean showExpiry = UniqueMedicationList.recordedEnd(prescriptDrug, partial) != null
+                        && !prescriptDrug.isArchived() && !UniqueMedicationList.uncertainDuration(prescriptDrug);
+                String styleColor = getClassColour(prescriptDrug, active, showExpiry, now, month);
                 Integer prescriptIdInt = prescriptDrug.getId();
                 String bn = prescriptDrug.getBrandName();
 
-                boolean startDateUnknown = prescriptDrug.getStartDateUnknown();
+                boolean startDateUnknown = UniqueMedicationList.recordedStart(prescriptDrug, partial) == null;
                 // A Note (Rx page ▸ Note) has no name, brand or identifier, so the static script the row's links
                 // open would match nothing and show an empty page. Its three cells keep the same element, id and
                 // colour (the page's scripts find them by id) but get no href.
                 boolean noteRow = Boolean.TRUE.equals(prescriptDrug.isCustomNote());
+                String importedStatus = prescriptDrug.getCdsCurrentness();
         %>
         <tr>
 
-        <td><a id="createDate_<%=prescriptIdInt%>"   <%=styleColor%><% if (!noteRow) { %> href="<%= request.getContextPath() %>/rx/ViewStaticScript2?demographicNo=<carlos:encode value='<%= String.valueOf(prescriptDrug.getDemographicId()) %>' context="uriComponent"/>&amp;regionalIdentifier=<carlos:encode value='<%= prescriptDrug.getRegionalIdentifier() %>' context="uriComponent"/>&amp;cn=<carlos:encode value='<%= prescriptDrug.getCustomName() %>' context="uriComponent"/>&amp;bn=<carlos:encode value='<%= bn %>' context="uriComponent"/>&amp;atc=<carlos:encode value='<%= prescriptDrug.getAtc() %>' context="uriComponent"/>"<% } %>><%=DateToString(prescriptDrug.getCreateDate())%></a></td>
+        <td><a id="createDate_<%=prescriptIdInt%>"   <%=styleColor%><% if (localRow && !noteRow) { %> href="<%= request.getContextPath() %>/rx/ViewStaticScript2?demographicNo=<carlos:encode value='<%= String.valueOf(prescriptDrug.getDemographicId()) %>' context="uriComponent"/>&amp;regionalIdentifier=<carlos:encode value='<%= prescriptDrug.getRegionalIdentifier() %>' context="uriComponent"/>&amp;cn=<carlos:encode value='<%= prescriptDrug.getCustomName() %>' context="uriComponent"/>&amp;bn=<carlos:encode value='<%= bn %>' context="uriComponent"/>&amp;atc=<carlos:encode value='<%= prescriptDrug.getAtc() %>' context="uriComponent"/>"<% } %>><%=DateToString(prescriptDrug.getCreateDate())%></a></td>
             <td>
-            	<% if(startDateUnknown) { %>
-            		
+                <% if (startDateUnknown) { %>
+                    <span><fmt:message key="WriteScript.msgUnknown"/></span>
                 <% } else {
                     String startDate = UtilDateUtilities.DateToString(prescriptDrug.getRxDate());
-                    startDate = partialDateDao.getDatePartial(startDate, PartialDate.DRUGS, prescriptDrug.getId(), PartialDate.DRUGS_STARTDATE);
+                    startDate = partialDateDao.getDatePartial(startDate, precision);
                 %>
-                <a id="rxDate_<%=prescriptIdInt%>"   <%=styleColor%><% if (!noteRow) { %>
+                <a id="rxDate_<%=prescriptIdInt%>"   <%=styleColor%><% if (localRow && !noteRow) { %>
                    href="<%= request.getContextPath() %>/rx/ViewStaticScript2?demographicNo=<carlos:encode value='<%= String.valueOf(prescriptDrug.getDemographicId()) %>' context="uriComponent"/>&amp;regionalIdentifier=<carlos:encode value='<%= prescriptDrug.getRegionalIdentifier() %>' context="uriComponent"/>&amp;cn=<carlos:encode value='<%= prescriptDrug.getCustomName() %>' context="uriComponent"/>&amp;bn=<carlos:encode value='<%= bn %>' context="uriComponent"/>"<% } %>><%=startDate%>
                 </a>
                 <% } %>
             </td>
             <td>
-                <% if (!startDateUnknown && prescriptDrug.getEndDate() != null) { %>
+                <% if (showExpiry) { %>
                 <%=prescriptDrug.daysToExpire()%>
                 <% } %>
             </td>
@@ -315,7 +296,7 @@
                     <input id="<%=drugMaintenanceSwitch%>" type="checkbox" name="checkBox_<%=prescriptIdInt%>"
                            class="drug-maintenance-switch-input" data-version="<%=java.util.Objects.toString(prescriptDrug.getRowVersion(), "")%>"
                            onclick="changeLt(this, '<%=prescriptIdInt%>');"
-                            <% if (!hasRxWriteAccess) {%> disabled <%}%>
+                            <% if (!canWriteRow || prescriptDrug.isArchived()) {%> disabled <%}%>
                             <% if (prescriptDrug.isLongTerm()) {%> checked <%}%> />
                     <label id="drugMaintenanceSwitchLbl_<%=prescriptIdInt%>" for="<%=drugMaintenanceSwitch%>" class="drug-maintenance-switch-label">
 
@@ -331,27 +312,39 @@
 			}
 			
 			%>
-            <td ><a id="prescrip_<%=prescriptIdInt%>" <%=styleColor%><% if (!noteRow) { %> href="<%= request.getContextPath() %>/rx/ViewStaticScript2?demographicNo=<carlos:encode value='<%= String.valueOf(prescriptDrug.getDemographicId()) %>' context="uriComponent"/>&amp;regionalIdentifier=<carlos:encode value='<%= prescriptDrug.getRegionalIdentifier() %>' context="uriComponent"/>&amp;cn=<carlos:encode value='<%= prescriptDrug.getCustomName() %>' context="uriComponent"/>&amp;bn=<carlos:encode value='<%= bn %>' context="uriComponent"/>&amp;atc=<carlos:encode value='<%= prescriptDrug.getAtc() %>' context="uriComponent"/>"<% } %>   <%=tComment%>   ><carlos:encode value='<%= RxPrescriptionData.getFullOutLine(UniqueMedicationList.displayText(prescriptDrug)).replace(";", " ") %>'/></a></td>
+            <td ><a id="prescrip_<%=prescriptIdInt%>" <%=styleColor%><% if (localRow && !noteRow) { %> href="<%= request.getContextPath() %>/rx/ViewStaticScript2?demographicNo=<carlos:encode value='<%= String.valueOf(prescriptDrug.getDemographicId()) %>' context="uriComponent"/>&amp;regionalIdentifier=<carlos:encode value='<%= prescriptDrug.getRegionalIdentifier() %>' context="uriComponent"/>&amp;cn=<carlos:encode value='<%= prescriptDrug.getCustomName() %>' context="uriComponent"/>&amp;bn=<carlos:encode value='<%= bn %>' context="uriComponent"/>&amp;atc=<carlos:encode value='<%= prescriptDrug.getAtc() %>' context="uriComponent"/>"<% } %>   <%=tComment%>   ><carlos:encode value='<%= RxPrescriptionData.getFullOutLine(UniqueMedicationList.displayText(prescriptDrug)).replace(";", " ") %>'/></a>
+                <% if (!localRow && prescriptDrug.getDemographicId() != null) { %>
+                    <a target="_blank" rel="noopener"
+                       href="${pageContext.request.contextPath}/rx/choosePatient?demographicNo=<carlos:encode value='<%= String.valueOf(prescriptDrug.getDemographicId()) %>' context="uriComponent"/>"><fmt:message key="carlosrx.reviewOwner"/></a>
+                <% } %>
+                <%@ include file="/WEB-INF/jspf/rx-medication-status.jspf" %>
+            </td>
 			<%            			
 	           	if(hasRxWriteAccess) {            		
            	%>
             <td>
 
+                <% if (canWriteRow) { %>
                 <div style="display: flex; align-items: center;">
                     <% String cbxId = "reRxCheckBox_" + prescriptIdInt; %>
                     <input id="<%=cbxId%>" type=CHECKBOX
+                           <% if (importedStatus != null && !"CURRENT".equals(importedStatus)) { %>disabled<% }
+                              else if (io.github.carlos_emr.carlos.prescript.data.MedicationTimeline.isVoidedOrSuperseded(prescriptDrug)) { %>disabled<% } %>
                            onclick="updateReRxStatusForPrescribedDrug(this, <%=prescriptIdInt%>)"
                            <%if(reRxDrugList.contains(prescriptIdInt.toString())){%>checked<%}%>
                            name="checkBox_<%=prescriptIdInt%>">
                     <label id="reRx_<%=prescriptIdInt%>" for="<%=cbxId%>">ReRx</label>
                 </div>
+                <% } %>
             </td>
 
-			<%if(!CarlosProperties.getInstance().getProperty("rx.delete_drug.hide","false").equals("true")) { %>
+            <%if (hasRxUpdateAccess && !CarlosProperties.getInstance().getProperty("rx.delete_drug.hide","false").equals("true")) { %>
             <td>
 
+                <% if (canRetireRow) { %>
                 <a id="del_<%=prescriptIdInt%>" name="delete" <%=styleColor%> href="javascript:void(0);"
                    onclick="Delete2(this);">Del</a>
+                <% } %>
             </td>
 
 			<% } 
@@ -360,7 +353,7 @@
             <td>
                 <%if(!prescriptDrug.isDiscontinued())
                 {
-					if(hasRxWriteAccess) {
+					if(canRetireRow) {
                 %>
                 	<a id="discont_<%=prescriptIdInt%>" href="javascript:void(0);" onclick="Discontinue(event,this);" <%=styleColor%> >Discon</a>
                 <% }
@@ -373,7 +366,7 @@
             	<% 	
             		List<DrugReason> drugReasons  = drugReasonDao.getReasonsForDrugID(prescriptDrug.getId(),true);            		            					        	
 			
-            		if (hasRxWriteAccess)
+                if (canWriteRow)
             		{
             			%>
 			           	 	<a href="javascript:void(0);"  onclick="popupRxReasonWindow(<%=patient.getDemographicNo()%>,<%=prescriptIdInt%>);"  title="<%=SafeEncode.forHtmlAttribute(displayDrugReason(codingSystemManager,drugReasons,true)) %>">
@@ -382,7 +375,7 @@
             	%>
             	<%=SafeEncode.forHtmlContent(StringUtils.maxLenString(displayDrugReason(codingSystemManager,drugReasons,false), 4, 3, StringUtils.ELLIPSIS))%>
 				<%
-		      		if (hasRxWriteAccess)
+                if (canWriteRow)
 		      		{
 		      			%>
 			            	</a>
@@ -406,9 +399,11 @@
             </td>
 
             <td width="10px" align="center">
-                <%if (prescriptDrug.getOutsideProviderName() != null && !prescriptDrug.getOutsideProviderName().equals("")) {%>
-                <span class="external"><%=SafeEncode.forHtmlContent(prescriptDrug.getOutsideProviderName())%></span>
-                <%} else {%>
+                <% if (prescriptDrug.getOutsideProviderName() != null && !prescriptDrug.getOutsideProviderName().isBlank()) { %>
+                <span class="external"><carlos:encode value='<%=prescriptDrug.getOutsideProviderName()%>' context="html"/></span>
+                <% } else if (RxPatientData.hasOutsideProvider(prescriptDrug)) { %>
+                <span class="external"><fmt:message key="chartspace.chartSpace.medExternal"/></span>
+                <% } else { %>
                 local
                 <%}%>
             </td>
@@ -421,15 +416,15 @@
 						checked="checked=\"checked\"";
 					}
 				%>
-				<input type="checkbox" id="hidecpp_<%=prescriptIdInt%>" <%=checked%>/>
+				<input type="checkbox" id="hidecpp_<%=prescriptIdInt%>" <%=checked%> <% if (!canUpdateRow) { %>disabled<% } %>/>
 			</td>
 			
-			<td nowrap="nowrap" >
-				<%if(x < shownDrugs.size()-1 && canSwap(prescriptDrug, shownDrugs.get(x+1))) {%>
-				<img border="0" src="<%=request.getContextPath()%>/images/icon_down_sort_arrow.png" onclick="moveDrugDown(<%=prescriptDrug.getId() %>,<%=shownDrugs.get(x+1).getId() %>,<%=prescriptDrug.getDemographicId()%>);return false;"/>
+			<td nowrap="nowrap" class="rx-reorder">
+				<% if (canUpdateRow && x + 1 < prescriptDrugs.size() && RxPatientData.canSwapPositions(patient.getDemographicNo(), prescriptDrug, prescriptDrugs.get(x + 1))) { %>
+				<img border="0" src="<%=request.getContextPath()%>/images/icon_down_sort_arrow.png" onclick="moveDrugDown(<%=prescriptDrug.getId() %>,<%=prescriptDrugs.get(x+1).getId() %>,<%=prescriptDrug.getDemographicId()%>);return false;"/>
 				<% } %>
-				<%if(x > 0 && canSwap(prescriptDrug, shownDrugs.get(x-1))) {%>
-				<img border="0" src="<%=request.getContextPath()%>/images/icon_up_sort_arrow.png" onclick="moveDrugUp(<%=prescriptDrug.getId() %>,<%=shownDrugs.get(x-1).getId() %>,<%=prescriptDrug.getDemographicId()%>);return false;"/>
+				<% if (canUpdateRow && x > 0 && RxPatientData.canSwapPositions(patient.getDemographicNo(), prescriptDrug, prescriptDrugs.get(x - 1))) { %>
+				<img border="0" src="<%=request.getContextPath()%>/images/icon_up_sort_arrow.png" onclick="moveDrugUp(<%=prescriptDrug.getId() %>,<%=prescriptDrugs.get(x-1).getId() %>,<%=prescriptDrug.getDemographicId()%>);return false;"/>
 				<%} %>
 			</td>
 
@@ -471,17 +466,17 @@
 </script>
 <%!
 
-    String getClassColour(Drug drug, boolean active, long referenceTime, long durationToSoon) {
+    String getClassColour(Drug drug, boolean active, boolean showExpiry, long referenceTime, long durationToSoon) {
         StringBuilder sb = new StringBuilder("class=\"");
 
         if (active) {
-            if (!drug.isLongTerm() && drug.getEndDate() != null && drug.getEndDate().getTime() - referenceTime <= durationToSoon) {
+            if (!drug.isLongTerm() && showExpiry && drug.getEndDate().getTime() - referenceTime <= durationToSoon) {
                 sb.append("expireInReference ");
             }
             sb.append("currentDrug ");
         } else if (drug.isArchived()) {
             sb.append("archivedDrug ");
-        } else if (drug.isExpired()) {
+        } else if (showExpiry && drug.isExpired()) {
             sb.append("expiredDrug ");
         }
 
@@ -498,8 +493,7 @@
 
         }
 
-        if (drug.getOutsideProviderName() != null && !drug.getOutsideProviderName().equals("")) {
-            sb = new StringBuilder("class=\"");
+        if (RxPatientData.hasOutsideProvider(drug)) {
             sb.append("external ");
         }
         String retval = sb.toString();
@@ -512,14 +506,6 @@
 
     }
     
-    /**
-     * Whether swapping the stored positions of two drugs changes this list: it is ordered by start
-     * date first, so a position only orders the drugs of one start date.
-     */
-    boolean canSwap(Drug one, Drug other) {
-        return Drug.START_DATE_COMPARATOR.compare(one, other) == 0
-                && !java.util.Objects.equals(one.getPosition(), other.getPosition());
-    }
 
     /** The reasons a drug is taken for, as plain text: each place that writes it encodes it for that place. */
     String displayDrugReason(CodingSystemManager codingSystemManager, List<DrugReason> drugReasons, boolean title) {

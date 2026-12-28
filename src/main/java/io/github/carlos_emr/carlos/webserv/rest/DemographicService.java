@@ -39,21 +39,6 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import jakarta.ws.rs.BadRequestException;
-import jakarta.ws.rs.Consumes;
-import jakarta.ws.rs.DefaultValue;
-import jakarta.ws.rs.DELETE;
-import jakarta.ws.rs.GET;
-import jakarta.ws.rs.POST;
-import jakarta.ws.rs.PUT;
-import jakarta.ws.rs.Path;
-import jakarta.ws.rs.PathParam;
-import jakarta.ws.rs.Produces;
-import jakarta.ws.rs.QueryParam;
-import jakarta.ws.rs.WebApplicationException;
-import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.core.Response;
-
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
@@ -114,8 +99,22 @@ import io.github.carlos_emr.carlos.webserv.rest.to.model.ProviderTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.StatusValueTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.WaitingListNameTo1;
 import io.github.carlos_emr.carlos.webserv.rest.util.DemographicWriteConflict;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestNotFoundException;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 import io.github.carlos_emr.carlos.waitinglist.util.WLWaitingListUtil;
 
@@ -123,12 +122,12 @@ import io.github.carlos_emr.carlos.waitinglist.util.WLWaitingListUtil;
 /**
  * Defines a service contract for main operations on demographic.
  */
-@Path("/demographics")
 @Component("demographicService")
-@Consumes(MediaType.APPLICATION_JSON)
 // XML stays first so a request without an explicit Accept keeps the representation the
 // XML-only AbstractServiceImpl contract gave legacy callers; JSON is negotiated, not default.
-@Produces({MediaType.APPLICATION_XML, MediaType.APPLICATION_JSON})
+@RequestMapping(value = "/demographics",
+        consumes = MediaType.APPLICATION_JSON_VALUE,
+        produces = {MediaType.APPLICATION_XML_VALUE, MediaType.APPLICATION_JSON_VALUE})
 public class DemographicService extends AbstractServiceImpl {
 
     private enum IncludeType {
@@ -241,10 +240,10 @@ public class DemographicService extends AbstractServiceImpl {
     private LoggedInInfo requireDemographicPrivilege(String action) {
         LoggedInInfo loggedInInfo = getLoggedInInfo();
         if (loggedInInfo == null) {
-            throw new WebApplicationException(Response.status(Response.Status.UNAUTHORIZED).entity("Unauthorized").build());
+            throw new RestHttpException(ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Unauthorized"));
         }
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", action, null)) {
-            throw new WebApplicationException(Response.status(Response.Status.FORBIDDEN).entity("Access Denied").build());
+            throw new RestHttpException(ResponseEntity.status(HttpStatus.FORBIDDEN).body("Access Denied"));
         }
         return loggedInInfo;
     }
@@ -259,13 +258,13 @@ public class DemographicService extends AbstractServiceImpl {
     private LoggedInInfo requireDemographicModule(String action, Integer demographicNo) {
         LoggedInInfo loggedInInfo = getLoggedInInfo();
         if (loggedInInfo == null) {
-            throw new WebApplicationException(Response.status(Response.Status.UNAUTHORIZED).entity("Unauthorized").build());
+            throw new RestHttpException(ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Unauthorized"));
         }
         if (demographicNo == null) {
-            throw new WebApplicationException(Response.status(Response.Status.BAD_REQUEST).entity("Missing demographic identifier").build());
+            throw new RestHttpException(ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Missing demographic identifier"));
         }
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", action, demographicNo)) {
-            throw new WebApplicationException(Response.status(Response.Status.FORBIDDEN).entity("Access Denied").build());
+            throw new RestHttpException(ResponseEntity.status(HttpStatus.FORBIDDEN).body("Access Denied"));
         }
         return loggedInInfo;
     }
@@ -283,14 +282,16 @@ public class DemographicService extends AbstractServiceImpl {
      * @param offset First permitted active patient to return
      * @param limit Maximum number of permitted patients to return
      * @return Permitted active demographics with an authorized total.
-     * @throws BadRequestException if pagination is negative or the limit exceeds the DAO maximum
+     * @throws RestBadRequestException if pagination is negative or the limit exceeds the DAO maximum
      */
-    @GET
-    public OscarSearchResponse<DemographicTo1> getAllDemographics(@QueryParam("offset") Integer offset, @QueryParam("limit") Integer limit) {
+    @GetMapping
+    public OscarSearchResponse<DemographicTo1> getAllDemographics(
+            @RequestParam(value = "offset", required = false) Integer offset,
+            @RequestParam(value = "limit", required = false) Integer limit) {
         LoggedInInfo loggedInInfo = requireDemographicPrivilege("r");
         if ((offset != null && offset < 0)
                 || (limit != null && (limit < 0 || limit > DemographicDao.MAX_SEARCH_RESULT_SIZE))) {
-            throw new BadRequestException("Invalid demographic list pagination");
+            throw new RestBadRequestException("Invalid demographic list pagination");
         }
         OscarSearchResponse<DemographicTo1> result = new OscarSearchResponse<DemographicTo1>();
 
@@ -318,25 +319,25 @@ public class DemographicService extends AbstractServiceImpl {
      * @param id Id of the demographic to get data for
      * @return Returns data for the demographic provided
      */
-    @GET
-    @Path("/{dataId}")
-    @Produces({MediaType.APPLICATION_JSON, MediaType.APPLICATION_XML})
-    public DemographicTo1 getDemographicData(@PathParam("dataId") Integer id, @QueryParam("includes[]") List<String> include) throws PatientDirectiveException {
+    @GetMapping(value = "/{dataId}", produces = {MediaType.APPLICATION_JSON_VALUE, MediaType.APPLICATION_XML_VALUE})
+    public DemographicTo1 getDemographicData(@PathVariable("dataId") Integer id,
+            @RequestParam(value = "includes[]", required = false) List<String> include) throws PatientDirectiveException {
+        List<String> effectiveInclude = include == null ? Collections.emptyList() : include;
         LoggedInInfo loggedInInfo = requireDemographicModule("r", id);
-        // CXF binds query parameters independently of the servlet parameter map.
+        // Query parameters are bound independently of the servlet parameter map.
         if (getHttpServletRequest().getAttribute(OAuthScopes.DEMOGRAPHIC_ACCESS) instanceof OAuthScopes.DemographicAccess access) {
-            String denial = access.denialReason(include);
+            String denial = access.denialReason(effectiveInclude);
             if (denial != null) {
-                throw new WebApplicationException(Response.status(Response.Status.FORBIDDEN).entity(denial).build());
+                throw new RestHttpException(ResponseEntity.status(HttpStatus.FORBIDDEN).body(denial));
             }
         }
-        Set<String> categories = authorizeIncludedClinicalCategories(loggedInInfo, id, include);
+        Set<String> categories = authorizeIncludedClinicalCategories(loggedInInfo, id, effectiveInclude);
         Demographic demo = demographicManager.getDemographic(loggedInInfo, id);
         if (demo == null) {
-            throw new WebApplicationException(Response.status(Response.Status.NOT_FOUND).entity("Demographic record not found: " + id).build());
+            throw new RestHttpException(ResponseEntity.status(HttpStatus.NOT_FOUND).body("Demographic record not found: " + id));
         }
         if (!categories.isEmpty()) projections.requireRestSupported(id, categories);
-        return buildDemographicTo1(loggedInInfo, demo, id, include);
+        return buildDemographicTo1(loggedInInfo, demo, id, effectiveInclude);
     }
 
     /** Authorize every requested clinical category before any patient or provenance read. */
@@ -540,14 +541,14 @@ public class DemographicService extends AbstractServiceImpl {
      *                 - contacts = includes the DemographicContacts in the results
      * @return Returns data for the demographic provided
      */
-    @GET
-    @Path("/basic/{dataId}")
-    @Produces({MediaType.APPLICATION_JSON, MediaType.APPLICATION_XML})
-    public DemographicTo1 getBasicDemographicData(@PathParam("dataId") Integer id, @QueryParam("includes[]") List<String> includes) throws PatientDirectiveException {
+    @GetMapping(value = "/basic/{dataId}", produces = {MediaType.APPLICATION_JSON_VALUE, MediaType.APPLICATION_XML_VALUE})
+    public DemographicTo1 getBasicDemographicData(@PathVariable("dataId") Integer id,
+            @RequestParam(value = "includes[]", required = false) List<String> includes) throws PatientDirectiveException {
+        List<String> effectiveIncludes = includes == null ? Collections.emptyList() : includes;
         LoggedInInfo loggedInInfo = requireDemographicPrivilege("r", id);
         Demographic demo = demographicManager.getDemographic(loggedInInfo, id);
         if (demo == null) {
-            throw new WebApplicationException(Response.status(Response.Status.NOT_FOUND).entity("Demographic record not found: " + id).build());
+            throw new RestHttpException(ResponseEntity.status(HttpStatus.NOT_FOUND).body("Demographic record not found: " + id));
         }
 
         List<DemographicExt> demoExts = demographicManager.getDemographicExts(loggedInInfo, id);
@@ -596,7 +597,7 @@ public class DemographicService extends AbstractServiceImpl {
         }
 
         // If the contacts are included add Demographic Contacts to the basic results (relationships/healthcareteam/etc)
-        if (includes.contains(IncludeType.CONTACTS.getValue())) {
+        if (effectiveIncludes.contains(IncludeType.CONTACTS.getValue())) {
             List<DemographicContact> demoContacts = demographicManager.getDemographicContacts(loggedInInfo, id);
             if (demoContacts != null) {
                 List<DemographicContactFewTo1> demographicContactFewTo1s = new ArrayList<>();
@@ -644,14 +645,12 @@ public class DemographicService extends AbstractServiceImpl {
      * Returns a shorter summary of the Demographic profile.
      * Reduces bandwidth and processing time.
      */
-    @GET
-    @Path("/summary/{demographicNo}")
-    @Produces({MediaType.APPLICATION_JSON})
-    public DemographicTo1 getDemographicSummary(@PathParam("demographicNo") Integer demographicNo) {
+    @GetMapping(value = "/summary/{demographicNo}", produces = MediaType.APPLICATION_JSON_VALUE)
+    public DemographicTo1 getDemographicSummary(@PathVariable("demographicNo") Integer demographicNo) {
         LoggedInInfo loggedInInfo = requireDemographicPrivilege("r", demographicNo);
         Demographic demographic = demographicManager.getDemographic(loggedInInfo, demographicNo);
         if (demographic == null) {
-            throw new WebApplicationException(Response.status(Response.Status.NOT_FOUND).entity("Demographic record not found: " + demographicNo).build());
+            throw new RestHttpException(ResponseEntity.status(HttpStatus.NOT_FOUND).body("Demographic record not found: " + demographicNo));
         }
         DemographicExt demographicExt = demographicManager.getDemographicExt(loggedInInfo, demographicNo, DemographicProperty.demo_cell);
         DemographicTo1 result = demoConverter.getAsTransferObject(loggedInInfo, demographic);
@@ -668,25 +667,23 @@ public class DemographicService extends AbstractServiceImpl {
      * @param data Detailed demographic data to be saved
      * @return Returns the saved demographic data
      */
-    @POST
-    @Consumes(MediaType.APPLICATION_JSON)
-    @Produces({MediaType.APPLICATION_JSON, MediaType.APPLICATION_XML})
+    @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE,
+            produces = {MediaType.APPLICATION_JSON_VALUE, MediaType.APPLICATION_XML_VALUE})
     @org.springframework.transaction.annotation.Transactional
-    public DemographicTo1 createDemographicData(DemographicTo1 data) {
+    public DemographicTo1 createDemographicData(@RequestBody(required = false) DemographicTo1 data) {
         LoggedInInfo loggedInInfo = requireDemographicPrivilege("w");
         if (data == null) {
-            throw new WebApplicationException(Response.status(Response.Status.BAD_REQUEST).entity("Request body is required").build());
+            throw new RestHttpException(ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Request body is required"));
         }
         if (data.getAdmissionProgramId() != null && data.getAdmissionProgramId() != 0) {
-            throw new WebApplicationException("Legacy CAISI admissions have been retired", Response.Status.GONE);
+            throw new RestHttpException(HttpStatus.GONE.value(), "Legacy CAISI admissions have been retired");
         }
         // The shared converter also serves PUT. Passing a patient number through it here
         // would let the DAO merge an existing record during a create.
         if (data.getDemographicNo() != null) {
-            throw new WebApplicationException(Response.status(Response.Status.BAD_REQUEST)
-                    .type(MediaType.TEXT_PLAIN)
-                    .entity("Omit demographicNo when creating a patient. Use PUT to update an existing patient.")
-                    .build());
+            throw new RestHttpException(ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .contentType(MediaType.TEXT_PLAIN)
+                    .body("Omit demographicNo when creating a patient. Use PUT to update an existing patient."));
         }
         Demographic demographic = demoConverter.getAsDomainObject(loggedInInfo, data);
         refuseFieldLengthErrors(demographic.validateFieldLengths(false));
@@ -727,14 +724,13 @@ public class DemographicService extends AbstractServiceImpl {
      * @param data Detailed demographic data to be updated
      * @return Returns the updated demographic data
      */
-    @PUT
-    @Consumes(MediaType.APPLICATION_JSON)
-    @Produces({MediaType.APPLICATION_JSON, MediaType.APPLICATION_XML})
+    @PutMapping(consumes = MediaType.APPLICATION_JSON_VALUE,
+            produces = {MediaType.APPLICATION_JSON_VALUE, MediaType.APPLICATION_XML_VALUE})
     @org.springframework.transaction.annotation.Transactional
-    public DemographicTo1 updateDemographicData(DemographicTo1 data) {
+    public DemographicTo1 updateDemographicData(@RequestBody(required = false) DemographicTo1 data) {
         if (data == null || data.getDemographicNo() == null) {
             requireDemographicPrivilege("u");
-            throw new WebApplicationException(Response.status(Response.Status.BAD_REQUEST).entity("Request body with demographicNo is required").build());
+            throw new RestHttpException(ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Request body with demographicNo is required"));
         }
         LoggedInInfo loggedInInfo = requireDemographicPrivilege("u", data.getDemographicNo());
         Demographic demographic = demoConverter.getAsDomainObject(loggedInInfo, data);
@@ -809,14 +805,14 @@ public class DemographicService extends AbstractServiceImpl {
         }
         ErrorResponse error = ErrorResponse.of(
                 "DUPLICATE_DEMOGRAPHIC_EXTENSION_KEY", "The request would create a duplicate demographic extension key.");
-        return new WebApplicationException(failure, Response.status(Response.Status.CONFLICT)
-                .type(MediaType.APPLICATION_JSON).entity(error).build());
+        return new RestHttpException(ResponseEntity.status(HttpStatus.CONFLICT)
+                .contentType(MediaType.APPLICATION_JSON).body(error), failure);
     }
 
     /** HTTP 409 with a JSON error code: the request no longer matches what is stored. Rolls the update back. */
-    private static WebApplicationException staleRequest(String code, String message) {
-        return new WebApplicationException(Response.status(Response.Status.CONFLICT)
-                .type(MediaType.APPLICATION_JSON).entity(ErrorResponse.of(code, message)).build());
+    private static RestHttpException staleRequest(String code, String message) {
+        return new RestHttpException(ResponseEntity.status(HttpStatus.CONFLICT)
+                .contentType(MediaType.APPLICATION_JSON).body(ErrorResponse.of(code, message)));
     }
 
     /** Resolve omitted identifiers under the row lock before related records are changed. */
@@ -831,12 +827,12 @@ public class DemographicService extends AbstractServiceImpl {
                     ? records.findFreshForUpdate(data.getDemographicNo()) : records.findForUpdate(data.getDemographicNo());
         } catch (RuntimeException failure) {
             if (io.github.carlos_emr.carlos.webserv.rest.util.DemographicWriteConflict.isConflict(failure)) {
-                throw new WebApplicationException(Response.status(Response.Status.CONFLICT)
-                        .entity("Patient record changed; reload before retrying").build());
+                throw new RestHttpException(ResponseEntity.status(HttpStatus.CONFLICT)
+                        .body("Patient record changed; reload before retrying"));
             }
             throw failure;
         }
-        if (previous == null) throw new WebApplicationException(Response.Status.NOT_FOUND);
+        if (previous == null) throw new RestNotFoundException();
         var dao = updateExtras != null ? updateExtras
                 : io.github.carlos_emr.carlos.utility.SpringUtils.getBean(DemographicExtDao.class);
         var phones = new RestPatientPhones(demographic, info.getLoggedInProviderNo(),
@@ -874,8 +870,8 @@ public class DemographicService extends AbstractServiceImpl {
     private static void refuseFieldLengthErrors(List<String> errors) {
         if (!errors.isEmpty()) {
             // The validator names fields and limits; it never includes submitted patient values.
-            throw new WebApplicationException(Response.status(Response.Status.BAD_REQUEST)
-                    .type(MediaType.TEXT_PLAIN).entity(String.join("; ", errors)).build());
+            throw new RestHttpException(ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .contentType(MediaType.TEXT_PLAIN).body(String.join("; ", errors)));
         }
     }
 
@@ -885,13 +881,12 @@ public class DemographicService extends AbstractServiceImpl {
      * @param id Id of the demographic data to be deleted
      * @return Returns the deleted demographic data
      */
-    @DELETE
-    @Path("/{dataId}")
-    public DemographicTo1 deleteDemographicData(@PathParam("dataId") Integer id) {
+    @DeleteMapping("/{dataId}")
+    public DemographicTo1 deleteDemographicData(@PathVariable("dataId") Integer id) {
         LoggedInInfo loggedInInfo = requireDemographicPrivilege("d", id);
         Demographic demo = demographicManager.getDemographic(loggedInInfo, id);
         if (demo == null) {
-            throw new WebApplicationException(Response.status(Response.Status.NOT_FOUND).entity("Demographic record not found: " + id).build());
+            throw new RestHttpException(ResponseEntity.status(HttpStatus.NOT_FOUND).body("Demographic record not found: " + id));
         }
         DemographicTo1 result = buildDemographicTo1(loggedInInfo, demo, id, Collections.emptyList());
         demographicManager.deleteDemographic(loggedInInfo, demo);
@@ -906,10 +901,8 @@ public class DemographicService extends AbstractServiceImpl {
      * @param query the search query string
      * @return Returns search results for demographics matching the query
      */
-    @GET
-    @Path("/quickSearch")
-    @Produces("application/json")
-    public AbstractSearchResponse<DemographicSearchResult> search(@QueryParam("query") String query) {
+    @GetMapping(value = "/quickSearch", produces = MediaType.APPLICATION_JSON_VALUE)
+    public AbstractSearchResponse<DemographicSearchResult> search(@RequestParam(value = "query", required = false) String query) {
         LoggedInInfo loggedInInfo = requireDemographicPrivilege("r");
 
         AbstractSearchResponse<DemographicSearchResult> response = new AbstractSearchResponse<DemographicSearchResult>();
@@ -951,14 +944,13 @@ public class DemographicService extends AbstractServiceImpl {
         return response;
     }
 
-    @POST
-    @Path("/search")
-    @Produces("application/json")
-    @Consumes("application/json")
-    public AbstractSearchResponse<DemographicSearchResult> searchRequest(ObjectNode json,
-            @DefaultValue("0") @QueryParam("startIndex") String startIndex,
-            @DefaultValue("10") @QueryParam("itemsToReturn") String itemsToReturn) {
-        // CXF's Integer query binding reports malformed numbers as 404. Parse here
+    @PostMapping(value = "/search",
+            produces = MediaType.APPLICATION_JSON_VALUE,
+            consumes = MediaType.APPLICATION_JSON_VALUE)
+    public AbstractSearchResponse<DemographicSearchResult> searchRequest(@RequestBody(required = false) ObjectNode json,
+            @RequestParam(value = "startIndex", defaultValue = "0") String startIndex,
+            @RequestParam(value = "itemsToReturn", defaultValue = "10") String itemsToReturn) {
+        // Integer query binding reports malformed numbers as 404. Parse here
         // so every invalid search option receives the same 400 client response.
         return search(json, searchInteger(startIndex, 0), searchInteger(itemsToReturn, 10));
     }
@@ -972,7 +964,7 @@ public class DemographicService extends AbstractServiceImpl {
         int offset = startIndex == null ? 0 : startIndex;
         int limit = itemsToReturn == null ? 10 : itemsToReturn;
         if (offset < 0 || limit < 1 || limit > DemographicDao.MAX_SEARCH_RESULT_SIZE) {
-            throw new BadRequestException("Invalid patient search pagination");
+            throw new RestBadRequestException("Invalid patient search pagination");
         }
         DemographicSearchRequest req = convertFromJSON(json);
         req.setOutOfDomain(true);
@@ -995,7 +987,7 @@ public class DemographicService extends AbstractServiceImpl {
     }
 
     private DemographicSearchRequest convertFromJSON(ObjectNode json) {
-        if (json == null) throw new BadRequestException("Patient search body is required");
+        if (json == null) throw new RestBadRequestException("Patient search body is required");
         DemographicSearchRequest req = new DemographicSearchRequest();
         req.setMode(searchEnum(SEARCHMODE.class, searchText(json.get("type")), SEARCHMODE.Name));
         JsonNode term = json.get("term");
@@ -1006,7 +998,7 @@ public class DemographicService extends AbstractServiceImpl {
         req.setOutOfDomain(searchBoolean(json.get("outofdomain")));
         JsonNode params = json.get("params");
         if (params != null && !params.isNull()) {
-            if (!params.isObject()) throw new BadRequestException("Invalid patient search sorting");
+            if (!params.isObject()) throw new RestBadRequestException("Invalid patient search sorting");
             Pattern namePattern = Pattern.compile("sorting\\[(\\w+)\\]");
             var fields = params.fields();
             while (fields.hasNext()) {
@@ -1015,10 +1007,10 @@ public class DemographicService extends AbstractServiceImpl {
                 if (nameMatcher.matches()) {
                     req.setSortMode(searchEnum(SORTMODE.class, nameMatcher.group(1), null));
                     String direction = searchText(field.getValue());
-                    if (direction == null) throw new BadRequestException("Invalid patient search sorting");
+                    if (direction == null) throw new RestBadRequestException("Invalid patient search sorting");
                     req.setSortDir(searchEnum(SORTDIR.class, direction, null));
                 } else if (field.getKey().startsWith("sorting[")) {
-                    throw new BadRequestException("Invalid patient search sorting");
+                    throw new RestBadRequestException("Invalid patient search sorting");
                 }
             }
         }
@@ -1030,13 +1022,13 @@ public class DemographicService extends AbstractServiceImpl {
         try {
             return Integer.parseInt(value);
         } catch (NumberFormatException _) {
-            throw new BadRequestException("Invalid patient search pagination");
+            throw new RestBadRequestException("Invalid patient search pagination");
         }
     }
 
     private static String searchText(JsonNode value) {
         if (value == null || value.isNull()) return null;
-        if (!value.isTextual()) throw new BadRequestException("Patient search text must be a string");
+        if (!value.isTextual()) throw new RestBadRequestException("Patient search text must be a string");
         return value.textValue();
     }
 
@@ -1051,7 +1043,7 @@ public class DemographicService extends AbstractServiceImpl {
             if ("true".equalsIgnoreCase(value.textValue())) return true;
             if ("false".equalsIgnoreCase(value.textValue())) return false;
         }
-        throw new BadRequestException("Invalid patient search boolean option");
+        throw new RestBadRequestException("Invalid patient search boolean option");
     }
 
     private static <E extends Enum<E>> E searchEnum(Class<E> type, String value, E fallback) {
@@ -1060,7 +1052,7 @@ public class DemographicService extends AbstractServiceImpl {
             return Enum.valueOf(type, value);
         } catch (IllegalArgumentException _) {
             // Do not echo submitted values: search requests may contain patient information.
-            throw new BadRequestException("Invalid patient search option");
+            throw new RestBadRequestException("Invalid patient search option");
         }
     }
 
