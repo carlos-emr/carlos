@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "23494b4c1c0dd376d2b3bab7c4fba3d9ec580d0c",
+  "comparisonSha256": "354a74b7a689cdc7c2be43685a65f2533a5cfbe77de20ecfdf9fd81648ad384e",
+  "baselineCommit": "b69a93733af4041531eb494dc448300102833c20",
+  "baselineSourceTree": "23494b4c1c0dd376d2b3bab7c4fba3d9ec580d0c",
+  "baselineTestSourceTree": "d13f677b3ac9a6f4dd26ac64ffd111ab0a474d86",
+  "baselineReportSha256": "3de28acb5d85ff6b43387c8a93bcc6b6e829529cd6e1d72ab3ea22725f96d3cc",
+  "baselineTestReportsSha256": "53485919c4c70ad57196571232ac918167c038963460e5b3a307f8bf9afc1e63",
+  "baselineTestCounts": {
+    "tests": 1079,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 2
+  },
+  "baselineLane": "PR #7545 focused JDK 25 schedule, E-Chart, inbox and HRM unit and H2 integration tests with JaCoCo. Changed lines against the release coverage base. Higher existing floors retained.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/EncounterFormDao.java": {
+      "executableLines": 2,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "03b8aa762672c2c6552d51a5af656c1bf5f560db"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/QueueDocumentLinkDaoImpl.java": {
+      "executableLines": 12,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "c951c9adefa04fff15604778a3332cec0dcd1b8b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/inbox/InboxViewModelAssembler.java": {
+      "executableLines": 286,
+      "lines": 85.66433566433567,
+      "instructions": 92.13576158940397,
+      "branches": 69.6078431372549,
+      "sourceBlob": "8e3132471e5fe56e6ad08544f9180651cc71e40b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/LabServiceDateCache.java": {
+      "executableLines": 16,
+      "lines": 93.75,
+      "instructions": 93.54838709677419,
+      "branches": 70.0,
+      "sourceBlob": "b0b9d03d23b41569b8336972b3430ca03bb6c839"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/service/LegacyScheduleDayPreloader.java": {
+      "executableLines": 254,
+      "lines": 94.48818897637796,
+      "instructions": 95.2303961196443,
+      "branches": 74.10714285714286,
+      "sourceBlob": "5f5dc18d0fb2eec9cd7fd12e04144a294ff15d9c"
+    }
+  }
+}
