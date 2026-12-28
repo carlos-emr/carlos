@@ -37,8 +37,9 @@ For SOAP clients, send uncompressed SOAP 1.1 requests as `text/xml`. Use
 encoded size of the entire body, including the envelope and any credentials.
 The servlet limits are 16 KiB for `LoginService`, 64 MiB for `LabUploadService`
 and 256 KiB for other services. For services that require WS-Security, the
-complete SOAP header must fit in the first 32 KiB. Allow for the XML encoding
-when sizing batches. The receive deadline is five minutes for lab uploads and
+complete SOAP header must fit in the first 32 KiB. If a UsernameToken includes
+a nonce, its encoded text cannot exceed 256 characters. Allow for the XML
+encoding when sizing batches. The receive deadline is five minutes for lab uploads and
 30 seconds for other services.
 
 The packaged Debian proxy can reject a lab upload before it reaches CARLOS.
