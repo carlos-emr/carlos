@@ -630,7 +630,7 @@ public class ClinicalFormService {
                     props.setProperty("c_sex", trimOrEmpty(demo.getSex()));
                     props.setProperty("c_referralDate", todayStr);
                     props.setProperty("formCreated", todayStr);
-                    props.setProperty("c_address", concatFullAddress(demo));
+                    props.setProperty("c_address", concatFullAddress(demo, ", "));
                     props.setProperty("c_birthDate", UtilDateUtilities.DateToString(dob, type.dateFormat()));
                     props.setProperty("c_homePhone", StringUtils.defaultString(demo.getPhone()));
                     props.setProperty("demo_roster_status", trimOrEmpty(demo.getRosterStatus()));
@@ -645,7 +645,7 @@ public class ClinicalFormService {
                     props.setProperty("birthDate", UtilDateUtilities.DateToString(dob, type.dateFormat()));
                     props.setProperty("clientName", concatLastFirst(demo));
                     props.setProperty("demoProvider", trimOrEmpty(demo.getProviderNo()));
-                    props.setProperty("clientAddress", concatSpacedAddress(demo));
+                    props.setProperty("clientAddress", concatFullAddress(demo, " "));
                 }
             }
             case "MentalHealthForm14", "MentalHealthForm42" -> {
@@ -818,29 +818,23 @@ public class ClinicalFormService {
                 + ", " + trimOrEmpty(demo.getProvince()) + " " + trimOrEmpty(demo.getPostal());
     }
 
-    private static String concatFullAddress(Demographic demo) {
+    // Legacy SQL CONCAT returns NULL only for a NULL component. A blank province keeps the other parts.
+    private static String concatFullAddress(Demographic demo, String separator) {
+        String province = demo.provinceAsStored();
         if (demo.getAddress() == null || demo.getCity() == null
-                || demo.getProvince() == null || demo.getPostal() == null) {
+                || province == null || demo.getPostal() == null) {
             return "";
         }
-        return StringUtils.trimToEmpty(demo.getAddress() + ", " + demo.getCity()
-                + ", " + demo.getProvince() + " " + demo.getPostal());
-    }
-
-    private static String concatSpacedAddress(Demographic demo) {
-        if (demo.getAddress() == null || demo.getCity() == null
-                || demo.getProvince() == null || demo.getPostal() == null) {
-            return "";
-        }
-        return StringUtils.trimToEmpty(demo.getAddress() + " " + demo.getCity()
-                + " " + demo.getProvince() + " " + demo.getPostal());
+        return StringUtils.trimToEmpty(demo.getAddress() + separator + demo.getCity()
+                + separator + province + " " + demo.getPostal());
     }
 
     private static String concatCityProvincePostal(Demographic demo) {
-        if (demo.getCity() == null || demo.getProvince() == null || demo.getPostal() == null) {
+        String province = demo.provinceAsStored();
+        if (demo.getCity() == null || province == null || demo.getPostal() == null) {
             return "";
         }
-        return StringUtils.trimToEmpty(demo.getCity() + ", " + demo.getProvince() + " " + demo.getPostal());
+        return StringUtils.trimToEmpty(demo.getCity() + ", " + province + " " + demo.getPostal());
     }
 
     private static String concatWithSpace(String left, String right) {
