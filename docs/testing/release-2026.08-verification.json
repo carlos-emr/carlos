@@ -28907,7 +28907,8 @@
     },
     "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsExportDataSummaryReadDao.java": {
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportRourkeChartComposerUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportRourkeChartComposerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/store/CapturedRecordReaderUnitTest.java"
       ],
       "workstreams": [
         "T27"
@@ -28915,7 +28916,7 @@
       "checks": [
         "java-all"
       ],
-      "reason": "Require transactional note storage and verify unmounted 2017 exports include exactly the saved visit notes. Reject wrong edition, patient, visit, missing text or duplicate keys."
+      "reason": "Require transactional note storage and capture the saved visit notes even without an installed package. The mapped reader rejects a wrong edition, patient or visit, a missing note column or duplicate keys."
     },
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportRourkeChartComposer.java": {
       "tests": [

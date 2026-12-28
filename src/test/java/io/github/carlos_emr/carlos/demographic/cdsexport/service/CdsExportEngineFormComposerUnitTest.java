@@ -218,9 +218,14 @@ class CdsExportEngineFormComposerUnitTest {
 
     @Test
     void shouldRefuseEveryVisit_whenOnlyPartOfTheEngineRuns() {
-        for (var partial : List.of(engine(reports, catalog), engine(reports, directory))) {
+        when(catalog.reader(TABLE)).thenReturn(Optional.of(plan));
+        for (var partial : List.of(engine(reports, catalog), engine(reports, directory), engine(catalog, directory))) {
             assertThat(partial.resolve(legacy()).refusal()).isEqualTo("FORM_ENGINE_NOT_RUNNING");
             assertThat(partial.resolve(saved(plan.manifest())).refusal()).isEqualTo("FORM_ENGINE_NOT_RUNNING");
+            var approved = capture(legacy());
+            var record = rows(approved);
+            assertThatThrownBy(() -> partial.print(() -> reader, approved, record))
+                    .isInstanceOf(PrintRefusal.class).hasMessage("FORM_ENGINE_NOT_RUNNING");
         }
     }
 

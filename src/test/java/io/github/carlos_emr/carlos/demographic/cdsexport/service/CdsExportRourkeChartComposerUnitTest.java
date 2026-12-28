@@ -29,6 +29,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -216,6 +217,25 @@ class CdsExportRourkeChartComposerUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @Test
+    void shouldRefuseAnUnrelatedCapturedRow_beforeRequestingAPrint() {
+        var engine = mock(CdsExportEngineFormComposer.class);
+        var printer = composer(engine);
+        String table = "formRourke2017";
+        var expected = group(table, 1, 1, Map.of("ID", "12", "demographic_no", "27"));
+        var export = plan(expected, "FIXTURE");
+        for (var row : List.of(
+                revision(table, Map.of("ID", "12")),
+                revision(table, Map.of("ID", "12", "demographic_no", "28")),
+                revision(table, Map.of("ID", "13", "demographic_no", "27")),
+                revision("formRourke2020", Map.of("ID", "12", "demographic_no", "27")))) {
+            var captured = expected.withRows(List.of(row));
+            assertThatThrownBy(() -> printer.print(captured, export))
+                    .isInstanceOf(CdsExportDataSummaryOccurrenceService.PrintRefusal.class).hasMessage("FORM_MAPPING_MISMATCH");
+        }
+        verifyNoInteractions(engine);
+    }
+
     /** The guides are licensed work. An export may print them only from the installed package. */
     @Test
     void shouldNeverReferToTheBundledGuides_inAnyExportSource() throws Exception {
@@ -238,7 +258,7 @@ class CdsExportRourkeChartComposerUnitTest extends CarlosUnitTestBase {
 
     /**
      * A saved revision as the form stores one: text columns empty, numbers and dates absent, and
-     * the save time set (the 2020 form's properties need one).
+     * the save time set.
      */
     private static Row revision(String table, Map<String, String> values) {
         var row = new LinkedHashMap<String, Value>();
