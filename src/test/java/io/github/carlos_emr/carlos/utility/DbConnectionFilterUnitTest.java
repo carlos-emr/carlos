@@ -66,10 +66,14 @@ class DbConnectionFilterUnitTest extends CarlosUnitTestBase {
         var failure = new IllegalStateException("render failed");
         FilterChain chain = (request, response) -> {
             // Reproduce the old Reports JSP dropping both cursor references (#7643).
-            groups.readWithoutClosing();
-            providers.readWithoutClosing();
-            groups.verifyOpen();
-            providers.verifyOpen();
+            try {
+                groups.readWithoutClosing();
+                providers.readWithoutClosing();
+                groups.verifyOpen();
+                providers.verifyOpen();
+            } catch (SQLException e) {
+                throw new ServletException(e);
+            }
             if (failRendering) {
                 throw failure;
             }
@@ -106,14 +110,10 @@ class DbConnectionFilterUnitTest extends CarlosUnitTestBase {
             when(rows.next()).thenReturn(true, false);
         }
 
-        private void readWithoutClosing() throws ServletException {
-            try {
-                ResultSet cursor = LegacyJdbcQuery.getPreparedResultSet(query);
-                assertThat(cursor.next()).isTrue();
-                assertThat(cursor.next()).isFalse();
-            } catch (SQLException e) {
-                throw new ServletException(e);
-            }
+        private void readWithoutClosing() throws SQLException {
+            ResultSet cursor = LegacyJdbcQuery.getPreparedResultSet(query);
+            assertThat(cursor.next()).isTrue();
+            assertThat(cursor.next()).isFalse();
         }
 
         private void verifyOpen() throws SQLException {
