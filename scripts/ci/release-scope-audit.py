@@ -41,6 +41,8 @@ RELEASE_BUILD_INPUTS = frozenset({
     "scripts/check-demo-additive.sh",
     "scripts/schema-contract.py",
     "scripts/check-war-container-apis.py",
+    "scripts/ci/check_service_war.py",
+    "scripts/ci/wsdl/providers.py",
     "scripts/test-o19-input-lifecycle.py",
     "scripts/migration/o19/export-medication-floats.py",
     "scripts/migration/o19/generate_manifests.py",

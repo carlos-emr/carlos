@@ -132,6 +132,8 @@ override_dh_auto_build:
 	    $(MVN) $(MVN_FLAGS) $$pinned clean package; \
 	  cp -f target/carlos-*.war $(BUILDDIR)/carlos.war; \
 	fi
+	# Check the selected WAR after stamping. A supplied CARLOS_WAR skips Maven Enforcer.
+	python3 -B $(CURDIR)/scripts/ci/check_service_war.py $(BUILDDIR)/carlos.war
 	# The Flyway migration runner: a ~100-line launcher compiled against the
 	# flyway-core/flyway-mysql/JDBC jars the WAR already ships, so the package
 	# needs no separate Flyway CLI download and the migrations it applies are

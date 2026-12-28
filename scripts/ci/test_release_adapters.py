@@ -436,6 +436,7 @@ class ScopeInventoryTest(unittest.TestCase):
         paths = ("scripts/build/GenerateJdbcRows.java",
                  "scripts/build-demo-additive.sh", "scripts/check-demo-additive.sh",
                  "scripts/schema-contract.py", "scripts/check-war-container-apis.py",
+                 "scripts/ci/check_service_war.py", "scripts/ci/wsdl/providers.py",
                  "scripts/test-o19-input-lifecycle.py", "scripts/migration/o19/generate_manifests.py",
                  "scripts/ci/check-release-base-image.sh",
                  ".github/workflows/deb-packages.yml", ".github/workflows/publish-release.yml")
