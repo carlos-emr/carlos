@@ -41,7 +41,7 @@ CARLOS has three independent session timeout mechanisms:
 
 2. **Container session timeout**: Configured in `web.xml` via `<session-timeout>`. Currently set to 120 minutes. Acts as a hard upper bound on session lifetime regardless of activity.
 
-3. **Client-side safety net**: The injected heartbeat script tracks `lastSuccessfulHeartbeat` timestamp. If no successful heartbeat response is received within `INACTIVITY_LIMIT_MINS`, the client triggers logout. This catches edge cases like prolonged network outages.
+3. **Client-side safety net**: The injected heartbeat script tracks `lastSuccessfulHeartbeat` timestamp. If no successful heartbeat response is received within `INACTIVITY_LIMIT_MINS`, the client triggers logout. This catches edge cases like prolonged network outages. A check that gets no answer is given up after 30 seconds, so one lost answer does not stop the checks that follow.
 
 A fourth, older check backs up the first: **`UserActivityFilter`** logs out an authenticated
 session whose user has made no request of their own for longer than the session's own timeout

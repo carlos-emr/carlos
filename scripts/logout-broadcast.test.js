@@ -21,7 +21,9 @@ function page() {
       createElement: () => ({style: {}}), body: {appendChild: element => calls.push(element.textContent)}},
     localStorage: {setItem: key => signals.push(key), removeItem() {}},
     setInterval(callback, delay) { assert.equal(delay, 60000); timers.push(callback); },
-    setTimeout(callback) { callback(); },
+    // The redirect after a sign-out runs at once. The time limit of a check never runs out here.
+    setTimeout(callback, delay) { if (delay === 500) callback(); },
+    clearTimeout() {},
     fetch: async () => ({ok: true, json: async () => ({valid: false})})
   });
   vm.runInContext(source, context);
@@ -43,6 +45,7 @@ for (const stage of ['request', 'json']) {
     };
     const pending = p.heartbeat();
     await Promise.resolve();
+    assert.ok(!signal.aborted);
     p.listeners.pagehide();
     assert.ok(signal.aborted);
     p.listeners.pageshow();
@@ -80,6 +83,7 @@ function createSharedBrowserEnv() {
   const storage = new Map();
   const channels = new Map();
   const lockQueues = new Map();
+  const timeouts = new Set();
   let now = 1_000_000;
 
   class MockBroadcastChannel {
@@ -148,7 +152,8 @@ function createSharedBrowserEnv() {
         body: {appendChild: el => calls.push(el.textContent)},
       },
       setInterval(cb, delay) { assert.equal(delay, 60000); timers.push(cb); },
-      setTimeout(cb) { cb(); },
+      setTimeout(cb, delay) { const timer = {at: now + delay, cb}; timeouts.add(timer); return timer; },
+      clearTimeout(timer) { timeouts.delete(timer); },
       fetch: async (url, opts) => {
         fetches.push(url);
         return fetchImpl ? fetchImpl(url, opts) : {ok: true, status: 200, json: async () => ({valid: true})};
@@ -163,7 +168,10 @@ function createSharedBrowserEnv() {
 
   return {
     storage,
-    advance(ms) { now += ms; },
+    advance(ms) {
+      now += ms;
+      for (const timer of timeouts) if (timer.at <= now && timeouts.delete(timer)) timer.cb();
+    },
     now: () => now,
     openTab,
   };
@@ -242,6 +250,56 @@ test('a stalled request times out without overlapping polls or publishing a late
   assert.ok(!browser.storage.has('carlos_hb_ok:/carlos'));
 });
 
+/** A server that never answers. As in fetch, the request ends when its signal is aborted. */
+const neverAnswered = (url, {signal}) => new Promise((resolve, reject) => {
+  signal.addEventListener('abort', () => reject(signal.reason));
+});
+
+test('one check that is never answered does not sign out a session the server still holds', async () => {
+  const browser = createSharedBrowserEnv();
+  const signals = [];
+  const tab = browser.openTab({inactivityMinutes: '2', fetchImpl: (url, options) => {
+    signals.push(options.signal);
+    return signals.length === 2 ? neverAnswered(url, options) : {ok: true, status: 200, json: async () => ({valid: true})};
+  }});
+  await Promise.resolve(); // Let the Web Lock be granted.
+  browser.advance(60000);
+  await tab.heartbeat();
+
+  browser.advance(60000);
+  const lost = tab.heartbeat();
+  browser.advance(29999);
+  assert.ok(!signals[1].aborted, 'a slow answer still has time to arrive');
+  browser.advance(1);
+  assert.ok(signals[1].aborted, 'the lost check is over before the next one is due');
+  await lost;
+
+  for (let minute = 0; minute < 3; minute++) {
+    browser.advance(minute ? 60000 : 30000);
+    await tab.heartbeat();
+  }
+  assert.equal(tab.fetches.length, 5, 'every later check is still made');
+  assert.deepEqual(tab.calls, []);
+});
+
+test('a server that stops answering still signs the page out, one check at a time', async () => {
+  const browser = createSharedBrowserEnv();
+  let open = 0;
+  const tab = browser.openTab({inactivityMinutes: '3', fetchImpl: async (url, options) => {
+    if (tab.fetches.length === 1) return {ok: true, status: 200, json: async () => ({valid: true})};
+    assert.equal(++open, 1, 'checks never overlap');
+    try { return await neverAnswered(url, options); } finally { open--; }
+  }});
+  const start = browser.now();
+  while (!tab.calls.length && browser.now() - start < 600000) {
+    browser.advance(30000);
+    if ((browser.now() - start) % 60000 === 0) tab.heartbeat();
+    await new Promise(setImmediate);
+  }
+  assert.deepEqual(tab.calls, ['Signed out', 'close']);
+  assert.equal(browser.now() - start, 270000, 'the last answer came at 1 minute, so the 3-minute limit is met at 4 and a half');
+});
+
 test('followers never extend session on a leader lease tick alone and fail over before timeout when leader freezes', async () => {
   const browser = createSharedBrowserEnv();
   const leader = browser.openTab({contextPath: '/carlos', inactivityMinutes: '2', useLocks: false});
@@ -301,7 +359,8 @@ test('sandboxed SecurityError on BroadcastChannel, navigator.locks, and localSto
       body: {appendChild() {}},
     },
     setInterval(cb) { timers.push(cb); },
-    setTimeout(cb) { cb(); },
+    setTimeout() {},
+    clearTimeout() {},
     fetch: async url => { fetches.push(url); return {ok: true, status: 200, json: async () => ({valid: true})}; },
   };
   vm.runInNewContext(source, env);
