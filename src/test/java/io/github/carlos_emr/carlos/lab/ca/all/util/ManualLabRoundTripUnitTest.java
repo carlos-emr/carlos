@@ -150,6 +150,21 @@ class ManualLabRoundTripUnitTest extends CarlosUnitTestBase {
         assertThat(report.getOBXComment(0, 0, 0)).isEqualTo("first<br />second\nNULL\nNOTE: literal \\.br\\");
     }
 
+    @Test
+    void shouldDistinguishCmlBreakCommands_fromEscapedTextAcrossNoteRepetitions() throws Exception {
+        Lab source = lab("CML", labTest("Potassium", "6.9", "mmol/L", "A", "First\\.br\\line"));
+        String message = CMLLabHL7Generator.generate(source)
+                .replace("\nORC|", "\nNTE|1|L|Patient\\.br\\note\nORC|")
+                .replace("\nOBX|", "\nNTE|1|L|Order~note\nOBX|")
+                .replace("line", "line~~Next\\.br\\last");
+        CMLHandler report = new CMLHandler();
+        report.init(message);
+
+        assertThat(report.getNteForPID()).isEqualTo("Patient<br />note");
+        assertThat(report.getOBRComment(0, 0)).isEqualTo("Order\nnote");
+        assertThat(report.getOBXComment(0, 0, 0)).isEqualTo("NOTE: First\\.br\\line\nNext<br />last");
+    }
+
     @ParameterizedTest
     @CsvSource({"|,\\,&", "|,\\,/", "/,\\,&", "|,$,/", "!,/,&"})
     void shouldDistinguishCmlBreakCommands_fromEscapedTextAcrossNoteRepetitions(

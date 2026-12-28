@@ -39,6 +39,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import io.github.carlos_emr.CarlosProperties;
 
@@ -280,12 +281,14 @@ class EDocUtilRefileQueueUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should refile each of two documents uploaded under the same name")
     void shouldRefileEachDocument_whenOriginalNamesAreEqual() throws Exception {
+        // EDocUtil caches its first DAO lookup across tests in the same JVM.
+        Object previousDocumentDao = ReflectionTestUtils.getField(EDocUtil.class, "documentDao");
         String previousDocumentDir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
         Path stored = Files.createDirectory(incomingRoot.resolve("stored"));
         CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", stored.toString());
         try {
             DocumentDao documents = mock(DocumentDao.class);
-            registerMock(DocumentDao.class, documents);
+            ReflectionTestUtils.setField(EDocUtil.class, "documentDao", documents);
             Map<String, String> names = Map.of("11", "20260708120000scan.pdf",
                     "12", "20260709120000scan.pdf",
                     // Filed from Incoming Documents: a longer stamp, a mark, then the name.
@@ -314,6 +317,7 @@ class EDocUtilRefileQueueUnitTest extends CarlosUnitTestBase {
             assertThatThrownBy(() -> EDocUtil.refileDocument("11", "1"))
                     .isInstanceOf(FileAlreadyExistsException.class);
         } finally {
+            ReflectionTestUtils.setField(EDocUtil.class, "documentDao", previousDocumentDao);
             if (previousDocumentDir == null) {
                 CarlosProperties.getInstance().remove("DOCUMENT_DIR");
             } else {

@@ -1946,10 +1946,12 @@
                                                     </a>
                                                 </td>
                                                 <td>
-                                                    <c:set var="drugNameForFavorite" value="${rx2.prescribingName}"/>
-                                                    <button type="button" class="link-button" onclick="addFavorite('${rx2.randomId}', '<carlos:encode value='<%= (String)pageContext.getAttribute("drugNameForFavorite") %>' context="javaScriptAttribute"/>');">
-                                                        <fmt:message key="WriteScript.msgAddtoFavorites"/>
-                                                    </button>
+                                                    <c:if test="${not rx2.customNote}">
+                                                        <c:set var="drugNameForFavorite" value="${rx2.prescribingName}"/>
+                                                        <button type="button" class="link-button" onclick="addFavorite('${rx2.randomId}', '<carlos:encode value='<%= (String)pageContext.getAttribute("drugNameForFavorite") %>' context="javaScriptAttribute"/>');">
+                                                            <fmt:message key="WriteScript.msgAddtoFavorites"/>
+                                                        </button>
+                                                    </c:if>
                                                 </td>
                                                 </tr>
                                             </c:forEach>

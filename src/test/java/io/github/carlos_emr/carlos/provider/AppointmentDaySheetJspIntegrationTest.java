@@ -6,7 +6,6 @@ package io.github.carlos_emr.carlos.provider;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
@@ -15,6 +14,9 @@ import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentStatusDao;
+import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.dao.MyGroupAccessRestrictionDao;
@@ -27,6 +29,7 @@ import io.github.carlos_emr.carlos.commn.dao.ScheduleDateDao;
 import io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao;
 import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
+import io.github.carlos_emr.carlos.commn.dao.TicklerDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.AppointmentStatus;
@@ -35,16 +38,16 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
+import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.managers.AppManager;
 import io.github.carlos_emr.carlos.managers.ClinicMessageManager;
 import io.github.carlos_emr.carlos.managers.DashboardManager;
-import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.LookupListManager;
 import io.github.carlos_emr.carlos.managers.PreventionManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.managers.UserSessionManagerImpl;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
+import io.github.carlos_emr.carlos.schedule.service.LegacyScheduleDayPreloader;
 import io.github.carlos_emr.carlos.schedule.service.ScheduleViewAuditService;
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleResourceResolver;
 import io.github.carlos_emr.carlos.sec.LoginFilter;
@@ -65,6 +68,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
@@ -86,6 +90,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.context.WebApplicationContext;
 
 /**
  * Renders the day and week schedule ({@code appointmentprovideradminday.jsp}) and reads what the browser
@@ -100,11 +105,15 @@ class AppointmentDaySheetJspIntegrationTest {
     private static final String VIEWER = "101";
     private static final LocalDate DAY = LocalDate.of(2027, 2, 1);
     private static final Set<String> RIGHTS = Set.of("_appointment", "_day", "_billing", "_appointment.doctorLink",
-            "_masterLink");
+            "_masterLink", "_con");
 
     @TempDir
     static Path directory;
     private static JspRenderServer server;
+    private static final WebApplicationContext TAG_CONTEXT = mock(WebApplicationContext.class);
+    private static final ProviderDao PROVIDERS = mock(ProviderDao.class);
+    private static final ProviderPreference PREFERENCE = new ProviderPreference();
+    private static final Set<Integer> LOADED = new HashSet<>();
     private static final List<Appointment> VISITS = new ArrayList<>();
     private static final Map<Integer, Demographic> PATIENTS = new HashMap<>();
     /** The patients whose record is closed to the viewer. */
@@ -112,23 +121,22 @@ class AppointmentDaySheetJspIntegrationTest {
     private static final ScheduleViewAuditService AUDIT = mock(ScheduleViewAuditService.class);
     /** Whether the viewer has the general rights to patient records and ticklers. */
     private static boolean generalRights;
+    private static boolean ticklerPolicyFailure;
+    private static boolean alertPolicyFailure;
     private static String viewerLastName;
 
     @BeforeAll
     static void startServer() throws Exception {
         Provider viewer = provider(VIEWER, "FAKE-Viewer");
-        ProviderDao providers = mock(ProviderDao.class);
-        when(providers.getProvider(VIEWER)).thenReturn(viewer);
-        when(providers.getActiveProviders()).thenReturn(List.of(viewer));
-        when(providers.getProviders(any(String[].class))).thenReturn(List.of(viewer));
+        viewer.setOhipNo("222222");
+        when(PROVIDERS.getProvider(VIEWER)).thenReturn(viewer);
+        when(PROVIDERS.getActiveProviders()).thenReturn(List.of(viewer));
+        when(PROVIDERS.getProviders(any(String[].class))).thenReturn(List.of(viewer));
 
-        ProviderPreference preference = new ProviderPreference();
-        preference.setProviderNo(VIEWER);
-        preference.setStartHour(8);
-        preference.setEndHour(18);
-        preference.setEveryMin(15);
+        PREFERENCE.setProviderNo(VIEWER);
+        PREFERENCE.setStartHour(8);
         ProviderPreferenceDao preferences = mock(ProviderPreferenceDao.class);
-        when(preferences.find(VIEWER)).thenReturn(preference);
+        when(preferences.find(VIEWER)).thenReturn(PREFERENCE);
 
         AppointmentStatusDao statuses = mock(AppointmentStatusDao.class);
         List<AppointmentStatus> clinicStatuses = List.of(status("t", "#FDFEC7", "starbill.gif"),
@@ -140,28 +148,63 @@ class AppointmentDaySheetJspIntegrationTest {
                 .thenAnswer(call -> new ArrayList<>(VISITS));
 
         SecurityInfoManager security = security();
-        DemographicManager patients = mock(DemographicManager.class);
-        when(patients.getDemographic(any(), any(Integer.class))).thenAnswer(call -> {
-            int patient = call.getArgument(1);
-            require(security, "_demographic", patient);
-            return PATIENTS.get(patient);
+        ScheduleDateDao scheduleDates = mock(ScheduleDateDao.class);
+        UserPropertyDAO userProperties = mock(UserPropertyDAO.class);
+        UserProperty allTeams = new UserProperty();
+        allTeams.setValue("-1");
+        when(userProperties.getProp(VIEWER, UserProperty.CONSULTATION_TEAM_WARNING)).thenReturn(allTeams);
+        ConsultationRequestDao consultations = mock(ConsultationRequestDao.class);
+        when(consultations.getCountReferralsAfterCutOffDateAndNotCompleted(any())).thenReturn(3);
+        // ConsultTag resolves these beans through the servlet context.
+        when(TAG_CONTEXT.getBean(ConsultationRequestDao.class)).thenReturn(consultations);
+        when(TAG_CONTEXT.getBean(UserPropertyDAO.class)).thenReturn(userProperties);
+        DemographicDao patients = mock(DemographicDao.class);
+        when(patients.getDemographics(any())).thenAnswer(call -> {
+            List<Integer> ids = call.getArgument(0);
+            LOADED.addAll(ids);
+            for (int patient : ids) {
+                require(security, "_demographic", patient);
+            }
+            return ids.stream().map(PATIENTS::get).toList();
         });
-        when(patients.getDemographicCust(any(), any())).thenAnswer(_ -> {
+        DemographicCustDao alerts = mock(DemographicCustDao.class);
+        when(alerts.findByDemographicNos(any())).thenAnswer(_ -> {
+            require(security, "_demographic", 0);
+            return Map.of();
+        });
+        when(alerts.find(0)).thenAnswer(_ -> {
             require(security, "_demographic", 0);
             return null;
         });
-        TicklerManager ticklers = mock(TicklerManager.class);
-        when(ticklers.search_tickler(any(), any(), any())).thenAnswer(_ -> {
+        TicklerDao ticklers = mock(TicklerDao.class);
+        when(ticklers.search_tickler(any(), any())).thenAnswer(_ -> {
             require(security, "_tickler", 0);
             return List.of();
         });
+        when(ticklers.findActiveByDemographicNosAndDate(any(), any())).thenAnswer(call -> {
+            require(security, "_tickler", 0);
+            for (int patient : call.<Collection<Integer>>getArgument(0)) {
+                require(security, "_tickler", patient);
+            }
+            return Map.of();
+        });
         PreventionManager preventions = mock(PreventionManager.class);
         // The rules read the birth date, which throws when it is not one.
-        when(preventions.getWarnings(any(LoggedInInfo.class), anyString())).thenAnswer(call -> {
-            int patient = Integer.parseInt(call.getArgument(1));
-            require(security, "_demographic", patient);
-            return PATIENTS.get(patient).getBirthDay() == null ? "" : "[Flu=FAKE flu vaccine due]";
+        when(preventions.getWarningsForPatients(any())).thenAnswer(call -> {
+            Map<Integer, Optional<String>> warnings = new HashMap<>();
+            for (Demographic patient : call.<Collection<Demographic>>getArgument(0)) {
+                require(security, "_demographic", patient.getDemographicNo());
+                try {
+                    warnings.put(patient.getDemographicNo(), Optional.of(
+                            patient.getBirthDay() == null ? "" : "[Flu=FAKE flu vaccine due]"));
+                } catch (NumberFormatException invalidDate) {
+                    warnings.put(patient.getDemographicNo(), Optional.empty());
+                }
+            }
+            return warnings;
         });
+        LegacyScheduleDayPreloader preloader = new LegacyScheduleDayPreloader(
+                scheduleDates, appointments, patients, alerts, ticklers, userProperties, security, preventions);
 
         SiteDao sites = mock(SiteDao.class);
         MyGroupDao groups = mock(MyGroupDao.class);
@@ -172,29 +215,27 @@ class AppointmentDaySheetJspIntegrationTest {
                 .isolateClass(ProviderPreferencesUIBean.class)
                 .bean(SecurityInfoManager.class, security)
                 .bean(SecObjPrivilegeDao.class, privileges())
-                .bean(ProviderDao.class, providers)
+                .bean(ProviderDao.class, PROVIDERS)
                 .bean(ProviderPreferenceDao.class, preferences)
                 .bean(EFormDao.class, mock(EFormDao.class))
                 .bean(EncounterFormDao.class, mock(EncounterFormDao.class))
                 .bean(MyGroupAccessRestrictionDao.class, restrictions)
                 .bean(MyGroupDao.class, groups)
-                .bean(OscarAppointmentDao.class, appointments)
                 .bean(AppointmentStatusDao.class, statuses)
                 .bean(ProviderLabRoutingDao.class, mock(ProviderLabRoutingDao.class))
                 .bean(ProviderSiteDao.class, mock(ProviderSiteDao.class))
-                .bean(ScheduleDateDao.class, mock(ScheduleDateDao.class))
+                .bean(ScheduleDateDao.class, scheduleDates)
                 .bean(ScheduleTemplateCodeDao.class, mock(ScheduleTemplateCodeDao.class))
                 .bean(SiteDao.class, sites)
                 .bean(ScheduleResourceResolver.class,
-                        new ScheduleResourceResolver(security, sites, groups, restrictions, providers))
-                .bean(UserPropertyDAO.class, mock(UserPropertyDAO.class))
+                        new ScheduleResourceResolver(security, sites, groups, restrictions, PROVIDERS))
+                .bean(UserPropertyDAO.class, userProperties)
                 .bean(AppManager.class, mock(AppManager.class))
                 .bean(ClinicMessageManager.class, mock(ClinicMessageManager.class))
                 .bean(DashboardManager.class, mock(DashboardManager.class))
-                .bean(DemographicManager.class, patients)
+                .bean(LegacyScheduleDayPreloader.class, preloader)
                 .bean(LookupListManager.class, mock(LookupListManager.class))
                 .bean(PreventionManager.class, preventions)
-                .bean(TicklerManager.class, ticklers)
                 .bean(ScheduleViewAuditService.class, AUDIT)
                 .start();
     }
@@ -206,12 +247,40 @@ class AppointmentDaySheetJspIntegrationTest {
 
     @BeforeEach
     void clearDay() {
+        PREFERENCE.setEndHour(18);
+        PREFERENCE.setEveryMin(15);
+        PREFERENCE.getAppointmentScreenQuickLinks().clear();
+        LOADED.clear();
         VISITS.clear();
         PATIENTS.clear();
         CLOSED.clear();
-        clearInvocations(AUDIT);
+        clearInvocations(AUDIT, PROVIDERS);
         generalRights = true;
+        ticklerPolicyFailure = false;
+        alertPolicyFailure = false;
         viewerLastName = "FAKE-Viewer";
+    }
+
+    @Test
+    void shouldRenderTheOverdueConsultationCount_beforeAnyBrowserRefresh() throws Exception {
+        Document page = open("viewall", "0");
+
+        assertThat(page.select("#oscar_aged_consults .tabalert sup").text()).isEqualTo("3");
+    }
+
+    @Test
+    @DisplayName("quick links use the provider's updated OHIP number for every visit with one lookup")
+    void shouldUseCurrentProviderOhipOnce_whenTheSessionHasAnOlderNumber() throws Exception {
+        PREFERENCE.getAppointmentScreenQuickLinks().add(new ProviderPreference.QuickLink(
+                "Lookup", "https://fake.example.invalid/${providerOhip}/${demographicId}"));
+        visit(11, 501, patient(501, "Firstchart"), "t", "09:00", "09:14");
+        visit(12, 502, patient(502, "Secondchart"), "t", "10:00", "10:14");
+
+        Document page = open("viewall", "0");
+
+        assertThat(cellOf(page, 11).select("a[title=Lookup]").attr("onclick")).contains("222222/501");
+        assertThat(cellOf(page, 12).select("a[title=Lookup]").attr("onclick")).contains("222222/502");
+        verify(PROVIDERS).getProvider(VIEWER);
     }
 
     @Test
@@ -293,6 +362,24 @@ class AppointmentDaySheetJspIntegrationTest {
         assertThat(page.select("td.appt")).hasSize(2);
     }
 
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"day of one provider, viewall, 0", "day of a group, viewall, 1", "week, weekView, true"})
+    @DisplayName("a 45-minute schedule counts later visits without loading their patients")
+    void shouldLoadOnlyPatientsInDrawnSlots_whenTheFinalHourIsPartial(String view, String parameter, String value)
+            throws Exception {
+        PREFERENCE.setEndHour(17);
+        PREFERENCE.setEveryMin(45);
+        visit(11, 501, patient(501, "Lastchart"), "t", "17:44", "17:44");
+        visit(12, 502, patient(502, "Latechart"), "t", "17:50", "17:59");
+
+        Document page = open(parameter, value);
+
+        assertThat(page.select(".outside-hours").eachText()).containsExactly("1 visit after 17:45");
+        assertThat(cellOf(page, 11).text()).containsIgnoringCase("Lastchart");
+        assertThat(page.select("td.appt")).hasSize(1);
+        assertThat(LOADED).containsExactly(501);
+    }
+
     @Test
     @DisplayName("nothing is said of the hours when they show every visit")
     void shouldSayNothingOfTheHours_whenTheyShowEveryVisit() throws Exception {
@@ -332,7 +419,59 @@ class AppointmentDaySheetJspIntegrationTest {
         Document page = open("viewall", "0");
 
         assertThat(tooltipOf(page, 15)).contains("Oddbirth, Fay<br>").doesNotContain("flu vaccine");
+        assertThat(cellOf(page, 15).select(".prevention-warning-unavailable").text())
+                .isEqualTo("Prevention warnings could not be loaded.");
+        assertThat(cellOf(page, 13).select(".prevention-warning-unavailable")).isEmpty();
         assertThat(tooltipOf(page, 13)).containsPattern("Openchart, Fay - 4\\d ").contains("FAKE flu vaccine due");
+    }
+
+    @Test
+    void shouldWarnOnceAndRecover_whenPatientAlertAccessCannotBeChecked() throws Exception {
+        visit(15, 504, patient(504, "Openchart"), "t", "09:00", "09:29");
+        visit(13, 503, patient(503, "Second"), "t", "11:00", "11:14");
+        alertPolicyFailure = true;
+        Document failed = open("viewall", "0");
+        var warnings = failed.select(".patient-alerts-unavailable[role=alert]");
+        assertThat(warnings).hasSize(1);
+        assertThat(warnings.text()).isEqualTo("Patient alerts and notes could not be loaded.");
+        assertThat(failed.select(".tickler-warning-unavailable")).isEmpty();
+        assertThat(tooltipOf(failed, 15)).contains("Openchart, Fay");
+
+        alertPolicyFailure = false;
+        assertThat(open("viewall", "0").select(".patient-alerts-unavailable")).isEmpty();
+    }
+
+    @Test
+    void shouldWarnOnceAndRecover_whenTheTicklerPolicyCannotBeRead() throws Exception {
+        visit(15, 504, patient(504, "Openchart"), "t", "09:00", "09:29");
+        visit(13, 503, patient(503, "Second"), "t", "11:00", "11:14");
+        ticklerPolicyFailure = true;
+
+        Document failed = open("viewall", "0");
+        var warnings = failed.select(".tickler-warning-unavailable[role=alert]");
+        assertThat(warnings).hasSize(1);
+        assertThat(warnings.text()).isEqualTo("Tickler notes could not be loaded.");
+        assertThat(tooltipOf(failed, 15)).contains("Openchart, Fay");
+
+        ticklerPolicyFailure = false;
+        assertThat(open("viewall", "0").select(".tickler-warning-unavailable")).isEmpty();
+    }
+
+    @Test
+    void shouldReplaceUnavailableIndicatorWithWarnings_whenTheNextEvaluationSucceeds() throws Exception {
+        Demographic patient = patient(504, "Oddbirth");
+        patient.setYearOfBirth("19x1");
+        visit(15, 504, patient, "t", "09:00", "09:29");
+
+        Document failed = open("viewall", "0");
+        assertThat(cellOf(failed, 15).select(".prevention-warning-unavailable")).hasSize(1);
+        assertThat(cellOf(failed, 15).select("img[src$=stop_sign.png]")).isEmpty();
+
+        patient.setYearOfBirth("1980");
+        Document recovered = open("viewall", "0");
+        assertThat(cellOf(recovered, 15).select(".prevention-warning-unavailable")).isEmpty();
+        assertThat(cellOf(recovered, 15).select("img[src$=stop_sign.png]")).hasSize(1);
+        assertThat(tooltipOf(recovered, 15)).contains("FAKE flu vaccine due");
     }
 
     @ParameterizedTest(name = "{0}")
@@ -428,12 +567,15 @@ class AppointmentDaySheetJspIntegrationTest {
                 .parameter("provider_no", VIEWER)
                 .parameter(parameter, value)
                 .render(request -> {
+                    request.getServletContext().setAttribute(WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, TAG_CONTEXT);
                     request.getSession().setAttribute("user", VIEWER);
                     request.getSession().setAttribute("userrole", "doctor");
                     request.getSession().setAttribute("userfirstname", "Dana");
                     request.getSession().setAttribute("userlastname", viewerLastName);
                     LoggedInInfo info = new LoggedInInfo();
-                    info.setLoggedInProvider(provider(VIEWER, viewerLastName));
+                    Provider signedIn = provider(VIEWER, viewerLastName);
+                    signedIn.setOhipNo("111111");
+                    info.setLoggedInProvider(signedIn);
                     LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), info);
                 })
                 .assertOk()
@@ -513,7 +655,15 @@ class AppointmentDaySheetJspIntegrationTest {
         };
         when(security.hasPrivilege(any(), any(), any(), nullable(String.class))).thenAnswer(right);
         when(security.hasPrivilegeReadOnly(any(), any(), any(), nullable(String.class))).thenAnswer(right);
+        when(security.hasPrivilegeReadOnlyOrThrow(any(), any(), any(), nullable(String.class))).thenAnswer(call -> {
+            if ((ticklerPolicyFailure && "_tickler".equals(call.getArgument(1)))
+                    || (alertPolicyFailure && "_demographic".equals(call.getArgument(1)) && call.getArgument(3) == null)) {
+                throw new IllegalStateException("policy read unavailable");
+            }
+            return right.answer(call);
+        });
         when(security.getReadableDemographicIds(any(), any())).thenCallRealMethod();
+        when(security.readOnlySnapshot(any(), any())).thenCallRealMethod();
         return security;
     }
 
@@ -533,7 +683,7 @@ class AppointmentDaySheetJspIntegrationTest {
         return status;
     }
 
-    /** The doctor role's rights to the page and to a visit's links, without the menu's other tabs. */
+    /** The doctor role can see the day sheet, visit links and consultation tab. */
     private static SecObjPrivilegeDao privileges() {
         SecObjPrivilegeDao privileges = mock(SecObjPrivilegeDao.class);
         when(privileges.findByObjectNames(any())).thenAnswer(call -> {

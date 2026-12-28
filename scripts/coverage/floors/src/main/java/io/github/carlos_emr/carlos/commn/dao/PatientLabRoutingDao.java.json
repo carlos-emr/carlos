@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/PatientLabRoutingDao.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 1,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "9d90a97fcd57c3733ccfefb8a6bcb137068d3745"
+    "executableLines": 0,
+    "sourceBlob": "23e2c591ed176378eb1436d886e9aac9aa743ded"
   },
-  "evidenceSha256": "7ab2295f0933eae426272258060315faba1cc92780398032b4d6a3ed5ecf415d"
+  "evidenceSha256": "dd1ea97a13b872e3357762f2129c2f28faf389d12d676388c908335d08f4f18a"
 }

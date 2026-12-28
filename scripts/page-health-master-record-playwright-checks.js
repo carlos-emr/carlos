@@ -41,6 +41,7 @@ const PATIENT_PARAMETERS = [
   ['/billing', 'demographic_no'],
   ['/encounter/oscarConsultationRequest/ViewDisplayDemographicConsultationRequests', 'de'],
   ['/rx/choosePatient', 'demographicNo'],
+  ['/carlosrx/prescribe', 'demographicNo'],
   ['/encounter/IncomingEncounter', 'demographicNo'],
   ['/prevention/ViewPreventionIndex', 'demographic_no'],
   ['/tickler/ViewTicklerMain', 'demoview'],

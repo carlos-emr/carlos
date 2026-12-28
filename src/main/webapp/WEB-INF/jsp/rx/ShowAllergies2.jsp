@@ -187,10 +187,9 @@
 
                     //--> modify allergy.
                     $(".modifyAllergyLink").on("click", function (event) {
-                        var ids = this.id.split("_");
-                        var param = ids[1].trim();
+                        event.preventDefault();
                         sendSearchRequest("${ pageContext.servletContext.contextPath }/rx/addReaction2",
-                            param, "#addAllergyDialogue");
+                            this.dataset.params, "#addAllergyDialogue");
                     });
 
 
@@ -670,16 +669,13 @@
                                                 String trColour;
                                                 String strSOR;
                                                 int intSOR;
-                                                boolean hasDrugAllergy = false;
-                                                int iNKDA = 0;
+                                                Allergy[] records = io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyWrite.history(
+                                                        allergyLoggedInInfo, patient.getDemographicNo(), patient.getAllergies(allergyLoggedInInfo));
+                                                io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyStatus status = io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyStatus.from(records);
+                                                boolean hasDrugAllergy = status.hasDrugAllergy();
+                                                int iNKDA = hasDrugAllergy ? 0 : status.nkdaId();
 
-                                                for (Allergy allergy : patient.getAllergies(LoggedInInfo.getLoggedInInfoFromSession(request))) {
-                                                    if (!allergy.getArchived()) {
-                                                        if (allergy.getTypeCode() > 0) hasDrugAllergy = true;
-                                                        if ("No Known Drug Allergies".equals(allergy.getDescription()))
-                                                            iNKDA = allergy.getId();
-                                                    }
-
+                                                for (Allergy allergy : records) {
                                                     String title = "";
                                                     if (allergy.getRegionalIdentifier() != null && !allergy.getRegionalIdentifier().trim().equalsIgnoreCase("null") && !allergy.getRegionalIdentifier().trim().equals("")) {
                                                         title = " title=\"Din: " + SafeEncode.forHtmlAttribute(allergy.getRegionalIdentifier()) + "\" ";
@@ -740,10 +736,10 @@
                                                 </td>
                                                 <td <%=title%> ><carlos:encode value='<%= allergy.getDescription() %>' context="html"/>
                                                 </td>
-                                                <td><carlos:encode value='<%= allergy.getTypeDesc() %>' context="html"/>
+                                                <td><carlos:encode value='<%= allergy.getTypeCode() == null ? "" : allergy.getTypeDesc() %>' context="html"/>
                                                 </td>
 
-                                                <td><%=allergy.getTypeCode() == 0 && allergy.isNonDrug() == null ? "<i>&lt;Not Set&gt;</i>" : ""%><%=allergy.getTypeCode() == 0 && allergy.isNonDrug() != null && allergy.isNonDrug() ? "*" : "" %>
+                                                <td><%=Integer.valueOf(0).equals(allergy.getTypeCode()) && allergy.isNonDrug() == null ? "<i>&lt;Not Set&gt;</i>" : ""%><%=Integer.valueOf(0).equals(allergy.getTypeCode()) && allergy.isNonDrug() != null && allergy.isNonDrug() ? "*" : "" %>
                                                 </td>
                                                 <td bgcolor="<%=sevColour%>"<% if (intArchived == 0 && intSOR == 3) { %> style="color:white;font-weight:bold"<% } %>><carlos:encode value='<%= allergy.getSeverityOfReactionDesc() %>' context="html"/>
                                                 </td>
@@ -759,7 +755,9 @@
                                                 </td>
                                                 <td>
                                                     <%
-                                                        if (canChangeAllergyStatus) {
+                                                        if (allergy.getDemographicNo() != patient.getDemographicNo()) { %>
+                                                        <a target="_blank" rel="noopener" href="${pageContext.request.contextPath}/rx/showAllergy?demographicNo=<carlos:encode value='<%= String.valueOf(allergy.getDemographicNo()) %>' context="uriComponent"/>&amp;view=All"><fmt:message key="carlosrx.reviewOwner"/></a>
+                                                    <% } else if (canChangeAllergyStatus) {
                                                     %>
                                                     <%-- Inactivate for an active row, Reactivate (action=activate) for an inactive
                                                          one. Reactivate must not be the amendment dialogue: an amendment of an
@@ -770,17 +768,20 @@
                                                     </a>
                                                     <% if (intArchived == 0) { %>
                                                     |
+                                                    <% if (allergy.getTypeCode() == null) { %>
+                                                    <fmt:message key="carlosrx.allergyTypeMissing"/>
+                                                    <% } else { %>
                                                     <a href="#" class="modifyAllergyLink"
-                                                       id="modifyAllergy:<%= labelAction %>_ID=<%=allergy.getDrugrefId() %>&name=<carlos:encode value='<%= allergy.getDescription() %>' context="htmlAttribute"/>&type=<%=allergy.getTypeCode() %>&allergyToArchive=<%=allergy.getId() %>">
+                                                       data-params="ID=<%= SafeEncode.forUriComponent(allergy.getDrugrefId()) %>&amp;name=<%= SafeEncode.forUriComponent(allergy.getDescription()) %>&amp;type=<%= allergy.getTypeCode() %>&amp;allergyToArchive=<%= allergy.getId() %>">
                                                         Modify
                                                     </a>
+                                                    <% } %>
                                                     <% } %>
                                                     <% } %>
                                                 </td>
                                             </tr>
                                             <% }
                                             } //end of iterate
-                                                if (hasDrugAllergy) iNKDA = 0;
                                             %>
 					</table>
 

@@ -79,6 +79,23 @@ class RxPreviewClinicHeaderAssetRegressionTest {
     }
 
     @Test
+    void shouldRenderReadOnlyNotesFromTheSameSnapshot_whenThePreviewIsVoided() throws IOException {
+        Path pages = PREVIEW2_JSP.getParent().resolveSibling("carlosrx");
+        String preview = executableJsp(read(pages.resolve("Preview2.jsp")));
+        assertThat(preview).contains("previewSnapshot.comment()", "reprintEntry.comment()",
+                "value='<%= historyComment %>' context=\"html\"");
+        String controls = executableJsp(read(pages.resolve("ViewScript2.jsp")));
+        assertThat(controls).contains("if (notes) notes.readOnly = true;", "if (!hasPreview) return false;");
+    }
+
+    @Test
+    void shouldLeaveLineEndingsToFormSubmission_whenReprintingSavedNotes() throws IOException {
+        String page = executableJsp(read(PREVIEW2_JSP.getParent().resolveSibling("carlosrx").resolve("ViewScript2.jsp")));
+        assertThat(page).contains("notesInput.value = initialComment;")
+                .doesNotContain("initialComment.replace(", "additNotesInput.value =");
+    }
+
+    @Test
     void shouldPreserveEncodedSatelliteFields_onPrintAndFaxWire() throws IOException {
         String page = executableJsp(read(PREVIEW2_JSP.resolveSibling("ViewScript2.jsp")));
         assertThat(page).contains("scAddress = \"<carlos:encode value='<%= (String)vecAddress.get(i) %>' context=\"uriComponent\"/>");
