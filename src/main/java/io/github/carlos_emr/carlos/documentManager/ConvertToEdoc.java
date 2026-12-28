@@ -227,7 +227,7 @@ public final class ConvertToEdoc {
         WebappRoot previousRoot = ACTIVE_WEBAPP_ROOT.get();
         try {
             CONVERSION_SLOTS.acquire();
-        } catch (InterruptedException e) {
+        } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
             logger.warn("Interrupted while waiting to prepare a PDF");
             return null;

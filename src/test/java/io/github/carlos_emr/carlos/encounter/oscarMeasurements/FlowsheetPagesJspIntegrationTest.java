@@ -74,6 +74,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -223,7 +224,7 @@ class FlowsheetPagesJspIntegrationTest {
         upload.setEnabled(true);
         upload.setExternal(false);
         upload.setContent("<flowsheet name='builtin' display_name='FAKE upload'/>");
-        org.mockito.Mockito.doReturn(List.of(toggle, upload)).when(settings).findAll();
+        doReturn(List.of(toggle, upload)).when(settings).findAll();
         when(settings.findSettingIds(any())).thenReturn(java.util.Map.of("builtin", 8));
         MeasurementTemplateFlowSheetConfig.getInstance().reloadFlowsheets();
 

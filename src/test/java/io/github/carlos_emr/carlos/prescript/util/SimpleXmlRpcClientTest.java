@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.prescript.util;
 
+import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -471,7 +472,7 @@ class SimpleXmlRpcClientTest {
 
     @Test
     void shouldReportTransportFailure_whenTheServerClosesWithoutAResponse() {
-        mockServer.createContext("/", exchange -> exchange.close());
+        mockServer.createContext("/", HttpExchange::close);
         assertThatThrownBy(() -> client.execute("identify", new Vector<>())).isInstanceOf(IOException.class);
     }
 

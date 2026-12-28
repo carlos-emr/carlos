@@ -281,7 +281,7 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldKeepNumbersSeparate_whenFilingACmlNoteWithACustomBreakEscape() throws Exception {
+    void shouldKeepNumbersSeparate_whenFilingACmlNoteWithACustomBreakEscape() {
         MessageHandler report = Factory.getHandler("CML", String.join("\r",
                 "MSH|^~!&|SYNTHETIC|LAB|CARLOS|TEST|20260401120000||ORU^R01|NOTE-1|P|2.3",
                 "PID|1|9999999999|9999999999||FAKE^RESULT||19800102|F",

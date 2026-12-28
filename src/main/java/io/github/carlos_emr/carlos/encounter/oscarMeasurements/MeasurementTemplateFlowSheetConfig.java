@@ -547,30 +547,34 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
     }
 
     private void loadDatabaseDefinitions(FlowsheetSnapshot built, List<Flowsheet> allFlowsheets) {
-        if (allFlowsheets != null) {
-            for (Flowsheet fs : allFlowsheets) {
-                if (fs == null || fs.isExternal()) {
-                    continue;
-                }
-                String content = fs.getContent();
-                if (content == null) {
-                    log.warn("Missing XML for stored flowsheet {}", fs.getId());
-                    continue;
-                }
-                MeasurementFlowSheet sheet = parseFlowsheet(
-                        new ByteArrayInputStream(content.getBytes(StandardCharsets.UTF_8)));
-                // A rejected definition must not prevent publication of the other sheets.
-                if (sheet.getName() == null || sheet.getName().isBlank()) {
-                    log.warn("Missing name for stored flowsheet {}", fs.getId());
-                    continue;
-                }
-                if (!sheet.itemRulesLoaded()) {
-                    logRejectedRule("Flowsheet", fs.getId());
-                }
-                sheet.markUploadedDefinition();
-                registerDefinition(built, sheet, fs);
+        if (allFlowsheets == null) {
+            return;
+        }
+        for (Flowsheet fs : allFlowsheets) {
+            if (fs != null && !fs.isExternal()) {
+                loadDatabaseDefinition(built, fs);
             }
         }
+    }
+
+    private void loadDatabaseDefinition(FlowsheetSnapshot built, Flowsheet fs) {
+        String content = fs.getContent();
+        if (content == null) {
+            log.warn("Missing XML for stored flowsheet {}", fs.getId());
+            return;
+        }
+        MeasurementFlowSheet sheet = parseFlowsheet(
+                new ByteArrayInputStream(content.getBytes(StandardCharsets.UTF_8)));
+        // A rejected definition must not prevent publication of the other sheets.
+        if (sheet.getName() == null || sheet.getName().isBlank()) {
+            log.warn("Missing name for stored flowsheet {}", fs.getId());
+            return;
+        }
+        if (!sheet.itemRulesLoaded()) {
+            logRejectedRule("Flowsheet", fs.getId());
+        }
+        sheet.markUploadedDefinition();
+        registerDefinition(built, sheet, fs);
     }
 
     /**
