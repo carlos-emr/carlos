@@ -63,6 +63,7 @@ class ResponseDefaultsFilterUnitTest {
         });
 
         assertThat(response.getHeader("Referrer-Policy")).isEqualTo("same-origin");
+        assertThat(response.getHeader("Cross-Origin-Resource-Policy")).isEqualTo("same-origin");
     }
 
     /**

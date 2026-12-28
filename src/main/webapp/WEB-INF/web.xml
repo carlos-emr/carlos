@@ -169,7 +169,7 @@
         </init-param>
         <init-param>
             <param-name>url-exclude-pattern</param-name>
-            <param-value>/oneId/.*|/fhir/r4/.*</param-value>
+            <param-value>/oneId/.*|/fhir/r4(?:/.*)?|/oauth2/.*|/mobile/v1/.*|/\.well-known/oauth-authorization-server</param-value>
         </init-param>
     </filter>
     <filter-mapping>
@@ -758,10 +758,6 @@
 		<servlet-name>ContentRenderingServlet</servlet-name>
 		<servlet-class>io.github.carlos_emr.carlos.ui.servlet.ContentRenderingServlet</servlet-class>
 	</servlet>
-	<servlet>
-		<servlet-name>eformViewForPdfGenerationServlet</servlet-name>
-		<servlet-class>io.github.carlos_emr.carlos.web.eform.EformViewForPdfGenerationServlet</servlet-class>
-	</servlet>
 
 	<servlet>
 		<servlet-name>EFormViewForPdfGenerationServlet</servlet-name>
@@ -877,10 +873,6 @@
 	<servlet-mapping>
 		<servlet-name>ContentRenderingServlet</servlet-name>
 		<url-pattern>/contentRenderingServlet/*</url-pattern>
-	</servlet-mapping>
-	<servlet-mapping>
-		<servlet-name>eformViewForPdfGenerationServlet</servlet-name>
-		<url-pattern>/eformViewForPdfGenerationServlet</url-pattern>
 	</servlet-mapping>
 	<servlet-mapping>
 		<servlet-name>jsp</servlet-name>

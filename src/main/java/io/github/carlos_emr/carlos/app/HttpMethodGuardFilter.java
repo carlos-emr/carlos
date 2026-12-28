@@ -450,7 +450,6 @@ public class HttpMethodGuardFilter implements Filter {
             "/form/createcustomedpdf",
             "/carlosrx/createcustomedpdf",
             "/eform/createpdf",
-            "/eformViewForPdfGenerationServlet",
             "/EFormViewForPdfGenerationServlet",
             "/EFormSignatureViewForPdfGenerationServlet",
             "/EFormImageViewForPdfGenerationServlet",

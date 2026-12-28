@@ -46,7 +46,14 @@
         <div class="card-body">
             <c:if test="${not empty oneIdChallengeError}">
                 <div class="alert alert-danger" role="alert">
-                    <carlos:encode value="${oneIdChallengeError}" context="html"/>
+                    <c:choose>
+                        <c:when test="${oneIdChallengeError eq 'NEW_PASSWORD_TOO_LONG'}">
+                            <fmt:message key="provider.providerchangepassword.errorPasswordTooLong"/>
+                        </c:when>
+                        <c:otherwise>
+                            <carlos:encode value="${oneIdChallengeError}" context="html"/>
+                        </c:otherwise>
+                    </c:choose>
                 </div>
             </c:if>
             <c:choose>

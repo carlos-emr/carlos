@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.olis.soap;
 
+import com.ctc.wstx.stax.WstxInputFactory;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.integration.SoapHttpsTransport;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisTransportException;
@@ -30,16 +31,22 @@ import io.github.carlos_emr.carlos.integration.olis.crypto.OlisCredentialVaultEx
 import io.github.carlos_emr.carlos.integration.olis.crypto.OlisCredentialVaultService;
 import io.github.carlos_emr.carlos.integration.olis.crypto.OlisDecryptedSoapCredentials;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.xml.BoundedXmlInputFactory;
 import io.github.carlos_emr.carlos.utility.xml.SoapMediaType;
 import jakarta.activation.MimeType;
 import jakarta.activation.MimeTypeParseException;
+import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.Proxy;
 import java.net.Socket;
 import java.net.SocketAddress;
+import java.net.SocketException;
+import java.net.SocketTimeoutException;
 import java.net.URI;
 import java.net.UnknownHostException;
 import java.security.KeyStore;
@@ -52,7 +59,9 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
+import java.util.function.LongSupplier;
 import javax.net.ssl.HandshakeCompletedListener;
 import javax.net.ssl.KeyManager;
 import javax.net.ssl.KeyManagerFactory;
@@ -63,6 +72,9 @@ import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
 import javax.net.ssl.TrustManager;
 import javax.net.ssl.TrustManagerFactory;
+import javax.xml.stream.XMLStreamConstants;
+import javax.xml.stream.XMLStreamException;
+import javax.xml.stream.XMLStreamReader;
 import org.apache.logging.log4j.Logger;
 import org.xml.sax.InputSource;
 
@@ -282,6 +294,46 @@ public final class OlisSoapClient implements OlisSoapTransport {
         }
     }
 
+    @FunctionalInterface
+    interface PinnedAttempt {
+        Socket connect(Socket candidate, InetAddress address, int timeoutMs) throws IOException;
+    }
+
+    /** Both JDK connection paths share one monotonic TCP timeout across all validated addresses. */
+    @SuppressFBWarnings(value = "UNENCRYPTED_SOCKET",
+            justification = "The connected socket is wrapped in TLS before sending any application data")
+    static Socket connectWithFailover(InetAddress[] addresses, int timeoutMs, LongSupplier nanoTime,
+            PinnedAttempt attempt) throws IOException {
+        long deadline = nanoTime.getAsLong() + TimeUnit.MILLISECONDS.toNanos(timeoutMs);
+        IOException lastFailure = null;
+        for (InetAddress address : addresses) {
+            int remainingMs = remainingConnectMillis(deadline, nanoTime.getAsLong());
+            Socket candidate = new Socket(Proxy.NO_PROXY);
+            boolean connected = false;
+            try {
+                Socket result = attempt.connect(candidate, address, remainingMs);
+                connected = true;
+                return result;
+            } catch (IOException failure) {
+                lastFailure = failure;
+            } finally {
+                if (!connected) {
+                    PinnedTlsSocketFactory.closeQuietly(candidate);
+                }
+            }
+        }
+        throw lastFailure != null ? lastFailure : new IOException("No validated IP addresses available");
+    }
+
+    /** All addresses share one connect timeout. Round up because Socket.connect treats zero as unlimited. */
+    static int remainingConnectMillis(long deadlineNanos, long nowNanos) throws SocketTimeoutException {
+        long remaining = deadlineNanos - nowNanos;
+        if (remaining <= 0) {
+            throw new SocketTimeoutException("OLIS connection timed out");
+        }
+        return Math.toIntExact(Math.ceilDiv(remaining, TimeUnit.MILLISECONDS.toNanos(1)));
+    }
+
     /**
      * {@link SSLSocketFactory} wrapper that restricts enabled protocols strictly to TLS 1.2 / TLS 1.3
      * and pins outbound TCP connections to the pre-validated {@link InetAddress} list to prevent
@@ -320,28 +372,30 @@ public final class OlisSoapClient implements OlisSoapTransport {
         @Override
         @SuppressFBWarnings(
                 value = "UNENCRYPTED_SOCKET",
-                justification = "Pre-TLS unconnected socket pinned to validated IP; JDK HTTPS client immediately layers TLS via createSocket(Socket, host, port, autoClose)")
+                justification = "Pre-TLS unconnected socket pinned to validated IPs; JDK HTTPS client immediately layers TLS via createSocket(Socket, host, port, autoClose)")
         public Socket createSocket() throws IOException {
-            if (pinnedAddrs == null || pinnedAddrs.length == 0) {
+            if (!isPinned()) {
                 return delegate.createSocket();
             }
-            return new Socket() {
-                @Override
-                public void connect(SocketAddress endpoint, int timeout) throws IOException {
-                    super.connect(new InetSocketAddress(
-                            pinnedAddrs[0], ((InetSocketAddress) endpoint).getPort()), timeout);
-                }
-            };
+            return new PinnedPlainSocket(pinnedAddrs, connectTimeoutMs);
         }
 
         @Override
         public Socket createSocket(Socket s, String host, int port, boolean autoClose) throws IOException {
-            return harden((SSLSocket) delegate.createSocket(s, host, port, autoClose), host);
+            Socket underlying = s instanceof PinnedPlainSocket ps ? ps.connectedSocket() : s;
+            if (isPinned()) {
+                if (!matchesPinnedHost(host) || !isPinnedAddress(underlying.getInetAddress())) {
+                    closeQuietly(underlying);
+                    throw new IOException("Refusing TLS wrap for unpinned OLIS peer");
+                }
+            }
+            return harden((SSLSocket) delegate.createSocket(underlying, host, port, autoClose), host);
         }
 
         @Override
         public Socket createSocket(String host, int port) throws IOException {
-            if (shouldUsePinned(host)) {
+            if (isPinned()) {
+                requirePinnedHost(host);
                 return connectPinned(host, port, null, 0);
             }
             return harden((SSLSocket) delegate.createSocket(host, port), host);
@@ -349,7 +403,8 @@ public final class OlisSoapClient implements OlisSoapTransport {
 
         @Override
         public Socket createSocket(String host, int port, InetAddress localHost, int localPort) throws IOException {
-            if (shouldUsePinned(host)) {
+            if (isPinned()) {
+                requirePinnedHost(host);
                 return connectPinned(host, port, localHost, localPort);
             }
             return harden((SSLSocket) delegate.createSocket(host, port, localHost, localPort), host);
@@ -357,41 +412,66 @@ public final class OlisSoapClient implements OlisSoapTransport {
 
         @Override
         public Socket createSocket(InetAddress host, int port) throws IOException {
+            if (isPinned() && !isPinnedAddress(host)) {
+                throw new IOException("Refusing unpinned OLIS address");
+            }
             return harden((SSLSocket) delegate.createSocket(host, port), pinnedHost);
         }
 
         @Override
         public Socket createSocket(InetAddress address, int port, InetAddress localAddress, int localPort)
                 throws IOException {
+            if (isPinned() && !isPinnedAddress(address)) {
+                throw new IOException("Refusing unpinned OLIS address");
+            }
             return harden((SSLSocket) delegate.createSocket(address, port, localAddress, localPort), pinnedHost);
         }
 
-        private boolean shouldUsePinned(String host) {
-            return pinnedHost != null && pinnedAddrs != null && pinnedAddrs.length > 0
-                    && pinnedHost.equalsIgnoreCase(host);
+        private boolean isPinned() {
+            return pinnedAddrs != null && pinnedAddrs.length > 0;
         }
 
-        private SSLSocket connectPinned(String host, int port, InetAddress localHost, int localPort)
-                throws IOException {
-            IOException lastFailure = null;
-            for (InetAddress addr : pinnedAddrs) {
-                Socket plain = new Socket();
-                try {
-                    if (localHost != null) {
-                        plain.bind(new InetSocketAddress(localHost, localPort));
-                    }
-                    plain.connect(new InetSocketAddress(addr, port), connectTimeoutMs);
-                    return harden((SSLSocket) delegate.createSocket(plain, host, port, true), host);
-                } catch (IOException ex) {
-                    lastFailure = ex;
-                    try {
-                        plain.close();
-                    } catch (IOException ignored) {
-                        // Ignore close failure on unsuccessful candidate address
-                    }
+        private boolean matchesPinnedHost(String host) {
+            return pinnedHost != null && pinnedHost.equalsIgnoreCase(host);
+        }
+
+        private void requirePinnedHost(String host) throws IOException {
+            if (!matchesPinnedHost(host)) {
+                throw new IOException("Refusing unpinned OLIS host");
+            }
+        }
+
+        private boolean isPinnedAddress(InetAddress candidate) {
+            if (candidate == null || pinnedAddrs == null) {
+                return false;
+            }
+            for (InetAddress pinned : pinnedAddrs) {
+                if (pinned.equals(candidate)) {
+                    return true;
                 }
             }
-            throw lastFailure != null ? lastFailure : new IOException("No validated IP addresses available");
+            return false;
+        }
+
+        private static void closeQuietly(Socket socket) {
+            if (socket != null) {
+                try {
+                    socket.close();
+                } catch (IOException ignored) {
+                    // Best-effort cleanup
+                }
+            }
+        }
+
+        private Socket connectPinned(String host, int port, InetAddress localHost, int localPort)
+                throws IOException {
+            return connectWithFailover(pinnedAddrs, connectTimeoutMs, System::nanoTime, (plain, address, remaining) -> {
+                if (localHost != null) {
+                    plain.bind(new InetSocketAddress(localHost, localPort));
+                }
+                plain.connect(new InetSocketAddress(address, port), remaining);
+                return harden((SSLSocket) delegate.createSocket(plain, host, port, true), host);
+            });
         }
 
         private SSLSocket harden(SSLSocket socket, String host) {
@@ -421,6 +501,176 @@ public final class OlisSoapClient implements OlisSoapTransport {
         }
     }
 
+    /**
+     * Plain {@link Socket} placeholder returned by {@link PinnedTlsSocketFactory#createSocket()} for
+     * {@code HttpsURLConnection} / {@code sun.net.www.http.HttpClient}, connecting strictly to the
+     * pre-validated IP addresses using a fresh {@code Proxy.NO_PROXY} socket per candidate IP.
+     */
+    @SuppressFBWarnings(
+            value = "UNENCRYPTED_SOCKET",
+            justification = "Pre-TLS unconnected socket pinned to validated IPs; JDK HTTPS client immediately layers TLS via createSocket(Socket, host, port, autoClose)")
+    static final class PinnedPlainSocket extends Socket {
+        private final InetAddress[] pinnedAddrs;
+        private final int defaultConnectTimeoutMs;
+        private Socket delegate;
+        private SocketAddress bindpoint;
+        private Integer soTimeout;
+        private Boolean tcpNoDelay;
+        private boolean closed;
+
+        PinnedPlainSocket(InetAddress[] pinnedAddrs, int defaultConnectTimeoutMs) {
+            super(Proxy.NO_PROXY);
+            this.pinnedAddrs = pinnedAddrs.clone();
+            this.defaultConnectTimeoutMs = defaultConnectTimeoutMs;
+        }
+
+        Socket connectedSocket() throws IOException {
+            if (delegate == null || !delegate.isConnected()) {
+                throw new IOException("Pinned OLIS socket is not connected");
+            }
+            return delegate;
+        }
+
+        @Override
+        public void connect(SocketAddress endpoint) throws IOException {
+            connect(endpoint, defaultConnectTimeoutMs);
+        }
+
+        @Override
+        public void connect(SocketAddress endpoint, int timeout) throws IOException {
+            if (closed) {
+                throw new SocketException("Socket is closed");
+            }
+            if (!(endpoint instanceof InetSocketAddress isa)) {
+                throw new IOException("Unsupported OLIS socket endpoint");
+            }
+            int port = isa.getPort();
+            int effectiveTimeout = timeout > 0 ? timeout : defaultConnectTimeoutMs;
+            delegate = connectWithFailover(pinnedAddrs, effectiveTimeout, System::nanoTime, (candidate, address, remaining) -> {
+                if (bindpoint != null) {
+                    candidate.bind(bindpoint);
+                }
+                if (soTimeout != null) {
+                    candidate.setSoTimeout(soTimeout);
+                }
+                if (tcpNoDelay != null) {
+                    candidate.setTcpNoDelay(tcpNoDelay);
+                }
+                candidate.connect(new InetSocketAddress(address, port), remaining);
+                return candidate;
+            });
+        }
+
+        @Override
+        public void bind(SocketAddress bindpoint) throws IOException {
+            this.bindpoint = bindpoint;
+            if (delegate != null) {
+                delegate.bind(bindpoint);
+            }
+        }
+
+        @Override
+        public void setSoTimeout(int timeout) throws SocketException {
+            this.soTimeout = timeout;
+            if (delegate != null) {
+                delegate.setSoTimeout(timeout);
+            }
+        }
+
+        @Override
+        public int getSoTimeout() throws SocketException {
+            return delegate != null ? delegate.getSoTimeout() : (soTimeout != null ? soTimeout : 0);
+        }
+
+        @Override
+        public void setTcpNoDelay(boolean on) throws SocketException {
+            this.tcpNoDelay = on;
+            if (delegate != null) {
+                delegate.setTcpNoDelay(on);
+            }
+        }
+
+        @Override
+        public boolean getTcpNoDelay() throws SocketException {
+            return delegate != null ? delegate.getTcpNoDelay() : Boolean.TRUE.equals(tcpNoDelay);
+        }
+
+        @Override
+        public InputStream getInputStream() throws IOException {
+            return connectedSocket().getInputStream();
+        }
+
+        @Override
+        public OutputStream getOutputStream() throws IOException {
+            return connectedSocket().getOutputStream();
+        }
+
+        @Override
+        public InetAddress getInetAddress() {
+            return delegate != null ? delegate.getInetAddress() : null;
+        }
+
+        @Override
+        public int getPort() {
+            return delegate != null ? delegate.getPort() : 0;
+        }
+
+        @Override
+        public SocketAddress getRemoteSocketAddress() {
+            return delegate != null ? delegate.getRemoteSocketAddress() : null;
+        }
+
+        @Override
+        public InetAddress getLocalAddress() {
+            return delegate != null ? delegate.getLocalAddress() : super.getLocalAddress();
+        }
+
+        @Override
+        public int getLocalPort() {
+            return delegate != null ? delegate.getLocalPort() : -1;
+        }
+
+        @Override
+        public SocketAddress getLocalSocketAddress() {
+            return delegate != null ? delegate.getLocalSocketAddress() : bindpoint;
+        }
+
+        @Override
+        public boolean isConnected() {
+            return delegate != null && delegate.isConnected();
+        }
+
+        @Override
+        public boolean isBound() {
+            return delegate != null ? delegate.isBound() : bindpoint != null;
+        }
+
+        @Override
+        public boolean isClosed() {
+            return closed || (delegate != null && delegate.isClosed());
+        }
+
+        @Override
+        public synchronized void close() throws IOException {
+            closed = true;
+            if (delegate != null) {
+                delegate.close();
+            }
+        }
+
+        @Override
+        public void shutdownInput() throws IOException {
+            connectedSocket().shutdownInput();
+        }
+
+        @Override
+        public void shutdownOutput() throws IOException {
+            connectedSocket().shutdownOutput();
+        }
+    }
+
+    private static final WstxInputFactory XML_GUARD = BoundedXmlInputFactory.create();
+
     private static final class ExchangeRecorder extends SoapHttpsTransport {
         /** After the handshake, a lost answer can mean the override has already reached OLIS. */
         private volatile boolean secured;
@@ -431,8 +681,9 @@ public final class OlisSoapClient implements OlisSoapTransport {
         }
 
         private void readReply(InputStream replay) throws IOException {
-            // OLIS uses a bounded in-memory cache. Parse the original bytes once.
-            if (replay.available() == 0) {
+            // OLIS keeps the entire bounded response in memory for the XML guard and the DOM reader.
+            int size = replay.available();
+            if (size == 0) {
                 throw new OlisTransportException("SOAP_EMPTY_RESPONSE", "EMPTY_RESPONSE",
                         "OLIS SOAP response body was empty");
             }
@@ -442,12 +693,40 @@ public final class OlisSoapClient implements OlisSoapTransport {
                 if (!"text/xml".equals(media.getBaseType())) {
                     throw new MimeTypeParseException();
                 }
+                String charset = media.getParameter("charset");
+                replay.mark(size);
+                guardXmlDepthAndDtd(replay, charset);
+                replay.reset();
                 InputSource source = new InputSource(replay);
-                source.setEncoding(media.getParameter("charset"));
+                source.setEncoding(charset);
                 reply = OlisSoapEnvelopeCodec.readBoundedResponse(source);
             } catch (MimeTypeParseException ex) {
                 throw new OlisTransportException("SOAP_INVALID_ENVELOPE", "INVALID_CONTENT_TYPE",
                         "Expected a SOAP 1.1 response from OLIS");
+            }
+        }
+
+        private static void guardXmlDepthAndDtd(InputStream replay, String charset) throws IOException {
+            InputStream nonClosing = new FilterInputStream(replay) {
+                @Override
+                public void close() {
+                    // The DOM reader still needs the same response bytes.
+                }
+            };
+            try {
+                XMLStreamReader reader = BoundedXmlInputFactory.reader(XML_GUARD, nonClosing, charset);
+                try {
+                    while (reader.hasNext()) {
+                        if (reader.next() == XMLStreamConstants.DTD) {
+                            throw new XMLStreamException("DTD disabled");
+                        }
+                    }
+                } finally {
+                    reader.close();
+                }
+            } catch (XMLStreamException ex) {
+                throw new OlisTransportException("SOAP_XML_PARSE_ERROR", "XML_PARSE_ERROR",
+                        "OLIS SOAP XML response could not be parsed safely", ex);
             }
         }
     }

@@ -349,6 +349,18 @@ class RxPageOutputEncodingJspIntegrationTest {
         assertThat(page.select("[name=clinicPhone]").val()).isEqualTo("555-0102 \"" + SCRIPT);
     }
 
+    @Test
+    void shouldDistinguishAnUnavailableAllergySearchFromNoMatches() throws Exception {
+        Document unavailable = render("ChooseAllergy2.jsp",
+                request -> request.setAttribute("allergySearchUnavailable", Boolean.TRUE));
+        assertThat(unavailable.select("#searchResultsContainer [role=alert]").text()).contains("Try a more specific search term or try again later");
+        assertThat(unavailable.text()).doesNotContain("Search returned no results");
+
+        Document empty = render("ChooseAllergy2.jsp", request -> {});
+        assertThat(empty.select("#searchResultsContainer").text()).contains("Search returned no results");
+        assertThat(empty.select("#searchResultsContainer [role=alert]")).isEmpty();
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"true", "false"})
     void shouldShowDrugRefNamesAsText_inTheAllergySearch(String flat) throws Exception {
@@ -364,9 +376,12 @@ class RxPageOutputEncodingJspIntegrationTest {
             request.setAttribute("allergies", new Allergy[]{found});
             request.setAttribute("allergyResults", Map.of("13", List.of(found)));
             request.setAttribute("flatMap", Map.of("FAKE", found));
+            request.setAttribute("allergyClassesUnavailable", Boolean.TRUE);
         });
 
         assertShownAsText(page, "FAKE allergy " + SCRIPT);
+        assertThat(page.select("#searchResultsContainer [role=alert]").text()).contains("Drug classes");
+        assertThat(page.select("#searchResultsContainer a[data-id=9]").text()).contains("FAKE allergy");
     }
 
     @Test
@@ -393,7 +408,31 @@ class RxPageOutputEncodingJspIntegrationTest {
     }
 
     @Test
-    void shouldShowDrugRefTextsAsText_inTheInteractionList() throws Exception {
+    void shouldWarnWhenTheInteractionCheckFailsWithOneStagedDrug() throws Exception {
+        Document unavailable = renderInteractions(new RxSessionBean.InteractionCheck(List.of(), true));
+        assertThat(unavailable.select("[role=alert]").text())
+                .isEqualTo("Not all drug interactions could be checked. Review the medications.");
+
+        Document empty = renderInteractions(new RxSessionBean.InteractionCheck(List.of(), false));
+        assertThat(empty.select("[role=alert]")).isEmpty();
+        assertThat(empty.body().text()).isEmpty();
+    }
+
+    @Test
+    void shouldShowAtcCodesAndUnknownGrades_whenInteractionDetailsAreMissing() throws Exception {
+        var interaction = mock(RxDrugData.Interaction.class);
+        interaction.affectingatc = "J01MA02";
+        interaction.affectedatc = "R03DA04";
+        interaction.affecteddrug = "  ";
+        Document page = renderInteractions(new RxSessionBean.InteractionCheck(List.of(interaction), true));
+        assertThat(page.select("[role=alert]")).hasSize(1);
+        assertThat(page.body().text()).contains("J01MA02 unknown effect on R03DA04",
+                "SIGNIFICANCE = unknown", "EVIDENCE = unknown");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldShowDrugRefTextsAsText_evenWhenTheInteractionCheckIsIncomplete(boolean incomplete) throws Exception {
         RxDrugData.Interaction interaction = mock(RxDrugData.Interaction.class);
         interaction.affectingdrug = "FAKE one " + SCRIPT;
         interaction.affecteddrug = "FAKE two " + SCRIPT;
@@ -401,14 +440,21 @@ class RxPageOutputEncodingJspIntegrationTest {
         interaction.effect = "A";
         interaction.significance = "3";
         interaction.evidence = "G";
+
+        Document page = renderInteractions(new RxSessionBean.InteractionCheck(List.of(interaction), incomplete));
+        assertThat(page.select("[role=alert]")).hasSize(incomplete ? 1 : 0);
+        assertShownAsText(page,
+                "FAKE one " + SCRIPT + " augments FAKE two " + SCRIPT, "FAKE comment " + SCRIPT);
+    }
+
+    private static Document renderInteractions(RxSessionBean.InteractionCheck check) throws Exception {
         RxSessionBean bean = new RxSessionBean() {
             @Override
-            public RxDrugData.Interaction[] getInteractions() {
-                return new RxDrugData.Interaction[]{interaction};
+            public InteractionCheck checkInteractions() {
+                return check;
             }
         };
-
-        assertShownAsText(render("InteractionDisplay.jsp", bean, request -> { }),
-                "FAKE one " + SCRIPT + " augments FAKE two " + SCRIPT, "FAKE comment " + SCRIPT);
+        bean.getStashList().add(new RxPrescriptionData.Prescription(0, PROVIDER, PATIENT));
+        return render("InteractionDisplay.jsp", bean, request -> { });
     }
 }

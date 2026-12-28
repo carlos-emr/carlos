@@ -28,7 +28,9 @@ import org.mockito.Mockito;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.transaction.CannotCreateTransactionException;
+import org.springframework.web.util.WebUtils;
 
 import java.sql.SQLException;
 import java.time.Instant;
@@ -69,6 +71,17 @@ class MobileProtocolUnitTest extends CarlosUnitTestBase {
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         assertThat(request.getSession(false)).isNull();
         return response;
+    }
+
+    @Test
+    void shouldReportUnknownOAuthRoute_withoutStartingAuthorization() {
+        var endpoint = new MobileOAuthEndpoint(registration, null);
+        var config = new MobileSettings.Config("https://clinic.example", "https://app.example/return", true);
+        var error = assertThrows(MobileError.class, () ->
+                endpoint.handle(request, new MockHttpServletResponse(), "/oauth2/unknown", config));
+        assertThat(error.status).isEqualTo(404);
+        assertThat(error.code).isEqualTo("not_found");
+        Mockito.verifyNoInteractions(registration);
     }
 
     @Test
@@ -331,7 +344,8 @@ class MobileProtocolUnitTest extends CarlosUnitTestBase {
         request.setParameter("redirect_uri", "https://app.example/return");
         request.setParameter("response_mode", "query");
         request.setParameter("state", "example schedule");
-        when(registration.start(any(), any(), any())).thenReturn(MobileProof.random());
+        when(registration.startForBrowser(any(), any(), any()))
+                .thenReturn(new MobileGrantsService.Started(MobileProof.random(), Instant.now().getEpochSecond() + 300, Set.of()));
 
         var settings = new MobileSettings(properties);
         settings.initialized();
@@ -355,6 +369,9 @@ class MobileProtocolUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @CsvSource({
+            "client_id, other-client, invalid_request",
+            "redirect_uri, https://app.example/other, invalid_request",
+            "response_type, unsupported, unsupported_response_type",
             "response_mode, fragment, invalid_request",
             "code_challenge_method, plain, invalid_request",
             "code_challenge, short, invalid_request",
@@ -381,6 +398,71 @@ class MobileProtocolUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldSerializeGrantCreationWithStaging_whenTwoTabsShareTheLastSlot() {
+        Object mutex = new Object();
+        var session = new MockHttpSession();
+        session.setAttribute(WebUtils.SESSION_MUTEX_ATTRIBUTE, mutex);
+        long expiry = Instant.now().getEpochSecond() + 300;
+        var existing = "BCDEFGH".chars().mapToObj(c ->
+                new MobileBrowser.Attempt(String.valueOf((char) c).repeat(43), expiry)).toList();
+        MobileBrowser.restore(session, existing);
+        String eighth = "A".repeat(43);
+        String ninth = "I".repeat(43);
+        var config = new MobileSettings.Config("https://clinic.example", "https://app.example/return", true);
+        var endpoint = new MobileOAuthEndpoint(registration, null);
+        when(registration.startForBrowser(any(), any(), any())).thenAnswer(call -> {
+            // Verify the critical section directly, without relying on thread scheduling.
+            assertThat(Thread.holdsLock(mutex)).isTrue();
+            return new MobileGrantsService.Started(eighth, expiry, Set.of());
+        }).thenAnswer(call -> {
+            assertThat(Thread.holdsLock(mutex)).isTrue();
+            assertThat(MobileBrowser.pending(session)).extracting(MobileBrowser.Attempt::id).contains(eighth);
+            // The tie-breaker for eight starts in one second can evict the latest tab.
+            return new MobileGrantsService.Started(ninth, expiry - 45, Set.of(eighth));
+        });
+        for (String id : List.of(eighth, ninth)) {
+            var tab = new MockHttpServletRequest("GET", MobileOAuthEndpoint.AUTHORIZE_PATH);
+            tab.setSession(session);
+            tab.setParameter("client_id", config.clientId());
+            tab.setParameter("redirect_uri", config.redirect());
+            tab.setParameter("state", MobileProof.random());
+            var response = new MockHttpServletResponse();
+            endpoint.handle(tab, response, MobileOAuthEndpoint.AUTHORIZE_PATH, config);
+            assertThat(response.getHeader("Location")).isEqualTo("/?mobileRequest=" + id);
+        }
+        assertThat(MobileBrowser.pending(session)).hasSize(8).containsAll(existing)
+                .contains(new MobileBrowser.Attempt(ninth, expiry - 45))
+                .extracting(MobileBrowser.Attempt::id).doesNotContain(eighth);
+    }
+
+    @Test
+    void shouldRetryWithoutAttachingToTheReplacement_whenTheSessionExpiresDuringStart() throws Exception {
+        configureClinic();
+        properties.setProperty("mobile.issuance", "true");
+        var settings = new MobileSettings(properties);
+        settings.initialized();
+        request.setMethod("GET");
+        request.setSecure(true);
+        request.setServletPath(MobileOAuthEndpoint.AUTHORIZE_PATH);
+        request.setParameter("client_id", MobileSettings.CLIENT);
+        request.setParameter("redirect_uri", "https://app.example/return");
+        request.setParameter("state", MobileProof.random());
+        var original = request.getSession(true);
+        var replacement = new MockHttpSession();
+        when(registration.startForBrowser(any(), any(), any())).thenAnswer(call -> {
+            original.invalidate();
+            request.setSession(replacement);
+            return new MobileGrantsService.Started(MobileProof.random(), Instant.now().getEpochSecond() + 300, Set.of());
+        });
+        var response = new MockHttpServletResponse();
+        new MobileProtocol(settings, registration).doFilter(request, response, (a, b) -> fail());
+        assertThat(response.getStatus()).isEqualTo(503);
+        assertThat(response.getHeader("Retry-After")).isEqualTo("1");
+        assertThat(response.getHeader("Location")).isNull();
+        assertThat(MobileBrowser.pending(replacement)).isEmpty();
+    }
+
+    @Test
     void shouldIgnoreUnrecognizedAndEmptyParameters_whenAuthorizeStarts() throws Exception {
         configureClinic();
         properties.setProperty("mobile.issuance", "true");
@@ -392,7 +474,8 @@ class MobileProtocolUnitTest extends CarlosUnitTestBase {
         request.setParameter("nonce", "added-by-a-library");
         request.setParameter("utm_source", "x".repeat(2000), "sent-twice");
         request.setParameter("response_mode", "");
-        when(registration.start(any(), any(), any())).thenReturn(MobileProof.random());
+        when(registration.startForBrowser(any(), any(), any()))
+                .thenReturn(new MobileGrantsService.Started(MobileProof.random(), Instant.now().getEpochSecond() + 300, Set.of()));
         var settings = new MobileSettings(properties);
         settings.initialized();
         request.setMethod("GET");
@@ -406,7 +489,7 @@ class MobileProtocolUnitTest extends CarlosUnitTestBase {
         assertThat(response.getHeader("Location")).startsWith("/?mobileRequest=");
         @SuppressWarnings("unchecked")
         org.mockito.ArgumentCaptor<Map<String, String>> passed = org.mockito.ArgumentCaptor.forClass(Map.class);
-        verify(registration).start(any(), passed.capture(), any());
+        verify(registration).startForBrowser(any(), passed.capture(), any());
         assertThat(passed.getValue()).containsOnlyKeys("client_id", "redirect_uri", "state");
     }
 
@@ -445,7 +528,7 @@ class MobileProtocolUnitTest extends CarlosUnitTestBase {
         var ambiguous = invoke("/oauth2/authorize");
         assertThat(ambiguous.getStatus()).isEqualTo(400);
         assertThat(ambiguous.getHeader("Location")).isNull();
-        verify(registration, never()).start(any(), any(), any());
+        verify(registration, never()).startForBrowser(any(), any(), any());
     }
 
     @ParameterizedTest
@@ -583,7 +666,7 @@ class MobileProtocolUnitTest extends CarlosUnitTestBase {
         request.setParameter("client_id", MobileSettings.CLIENT);
         request.setParameter("redirect_uri", "https://app.example/return");
         request.setParameter("state", "original state");
-        when(registration.start(any(), any(), any()))
+        when(registration.startForBrowser(any(), any(), any()))
                 .thenThrow(new MobileError(503, "temporarily_unavailable"))
                 .thenThrow(new MobileError(503, "registration_mismatch"))
                 .thenThrow(new MobileError(400, "invalid_client"));
@@ -607,5 +690,68 @@ class MobileProtocolUnitTest extends CarlosUnitTestBase {
         assertThat(MobileProtocol.databaseErrorCode(new DataAccessResourceFailureException(
                 "synthetic", cause))).isEqualTo(1040);
         assertThat(MobileProtocol.databaseErrorCode(new IllegalStateException())).isNull();
+    }
+
+    @Test
+    void shouldReturn400InvalidRequest_whenContainerThrowsMalformedRequestParameters() throws Exception {
+        configureClinic();
+        properties.setProperty("mobile.issuance", "true");
+        var settings = new MobileSettings(properties);
+        settings.initialized();
+        MockHttpServletRequest badRequest = new MockHttpServletRequest("GET", "/oauth2/authorize") {
+            @Override
+            public Map<String, String[]> getParameterMap() {
+                throw new org.apache.tomcat.util.http.InvalidParameterException("malformed");
+            }
+        };
+        badRequest.setSecure(true);
+        badRequest.setServletPath("/oauth2/authorize");
+        var response = new MockHttpServletResponse();
+
+        new MobileProtocol(settings, registration).doFilter(badRequest, response, (a, b) -> fail());
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getContentAsString()).contains("invalid_request");
+    }
+
+    @Test
+    void shouldRevokeFamilyOnRacedRefreshReplayAndIgnoreCrossKeyMatches_whenRefreshing() {
+        var config = new MobileSettings.Config(MobileSettings.CLIENT, "https://clinic.example",
+                "https://app.example/return", true);
+        var dao = mock(MobileDao.class);
+        var admin = mock(MobileAdministrationService.class);
+        when(dao.client(config.clientId())).thenReturn(new MobileDao.Client(config.clientId(), config.issuer(),
+                config.redirect(), config.audience(), String.join(" ", MobileSettings.SCOPES),
+                true, 1L, MobileDao.STATE_ACTIVE, config.configDigest()));
+        String ownerKey = MobileProof.random();
+        String otherKey = MobileProof.random();
+        long future = Instant.now().getEpochSecond() + 3600;
+        var ownerDevice = new MobileDao.Device(ownerKey, 17, "720001", 3, future, false);
+        var otherDevice = new MobileDao.Device(otherKey, 18, "720002", 3, future, false);
+        String refreshToken = MobileProof.random();
+        String refreshHash = MobileProof.digest(refreshToken);
+        var racedFlow = new MobileDao.Flow("flow-raced", "fam-raced", ownerDevice, null, null,
+                java.util.Set.of("profile.read"), future - 60, future, future, future,
+                true, true, null, null, null, refreshHash);
+        var wrongKeyFlow = new MobileDao.Flow("flow-other", "fam-other", otherDevice, null, null,
+                java.util.Set.of("profile.read"), future - 60, future, future, future,
+                true, true, null, null, null, refreshHash);
+
+        // 1. peekReplayedRefresh returns a different key (defense-in-depth ignored), then raced findReplayedRefresh matches ownerKey
+        when(dao.peekReplayedRefresh(config.clientId(), refreshHash, ownerKey)).thenReturn(wrongKeyFlow);
+        when(dao.lockDevice(config.clientId(), ownerKey)).thenReturn(ownerDevice);
+        when(dao.lockRefresh(config.clientId(), refreshHash, ownerKey)).thenReturn(null);
+        when(dao.findReplayedRefresh(config.clientId(), refreshHash, ownerKey)).thenReturn(racedFlow);
+
+        var service = new MobileGrantsService(dao, mock(MobileIdentity.class), admin, new MobileMetrics());
+        var proof = new MobileProof(ownerKey, MobileProof.random());
+        var params = Map.of("client_id", config.clientId(), "refresh_token", refreshToken);
+
+        assertThat(assertThrows(MobileError.class, () -> service.refresh(config, params, proof, "127.0.0.1")).code)
+                .isEqualTo("invalid_grant");
+        verify(admin, never()).revokeRefreshFamily(eq("fam-other"), any(), any(),
+                org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt());
+        verify(dao).revokeFamily("fam-raced");
+        verify(admin).queue("720001", "refresh_replay", "flow-raced", 3, 17);
     }
 }

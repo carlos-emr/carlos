@@ -21,7 +21,9 @@
  */
 package io.github.carlos_emr.carlos.webserv;
 
+import com.google.common.base.Ascii;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.app.ContainerRequestPath;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -35,7 +37,10 @@ import java.util.function.LongSupplier;
 /** Reject unsupported transport encodings and bound both fixed and chunked bodies before XML parsing. */
 public final class SoapRequestGuardInInterceptor {
     public static final long MAX_INBOUND_BODY_BYTES = 64L * 1024L * 1024L;
+    static final long LOGIN_MAX_INBOUND_BODY_BYTES = 16L * 1024L;
+    static final long DEFAULT_MAX_INBOUND_BODY_BYTES = 256L * 1024L;
     static final Duration LAB_RECEIVE_TIMEOUT = Duration.ofMinutes(5);
+    static final Duration DEFAULT_RECEIVE_TIMEOUT = Duration.ofSeconds(30);
     private final long maxInboundBodyBytes;
     private final LongSupplier nanoTime;
 
@@ -47,6 +52,22 @@ public final class SoapRequestGuardInInterceptor {
         if (limit <= 0) throw new IllegalArgumentException("maxInboundBodyBytes must be positive");
         maxInboundBodyBytes = limit;
         this.nanoTime = nanoTime;
+    }
+
+    static long bodyLimitForService(String serviceName) {
+        if (serviceName != null && Ascii.equalsIgnoreCase("LabUploadService", serviceName)) {
+            return MAX_INBOUND_BODY_BYTES;
+        }
+        if (serviceName != null && Ascii.equalsIgnoreCase("LoginService", serviceName)) {
+            return LOGIN_MAX_INBOUND_BODY_BYTES;
+        }
+        return DEFAULT_MAX_INBOUND_BODY_BYTES;
+    }
+
+    static Duration receiveTimeoutForService(String serviceName) {
+        return serviceName != null && Ascii.equalsIgnoreCase("LabUploadService", serviceName)
+                ? LAB_RECEIVE_TIMEOUT
+                : DEFAULT_RECEIVE_TIMEOUT;
     }
 
     @SuppressFBWarnings(value = "SERVLET_CONTENT_TYPE",
@@ -61,6 +82,8 @@ public final class SoapRequestGuardInInterceptor {
         if (headers.getOrDefault("Content-Encoding", List.of()).stream().anyMatch(SoapRequestGuardInInterceptor::isNonIdentityEncoding)) {
             throw reject(context, HttpServletResponse.SC_UNSUPPORTED_MEDIA_TYPE, "Compressed SOAP requests are not supported");
         }
+        String serviceName = SoapEndpointSwitchInInterceptor.extractServiceNameFromPath(ContainerRequestPath.of(request));
+        long effectiveLimit = Math.min(maxInboundBodyBytes, bodyLimitForService(serviceName));
         long declared = request.getContentLengthLong();
         for (String length : headers.getOrDefault("Content-Length", List.of())) {
             try {
@@ -69,13 +92,14 @@ public final class SoapRequestGuardInInterceptor {
                 // The container handles malformed transport headers. The stream cap applies independently.
             }
         }
-        if (declared > maxInboundBodyBytes) throw tooLarge(context);
-        return new BoundedSoapInputStream(request.getInputStream(), context);
+        if (declared > effectiveLimit) throw tooLarge(context);
+        return new BoundedSoapInputStream(request.getInputStream(), context, effectiveLimit,
+                receiveTimeoutForService(serviceName).toNanos());
     }
 
     private static boolean isMultipartMediaType(String contentType) {
         if (contentType == null) return false;
-        String lower = com.google.common.base.Ascii.toLowerCase(contentType);
+        String lower = Ascii.toLowerCase(contentType);
         return lower.trim().startsWith("multipart/") || lower.contains("multipart/related");
     }
 
@@ -85,7 +109,7 @@ public final class SoapRequestGuardInInterceptor {
         }
         for (String token : headerValue.split(",")) {
             String trimmed = token.trim();
-            if (!trimmed.isEmpty() && !com.google.common.base.Ascii.equalsIgnoreCase(trimmed, "identity")) {
+            if (!trimmed.isEmpty() && !Ascii.equalsIgnoreCase(trimmed, "identity")) {
                 return true;
             }
         }
@@ -103,22 +127,24 @@ public final class SoapRequestGuardInInterceptor {
 
     private final class BoundedSoapInputStream extends FilterInputStream {
         private final SoapRequestContext context;
-        private final boolean lab;
+        private final long bodyLimitBytes;
+        private final long receiveTimeoutNanos;
         private final long started;
         private long bytesRead;
 
-        private BoundedSoapInputStream(InputStream in, SoapRequestContext context) {
+        private BoundedSoapInputStream(InputStream in, SoapRequestContext context,
+                                       long bodyLimitBytes, long receiveTimeoutNanos) {
             super(in);
             this.context = context;
-            String path = context.request().getServletPath();
-            lab = "/ws/LabUploadService".equals(path) || "/ws/LabUploadService/".equals(path);
+            this.bodyLimitBytes = bodyLimitBytes;
+            this.receiveTimeoutNanos = receiveTimeoutNanos;
             started = nanoTime.getAsLong();
         }
 
-        // The connector controls blocking socket reads. Check the lab receive budget
-        // between reads, before conversion and the potentially long batch operation.
+        // The connector controls blocking socket reads. Check the receive budget between reads,
+        // before XML conversion and operation dispatch.
         private void checkTime() {
-            if (lab && nanoTime.getAsLong() - started >= LAB_RECEIVE_TIMEOUT.toNanos()) {
+            if (nanoTime.getAsLong() - started >= receiveTimeoutNanos) {
                 throw reject(context, HttpServletResponse.SC_REQUEST_TIMEOUT, "SOAP request body receive timeout");
             }
         }
@@ -154,8 +180,8 @@ public final class SoapRequestGuardInInterceptor {
             if (len == 0) {
                 return 0;
             }
-            long remaining = maxInboundBodyBytes - bytesRead;
-            // Include the final byte or EOF probe at the limit in the lab receive budget.
+            long remaining = bodyLimitBytes - bytesRead;
+            // Include the final byte or EOF probe at the limit in the receive budget.
             long limit = remaining == Long.MAX_VALUE ? Long.MAX_VALUE : remaining + 1L;
             int toRead = (int) Math.min(len, limit);
             checkTime();
@@ -172,7 +198,7 @@ public final class SoapRequestGuardInInterceptor {
             if (n <= 0) {
                 return 0;
             }
-            long remaining = maxInboundBodyBytes - bytesRead;
+            long remaining = bodyLimitBytes - bytesRead;
             long limit = remaining == Long.MAX_VALUE ? Long.MAX_VALUE : remaining + 1L;
             long toSkip = Math.min(n, limit);
             checkTime();
@@ -186,7 +212,7 @@ public final class SoapRequestGuardInInterceptor {
 
         private void recordBytes(long count) {
             bytesRead += count;
-            if (bytesRead > maxInboundBodyBytes) {
+            if (bytesRead > bodyLimitBytes) {
                 throw tooLarge(context);
             }
         }
