@@ -33,6 +33,7 @@ package io.github.carlos_emr.carlos.prescript.pageUtil;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 
 import java.io.IOException;
+import java.util.Objects;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -117,7 +118,7 @@ public final class RxAddFavorite2Action extends ActionSupport {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                 return NONE;
             }
-            if (!copyReviewedCard(bean.getStashItem(stashIndex), providerNo, favoriteName)) return NONE;
+            if (!copyReviewedCard(bean.getStashItem(stashIndex), bean.getDemographicNo(), providerNo, favoriteName)) return NONE;
         }
 
         return "success";
@@ -176,7 +177,7 @@ public final class RxAddFavorite2Action extends ActionSupport {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                 return NONE;
             }
-            if (!copyReviewedCard(bean.getStashItem(stashIndex), providerNo, favoriteName)) return NONE;
+            if (!copyReviewedCard(bean.getStashItem(stashIndex), bean.getDemographicNo(), providerNo, favoriteName)) return NONE;
         }
        
         /*
@@ -213,13 +214,18 @@ public final class RxAddFavorite2Action extends ActionSupport {
         }
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         RxRequestedPatientAccess.requirePatient(securityInfoManager, loggedInInfo, drug.getDemographicId(), "_rx", "w");
+        if (!canUseSource(drug)) return false;
+        return saveFavorite(() -> RxPrescriptionData.addToFavorites(loggedInInfo.getLoggedInProviderNo(), favoriteName, drug));
+    }
+
+    private boolean canUseSource(Drug drug) throws IOException {
         if (Boolean.TRUE.equals(drug.isCustomNote())) return refuseNote();
         if (MedicationTimeline.isVoidedOrSuperseded(drug)) {
             response.setHeader("X-Carlos-Rx-Review", "voided-order");
             response.sendError(HttpServletResponse.SC_CONFLICT);
             return false;
         }
-        return saveFavorite(() -> RxPrescriptionData.addToFavorites(loggedInInfo.getLoggedInProviderNo(), favoriteName, drug));
+        return true;
     }
 
     /** A favourite has no note type. Reusing it would silently create a medication. */
@@ -249,18 +255,32 @@ public final class RxAddFavorite2Action extends ActionSupport {
     }
 
 
+    private boolean refuseStaleCard() throws IOException {
+        response.setHeader("X-Carlos-Rx-Review", "stale");
+        response.sendError(HttpServletResponse.SC_CONFLICT);
+        return false;
+    }
+
     /** Called while the patient's stash is locked so checking and copying see one revision. */
-    private boolean copyReviewedCard(RxPrescriptionData.Prescription card, String provider, String name) throws IOException {
+    private boolean copyReviewedCard(RxPrescriptionData.Prescription card, int patient, String provider, String name)
+            throws IOException {
         String[] revisions = request.getParameterValues("draftRevision");
         String[] acknowledgements = request.getParameterValues("calculationAck");
         if (card.getPendingSubmission() != null || revisions == null || revisions.length != 1
                 || card.getDraftRevision() == null || !card.getDraftRevision().equals(revisions[0]) || acknowledgements == null || acknowledgements.length != 1
                 || !Integer.toString(card.getCalculationSequence()).equals(acknowledgements[0])) {
-            response.setHeader("X-Carlos-Rx-Review", "stale");
-            response.sendError(HttpServletResponse.SC_CONFLICT);
-            return false;
+            return refuseStaleCard();
         }
         if (card.isCustomNote()) return refuseNote();
+        // A renewal keeps the draft revision when a different window corrects its source.
+        // A favourite drops that identity, so check the original before copying any fields.
+        int sourceId = card.sourceDrugId();
+        if (sourceId > 0) {
+            Drug source = SpringUtils.getBean(DrugDao.class).find(sourceId);
+            if (source == null || !Objects.equals(source.getDemographicId(), patient)) return refuseStaleCard();
+            if (!canUseSource(source)) return false;
+            if (!Objects.equals(source.getRowVersion(), card.getSourceRowVersion())) return refuseStaleCard();
+        }
         if (!org.springframework.util.CollectionUtils.isEmpty(card.getPolicyViolations())) {
             response.setHeader("X-Carlos-Rx-Review", "policy");
             response.sendError(HttpServletResponse.SC_CONFLICT);

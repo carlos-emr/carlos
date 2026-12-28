@@ -810,6 +810,46 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             request.setParameter("calculationAck", "0");
         }
 
+        @ParameterizedTest
+        @ValueSource(strings = {"unchanged", "missing", "other patient", "voided", "corrected", "note"})
+        void shouldRecheckRenewalSource_beforeSavingAStagedFavourite(String change) throws Exception {
+            namePatient();
+            request.setParameter("parameterValue", "addFav2");
+            request.setParameter("randomId", "111111");
+            request.setParameter("favoriteName", "My inhaler");
+            request.setParameter("favoriteNoSubstitutions", "true");
+            when(stagedCard.sourceDrugId()).thenReturn(77);
+            when(stagedCard.getSourceRowVersion()).thenReturn(3L);
+            var copy = mock(RxPrescriptionData.Prescription.class);
+            when(stagedCard.copyForCalculation()).thenReturn(copy);
+            when(copy.AddToFavorites(PROVIDER_NO, "My inhaler")).thenReturn(true);
+            var drug = new Drug();
+            drug.setId(77);
+            drug.setDemographicId("other patient".equals(change) ? DEMOGRAPHIC_NO + 1 : DEMOGRAPHIC_NO);
+            drug.setRowVersion("unchanged".equals(change) ? 3L : 4L);
+            if ("voided".equals(change)) {
+                drug.setArchived(true);
+                drug.setArchivedReason(Drug.PRESCRIBING_ERROR);
+            }
+            if ("note".equals(change)) drug.setCustomNote(true);
+            when(mockDrugDao.find(77)).thenReturn("missing".equals(change) ? null : drug);
+
+            new RxAddFavorite2Action().execute();
+
+            if ("unchanged".equals(change)) {
+                assertThat(response.getStatus()).isEqualTo(200);
+                verify(copy).AddToFavorites(PROVIDER_NO, "My inhaler");
+            } else {
+                assertThat(response.getStatus()).isEqualTo(409);
+                if (!"note".equals(change)) {
+                    assertThat(response.getHeader("X-Carlos-Rx-Review"))
+                            .isEqualTo("voided".equals(change) ? "voided-order" : "stale");
+                }
+                verify(stagedCard, never()).copyForCalculation();
+                verify(copy, never()).AddToFavorites(anyString(), anyString());
+            }
+        }
+
         @org.junit.jupiter.params.ParameterizedTest
         @org.junit.jupiter.params.provider.CsvSource({"true,50", "false,50", "true,51", "false,51"})
         void shouldEnforceTheFavouriteNameCapacity_whenEitherCardEndpointSavesUnicode(boolean ajax, int length) throws Exception {
