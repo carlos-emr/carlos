@@ -10,7 +10,10 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -100,6 +103,12 @@ class SmartSigningKeyConcurrentChangeIntegrationTest {
         administrator.setLoggedInProvider(new Provider("999998"));
         assertThat(service.hasSigningKey()).isFalse();
 
+        // Generate the real RSA fixture before either transaction holds the config row.
+        // Under load key generation alone can exceed H2's five-second lock timeout.
+        SmartSigningKey initial = envelopes.generateSigningKey(
+                SmartKeyEnvelopeService.DEFAULT_SIGNING_ALGORITHM, "999998", Instant.now());
+        doReturn(initial).when(envelopes).generateSigningKey(isNull(), eq("999998"), any(Instant.class));
+
         CyclicBarrier permissionsRead = new CyclicBarrier(2);
         doAnswer(invocation -> {
             clients.findByClientId("permission-read");
@@ -117,7 +126,9 @@ class SmartSigningKeyConcurrentChangeIntegrationTest {
             }
         }
         assertThat(service.platformConfig(administrator).isSmartEnabled()).isTrue();
-        assertThat(service.listActiveSigningKeys(administrator)).hasSize(1);
+        verify(envelopes).generateSigningKey(isNull(), eq("999998"), any(Instant.class));
+        assertThat(service.listActiveSigningKeys(administrator)).extracting(SmartSigningKey::getKid)
+                .containsExactly(initial.getKid());
     }
 
     @RepeatedTest(20)
@@ -192,7 +203,7 @@ class SmartSigningKeyConcurrentChangeIntegrationTest {
         }
 
         @Bean SmartKeyEnvelopeService envelopes() {
-            return new SmartKeyEnvelopeService(new SecretKeySpec(new byte[32], "AES"));
+            return spy(new SmartKeyEnvelopeService(new SecretKeySpec(new byte[32], "AES")));
         }
 
         @Bean SecurityInfoManager security(SmartClientDao clientDao) {

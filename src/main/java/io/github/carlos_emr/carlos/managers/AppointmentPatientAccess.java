@@ -3,6 +3,7 @@ package io.github.carlos_emr.carlos.managers;
 
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.rest.util.PatientApiAccess;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -19,7 +20,7 @@ public final class AppointmentPatientAccess {
     public static <T> List<T> readable(LoggedInInfo actor, SecurityInfoManager policy,
             List<T> rows, ToIntFunction<T> patientId) {
         if (actor == null || !policy.hasPrivilegeReadOnly(actor, "_appointment", "r", null)) {
-            throw new jakarta.ws.rs.ForbiddenException("Appointment access denied");
+            throw new RestForbiddenException("Appointment access denied");
         }
         if (rows == null) throw new IllegalStateException("Appointment query returned no result");
         var permitted = new ArrayList<T>();

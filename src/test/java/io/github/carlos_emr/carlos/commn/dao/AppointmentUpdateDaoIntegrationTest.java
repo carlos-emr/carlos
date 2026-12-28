@@ -29,6 +29,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import org.h2.util.DateTimeUtils;
 import org.hibernate.SessionFactory;
 import org.hibernate.cfg.Configuration;
 import org.junit.jupiter.api.AfterAll;
@@ -79,11 +80,14 @@ class AppointmentUpdateDaoIntegrationTest {
     static void setTorontoTimeZone() {
         previousTimeZone = TimeZone.getDefault();
         TimeZone.setDefault(TimeZone.getTimeZone(TORONTO));
+        // H2 caches the JVM zone across databases in the same test fork.
+        DateTimeUtils.resetCalendar();
     }
 
     @AfterAll
     static void restoreTimeZone() {
         TimeZone.setDefault(previousTimeZone);
+        DateTimeUtils.resetCalendar();
     }
 
     @BeforeEach
@@ -205,7 +209,7 @@ class AppointmentUpdateDaoIntegrationTest {
     void shouldRefuseStoredPatient_beforeArchivalOrMutation() {
         tx(em -> { em.find(Appointment.class,id).setDemographicNo(42); return null; });
         assertThatThrownBy(() -> save(clientA,null,row -> row.setReason("FAKE-denied")))
-                .isInstanceOf(jakarta.ws.rs.ForbiddenException.class);
+                .isInstanceOf(io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException.class);
         assertState("FAKE-original",0);
         assertThat(read().getDemographicNo()).isEqualTo(42);
     }
@@ -217,7 +221,7 @@ class AppointmentUpdateDaoIntegrationTest {
         when(security.isAllowedAccessToPatientRecord(clientA,42)).thenReturn(true);
         assertThatThrownBy(() -> save(clientA,null,row -> {
             row.setReason("FAKE-denied"); row.setDemographicNo(43);
-        })).isInstanceOf(jakarta.ws.rs.ForbiddenException.class);
+        })).isInstanceOf(io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException.class);
         assertState("FAKE-original",0);
         assertThat(read().getDemographicNo()).isEqualTo(42);
     }

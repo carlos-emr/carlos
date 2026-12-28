@@ -32,13 +32,6 @@ package io.github.carlos_emr.carlos.webserv.rest;
 import java.util.ArrayList;
 import java.util.List;
 
-import jakarta.ws.rs.Consumes;
-import jakarta.ws.rs.GET;
-import jakarta.ws.rs.Path;
-import jakarta.ws.rs.Produces;
-import jakarta.ws.rs.core.Response;
-import jakarta.ws.rs.core.MediaType;
-
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.commn.exception.AccessDeniedException;
@@ -48,9 +41,13 @@ import io.github.carlos_emr.carlos.webserv.rest.conversion.ProgramConverter;
 import io.github.carlos_emr.carlos.webserv.rest.to.AbstractSearchResponse;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.ProgramTo1;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
 
-@Path("/program")
-@Consumes(MediaType.APPLICATION_JSON)
+@RequestMapping(value = "/program", consumes = MediaType.APPLICATION_JSON_VALUE)
 public class ProgramService extends AbstractServiceImpl {
 
     /** Security object guarding program-management data, matching the PMmodule actions. */
@@ -68,19 +65,15 @@ public class ProgramService extends AbstractServiceImpl {
 
 
     /** Returns an explicit removal status for integrations using the retired CAISI roster. */
-    @GET
-    @Path("/patientList")
-    @Produces(MediaType.APPLICATION_JSON)
-    public Response retiredPatientList() {
+    @GetMapping(value = "/patientList", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<Void> retiredPatientList() {
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), SECURITY_OBJECT, "r", null)) {
             throw new AccessDeniedException(SECURITY_OBJECT, "r");
         }
-        return Response.status(Response.Status.GONE).build();
+        return ResponseEntity.status(HttpStatus.GONE).build();
     }
 
-    @GET
-    @Path("/programList")
-    @Produces("application/json")
+    @GetMapping(value = "/programList", produces = MediaType.APPLICATION_JSON_VALUE)
     public AbstractSearchResponse<ProgramTo1> getProgramList() throws Exception {
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), SECURITY_OBJECT, "r", null)) {
             throw new AccessDeniedException(SECURITY_OBJECT, "r");

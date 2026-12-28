@@ -179,6 +179,7 @@ fi
 
 CATALINA_OPTS="-Xms${CARLOS_JAVA_XMS} -Xmx${CARLOS_JAVA_XMX}"
 CATALINA_OPTS="${CATALINA_OPTS} -XX:+UseG1GC"
+CATALINA_OPTS="${CATALINA_OPTS} -XX:+UseCompactObjectHeaders"
 CATALINA_OPTS="${CATALINA_OPTS} -XX:+ExitOnOutOfMemoryError"
 CATALINA_OPTS="${CATALINA_OPTS} -XX:+HeapDumpOnOutOfMemoryError"
 CATALINA_OPTS="${CATALINA_OPTS} -XX:HeapDumpPath=/var/lib/carlos-emr/heapdumps"

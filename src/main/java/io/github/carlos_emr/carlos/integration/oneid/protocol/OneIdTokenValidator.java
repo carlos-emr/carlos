@@ -360,9 +360,101 @@ public class OneIdTokenValidator {
     }
 
     /**
+     * Performs inexpensive structural and JOSE header validation of a raw {@code logout_token}
+     * before decrypting profile secrets or loading keystores from disk, rejecting malformed,
+     * downgraded, or non-logout tokens without PKCS#12 or outbound JWKS work.
+     *
+     * @param profile        OneIdRegistrationProfile active registration profile
+     * @param rawLogoutToken String raw {@code logout_token} parameter
+     * @throws OneIdTokenValidationException if structure, JOSE headers, algorithm, or type fail
+     */
+    public static void preValidateLogoutTokenStructure(
+            OneIdRegistrationProfile profile, String rawLogoutToken) {
+        Objects.requireNonNull(profile, "profile");
+        if (rawLogoutToken == null || rawLogoutToken.isBlank()) {
+            throw new OneIdTokenValidationException(
+                    OneIdTokenValidationException.Reason.LOGOUT_TOKEN_INVALID, "logout_token is blank");
+        }
+        String[] parts = rawLogoutToken.split("\\.", -1);
+        if (profile.getJweMode() == OneIdJweMode.REQUIRED) {
+            if (parts.length != 5) {
+                throw new OneIdTokenValidationException(
+                        OneIdTokenValidationException.Reason.JWE_POLICY_VIOLATION,
+                        "Profile requires encrypted 5-part JWE logout_token; plaintext JWS downgrade refused");
+            }
+            if (parts[0].isEmpty() || parts[1].isEmpty() || parts[2].isEmpty()
+                    || parts[3].isEmpty() || parts[4].isEmpty()) {
+                throw new OneIdTokenValidationException(
+                        OneIdTokenValidationException.Reason.MALFORMED_TOKEN,
+                        "Invalid 5-part JWE compact structure");
+            }
+            JsonNode headerJson = parseBase64UrlStrictJson(parts[0], "JWE header");
+            rejectForbiddenJoseHeaders(headerJson);
+            String alg = optionalText(headerJson, "alg");
+            String enc = optionalText(headerJson, "enc");
+            if (alg == null || !OneIdRegistrationProfile.APPROVED_JWE_ALGS.contains(alg)
+                    || !profile.getAllowedJweAlgs().contains(alg)) {
+                throw new OneIdTokenValidationException(
+                        OneIdTokenValidationException.Reason.UNSUPPORTED_ALGORITHM,
+                        "JWE alg is not permitted by registration profile");
+            }
+            if (enc == null || !OneIdRegistrationProfile.APPROVED_JWE_ENCS.contains(enc)
+                    || !profile.getAllowedJweEncs().contains(enc)) {
+                throw new OneIdTokenValidationException(
+                        OneIdTokenValidationException.Reason.UNSUPPORTED_ALGORITHM,
+                        "JWE enc is not permitted by registration profile");
+            }
+            String cty = optionalText(headerJson, "cty");
+            if (cty == null || !"jwt".equals(cty.toLowerCase(Locale.ROOT))) {
+                throw new OneIdTokenValidationException(
+                        OneIdTokenValidationException.Reason.MALFORMED_TOKEN,
+                        "Encrypted JWE header must declare cty=JWT for nested signed JWT");
+            }
+            return;
+        }
+        if (parts.length != 3) {
+            throw new OneIdTokenValidationException(
+                    OneIdTokenValidationException.Reason.JWE_POLICY_VIOLATION,
+                    "Profile specifies jweMode=NONE; unexpected non-3-part logout_token rejected");
+        }
+        if (parts[0].isEmpty() || parts[1].isEmpty() || parts[2].isEmpty()) {
+            throw new OneIdTokenValidationException(
+                    OneIdTokenValidationException.Reason.MALFORMED_TOKEN,
+                    "Invalid 3-part JWS compact structure");
+        }
+        JsonNode headerJson = parseBase64UrlStrictJson(parts[0], "JWS header");
+        rejectForbiddenJoseHeaders(headerJson);
+        String alg = optionalText(headerJson, "alg");
+        if (!"RS256".equals(alg)) {
+            throw new OneIdTokenValidationException(
+                    OneIdTokenValidationException.Reason.UNSUPPORTED_ALGORITHM,
+                    "Only RS256 JWS signatures are permitted");
+        }
+        String kid = optionalText(headerJson, "kid");
+        if (kid == null || kid.isBlank()) {
+            throw new OneIdTokenValidationException(
+                    OneIdTokenValidationException.Reason.MALFORMED_TOKEN,
+                    "JWS header must contain non-empty kid");
+        }
+        String typ = optionalText(headerJson, "typ");
+        if (typ == null) {
+            throw new OneIdTokenValidationException(
+                    OneIdTokenValidationException.Reason.TOKEN_TYPE_CONFUSION,
+                    "logout_token JOSE header must specify typ=logout+jwt");
+        }
+        String normalizedTyp = typ.toLowerCase(Locale.ROOT);
+        if (!"logout+jwt".equals(normalizedTyp) && !"application/logout+jwt".equals(normalizedTyp)) {
+            throw new OneIdTokenValidationException(
+                    OneIdTokenValidationException.Reason.TOKEN_TYPE_CONFUSION,
+                    "logout_token JOSE header typ must be logout+jwt");
+        }
+    }
+
+    /**
      * Validates an inbound OIDC Back-Channel Logout 1.0 {@code logout_token} (JWE or JWS per profile),
      * enforcing JWE mode policy, mandatory {@code typ=logout+jwt}, forbidden {@code nonce},
-     * mandatory {@code events} backchannel-logout URI, and atomic {@code jti} replay prevention.
+     * and mandatory {@code events} backchannel-logout URI. Call {@link #consumeLogoutToken}
+     * inside the revocation transaction before acting on the verified claims.
      *
      * @param profile             OneIdRegistrationProfile active registration profile
      * @param profileGeneration   long active profile generation
@@ -371,7 +463,7 @@ public class OneIdTokenValidator {
      * @param overrideSsl         SSLContext optional OIDC mTLS SSL context
      * @return OneIdVerifiedLogoutToken validated logout token claims
      */
-    public OneIdVerifiedLogoutToken validateLogoutToken(
+    public OneIdVerifiedLogoutToken verifyLogoutTokenClaims(
             OneIdRegistrationProfile profile,
             long profileGeneration,
             String rawLogoutToken,
@@ -441,15 +533,22 @@ public class OneIdTokenValidator {
                     OneIdTokenValidationException.Reason.LOGOUT_TOKEN_INVALID,
                     "logout_token jti exceeds 255 UTF-8 byte limit");
         }
-        boolean recorded = consumedTokenJtiDao.tryRecordConsumed(
-                issuerBytes, "LOGOUT", jtiBytes, now, times.exp().plusSeconds(skew));
-        if (!recorded) {
+        return new OneIdVerifiedLogoutToken(issuerBytes, subjectBytes, sidBytes, jti, times.iat(), times.exp());
+    }
+
+    /**
+     * Claims the verified notice once, in the same transaction as the logout it records.
+     * The receipt lasts through the same clock skew window used to verify the claims.
+     */
+    public void consumeLogoutToken(OneIdRegistrationProfile profile, OneIdVerifiedLogoutToken verified) {
+        long skew = Math.min(profile.getClockSkewSeconds(), OneIdRegistrationProfile.MAX_CLOCK_SKEW_SECONDS);
+        if (!consumedTokenJtiDao.tryRecordLogoutInTransaction(
+                verified.issuerExact(), OneIdExactBytes.toUtf8Bytes(verified.jti()),
+                clock.instant(), verified.expiresAt().plusSeconds(skew))) {
             throw new OneIdTokenValidationException(
                     OneIdTokenValidationException.Reason.LOGOUT_TOKEN_REPLAY_DETECTED,
                     "logout_token jti replay detected");
         }
-
-        return new OneIdVerifiedLogoutToken(issuerBytes, subjectBytes, sidBytes, jti, times.iat(), times.exp());
     }
 
     private String unwrapIdTokenAccordingToJwePolicy(

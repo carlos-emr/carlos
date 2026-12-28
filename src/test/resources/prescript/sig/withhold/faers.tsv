@@ -1,0 +1,17 @@
+directions	source	note
+10 mg/kg/day 7-14 days in 2 doses, loading dose	recorded/faers.tsv#L4269	Body weight and product strength are missing. A duration range does not resolve either.
+LOADING DOSE, TWO WEEKS AFTER 160 MG DOSE	recorded/faers.tsv#L24102	The two-week delay follows a previous dose. The current amount is missing.
+LOADING DOSES: FIRST 3 LOADING DOSES EVERY 14 DAYS; 4TH LOADING DOSE ONCE AFTER 30 DAYS. MAINTENA...	recorded/faers.tsv#L24108	The maintenance instructions are cut off. A total for the loading phase would be incomplete.
+Maintenance - 10 mg/kg - IV (Intravenous) Every 4 weeks	recorded/faers.tsv#L24199	Body weight, concentration and the endpoint of maintenance are unknown.
+ON DAY 1, 8, 15 OF CYCLE 1 AND ON DAY 2 OF SUBSEQUENT CYCLES	recorded/faers.tsv#L24376	Later cycles use different days and there is no stated number of cycles or dose size.
+Day 0 and Day 14, then every 6 months from first dose	recorded/faers.tsv#L23177	The later six-month interval is measured from the first dose and has no endpoint.
+300 mg at day 0 and 14, then 600 mg every 6 months	recorded/faers.tsv#L13859	The first two administrations and the ongoing phase use different amounts with no last dose.
+300 mg, QW (once a week for 5 weeks then once every 4 weeks)	recorded/faers.tsv#L13945	Five weekly doses are followed by an open-ended maintenance schedule.
+5 mg/kg, at 0, 2, 6 weeks, then every 8 weeks	recorded/faers.tsv#L17427	The later eight-week interval gives no stop date and the dose is weight based.
+ONE DOSE EACH ON DAY 0 AND DAY 2 AND TWO DOSES ON DAY 1.	recorded/faers.tsv#L24441	Four administrations are specified across three days but their individual amounts are missing.
+20 mg, Days 1, 2, 4, 5, 8, 9, 11, 12, 15, 22, 23, 25, 26, 29, 30, 32, and 33	recorded/faers.tsv#L10305	A list of treatment days and an amount in milligrams cannot determine a product count.
+200 mg on day 1, every 3 weeks for 2 cycles	recorded/faers.tsv#L10832	Two cycles give a bounded schedule but no unit strength for the mass dose.
+7.5 MG/KG OVER 30-90 MIN ON DAY 1 AND 15 (30-DAY TREATMENT CYCLE)	recorded/faers.tsv#L20311	Infusion time and cycle length are distinct. Weight and product concentration are missing.
+IN CYCLES 2 TO 6 (ON DAY 1)	recorded/faers.tsv#L23906	Cycle numbers and a day within each cycle cannot supply the missing dose amount.
+ON DAY 9 OF EACH CYCLE	recorded/faers.tsv#L24382	Day nine is a position within each cycle. Neither dose nor cycle count is known.
+ON DAY 1 EVERY 21 DAYS OR 3 WEEKS, 6 CYCLES	recorded/faers.tsv#L24374	Six cycles and the dose day within each are stated without an amount.

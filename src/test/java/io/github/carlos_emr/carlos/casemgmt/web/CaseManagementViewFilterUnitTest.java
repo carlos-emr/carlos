@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -263,6 +264,34 @@ class CaseManagementViewFilterUnitTest extends CarlosUnitTestBase {
         note.setReporter_caisi_role(role);
         note.setRoleName(roleName);
         return note;
+    }
+
+    @Test
+    void shouldFilterAndDisplayOneIssueSnapshot_whenSelectionsAreUnsorted() throws Exception {
+        List<CaseManagementNote> stored = List.of(note(11, "2", "doctor"), note(12, "2", "doctor"));
+        CaseManagementNoteDAO noteDao = mock(CaseManagementNoteDAO.class);
+        ReflectionTestUtils.setField(action, "caseManagementNoteDao", noteDao);
+        Issue definition = new Issue();
+        definition.setCode("TL12");
+        CaseManagementIssue link = new CaseManagementIssue();
+        link.setId(12L);
+        link.setIssue(definition);
+        when(noteDao.getTimelineIssues(List.of(11L, 12L))).thenReturn(Map.of(11L, List.of(link)));
+        when(action.caseManagementMgr.getNotesWithLimit("101", 20, 20)).thenReturn(stored);
+        when(action.caseManagementMgr.filterNotes(eq(user), eq("4249"), any(), any())).thenReturn(stored);
+        request.setParameter("offset", "20");
+        request.setParameter("numToReturn", "20");
+        request.setParameter("check_issue", "99", "12");
+        CarlosProperties properties = mock(CarlosProperties.class);
+        when(properties.getProperty(any(), any())).thenAnswer(call -> call.getArgument(1));
+        try (var config = mockStatic(CarlosProperties.class)) {
+            config.when(CarlosProperties::getInstance).thenReturn(properties);
+            assertThat(action.viewNotes()).isEqualTo("ajaxDisplayNotes");
+        }
+        assertThat((List<NoteDisplay>) request.getAttribute("notesToDisplay"))
+                .extracting(NoteDisplay::getNoteId).containsExactly(11);
+        verify(noteDao).getTimelineIssues(List.of(11L, 12L));
+        verifyNoMoreInteractions(noteDao);
     }
 
     /**

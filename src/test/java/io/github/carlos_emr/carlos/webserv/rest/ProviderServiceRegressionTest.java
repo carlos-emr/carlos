@@ -38,9 +38,8 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.ProviderManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.ProviderTransfer;
-import jakarta.ws.rs.WebApplicationException;
-import jakarta.ws.rs.core.Response.Status;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -49,9 +48,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
 
 /**
- * Regression tests for provider REST service WebApplicationException handling.
+ * Regression tests for provider REST service RestHttpException handling.
  *
  * @since 2026-05-07
  */
@@ -108,9 +108,9 @@ class ProviderServiceRegressionTest {
         when(providerDao.getProvider("missing")).thenReturn(null);
 
         assertThatThrownBy(() -> service.getProvider("missing"))
-                .isInstanceOf(WebApplicationException.class)
-                .extracting(exception -> ((WebApplicationException) exception).getResponse().getStatus())
-                .isEqualTo(Status.NOT_FOUND.getStatusCode());
+                .isInstanceOf(RestHttpException.class)
+                .extracting(exception -> ((RestHttpException) exception).getStatus())
+                .isEqualTo(HttpStatus.NOT_FOUND.value());
     }
 
     @Test
@@ -119,9 +119,9 @@ class ProviderServiceRegressionTest {
         when(providerDao.getActiveProviders()).thenThrow(new IllegalStateException("database unavailable"));
 
         assertThatThrownBy(() -> service.getProvidersAsJSON())
-                .isInstanceOf(WebApplicationException.class)
-                .extracting(exception -> ((WebApplicationException) exception).getResponse().getStatus())
-                .isEqualTo(Status.INTERNAL_SERVER_ERROR.getStatusCode());
+                .isInstanceOf(RestHttpException.class)
+                .extracting(exception -> ((RestHttpException) exception).getStatus())
+                .isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR.value());
     }
 
     /**
@@ -137,9 +137,9 @@ class ProviderServiceRegressionTest {
         json.put("active", "fal\u017Fe");
 
         assertThatThrownBy(() -> service.search(json, null, null))
-                .isInstanceOf(WebApplicationException.class)
-                .extracting(exception -> ((WebApplicationException) exception).getResponse().getStatus())
-                .isEqualTo(Status.BAD_REQUEST.getStatusCode());
+                .isInstanceOf(RestHttpException.class)
+                .extracting(exception -> ((RestHttpException) exception).getStatus())
+                .isEqualTo(HttpStatus.BAD_REQUEST.value());
     }
 
     @Test

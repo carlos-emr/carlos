@@ -43,17 +43,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-import jakarta.ws.rs.Consumes;
-import jakarta.ws.rs.DELETE;
-import jakarta.ws.rs.GET;
-import jakarta.ws.rs.POST;
-import jakarta.ws.rs.PUT;
-import jakarta.ws.rs.Path;
-import jakarta.ws.rs.PathParam;
-import jakarta.ws.rs.Produces;
-import jakarta.ws.rs.WebApplicationException;
-import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException;
 import jakarta.persistence.PersistenceException;
 import java.io.IOException;
 import java.util.HashSet;
@@ -61,6 +51,16 @@ import java.util.LinkedHashMap;
 import java.util.Set;
 import java.util.function.Supplier;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
 
 /**
  * REST service for managing individual eForms in CARLOS EMR.
@@ -82,8 +82,8 @@ import org.apache.commons.lang3.StringUtils;
  *
  * @since 2026-03-13
  */
-@Path("/eform")
 @Component("EFormService")
+@RequestMapping(value = "/eform", consumes = MediaType.APPLICATION_XML_VALUE)
 public class EFormService extends AbstractServiceImpl {
 	private static final String PDF_PAGES = "pdfPages";
 	private static final String UPDATE_FAILED = "Failed to update EForm";
@@ -111,10 +111,8 @@ public class EFormService extends AbstractServiceImpl {
 	 *         HTML content on success, or an error response if the form is not found
 	 * @throws IllegalStateException if the caller is not authenticated
 	 */
-	@GET
-	@Path("/{dataId}")
-	@Produces(MediaType.APPLICATION_JSON)
-	public RestResponse<EFormTo1> loadEForm(@PathParam("dataId") Integer id) {
+	@GetMapping(value = "/{dataId}", produces = MediaType.APPLICATION_JSON_VALUE)
+	public RestResponse<EFormTo1> loadEForm(@PathVariable("dataId") Integer id) {
 		if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), "_eform", "r", null)) {
 			return RestResponse.errorResponse("Access Denied");
 		}
@@ -123,8 +121,9 @@ public class EFormService extends AbstractServiceImpl {
 
 		if (eform == null) {
 			logger.warn("EForm not found for id: {}", id);
-			throw new WebApplicationException(Response.status(Response.Status.NOT_FOUND)
-                .entity(RestResponse.errorResponse("Failed to find EForm")).build());
+			throw new RestHttpException(ResponseEntity.status(HttpStatus.NOT_FOUND)
+					.contentType(MediaType.APPLICATION_JSON)
+					.body(RestResponse.errorResponse("Failed to find EForm")));
 		}
 		EFormTo1 transferObj = new EFormConverter(false).getAsTransferObject(getLoggedInInfo(), eform);
 		return RestResponse.successResponse(transferObj);
@@ -144,11 +143,8 @@ public class EFormService extends AbstractServiceImpl {
 	 *         or an error response with a descriptive message on failure
 	 * @throws IllegalStateException if the caller is not authenticated
 	 */
-	@POST
-	@Path("/")
-	@Consumes("application/json")
-	@Produces(MediaType.APPLICATION_JSON)
-	public RestResponse<EFormTo1> saveEForm(EFormTo1 eformTo1) {
+	@PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
+	public RestResponse<EFormTo1> saveEForm(@RequestBody(required = false) EFormTo1 eformTo1) {
 		if (!EFormLibraryAccess.canWrite(securityInfoManager, getLoggedInInfo())) {
 			return RestResponse.errorResponse("Access Denied");
 		}
@@ -196,20 +192,18 @@ public class EFormService extends AbstractServiceImpl {
 	 *         or an error response with a descriptive message on failure
 	 * @throws IllegalStateException if the caller is not authenticated
 	 */
-	@POST
-	@Path("/json")
-	@Consumes("application/json")
-	@Produces(MediaType.APPLICATION_JSON)
-	public RestResponse<EFormTo1> saveEForm(String jsonString) {
+	@PostMapping(value = "/json",
+			consumes = MediaType.APPLICATION_JSON_VALUE,
+			produces = MediaType.APPLICATION_JSON_VALUE)
+	public RestResponse<EFormTo1> saveEForm(@RequestBody(required = false) String jsonString) {
 		return saveTemplate(jsonString, false);
 	}
 
 	/** A distinct route prevents older servers from silently dropping the PNG batch. */
-	@POST
-	@Path("/pdf-pages")
-	@Consumes(MediaType.APPLICATION_JSON)
-	@Produces(MediaType.APPLICATION_JSON)
-	public RestResponse<EFormTo1> saveWithPdfPages(String jsonString) {
+	@PostMapping(value = "/pdf-pages",
+			consumes = MediaType.APPLICATION_JSON_VALUE,
+			produces = MediaType.APPLICATION_JSON_VALUE)
+	public RestResponse<EFormTo1> saveWithPdfPages(@RequestBody(required = false) String jsonString) {
 		return saveTemplate(jsonString, true);
 	}
 
@@ -315,11 +309,11 @@ public class EFormService extends AbstractServiceImpl {
 	 *         or an error response with a descriptive message on failure
 	 * @throws IllegalStateException if the caller is not authenticated
 	 */
-	@PUT
-	@Path("/{dataId}")
-	@Consumes("application/json")
-	@Produces(MediaType.APPLICATION_JSON)
-	public RestResponse<EFormTo1> updateEForm(@PathParam("dataId") Integer dataId, EFormTo1 eformTo1) {
+	@PutMapping(value = "/{dataId}",
+			consumes = MediaType.APPLICATION_JSON_VALUE,
+			produces = MediaType.APPLICATION_JSON_VALUE)
+	public RestResponse<EFormTo1> updateEForm(@PathVariable("dataId") Integer dataId,
+			@RequestBody(required = false) EFormTo1 eformTo1) {
 		if (!EFormLibraryAccess.canWrite(securityInfoManager, getLoggedInInfo())) {
 			return RestResponse.errorResponse("Access Denied");
 		}
@@ -366,20 +360,20 @@ public class EFormService extends AbstractServiceImpl {
 	 *         or an error response with a descriptive message on failure
 	 * @throws IllegalStateException if the caller is not authenticated
 	 */
-	@PUT
-	@Path("/{dataId}/json")
-	@Consumes("application/json")
-	@Produces(MediaType.APPLICATION_JSON)
-	public RestResponse<EFormTo1> updateEFormJson(@PathParam("dataId") Integer dataId, String jsonString) {
+	@PutMapping(value = "/{dataId}/json",
+			consumes = MediaType.APPLICATION_JSON_VALUE,
+			produces = MediaType.APPLICATION_JSON_VALUE)
+	public RestResponse<EFormTo1> updateEFormJson(@PathVariable("dataId") Integer dataId,
+			@RequestBody(required = false) String jsonString) {
 		return updateTemplate(dataId, jsonString, false);
 	}
 
 	/** Updates template HTML and publishes the imported PNGs together. */
-	@PUT
-	@Path("/{dataId}/pdf-pages")
-	@Consumes(MediaType.APPLICATION_JSON)
-	@Produces(MediaType.APPLICATION_JSON)
-	public RestResponse<EFormTo1> updateWithPdfPages(@PathParam("dataId") Integer dataId, String jsonString) {
+	@PutMapping(value = "/{dataId}/pdf-pages",
+			consumes = MediaType.APPLICATION_JSON_VALUE,
+			produces = MediaType.APPLICATION_JSON_VALUE)
+	public RestResponse<EFormTo1> updateWithPdfPages(@PathVariable("dataId") Integer dataId,
+			@RequestBody(required = false) String jsonString) {
 		return updateTemplate(dataId, jsonString, true);
 	}
 
@@ -486,10 +480,8 @@ public class EFormService extends AbstractServiceImpl {
 	 * @return {@link RestResponse} with the {@link EFormInstanceTo1}, including {@code formHtml};
 	 *         HTTP 404 when no instance has this id or the caller may not see it
 	 */
-	@GET
-	@Path("/instance/{fdid}")
-	@Produces(MediaType.APPLICATION_JSON)
-	public RestResponse<EFormInstanceTo1> getEFormInstance(@PathParam("fdid") Integer fdid) {
+	@GetMapping(value = "/instance/{fdid}", produces = MediaType.APPLICATION_JSON_VALUE)
+	public RestResponse<EFormInstanceTo1> getEFormInstance(@PathVariable("fdid") Integer fdid) {
 		// Coarse gate; EFormInstanceService then checks the right for the instance's patient and role.
 		if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), "_eform", SecurityInfoManager.READ, null)) {
 			return RestResponse.errorResponse("Access Denied");
@@ -514,11 +506,10 @@ public class EFormService extends AbstractServiceImpl {
 	 * @return {@link RestResponse} with the saved {@link EFormInstanceTo1} (without HTML); its
 	 *         {@code fdid} identifies the new instance
 	 */
-	@POST
-	@Path("/instance")
-	@Consumes(MediaType.APPLICATION_JSON)
-	@Produces(MediaType.APPLICATION_JSON)
-	public RestResponse<EFormInstanceTo1> createEFormInstance(EFormInstanceTo1 request) {
+	@PostMapping(value = "/instance",
+			consumes = MediaType.APPLICATION_JSON_VALUE,
+			produces = MediaType.APPLICATION_JSON_VALUE)
+	public RestResponse<EFormInstanceTo1> createEFormInstance(@RequestBody(required = false) EFormInstanceTo1 request) {
 		// Coarse gate; EFormInstanceService then checks the right for the instance's patient and role.
 		if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), "_eform", SecurityInfoManager.WRITE, null)) {
 			return RestResponse.errorResponse("Access Denied");
@@ -563,11 +554,11 @@ public class EFormService extends AbstractServiceImpl {
 	 *         when no instance has this id, HTTP 409 when the row was retired or superseded, a
 	 *         template edit makes the selection ambiguous, or the form requires review in the chart
 	 */
-	@PUT
-	@Path("/instance/{fdid}")
-	@Consumes(MediaType.APPLICATION_JSON)
-	@Produces(MediaType.APPLICATION_JSON)
-	public RestResponse<EFormInstanceTo1> reviseEFormInstance(@PathParam("fdid") Integer fdid, EFormInstanceTo1 request) {
+	@PutMapping(value = "/instance/{fdid}",
+			consumes = MediaType.APPLICATION_JSON_VALUE,
+			produces = MediaType.APPLICATION_JSON_VALUE)
+	public RestResponse<EFormInstanceTo1> reviseEFormInstance(@PathVariable("fdid") Integer fdid,
+			@RequestBody(required = false) EFormInstanceTo1 request) {
 		// Coarse gate; EFormInstanceService then checks the right for the instance's patient and role.
 		// Write, as the browser re-save needs: a revision stores a new row, it does not edit one.
 		if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), "_eform", SecurityInfoManager.WRITE, null)) {
@@ -593,13 +584,12 @@ public class EFormService extends AbstractServiceImpl {
 	 * @return {@link RestResponse} whose body is the retired {@code fdid}; HTTP 404 when no instance
 	 *         has this id, HTTP 409 when it was already deleted or revised
 	 */
-	@DELETE
-	@Path("/instance/{fdid}")
 	// Explicit, although DELETE has no body: without it the endpoint answers 415 to a client that sends
 	// Content-Type: application/json on every request, as JSON clients commonly do.
-	@Consumes(MediaType.WILDCARD)
-	@Produces(MediaType.APPLICATION_JSON)
-	public RestResponse<Integer> deleteEFormInstance(@PathParam("fdid") Integer fdid) {
+	@DeleteMapping(value = "/instance/{fdid}",
+			consumes = MediaType.ALL_VALUE,
+			produces = MediaType.APPLICATION_JSON_VALUE)
+	public RestResponse<Integer> deleteEFormInstance(@PathVariable("fdid") Integer fdid) {
 		// Coarse gate; EFormInstanceService then checks the right for the instance's patient and role.
 		if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), "_eform", SecurityInfoManager.WRITE, null)) {
 			return RestResponse.errorResponse("Access Denied");
@@ -610,9 +600,9 @@ public class EFormService extends AbstractServiceImpl {
 		});
 	}
 
-	private static jakarta.ws.rs.WebApplicationException insufficientChartWriteScope() {
-		return new jakarta.ws.rs.WebApplicationException(Response.status(Response.Status.FORBIDDEN)
-				.type(MediaType.TEXT_PLAIN).entity("insufficient_scope").build());
+	private static RestHttpException insufficientChartWriteScope() {
+		return new RestHttpException(ResponseEntity.status(HttpStatus.FORBIDDEN)
+				.contentType(MediaType.TEXT_PLAIN).body("insufficient_scope"));
 	}
 
 	/**
@@ -697,7 +687,7 @@ public class EFormService extends AbstractServiceImpl {
 		} catch (EFormInstanceService.ChartWriteScopeRequiredException e) {
 			throw insufficientChartWriteScope();
 		} catch (EFormInstanceService.InstanceAccessDeniedException e) {
-			throw instanceHttpError(Response.Status.NOT_FOUND, EFormInstanceException.Reason.NOT_FOUND);
+			throw instanceHttpError(HttpStatus.NOT_FOUND, EFormInstanceException.Reason.NOT_FOUND);
 		} catch (SecurityException e) {
 			return RestResponse.errorResponse("Access Denied");
 		} catch (EFormInstanceException e) {
@@ -708,16 +698,16 @@ public class EFormService extends AbstractServiceImpl {
 	/** Keep the existing HTTP 200 error envelope for validation failures. */
 	private static <T> RestResponse<T> instanceErrorResponse(EFormInstanceException e) {
 		return switch (e.getReason()) {
-			case NOT_FOUND -> throw instanceHttpError(Response.Status.NOT_FOUND, e.getReason());
+			case NOT_FOUND -> throw instanceHttpError(HttpStatus.NOT_FOUND, e.getReason());
 			case RETIRED, SUPERSEDED, AMBIGUOUS_CHECKBOXES, SELECT_CONFLICT,
-					VALUE_CONFLICT, CHART_REVISION_REQUIRED -> throw instanceHttpError(Response.Status.CONFLICT, e.getReason());
+					VALUE_CONFLICT, CHART_REVISION_REQUIRED -> throw instanceHttpError(HttpStatus.CONFLICT, e.getReason());
 			default -> RestResponse.errorResponse(e.getReason().message());
 		};
 	}
 
-	private static WebApplicationException instanceHttpError(Response.Status status, EFormInstanceException.Reason reason) {
-		return new WebApplicationException(Response.status(status)
-				.entity(RestResponse.errorResponse(reason.message())).build());
+	private static RestHttpException instanceHttpError(HttpStatus status, EFormInstanceException.Reason reason) {
+		return new RestHttpException(ResponseEntity.status(status)
+				.body(RestResponse.errorResponse(reason.message())));
 	}
 
 	/**

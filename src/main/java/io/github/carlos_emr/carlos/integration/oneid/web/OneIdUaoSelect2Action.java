@@ -28,9 +28,7 @@ import io.github.carlos_emr.carlos.integration.oneid.config.OneIdPrivileges;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfile;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdBrowserGrantDao;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdBrowserGrant;
-import io.github.carlos_emr.carlos.integration.oneid.model.OneIdExactBytes;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig;
-import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdTokenValidator;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdAuthorizationFlowService;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdDirectLoginService;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader;
@@ -42,7 +40,6 @@ import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompl
 import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
-import io.github.carlos_emr.carlos.utility.SessionConstants;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -349,36 +346,32 @@ public final class OneIdUaoSelect2Action extends OneIdActionSupport {
         if (session == null) {
             return Optional.empty();
         }
-        OneIdBrowserGrantDao dao = resolveBean(browserGrantDao, OneIdBrowserGrantDao.class);
         Object pendingDirect = session.getAttribute(OneIdDirectLoginService.SESSION_PENDING_DIRECT_HANDLE);
         if (pendingDirect instanceof String h && !h.isBlank()) {
             // LoginFilter lets this page through before sign-in and leaves the check to it: the
             // organisation comes after the local proof, and never for a sign-in that has ended.
-            return resolveBean(directLoginService, OneIdDirectLoginService.class)
-                    .findGrantAwaitingOrganisation(req, config)
+            OneIdDirectLoginService directSvc = resolveBean(directLoginService, OneIdDirectLoginService.class);
+            if (directSvc == null) {
+                return Optional.empty();
+            }
+            return directSvc.findGrantAwaitingOrganisation(req, config)
                     .map(g -> new GrantBinding(g, true));
         }
-        // For already-ACTIVE authenticated grants, verify dual-proof session + assurance cookie + link/epoch.
+        // Fail closed if Step-Up verification service is unavailable.
         OneIdStepUpService stepUpSvc = resolveBean(stepUpService, OneIdStepUpService.class);
-        if (stepUpSvc != null) {
-            Optional<OneIdStepUpService.VerifiedStepUpGrant> verified =
-                    stepUpSvc.verifyDualProofGrant(req, config, profile, false);
-            if (verified.isPresent()) {
-                return Optional.of(new GrantBinding(verified.get().grant(), false));
-            }
+        if (stepUpSvc == null) {
+            return Optional.empty();
         }
-        // Support initial PENDING_UAO Step-Up completion (before status becomes ACTIVE).
+        // For already-ACTIVE authenticated grants, verify dual-proof session + assurance cookie + link/epoch.
+        Optional<OneIdStepUpService.VerifiedStepUpGrant> verified =
+                stepUpSvc.verifyDualProofGrant(req, config, profile, false);
+        if (verified.isPresent()) {
+            return Optional.of(new GrantBinding(verified.get().grant(), false));
+        }
+        // Support initial PENDING_UAO Step-Up completion with full dual-proof verification.
         Object stepUp = session.getAttribute(OneIdStepUpService.SESSION_STEPUP_GRANT_HANDLE);
         if (stepUp instanceof String h && !h.isBlank()) {
-            String sha = OneIdTokenValidator.sha256Hex(OneIdExactBytes.toUtf8Bytes(h));
-            Optional<OneIdBrowserGrant> held = dao.findByGrantHandleSha256(sha);
-            if (stepUpSvc == null) {
-                return held.map(g -> new GrantBinding(g, false));
-            }
-            Instant now = Instant.now();
-            Optional<OneIdBrowserGrant> waiting = held.filter(g ->
-                    OneIdStepUpService.GRANT_STATUS_PENDING_UAO.equals(g.getStatus())
-                            && OneIdStepUpService.isInsideLimits(g, now));
+            Optional<OneIdBrowserGrant> waiting = stepUpSvc.verifyPendingUaoGrant(req, config, profile);
             if (waiting.isPresent()) {
                 return waiting.map(g -> new GrantBinding(g, false));
             }
@@ -387,14 +380,7 @@ public final class OneIdUaoSelect2Action extends OneIdActionSupport {
             // connected by its own grant, which the ONE ID account page shows together with the
             // way here, so that is the grant this picker serves (OntarioMD SSO03.05).
             return stepUpSvc.verifyPrimaryGrant(req, config, profile, false)
-                    .map(verified -> new GrantBinding(verified.grant(), false));
-        }
-        if (stepUpSvc == null) {
-            Object primary = session.getAttribute(SessionConstants.ONEID_PRIMARY_GRANT_HANDLE);
-            if (primary instanceof String h && !h.isBlank()) {
-                String sha = OneIdTokenValidator.sha256Hex(OneIdExactBytes.toUtf8Bytes(h));
-                return dao.findByGrantHandleSha256(sha).map(g -> new GrantBinding(g, false));
-            }
+                    .map(primary -> new GrantBinding(primary.grant(), false));
         }
         return Optional.empty();
     }

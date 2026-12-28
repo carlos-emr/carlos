@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "6152c2054e968a5e6603dd71041d87a26cda4c54",
+  "comparisonSha256": "57a67a1c49e7cfe5e8f386f994dd15b3c597b5c3c31b6965b21f6a644b635802",
+  "baselineCommit": "1e874391d27e18fa0f2340747e7f007b9cca2313",
+  "baselineSourceTree": "6152c2054e968a5e6603dd71041d87a26cda4c54",
+  "baselineReportSha256": "15537746ee00f7c86af00efb2cf8d07286b982376d80e4d58854e97125db4773",
+  "baselineLane": "Focused PR 7604 regression tests on JDK 25.0.3 with JaCoCo 0.8.16 (10 selected classes). Tests run: 287, Failures: 0, Errors: 0, Skipped: 0",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/EForm.java": {
+      "executableLines": 47,
+      "lines": 82.97872340425532,
+      "instructions": 80.31496062992126,
+      "branches": 100.0,
+      "sourceBlob": "8d7a6e4b81fa37e4b6b3e03d2ceeecdcbbf92ae3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/EFormData.java": {
+      "executableLines": 54,
+      "lines": 94.44444444444444,
+      "instructions": 93.43065693430657,
+      "branches": 100.0,
+      "sourceBlob": "6a6a0eaf2a1b19e4bab91b63a44cf14324539a68"
+    }
+  }
+}

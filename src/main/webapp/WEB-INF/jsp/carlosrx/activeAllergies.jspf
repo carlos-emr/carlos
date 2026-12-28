@@ -1,0 +1,36 @@
+<%--
+    Copyright (c) 2026 CARLOS Contributors.
+    SPDX-License-Identifier: AGPL-3.0-or-later
+--%>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<fmt:setBundle basename="oscarResources"/>
+<%-- Included only inside the patient-specific allergy read check. --%>
+<% if (!rxSidebarComplete) { %>
+    <p class="PropSheetMenuItemLevel1" role="alert"><strong><fmt:message key="WriteScript.allergyCheck.failed"/></strong></p>
+<% } %>
+<% if (rxSidebarComplete && allergies.length == 0) { %>
+    <p class="PropSheetMenuItemLevel1"><fmt:message key="carlosrx.none"/></p>
+<% } %>
+<% io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyStatus sidebarStatus = io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyStatus.from(allergies);
+   if (sidebarStatus.hasDrugAllergy() && sidebarStatus.nkdaCount() > 0) { %>
+    <p class="rx-severe"><fmt:message key="carlosrx.nkdaConflict"/></p>
+<% } %>
+<% for (Allergy entry : allergies) { %>
+    <p class="PropSheetMenuItemLevel1 rx-allergy<%= "3".equals(entry.getSeverityOfReaction()) ? " rx-severe" : "" %>">
+        <strong><carlos:encode value='<%= entry.getDescription() %>' context="html"/></strong>
+        <% if (!io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyStatus.isNkda(entry)) { %>
+            <span class="rx-severity"><carlos:encode value='<%= entry.getSeverityOfReactionDesc() %>' context="html"/></span>
+            <span class="d-block">
+                <% if (entry.getReaction() == null || entry.getReaction().isBlank()) { %>
+                    <fmt:message key="carlosrx.noReaction"/>
+                <% } else { %>
+                    <carlos:encode value='<%= entry.getReaction() %>' context="html"/>
+                <% } %>
+            </span>
+            <% if (Boolean.TRUE.equals(entry.isNonDrug())) { %>
+                <span class="rx-nondrug"><fmt:message key="carlosrx.nonDrug"/></span>
+            <% } %>
+        <% } %>
+    </p>
+<% } %>

@@ -7,11 +7,11 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
+const readRxCardPage = require('./lib/read-rx-card-page');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const jsp = fs.readFileSync(
+const jsp = readRxCardPage(
     path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp'), 'utf8');
 
 function slice(startMarker, endMarker) {
@@ -31,7 +31,7 @@ const toDrugSearchItem = (row, keyword) => vm.runInNewContext(
 function select(event, ui) {
     const calls = [];
     const handler = vm.runInNewContext(
-        `(${slice('select: function (event, ui) {', '\n\t\t\t\t\t},').slice('select: '.length)}\n\t\t\t\t\t})`,
+        `(${slice('select: function (event, ui) {', 'open: function').slice('select: '.length).trimEnd().replace(/,$/, '')})`,
         { searchResultsHandler: (...args) => calls.push(['stage', ...args]), jQuery: () => ({ val: v => calls.push(['val', v]) }) });
     handler(event, ui);
     return calls;

@@ -247,6 +247,31 @@ class OneIdDirectLoginProofIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    @DisplayName("should allow retry with the same MFA code after a forced reset exceeds 72 UTF-8 bytes")
+    void shouldKeepMfaCodeForRetry_whenNewPasswordExceedsBcryptLimit() throws Exception {
+        changeLogin(login -> {
+            login.setForcePasswordReset(Boolean.TRUE);
+            login.setMfaSecret(encrypted(TOTP_SECRET));
+        });
+        String originalHash = storedLogin().getPassword();
+        String mfaCode = code();
+        String atLimit = "FAKE-a1!" + "\u00e9".repeat(32); // 8 ASCII bytes plus 32 two-byte characters
+
+        OneIdDirectLoginService.DirectLoginOutcome refused = submit(proof(CURRENT_PASSWORD, atLimit + "x", mfaCode));
+
+        assertThat(refused.status()).isEqualTo(OneIdDirectLoginService.OutcomeStatus.RETRYABLE_PROOF_ERROR);
+        assertThat(refused.reasonCode()).isEqualTo("NEW_PASSWORD_TOO_LONG");
+        Security unchanged = storedLogin();
+        assertThat(unchanged.isForcePasswordReset()).isTrue();
+        assertThat(unchanged.getPassword()).isEqualTo(originalHash);
+
+        OneIdDirectLoginService.DirectLoginOutcome retry = submit(proof(CURRENT_PASSWORD, atLimit, mfaCode));
+
+        assertThat(retry.status()).isEqualTo(OneIdDirectLoginService.OutcomeStatus.PASSWORD_UPDATED);
+        assertThat(securityManager.matchesPassword(atLimit, storedLogin().getPassword())).isTrue();
+    }
+
+    @Test
     @DisplayName("should set up MFA and save the new password in one step when the login needs both")
     void shouldSetUpMfaAndSaveTheNewPassword_whenTheLoginNeedsBoth() throws Exception {
         changeLogin(login -> login.setForcePasswordReset(Boolean.TRUE));
@@ -338,7 +363,7 @@ class OneIdDirectLoginProofIntegrationTest extends CarlosTestBase {
                 .thenReturn(Optional.of(new OneIdProfileRuntimeLoader.LoadedProfile(config, profile)));
         when(loader.decryptSecrets(config)).thenReturn(OneIdProfileRuntimeLoader.ProfileSecrets.EMPTY);
         OneIdTokenValidator noticeValidator = mock(OneIdTokenValidator.class);
-        when(noticeValidator.validateLogoutToken(any(), anyLong(), any(), any(), any())).thenReturn(
+        when(noticeValidator.verifyLogoutTokenClaims(any(), anyLong(), any(), any(), any())).thenReturn(
                 new OneIdVerifiedLogoutToken(OneIdExactBytes.toUtf8Bytes("https://issuer.example.invalid"),
                         OneIdExactBytes.toUtf8Bytes("synthetic-direct-subject"), null, "synthetic-jti",
                         NOW, NOW.plusSeconds(300)));
@@ -347,7 +372,11 @@ class OneIdDirectLoginProofIntegrationTest extends CarlosTestBase {
                 mock(OneIdKeystoreAccess.class), new OneIdFederatedDenyLatch(), auditService, securityDao,
                 securityManager, null, Clock.fixed(NOW, ZoneOffset.UTC)));
 
-        assertThat(logout.handleBackchannelLogout("synthetic-notice", REMOTE_IP).httpStatus()).isEqualTo(200);
+        String syntheticLogoutJwt = java.util.Base64.getUrlEncoder().withoutPadding()
+                .encodeToString("{\"alg\":\"RS256\",\"kid\":\"k1\",\"typ\":\"logout+jwt\"}"
+                        .getBytes(java.nio.charset.StandardCharsets.UTF_8))
+                + ".e30.c2ln";
+        assertThat(logout.handleBackchannelLogout(syntheticLogoutJwt, REMOTE_IP).httpStatus()).isEqualTo(200);
 
         OneIdDirectLoginService.DirectLoginOutcome outcome = submit(proof(CURRENT_PASSWORD, null, null));
         assertThat(outcome.status()).isEqualTo(OneIdDirectLoginService.OutcomeStatus.DENIED);

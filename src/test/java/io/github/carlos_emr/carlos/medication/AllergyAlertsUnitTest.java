@@ -10,6 +10,21 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("unit")
 class AllergyAlertsUnitTest {
     @Test
+    void shouldRecognizeOnlyExplicitUncodedNkda_whenReadingLegacyLabels() {
+        Allergy entry = new Allergy();
+        entry.setTypeCode(0);
+        entry.setDescription("  nkda  ");
+        assertThat(AllergyAlerts.needsDrugReview(entry)).isFalse();
+        entry.setDescription(" No  known drug allergies ");
+        assertThat(AllergyAlerts.needsDrugReview(entry)).isFalse();
+        entry.setDescription("NKDA unconfirmed");
+        assertThat(AllergyAlerts.needsDrugReview(entry)).isTrue();
+        entry.setDescription("NKDA");
+        entry.setAtc("J01C");
+        assertThat(AllergyAlerts.needsDrugReview(entry)).isTrue();
+    }
+
+    @Test
     void shouldPreserveDrugClues_whenLabelOrIndicatorSuggestsNoDrug() {
         Allergy entry = new Allergy();
         entry.setTypeCode(0);

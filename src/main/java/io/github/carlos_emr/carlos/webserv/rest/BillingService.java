@@ -28,19 +28,16 @@
  */
 package io.github.carlos_emr.carlos.webserv.rest;
 
-import jakarta.ws.rs.Consumes;
-import jakarta.ws.rs.GET;
-import jakarta.ws.rs.Path;
-import jakarta.ws.rs.Produces;
-import jakarta.ws.rs.QueryParam;
-import jakarta.ws.rs.core.MediaType;
-
 import io.github.carlos_emr.carlos.managers.BillingManager;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.ServiceTypeConverter;
 import io.github.carlos_emr.carlos.webserv.rest.to.AbstractSearchResponse;
 import io.github.carlos_emr.carlos.webserv.rest.to.RestResponse;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.ServiceTypeTo;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 import io.github.carlos_emr.CarlosProperties;
 
@@ -52,8 +49,7 @@ import io.github.carlos_emr.CarlosProperties;
  *
  * @since 2013-01-01
  */
-@Path("/billing")
-@Consumes(MediaType.APPLICATION_JSON)
+@RequestMapping(value = "/billing", consumes = MediaType.APPLICATION_JSON_VALUE)
 public class BillingService extends AbstractServiceImpl {
 
     @Autowired
@@ -67,10 +63,9 @@ public class BillingService extends AbstractServiceImpl {
      * @param type String billing type filter (e.g. "MSP", "ICBC"), or {@code null} for all types
      * @return AbstractSearchResponse containing the matching {@link ServiceTypeTo} list with total count
      */
-    @GET
-    @Path("/uniqueServiceTypes")
-    @Produces("application/json")
-    public AbstractSearchResponse<ServiceTypeTo> getUniqueServiceTypes(@QueryParam("type") String type) {
+    @GetMapping(value = "/uniqueServiceTypes", produces = MediaType.APPLICATION_JSON_VALUE)
+    public AbstractSearchResponse<ServiceTypeTo> getUniqueServiceTypes(
+            @RequestParam(value = "type", required = false) String type) {
         AbstractSearchResponse<ServiceTypeTo> response = new AbstractSearchResponse<ServiceTypeTo>();
         ServiceTypeConverter converter = new ServiceTypeConverter();
         if (type == null) {
@@ -88,9 +83,7 @@ public class BillingService extends AbstractServiceImpl {
      *
      * @return RestResponse containing the uppercase region code, or an error if not configured
      */
-    @GET
-    @Path("/billingRegion")
-    @Produces("application/json")
+    @GetMapping(value = "/billingRegion", produces = MediaType.APPLICATION_JSON_VALUE)
     public RestResponse<String> billingRegion() {
         String billRegion = oscarProperties.getProperty("billregion", "").trim().toUpperCase();
         if (billRegion.isEmpty()) {
@@ -104,9 +97,7 @@ public class BillingService extends AbstractServiceImpl {
      *
      * @return RestResponse containing the view name, or an error if not configured
      */
-    @GET
-    @Path("/defaultView")
-    @Produces("application/json")
+    @GetMapping(value = "/defaultView", produces = MediaType.APPLICATION_JSON_VALUE)
     public RestResponse<String> defaultView() {
         String defaultView = oscarProperties.getProperty("default_view", "").trim();
         if (defaultView.isEmpty()) {

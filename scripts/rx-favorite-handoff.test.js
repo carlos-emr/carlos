@@ -7,7 +7,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const root = path.join(__dirname, '..');
 const jspRoot = path.join(root, 'src/main/webapp/WEB-INF/jsp/rx');
-const jsp = fs.readFileSync(path.join(jspRoot, 'SearchDrug3.jsp'), 'utf8');
+const jsp = require('./lib/read-rx-card-page')(path.join(jspRoot, 'SearchDrug3.jsp'), 'utf8');
 const patientContext = require('../src/main/webapp/share/javascript/rx-patient-context');
 function slice(startMarker, endMarker) {
   const start = jsp.indexOf(startMarker);

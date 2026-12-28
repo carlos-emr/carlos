@@ -27,11 +27,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.carlos_emr.carlos.webserv.rest.response.ErrorResponse;
 
-import jakarta.ws.rs.core.Response;
-
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.ResponseEntity;
 
 /**
  * Unit tests for {@link SecurityExceptionMapper}.
@@ -49,16 +48,16 @@ class SecurityExceptionMapperUnitTest {
     @Test
     @DisplayName("should return HTTP 403")
     void shouldReturn403Status_forErrorContract() {
-        Response response = mapper.toResponse(new SecurityException("missing required sec object (_rx)"));
+        ResponseEntity<?> response = mapper.toResponse(new SecurityException("missing required sec object (_rx)"));
 
-        assertThat(response.getStatus()).isEqualTo(403);
+        assertThat(response.getStatusCode().value()).isEqualTo(403);
     }
 
     @Test
     @DisplayName("should return code SECURITY_ERROR")
     void shouldReturnSecurityErrorCode_forErrorContract() {
-        Response response = mapper.toResponse(new SecurityException("missing required sec object (_rx)"));
+        ResponseEntity<?> response = mapper.toResponse(new SecurityException("missing required sec object (_rx)"));
 
-        assertThat(((ErrorResponse) response.getEntity()).getCode()).isEqualTo("SECURITY_ERROR");
+        assertThat(((ErrorResponse) response.getBody()).getCode()).isEqualTo("SECURITY_ERROR");
     }
 }

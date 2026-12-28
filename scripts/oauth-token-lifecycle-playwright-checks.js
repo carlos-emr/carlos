@@ -164,9 +164,9 @@ async function workflow(s) {
     ]);
     h.assert(response.status()===200&&(await response.json()).success===true,'Native client deletion did not succeed');
     await row.waitFor({state:'detached'});h.assert(sql.value(`SELECT COUNT(*) FROM ServiceClient WHERE id=${deleted.id}`)==='0','Deleted client persists');
-    await refused(await read(deleted,deleteToken),['invalid_consumer'],'Deleted-client access token');
+    await refused(await read(deleted,deleteToken),['invalid_signature'],'Deleted-client access token');
     const initiate=app('/ws/oauth/initiate?scope=demographic.read');
-    await refused(await api.post(initiate,{headers:{Authorization:sign(deleted,'POST',initiate,null,{oauth_callback:'oob'})}}),['invalid_consumer'],'Deleted-client initiation');
+    await refused(await api.post(initiate,{headers:{Authorization:sign(deleted,'POST',initiate,null,{oauth_callback:'oob'})}}),['invalid_signature'],'Deleted-client initiation');
     await positive(control,controlToken);await ordinarySession();
     h.assert(JSON.stringify(sql.rows(`SELECT id,name,clientKey,uri,lifetime FROM ServiceClient WHERE id IN (${expiry.id},${control.id}) ORDER BY id`))===controlsBefore,'Deleting one client changed another client');
     h.assert(clinical()===beforeClinical,'OAuth revocation changed clinical records');await admin.close();

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/RestScalarArgumentResolver.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 55,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "ffcaef6337dcc5c4dd8d326a428353574afeedca"
+  },
+  "evidenceSha256": "e7e8ec0fbc26e799242115b467675357194ebba646601287739c4eea1b4406a3"
+}

@@ -28,17 +28,16 @@ import java.util.Set;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.jakarta.rs.json.JacksonJsonProvider;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicTo1;
-import jakarta.ws.rs.core.MediaType;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.beans.factory.xml.XmlBeanDefinitionReader;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
@@ -84,8 +83,9 @@ class RestBirthDateMapperConfigurationUnitTest extends CarlosUnitTestBase {
         var factory = new DefaultListableBeanFactory();
         try {
             new XmlBeanDefinitionReader(factory).registerBeanDefinitions(document, resource);
-            JacksonJsonProvider provider = factory.getBean(providerId, JacksonJsonProvider.class);
-            ObjectMapper mapper = provider.locateMapper(DemographicTo1.class, MediaType.APPLICATION_JSON_TYPE);
+            MappingJackson2HttpMessageConverter provider =
+                    factory.getBean(providerId, MappingJackson2HttpMessageConverter.class);
+            ObjectMapper mapper = provider.getObjectMapper();
             DemographicTo1 dto = new DemographicTo1();
             if (!"NULL".equals(date)) {
                 String[] parts = date.split("-");

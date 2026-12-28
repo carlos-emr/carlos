@@ -1,0 +1,26 @@
+directions	form	strength	name	quantity	reason	dose	frequency	length	question	working	reader	note
+Use 2 puffs every 4 hours as needed for 5 days. Maximum 6 puffs per day.	INHALER			30		2	Q4H	5 D		6*5		The daily limit halves the maximum from the four-hour interval.
+Use 2 puffs every 4 hours for 5 days. Maximum 6 puffs per day.	INHALER			none	OVER_MAXIMUM	2	Q4H	5 D				Twelve scheduled puffs per day exceed the written maximum of six.
+Take 1 or 2 tablets every 8 hours as needed for 9 days. Maximum 4 tablets daily.	TABLET			36		1-2	Q8H	9 D		4*9		The cap limits the upper end of the dose range.
+Take 1 tablet every 8 hours as needed for 2 days. Maximum 2 tablets in 24 hours.	TABLET			4		1	Q8H	2 D		2*2		The daily maximum takes precedence over the potential three doses.
+Take 1 tablet every 8 hours as needed. Maximum 3 tablets in 24 hours.	TABLET			none	NO_LENGTH	1	Q8H					The cap applies over 24 hours. Course length is missing.
+Apply 1 patch every 3 days for 12 days. Remove the old patch before applying the next one.	PATCH			4		1	every 3 days	12 D		12/3		A new patch is applied on days 1, 4, 7 and 10.
+Apply 1 patch weekly for 2 weeks then 1 week off x 12 weeks	PATCH			8		1	Q1Week 14 days of 21	12 W		2*4		Each of four full cycles contains two weekly applications.
+Apply 1 patch at bedtime for 9 days. Remove each morning.	PATCH			9		1	QHS	9 D		1*9		Only bedtime applications consume patches.
+Apply 1 patch at bedtime. Remove each morning.	PATCH			none	NO_LENGTH	1	QHS					The removal time does not say how many nights are treated.
+Take 2 capsules each morning and 1 capsule each evening for 3 days then 1 capsule twice daily for 2 days then 1 capsule at bedtime for 5 days.	CAPSULE			18				10 D		(2+1)*3+2*2+5		Combine morning and evening doses only during the first stage.
+Take 1 capsule every morning and 2 capsules at bedtime for 4 days then 1 capsule every morning for 4 days.	CAPSULE			16				8 D		(1+2)*4+4		Only the morning dose continues in the second stage.
+Take 3 tablets at bedtime for 2 days then 2 tablets at bedtime for 3 days then 1 tablet every other day for 8 days.	TABLET			16		3	QHS	13 D		3*2+2*3+8/2		Four alternate-day administrations complete the taper.
+Take 3 tablets at bedtime for 2 days then 2 tablets at bedtime for 3 days then 1 tablet every other day.	TABLET			none	STEP_INCOMPLETE	3						The alternate-day stage has no endpoint. Do not suggest only the first two stages.
+Instill 1 drop in the right eye twice daily for 4 days after surgery then 1 drop every morning for 3 days.	OPHTHALMIC SOLUTION			11		1	BID	7 D		2*4+3		The same eye receives a less frequent dose in the second stage.
+After surgery, instill 1 drop into each eye 3 times daily for 2 days then 1 drop into the right eye daily for 4 days.	OPHTHALMIC SOLUTION			16		1	TID	6 D		2*3*2+4		The second stage treats only one eye.
+After surgery, instill 1 drop into each eye 3 times daily for 2 days then 1 drop into the right eye daily.	OPHTHALMIC SOLUTION			none	STEP_INCOMPLETE	1						The right-eye phase has no last day.
+Instill 1 drop in each eye twice daily starting the day after surgery.	OPHTHALMIC SOLUTION			none	NO_LENGTH	1	BID					A postoperative start supplies no end date.
+Take 1 tablet once 30 minutes before the flight.	TABLET			1		1				1		The lead time locates a single dose before a flight.
+Take 1 tablet 30 minutes before each flight.	TABLET			none	MAY_CHANGE	1						A lead time cannot supply the number of flights.
+Take 1 tablet twice a day for 6 days starting 1 day before departure.	TABLET			12		1	BID	6 D		2*6		The first day precedes departure and belongs to the six-day course.
+Take 1 tablet twice a day starting 1 day before departure.	TABLET			none	NO_LENGTH	1	BID					A start relative to departure does not establish a course length.
+Take 1 capsule at bedtime on the night before each flight.	CAPSULE			none	MAY_CHANGE	1						The number of flights is unknown.
+Take 1 tablet weekly while abroad, stop 2 weeks after returning home.	TABLET			none	NO_LENGTH	1	Q1Week					The return date and time abroad are unknown.
+Take 1 tablet by mouth on departure and repeat every 6 hours as needed until arrival.	TABLET			none	MAY_CHANGE	1						The journey has no stated length or number of possible repeats.
+Take 2 capsules once before dental work.	CAPSULE			2		2				2		One procedure calls for one dose of two capsules.

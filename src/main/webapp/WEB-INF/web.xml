@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!--
+  SPDX-FileCopyrightText: OSCAR, OpenO EMR and OpenOSP contributors
+  SPDX-FileCopyrightText: 2026 CARLOS Contributors
+  SPDX-License-Identifier: GPL-3.0-or-later
+-->
 <web-app version="6.0" xmlns="https://jakarta.ee/xml/ns/jakartaee"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="https://jakarta.ee/xml/ns/jakartaee https://jakarta.ee/xml/ns/jakartaee/web-app_6_0.xsd"
@@ -164,7 +169,7 @@
         </init-param>
         <init-param>
             <param-name>url-exclude-pattern</param-name>
-            <param-value>/oneId/.*|/fhir/r4/.*</param-value>
+            <param-value>/oneId/.*|/fhir/r4(?:/.*)?|/oauth2/.*|/mobile/v1/.*|/\.well-known/oauth-authorization-server</param-value>
         </init-param>
     </filter>
     <filter-mapping>
@@ -356,6 +361,18 @@
         <filter-name>LegacyPageRedirectFilter</filter-name>
         <url-pattern>/*</url-pattern>
         <dispatcher>REQUEST</dispatcher>
+    </filter-mapping>
+
+    <!-- Keep the new workspace inside the existing login, request method and CSRF checks. -->
+    <filter>
+        <filter-name>CarlosRxFilter</filter-name>
+        <filter-class>io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter</filter-class>
+    </filter>
+    <filter-mapping>
+        <filter-name>CarlosRxFilter</filter-name>
+        <url-pattern>/carlosrx/*</url-pattern>
+        <dispatcher>REQUEST</dispatcher>
+        <dispatcher>FORWARD</dispatcher>
     </filter-mapping>
 
 	<filter>
@@ -741,10 +758,6 @@
 		<servlet-name>ContentRenderingServlet</servlet-name>
 		<servlet-class>io.github.carlos_emr.carlos.ui.servlet.ContentRenderingServlet</servlet-class>
 	</servlet>
-	<servlet>
-		<servlet-name>eformViewForPdfGenerationServlet</servlet-name>
-		<servlet-class>io.github.carlos_emr.carlos.web.eform.EformViewForPdfGenerationServlet</servlet-class>
-	</servlet>
 
 	<servlet>
 		<servlet-name>EFormViewForPdfGenerationServlet</servlet-name>
@@ -815,6 +828,7 @@
 	<servlet-mapping>
 		<servlet-name>pdfCustomedCreator</servlet-name>
 		<url-pattern>/form/createcustomedpdf</url-pattern>
+		<url-pattern>/carlosrx/createcustomedpdf</url-pattern>
 	</servlet-mapping>
 	<servlet-mapping>
 		<servlet-name>pdfCreatorEform</servlet-name>
@@ -859,10 +873,6 @@
 	<servlet-mapping>
 		<servlet-name>ContentRenderingServlet</servlet-name>
 		<url-pattern>/contentRenderingServlet/*</url-pattern>
-	</servlet-mapping>
-	<servlet-mapping>
-		<servlet-name>eformViewForPdfGenerationServlet</servlet-name>
-		<url-pattern>/eformViewForPdfGenerationServlet</url-pattern>
 	</servlet-mapping>
 	<servlet-mapping>
 		<servlet-name>jsp</servlet-name>

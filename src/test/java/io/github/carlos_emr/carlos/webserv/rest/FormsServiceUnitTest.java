@@ -115,9 +115,9 @@ class FormsServiceUnitTest extends CarlosUnitTestBase {
     @org.junit.jupiter.params.provider.ValueSource(ints = {0, -1})
     void shouldRefuseNonPositivePatientsBeforeReadingForms(int patient) {
         assertThatThrownBy(() -> service.getFormsForHeading(patient, "Completed"))
-                .isInstanceOf(jakarta.ws.rs.BadRequestException.class);
+                .isInstanceOf(io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException.class);
         assertThatThrownBy(() -> service.getCompletedFormNames(patient))
-                .isInstanceOf(jakarta.ws.rs.BadRequestException.class);
+                .isInstanceOf(io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException.class);
     }
 
     @Test

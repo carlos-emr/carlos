@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/Timetable.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 92,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 97.22222222222223,
+    "sourceBlob": "4a2068cc0a323dae147e3b6cae2d54a0d5b3a1d7"
+  },
+  "evidenceSha256": "61fe2e9e7a72b3e70e787597cdfabfa16225d44a849ea599d328a5ed1747b8aa"
+}

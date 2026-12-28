@@ -21,29 +21,25 @@
  */
 package io.github.carlos_emr.carlos.webserv.oauth;
 
-import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.core.Response;
-import jakarta.ws.rs.ext.ExceptionMapper;
-import jakarta.ws.rs.ext.Provider;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestExceptionMapper;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 
 /**
- * Maps an {@link OAuth1Exception} thrown out of an OAuth 1.0a JAX-RS resource
+ * Maps an {@link OAuth1Exception} thrown out of an OAuth 1.0a REST resource
  * (e.g. the request-token /initiate endpoint) to the HTTP status it carries,
  * instead of letting it surface as a generic 500. Resources such as
  * {@code OscarRequestTokenService} are written to throw {@code OAuth1Exception}
  * and rely on this mapper to render the controlled error response. Registered
- * on the OAuth jaxrs:server and, since #4438, on the /services jaxrs:server, where
- * {@code OAuthInterceptor} wraps its refusals in a Fault whose cause is an
- * {@code OAuth1Exception}; without the mapper CXF rendered those as an XML fault.
+ * on the OAuth surface and, since #4438, on the /services surface, where
+ * {@code OAuthInterceptor} rejects unauthorized calls with an {@code OAuth1Exception}.
  */
-@Provider
-public class OAuth1ExceptionMapper implements ExceptionMapper<OAuth1Exception> {
+public class OAuth1ExceptionMapper implements RestExceptionMapper<OAuth1Exception> {
 
     @Override
-    public Response toResponse(OAuth1Exception exception) {
-        return Response.status(exception.getHttpCode())
-                .entity(exception.getMessage())
-                .type(MediaType.TEXT_PLAIN)
-                .build();
+    public ResponseEntity<String> toResponse(OAuth1Exception exception) {
+        return ResponseEntity.status(exception.getHttpCode())
+                .contentType(MediaType.TEXT_PLAIN)
+                .body(exception.getMessage());
     }
 }

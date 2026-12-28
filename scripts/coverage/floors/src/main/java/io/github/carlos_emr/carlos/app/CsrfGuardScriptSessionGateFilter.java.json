@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/app/CsrfGuardScriptSessionGateFilter.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 22,
+    "executableLines": 25,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "5484dc55c391ea05c2424a365f259aba7e2290b4"
+    "sourceBlob": "22f944e364e04e0ea22e4fcddfd3edbec5b41b92"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "ea55bedc06586f8df59b3dfb39c1cdaf102fb90513696868b02d669a75b8bd98"
 }

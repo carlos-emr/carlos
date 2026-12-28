@@ -36,7 +36,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.NoteExtTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.NoteTo1;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.ws.rs.WebApplicationException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -116,9 +116,9 @@ class NotesServiceDraftAccessUnitTest extends CarlosUnitTestBase {
     }
 
     private void refused(Runnable request, int status) {
-        WebApplicationException error = catchThrowableOfType(request::run, WebApplicationException.class);
+        RestHttpException error = catchThrowableOfType(request::run, RestHttpException.class);
         assertThat(error).isNotNull();
-        assertThat(error.getResponse().getStatus()).isEqualTo(status);
+        assertThat(error.getStatus()).isEqualTo(status);
     }
 
     @ParameterizedTest
@@ -173,9 +173,9 @@ class NotesServiceDraftAccessUnitTest extends CarlosUnitTestBase {
 
         refused(() -> service.getNotesWithFilter(101, 20, 0, JSON.createObjectNode()), 403);
         assertThatThrownBy(() -> service.saveNote(101, JSON.createObjectNode().put("note", "Test note")))
-                .isInstanceOfSatisfying(WebApplicationException.class, error -> assertThat(error.getResponse().getStatus()).isEqualTo(403));
+                .isInstanceOfSatisfying(RestHttpException.class, error -> assertThat(error.getStatus()).isEqualTo(403));
         assertThatThrownBy(() -> service.saveIssueNote(101, issueNote(501)))
-                .isInstanceOfSatisfying(WebApplicationException.class, error -> assertThat(error.getResponse().getStatus()).isEqualTo(403));
+                .isInstanceOfSatisfying(RestHttpException.class, error -> assertThat(error.getStatus()).isEqualTo(403));
         verifyNoInteractions(manager, noteRows);
     }
 
@@ -201,9 +201,9 @@ class NotesServiceDraftAccessUnitTest extends CarlosUnitTestBase {
         var request = JSON.createObjectNode().put("noteId", 501).put("note", "Rejected text");
 
         assertThatThrownBy(() -> service.saveNote(101, request))
-                .isInstanceOfSatisfying(WebApplicationException.class, error -> assertThat(error.getResponse().getStatus()).isEqualTo(403));
+                .isInstanceOfSatisfying(RestHttpException.class, error -> assertThat(error.getStatus()).isEqualTo(403));
         assertThatThrownBy(() -> service.saveIssueNote(101, issueNote(501)))
-                .isInstanceOfSatisfying(WebApplicationException.class, error -> assertThat(error.getResponse().getStatus()).isEqualTo(403));
+                .isInstanceOfSatisfying(RestHttpException.class, error -> assertThat(error.getStatus()).isEqualTo(403));
         verify(manager, never()).getCPP(anyString());
         verify(manager, never()).saveCaseIssue(any());
         verifyNoInteractions(noteRows);
@@ -214,7 +214,7 @@ class NotesServiceDraftAccessUnitTest extends CarlosUnitTestBase {
         original.setDemographic_no("202");
         var request = JSON.createObjectNode().put("uuid", "revision-501").put("note", "Rejected text");
         assertThatThrownBy(() -> service.saveNote(101, request))
-                .isInstanceOfSatisfying(WebApplicationException.class, error -> assertThat(error.getResponse().getStatus()).isEqualTo(403));
+                .isInstanceOfSatisfying(RestHttpException.class, error -> assertThat(error.getStatus()).isEqualTo(403));
         verifyNoInteractions(manager);
     }
 
@@ -238,8 +238,8 @@ class NotesServiceDraftAccessUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldReturnConflictBeforeWriting_whenTheClientRevisionIsStale() {
         var request = JSON.createObjectNode().put("uuid", "revision-501").put("revision", "2").put("note", "Stale update");
-        assertThatThrownBy(() -> service.saveNote(101, request)).isInstanceOfSatisfying(WebApplicationException.class,
-                error -> assertThat(error.getResponse().getStatus()).isEqualTo(409));
+        assertThatThrownBy(() -> service.saveNote(101, request)).isInstanceOfSatisfying(RestHttpException.class,
+                error -> assertThat(error.getStatus()).isEqualTo(409));
         verify(manager, never()).getCPP(anyString());
     }
 
@@ -250,8 +250,8 @@ class NotesServiceDraftAccessUnitTest extends CarlosUnitTestBase {
                 .thenThrow(new org.hibernate.exception.GenericJDBCException("Locking read failed", concurrentUpdate));
         var request = JSON.createObjectNode().put("noteId", 501).put("note", "Stale update");
 
-        assertThatThrownBy(() -> service.saveNote(101, request)).isInstanceOfSatisfying(WebApplicationException.class,
-                error -> assertThat(error.getResponse().getStatus()).isEqualTo(409));
+        assertThatThrownBy(() -> service.saveNote(101, request)).isInstanceOfSatisfying(RestHttpException.class,
+                error -> assertThat(error.getStatus()).isEqualTo(409));
         verify(manager, never()).getCPP(anyString());
     }
 
@@ -260,10 +260,10 @@ class NotesServiceDraftAccessUnitTest extends CarlosUnitTestBase {
         when(manager.hasAccessRight("note-read-only", "access", "999998", "101", "0")).thenReturn(true);
         refused(() -> service.tmpSaveNote(101, draft(501, "Unsaved note text")), 403);
         var request = JSON.createObjectNode().put("noteId", 501).put("note", "Unsaved note text");
-        assertThatThrownBy(() -> service.saveNote(101, request)).isInstanceOfSatisfying(WebApplicationException.class,
-                error -> assertThat(error.getResponse().getStatus()).isEqualTo(403));
-        assertThatThrownBy(() -> service.saveIssueNote(101, issueNote(501))).isInstanceOfSatisfying(WebApplicationException.class,
-                error -> assertThat(error.getResponse().getStatus()).isEqualTo(403));
+        assertThatThrownBy(() -> service.saveNote(101, request)).isInstanceOfSatisfying(RestHttpException.class,
+                error -> assertThat(error.getStatus()).isEqualTo(403));
+        assertThatThrownBy(() -> service.saveIssueNote(101, issueNote(501))).isInstanceOfSatisfying(RestHttpException.class,
+                error -> assertThat(error.getStatus()).isEqualTo(403));
         verify(manager, never()).getCPP(anyString());
         verify(manager, never()).replaceTmpSave(anyString(), anyString(), anyString(), anyString(), anyString());
     }
@@ -292,7 +292,7 @@ class NotesServiceDraftAccessUnitTest extends CarlosUnitTestBase {
             return "";
         });
 
-        assertThat(service.saveIssueNote(101, envelope).getStatus()).isEqualTo(200);
+        assertThat(service.saveIssueNote(101, envelope).getStatusCode().value()).isEqualTo(200);
         var fields = ArgumentCaptor.forClass(io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteExt.class);
         verify(manager, times(2)).saveNoteExt(fields.capture());
         assertThat(fields.getAllValues())
@@ -350,7 +350,7 @@ class NotesServiceDraftAccessUnitTest extends CarlosUnitTestBase {
         envelope.getGroupNoteExt().setResolutionDate("2022");
         envelope.getGroupNoteExt().setProcedureDate("2022-07-08");
 
-        assertThat(service.saveIssueNote(101, envelope).getStatus()).isEqualTo(200);
+        assertThat(service.saveIssueNote(101, envelope).getStatusCode().value()).isEqualTo(200);
 
         var rows = ArgumentCaptor.forClass(CaseManagementNoteExt.class);
         verify(manager, times(3)).saveNoteExt(rows.capture());
@@ -375,8 +375,8 @@ class NotesServiceDraftAccessUnitTest extends CarlosUnitTestBase {
         when(manager.filterNotes(login, "999998", java.util.List.of(hidden), "0")).thenReturn(java.util.List.of());
 
         assertThatThrownBy(() -> service.saveIssueNote(101, issueNote(501)))
-                .isInstanceOfSatisfying(WebApplicationException.class,
-                        error -> assertThat(error.getResponse().getStatus()).isEqualTo(403));
+                .isInstanceOfSatisfying(RestHttpException.class,
+                        error -> assertThat(error.getStatus()).isEqualTo(403));
         assertThat(hidden.getPosition()).isEqualTo(1);
         verify(manager, never()).getCPP(anyString());
         verify(manager, never()).updateNote(any());

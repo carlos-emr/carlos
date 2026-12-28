@@ -55,9 +55,13 @@
         return;
     }
 
-    Allergy[] allergies = rxSidebarAllergyBean == null ? new Allergy[0]
-            : RxPatientData.getPatient(LoggedInInfo.getLoggedInInfoFromSession(request),
-                    rxSidebarAllergyBean.getDemographicNo()).getActiveAllergies();
+    io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyWrite.Sidebar rxSidebarReview = rxSidebarAllergyBean == null ? null
+            : io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyWrite.forSidebar(
+                    LoggedInInfo.getLoggedInInfoFromSession(request), rxSidebarAllergyBean.getDemographicNo(),
+                    RxPatientData.getPatient(LoggedInInfo.getLoggedInInfoFromSession(request),
+                            rxSidebarAllergyBean.getDemographicNo()).getActiveAllergies());
+    boolean rxSidebarComplete = rxSidebarReview != null && rxSidebarReview.complete();
+    Allergy[] allergies = rxSidebarReview == null ? new Allergy[0] : rxSidebarReview.entries();
     String alle = "";
     if (allergies.length > 0) {
         alle = "Red";
@@ -97,7 +101,8 @@
 <script type="text/javascript">
 
     function goSD3(favoriteId) {
-        location.href = "<%= request.getContextPath() %>/rx/choosePatient?demographicNo=<%= bean2.getDemographicNo() %>&usefav=true&favid=" + encodeURIComponent(favoriteId);
+        const target = "<%= request.getContextPath() %>/rx/choosePatient?demographicNo=<%= bean2.getDemographicNo() %>&usefav=true&favid=" + encodeURIComponent(favoriteId);
+        location.href = window.RxPatientContext ? RxPatientContext.withPatient(target) : target;
     }
 
 </script>
