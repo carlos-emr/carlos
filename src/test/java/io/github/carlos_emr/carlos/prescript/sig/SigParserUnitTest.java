@@ -1700,6 +1700,45 @@ class SigParserUnitTest {
     }
 
     @Test
+    void shouldCheckDispensingAgainstAttainableWholeDoses_whenWeeklyWindowsOverlap() {
+        String text = "Take 2-3 tabs daily PRN max 4 tabs in any 7 days x 8 days";
+        // Seven would require three on each end, leaving just one tablet for days 2-7.
+        ParsedSig answer = tablets(text);
+        assertThat(answer.suggestedQuantity()).isEqualTo(6);
+        assertThat(answer.atMost()).isTrue();
+        assertThat(tablets(text + ". Dispense 6 tablets").saveBlocker()).isNull();
+        assertThat(tablets(text + ". Dispense 7 tablets").saveBlocker()).isEqualTo(SigClarification.DISPENSING);
+    }
+
+    @ParameterizedTest(name = "{0} -> {1}")
+    @CsvSource(delimiter = '|', value = {
+        "Take 2-3 tabs daily PRN max 4 tabs/week x 7 days | 4",
+        "Take 2-3 tabs daily PRN max 4 tabs/week x 9 days | 8",
+        "Take 2-3 tabs daily PRN max 4 tabs/week x 15 days | 10",
+        "Take 3-4 tabs daily PRN max 6 tabs/week x 8 days | 9",
+        "Take 2-3 tabs daily PRN max 4 tabs/month x 31 days | 6",
+        "Take 2-3 tabs BID PRN max 4 tabs/week x 8 days | 8",
+        "Take 2-3 tabs q48h PRN max 4 tabs/week x 8 days | 6",
+        "Take 2-3 tabs every other day PRN max 4 tabs/week x 10 days | 8",
+        "Take 2-3 tabs BID PRN max 4 tabs/week, max 3 tabs/day x 8 days | 6",
+        "Take 2-3 tabs BID PRN max 3 tabs/day, max 4 tabs/week x 8 days | 6",
+        "Take 2-3 tabs daily PRN on Mon Wed Fri max 4 tabs/week x 8 days starting Monday | 6"})
+    void shouldFitRangedPrnDosesInEveryWindow_whenTheCourseEndsMidPeriod(String text, int expected) {
+        assertThat(tablets(text).suggestedQuantity()).isEqualTo(expected);
+    }
+
+    @Test
+    void shouldApplyRollingCapsInResolvedUnits_beforeRoundingTheFinalQuantity() {
+        ProductContext tablet = new ProductContext("TABLET", "500 mg", "", "", false, "");
+        assertThat(SigParser.parse("Take 2-3 tabs daily PRN max 2 g/week x 8 days", tablet)
+                .suggestedQuantity()).isEqualTo(6);
+        // Three doses of 1.25 mL (days 1, 2, 8) give more than two doses of 1.75 mL.
+        ParsedSig liquid = SigParser.parse("Take 1.25-1.75 mL daily PRN max 2.5 mL/week x 8 days",
+                ProductContext.ofForm("ORAL SOLUTION"));
+        assertThat(liquid.suggestedQuantityText()).isEqualTo("3.75");
+    }
+
+    @Test
     void shouldWithholdQuantity_whenHourlyPatchRateIsComparedWithMassMaximum() {
         ProductContext fentanyl25 = new ProductContext("TRANSDERMAL PATCH", "25 mcg/hr", "", "", false,
                 "FENTANYL 25 MCG/HR");

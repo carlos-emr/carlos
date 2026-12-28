@@ -789,8 +789,7 @@ final class MaximumDoseValidator {
     }
 
     /**
-     * What a step comes to when every periodic maximum in {@code maxima} holds simultaneously, computed by an
-     * iterative bottom-up shortest-path DP over {@code [0, courseDays]}.
+     * What a step comes to when every periodic maximum in {@code maxima} holds simultaneously.
      *
      * @param step     SigReading.Step the step
      * @param resolved UnitCount resolved dispensing units for the step's single dose
@@ -822,6 +821,14 @@ final class MaximumDoseValidator {
         }
         Schedule schedule = dose.schedule();
         ExactAmount length = step.course().days();
+        if (schedule != null && !resolved.isFixed()) {
+            int days = length.wholeValue();
+            for (PeriodCap cap : caps) {
+                if (cap.days() > 1 && length.isAbove(ExactAmount.of(cap.days())) && days % cap.days() != 0) {
+                    return partialPeriod(schedule, days, first, resolved, caps, cap.days());
+                }
+            }
+        }
         // With a ranged dose, meeting a cap may need one more administration than can
         // recur in every window. A separate count for each day would restart the interval.
         if (schedule != null && schedule.isHourly() && !resolved.isFixed()
@@ -841,6 +848,114 @@ final class MaximumDoseValidator {
             return cappedTimetable(schedule, days, first, resolved.max(), caps);
         }
         return cappedRate(schedule, days, resolved.max(), caps);
+    }
+
+    /**
+     * A partial period can overlap two different full windows. For example, with 2-3 tablets daily
+     * and a maximum of 4 in any 7 days, taking 3 on day 8 leaves at most 1 on days 2-7, too little
+     * for even one dose. The best eight-day total is 6 (3 on each end), not 4 + 3.
+     *
+     * <p>Use one repeating period only when the schedule and all limits permit the same pattern
+     * to repeat. The prefix is as long as the final partial period.
+     */
+    private static ExactAmount partialPeriod(Schedule schedule, int days, DayOfWeek first, UnitCount dose,
+                                              List<PeriodCap> caps, int period) {
+        if (days <= 0 || days > Timetable.LONGEST.wholeValue() || dose.min().isZero()
+                || schedule.days() <= 0
+                || caps.stream().anyMatch(cap -> cap.days() != 1 && cap.days() != period)) {
+            return null;
+        }
+        int prefix = days % period;
+        int suffix = period - prefix;
+        int times = schedule.timesADay();
+        int recurring = Integer.MAX_VALUE;
+        if (schedule.days() > 1 && (schedule.isHourly() || schedule.isEveryFewDays())) {
+            // A PRN interval can restart after a gap. Each part can hold a dose at its start,
+            // but the pair needs room for a full interval before its first dose repeats.
+            if (schedule.times() > schedule.days() && caps.stream().anyMatch(cap -> cap.days() == 1)) {
+                return null;
+            }
+            prefix = Math.ceilDiv(prefix * schedule.times(), schedule.days());
+            suffix = Math.ceilDiv(suffix * schedule.times(), schedule.days());
+            recurring = period * schedule.times() / schedule.days();
+            times = 1;
+        } else if (schedule.days() > 1) {
+            if (period % schedule.days() != 0 || schedule.isRate()) {
+                return null;
+            }
+            Timetable table = schedule.timetable();
+            Timetable.Count head = table.between(0, prefix, first);
+            Timetable.Count tail = table.between(prefix, period, first);
+            if (times <= 0 || head.least() != head.most() || tail.least() != tail.most()
+                    || head.most() % times != 0 || tail.most() % times != 0) {
+                return null;
+            }
+            prefix = Math.toIntExact(head.most() / times);
+            suffix = Math.toIntExact(tail.most() / times);
+        }
+        ExactAmount daily = dose.max().times(times);
+        ExactAmount amount = daily.times(prefix + suffix);
+        int count = Math.multiplyExact(times, prefix + suffix);
+        for (PeriodCap cap : caps) {
+            if (cap.days() == 1) {
+                if (daily.isAbove(cap.amount())) {
+                    daily = cap.amount();
+                }
+            } else {
+                count = Math.min(count, cap.doses().floorUnits());
+                if (amount.isAbove(cap.amount())) {
+                    amount = cap.amount();
+                }
+            }
+        }
+        int full = wholeDoses(daily, dose.max()).wholeValue();
+        RangedDay day = new RangedDay(dose, full, daily.minus(dose.max().times(full)));
+        ExactAmount best = day.repeatedAmount(prefix, suffix, days / period, count, amount);
+        // If the upper bound needs more intervals than fit, a drifting schedule could differ.
+        return count <= recurring || best.sameValue(day.repeatedAmount(prefix, suffix, days / period, recurring, amount))
+                ? best : null;
+    }
+
+    /** A treatment day fits several full doses and possibly one more by reducing the others. */
+    private record RangedDay(UnitCount dose, int full, ExactAmount remainder) {
+
+        private ExactAmount capacity(int days, int administrations) {
+            int largest = Math.min(full * days, administrations);
+            return dose.max().times(largest).plus(remainder.times(Math.min(days, administrations - largest)));
+        }
+
+        /**
+         * Split each period into a prefix the length of the trailing part, and a suffix. Remove
+         * the lightest prefix from the course. What remains pairs into whole windows on either
+         * side, each with a prefix at least that heavy. Repeating the best such pair and its prefix
+         * therefore attains the optimum and respects every rolling window.
+         *
+         * <p>For each possible suffix dose count, reserve its minimum amount and give the prefix
+         * as much as possible. Once a pair fills the cap, further suffix doses can only shrink
+         * the prefix. The loop is bounded by scheduled administrations, independent of dose scale.
+         */
+        ExactAmount repeatedAmount(int prefix, int suffix, int periods, int count, ExactAmount cap) {
+            int slots = suffix * (full + (remainder.isZero() ? 0 : 1));
+            ExactAmount best = ExactAmount.ZERO;
+            for (int n = 0; n <= Math.min(count, slots); n++) {
+                ExactAmount available = cap.minus(dose.min().times(n));
+                int headCount = Math.min(count - n, wholeDoses(available, dose.min()).wholeValue());
+                ExactAmount head = capacity(prefix, headCount);
+                if (head.isAbove(available)) {
+                    head = available;
+                }
+                ExactAmount pair = head.plus(capacity(suffix, n));
+                boolean filled = !cap.isAbove(pair);
+                ExactAmount total = (filled ? cap : pair).times(periods).plus(head);
+                if (total.isAbove(best)) {
+                    best = total;
+                }
+                if (filled) {
+                    break;
+                }
+            }
+            return best;
+        }
     }
 
     /** Keep the number of whole administrations behind a limit, even for a ranged dose. */
