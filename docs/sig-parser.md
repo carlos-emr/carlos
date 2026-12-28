@@ -88,6 +88,9 @@ A range counts at its highest use, so that the supply lasts.
 | Take 1 tab every other day x 14 days | 7 | every second day |
 | Take 1 tab every 3rd night x 30 days | 10 | every third day |
 | Take 1 tab on Mon, Wed and Fri x 4 weeks | 12 | 3 days a week |
+| Take 1 tablet every other Monday and every other Wednesday for 8 weeks | 8 | 4 Mondays and 4 Wednesdays |
+| Take 1 tablet every other Monday and Wednesday for 8 weeks | none | unclear whether Wednesday also alternates |
+| Take 6 tablets once weekly x 4 weeks. NOT DAILY. | 24 | the warning agrees with the weekly schedule |
 | Take 1 tab daily, 5 days a week, x 4 weeks | 20 | 5 days a week |
 | Take 1 tab q Mon and Thu x 4 weeks | 8 | 2 days a week |
 | Take 1 tab weekly, same day each week, x 4 weeks | 4 | once a week |
@@ -96,6 +99,7 @@ A range counts at its highest use, so that the supply lasts.
 | Take 1 tab daily, 21 days on, 7 days off, x 12 weeks | 63 | 21 of every 28 days |
 | Take 1 tab BID x 14 days every 21 days for 6 cycles | 168 | 28 tablets in each of 6 cycles |
 | Take 1 tab daily x 7 days. Skip on weekends | 5 | 5 of the 7 days |
+| Take 1 tab daily x 7 days. Stop after 1 dose | none | the stop conflicts with the written course |
 
 #### Courses tied to a cycle or an event
 
@@ -427,11 +431,14 @@ For any product, if the same dose has conflicting frequencies, write one frequen
 | Directions | Quantity | Question |
 | --- | --- | --- |
 | Take 1 tab OD BID x 7 days | none | Write one supported administration frequency for each dosing step. |
+| Take 6 tablets once daily x 4 weeks. NOT DAILY. | none | Write one supported administration frequency for each dosing step. |
 | Take 1 tab BID TID x 7 days | none | Write one supported administration frequency for each dosing step. |
 | Take 2-1 tabs BID x 7 days | none | The entered maximum dose is below the minimum. Review the written range. |
 | Take 1 tab BID x 7 days. Dispense 20 tablets | none | Check the written dispensing quantity against the dose and course duration. |
 
 ### A quantity you typed yourself
+
+If you clear a displayed quantity or type zero, editing the directions preserves your choice. If CARLOS cleared the field because it could not count the doses, it can suggest a quantity again when the directions become clear.
 
 - A quantity that you typed — or a carried quantity from a favourite or earlier prescription that disagreed with its old directions — is kept when changed directions calculate a different number, and the card shows “Check the quantity: the directions come to …”. If the changed directions cannot be counted, your number stays and the card says “Check the quantity, not calculated: …”.
 - A carried renewal whose old quantity matched its old directions is updated when new directions calculate a different count (with “Quantity updated (was …).”), and is emptied or reset to your default when new directions cannot be counted.
@@ -629,6 +636,7 @@ A `SigToken` has a kind, the word in its agreed spelling, the text as typed, and
 | --- | --- |
 | `Dose` | 1 tab, 1-2 tabs, 500 mg |
 | `Schedule` | BID, every 2 days, on Mon and Wed, at bedtime |
+| `ExcludedFrequency` | NOT DAILY, do not take twice daily, not at bedtime |
 | `StartDay` | starting Monday |
 | `Course` | for 7 days, x 2/52, for 6 doses |
 | `Site` | in both eyes, in each nostril |
@@ -807,6 +815,8 @@ On a product label, `5/10 mg` names two ingredient strengths. Common fractions s
 
 **Notes.** Other people's schedules are not the patient's: “Check blood pressure twice weekly”, “Discard bottle 28 days after opening” and “Follow up in 2 weeks” supply neither a frequency nor a length. A hold or a smaller dose on a condition (“Hold if HR < 60”, “may decrease to 1 tab”) leaves the course as written. A planned reduction (“reduce when better”) and a possible increase leave it open. The dose up to then is still saved, and so is the frequency, unless the change names another one (“increase to BID”) or a dose depends on a condition (“2 tabs if BP is high”).
 
+Compare warnings against the completed schedule. “Daily on Mondays” describes a weekly dose. “NOT DAILY” conflicts with a daily dose, including twice a day, but agrees with that Monday schedule. The check applies to the entire direction, so spell out the scope of a warning in a multi-step course. An unconditional stop that disagrees with the stated duration leaves the duration and quantity blank. A conditional stop leaves the planned course intact.
+
 ### Teaching it a new wording
 
 1. **Write down the answer first.** Add the directions to a file in `src/test/resources/prescript/sig/answer-key`, with the arithmetic that leads to the quantity. If the answer is open to discussion, it is `none`.
@@ -848,6 +858,8 @@ git diff src/test/resources/prescript/sig
 | `RxUtil*UnitTest`, `StagedSig*UnitTest` | what the card and full-page editor get |
 
 ### Published directions
+
+See [language coverage and design priorities](rx/sig-language-coverage.md) for examples of rare wording, sampling limits and proposed tests.
 
 Directions that other people have published are the outside check of the parser: their wording is not ours.
 

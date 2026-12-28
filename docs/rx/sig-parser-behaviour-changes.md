@@ -18,6 +18,18 @@ The French rivaroxaban example comes from [PxCorpus](https://doi.org/10.5281/zen
 as recorded in the [answer key](../../src/test/resources/prescript/sig/README.md).
 CARLOS provides the analysis under AGPL-3.0-or-later.
 
+## Follow-up in [PR #7602](https://github.com/carlos-emr/carlos/pull/7602)
+
+The comparison below preserves the original #7327 snapshot. Five additional [synthetic regression cases](../../src/test/resources/prescript/sig/answer-key/review-7602.tsv) compare the consolidated PR at `08544624` with the fixes from review.
+
+| Scenario | Original quantity | Revised quantity | What the prescriber sees |
+| --- | ---: | ---: | --- |
+| Six tablets once daily for four weeks with “NOT DAILY” | 168 | — | Resolve the frequency before saving |
+| Six tablets once weekly for four weeks with “NOT DAILY” | 24 | 24 | Consistent warning |
+| One tablet per day for seven days with “Pas tous les jours” | 7 | — | Resolve the frequency before saving |
+| One tablet every other Monday and every other Wednesday for eight weeks | 4 | 8 | Both weekdays counted |
+| One tablet daily for seven days with “Stop after 1 dose” | 7 | — | Review the conflicting course length |
+
 ## Summary across all 8,657 answer-key rows
 
 | Comparison against release 2026.08 | Rows | Share |
