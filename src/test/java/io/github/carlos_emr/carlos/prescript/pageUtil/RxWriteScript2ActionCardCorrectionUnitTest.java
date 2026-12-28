@@ -1206,6 +1206,22 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         return new ObjectMapper().readTree(response.getContentAsString());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"Metformin Take 1 tablet BID x 7 days", "Metformin\nTake 1 tablet BID x 7 days"})
+    void shouldSaveTheAuthoredProductPrefix_whenRenamingACustomCard(String directions) throws Exception {
+        card.setBrandName(null);
+        card.setCustomName("Metformin");
+        calculate("parseInstructions", "instruction", directions);
+
+        renameCustom("Metformin 500 mg");
+
+        assertThat(card.getSpecial()).isEqualTo(directions);
+        request.setParameter("calculationAck_1", Integer.toString(card.getCalculationSequence()));
+        request.setParameter("instructions_1", directions);
+        saveStagedQuantity(card.getDispenseQuantityText());
+        assertThat(card.getSpecial()).contains(directions);
+    }
+
     @Test
     void shouldExtractDirectionsAgainstTheOldHeading_whenChangingAFormattedProduct() throws Exception {
         calculateCustomStrength();

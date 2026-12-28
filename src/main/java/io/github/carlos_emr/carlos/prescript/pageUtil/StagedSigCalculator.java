@@ -35,6 +35,7 @@ import io.github.carlos_emr.carlos.prescript.data.RxDrugData;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData.Prescription;
 import io.github.carlos_emr.carlos.prescript.data.StagedSig;
 import io.github.carlos_emr.carlos.prescript.sig.NoQuantityReason;
+import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
@@ -311,7 +312,17 @@ public final class StagedSigCalculator {
     public static String productDirections(Prescription card) {
         String written = Objects.toString(card.getSpecial(), "");
         String name = card.getPrescribingName();
-        return !name.isBlank() && written.stripLeading().startsWith(name) ? RxUtil.trimSpecial(card) : written;
+        if (name.isBlank() || !written.stripLeading().startsWith(name)) {
+            return written;
+        }
+        // A clinician can start the editable text with the product name. On a new parsed card,
+        // require a dispensing footer before treating that name as a generated heading.
+        if (card.getCardOrigin() == StagedSig.CardOrigin.NEW && card.isDirectionsParsed()
+                && written.equals(PrescriptionDispensingFooter.removeFrom(written, card.getRecordedQuantity(),
+                card.getRecordedUnitName(), card.getRecordedRepeat(), card.getSpecialInstruction(), card.getNosubs()))) {
+            return written;
+        }
+        return RxUtil.trimSpecial(card);
     }
 
     /**
