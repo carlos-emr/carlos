@@ -212,8 +212,7 @@ class RxAddAllergy2ActionUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldWarnAndRetainKnownReactions_whenALinkedChartCannotBeRead() {
-        var patients = openCarlosRx();
-        when(patients.getMergedDemographics(123)).thenReturn(java.util.List.of(456));
+        openCarlosRx();
         var merges = mock(DemographicMergeResolver.class);
         when(merges.findHead(123)).thenReturn(123);
         when(merges.getTail(123)).thenReturn(new java.util.ArrayList<>(java.util.List.of("456", "789")));
@@ -222,10 +221,12 @@ class RxAddAllergy2ActionUnitTest extends CarlosUnitTestBase {
         registerMock(AllergyDao.class, dao);
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 789)).thenReturn(false);
         var nkda = new Allergy();
+        nkda.setDemographicNo(123);
         nkda.setId(42);
         nkda.setTypeCode(0);
         nkda.setDescription("NKDA");
         var reaction = new Allergy();
+        reaction.setDemographicNo(123);
         reaction.setTypeCode(14);
         Allergy[] visible = {nkda, reaction};
 
@@ -244,10 +245,32 @@ class RxAddAllergy2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldIncludeNewlyLinkedAllergy_whenMergeCompletesAfterTheInitialRead() {
+        var patients = openCarlosRx();
+        var merges = mock(DemographicMergeResolver.class);
+        when(merges.findHead(123)).thenReturn(123);
+        when(merges.getTail(123)).thenReturn(new java.util.ArrayList<>(java.util.List.of("456")));
+        when(patients.getMergedDemographics(123)).thenReturn(java.util.List.of(456));
+        registerMock(DemographicMergeResolver.class, merges);
+        var dao = mock(AllergyDao.class);
+        registerMock(AllergyDao.class, dao);
+        var reaction = new Allergy();
+        reaction.setDemographicNo(456);
+        reaction.setTypeCode(14);
+        when(dao.findActiveAllergies(456)).thenReturn(java.util.List.of(reaction));
+
+        var sidebar = CarlosRxAllergyWrite.forSidebar(mockLoggedInInfo, 123, new Allergy[0]);
+
+        assertThat(sidebar.complete()).isTrue();
+        assertThat(sidebar.entries()).containsExactly(reaction);
+        assertThat(CarlosRxAllergyWrite.forReview(mockLoggedInInfo, 123, sidebar.entries())).containsExactly(reaction);
+        verify(dao).findActiveAllergies(456);
+    }
+
+    @Test
     void shouldRejectNkda_whenTheMergedDaoIncludesADirectChildReaction() {
         var patients = openCarlosRx();
         when(patients.findForUpdate(123)).thenReturn(new Demographic());
-        when(patients.getMergedDemographics(123)).thenReturn(java.util.List.of(456));
         var merges = mock(DemographicMergeResolver.class);
         when(merges.findHead(123)).thenReturn(123);
         when(merges.getTail(123)).thenReturn(new java.util.ArrayList<>(java.util.List.of("456")));
@@ -271,7 +294,6 @@ class RxAddAllergy2ActionUnitTest extends CarlosUnitTestBase {
     void shouldIncludeNestedChartsAndRefuseConflictingNkda_underThePrimaryLock() throws Exception {
         var patients = openCarlosRx();
         when(patients.findForUpdate(123)).thenReturn(new Demographic());
-        when(patients.getMergedDemographics(123)).thenReturn(java.util.List.of(456));
         var merges = mock(DemographicMergeResolver.class);
         when(merges.findHead(123)).thenReturn(123);
         when(merges.getTail(123)).thenReturn(new java.util.ArrayList<>(java.util.List.of("456", "789")));
@@ -290,9 +312,10 @@ class RxAddAllergy2ActionUnitTest extends CarlosUnitTestBase {
         order.verify(patients).findForUpdate(123);
         order.verify(allergies).findActiveAllergies(789);
         verify(mockRxPatient, never()).addAllergy(any(), any());
-        verify(allergies, never()).findActiveAllergies(456);
+        verify(allergies).findActiveAllergies(456);
         assertThat(CarlosRxAllergyWrite.forReview(mockLoggedInInfo, 123, new Allergy[0])).containsExactly(drug);
         var nkda = new Allergy();
+        nkda.setDemographicNo(123);
         nkda.setId(1);
         nkda.setTypeCode(0);
         nkda.setDescription("NKDA");

@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.carlosrx;
 import io.github.carlos_emr.carlos.app.HttpMethodGuardFilter;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxReprintWorkspace;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.Test;
@@ -42,7 +43,7 @@ import java.util.Collections;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mockStatic;
 
-class CarlosRxFilterUnitTest {
+class CarlosRxFilterUnitTest extends CarlosUnitTestBase {
     private final MockHttpSession session = new MockHttpSession();
     private final LoggedInInfo login = new LoggedInInfo();
 

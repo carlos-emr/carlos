@@ -123,13 +123,14 @@ public final class CarlosRxAllergyWrite {
                                                   DemographicMergeResolver merges, Allergy[] visible,
                                                   boolean includeArchived) {
         if (primary == null) throw new IllegalStateException("Cannot resolve merged allergy records");
-        // AllergyMergedDemographicDaoImpl.findActiveAllergies and findAllergies include direct children, but
-        // does not recurse. Read each remaining chart's own rows once, never its duplicates.
+        // A chart can join the group between the initial DAO read and this membership lookup.
+        // Only skip linked charts whose rows were actually returned by the merged DAO.
         var additional = new LinkedHashSet<Integer>();
         additional.add(primary);
         for (String child : merges.getTail(primary)) additional.add(Integer.valueOf(child));
         additional.remove(owner);
-        additional.removeAll(SpringUtils.getBean(DemographicDao.class).getMergedDemographics(owner));
+        if (additional.isEmpty()) return visible;
+        for (Allergy entry : visible) additional.remove(entry.getDemographicNo());
         // The DAO already applied the display order for the owner's entire result.
         if (additional.isEmpty()) return visible;
         var entries = new ArrayList<>(Arrays.asList(visible));
