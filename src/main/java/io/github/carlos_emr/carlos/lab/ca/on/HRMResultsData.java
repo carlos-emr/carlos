@@ -238,11 +238,13 @@ public class HRMResultsData {
 
         Map<Integer, List<HRMDocumentToDemographic>> linksByDocId = new java.util.HashMap<>();
         List<HRMDocumentToDemographic> allLinks = toDemoDao.findByHrmDocumentIds(uniqueRoutesByDocId.keySet());
-        if (allLinks != null) {
-            for (HRMDocumentToDemographic link : allLinks) {
-                if (link != null && link.getHrmDocumentId() != null) {
-                    linksByDocId.computeIfAbsent(link.getHrmDocumentId(), ignored -> new ArrayList<>()).add(link);
-                }
+        // An unavailable link lookup cannot establish that a report is unassigned.
+        if (allLinks == null) {
+            return Collections.emptyList();
+        }
+        for (HRMDocumentToDemographic link : allLinks) {
+            if (link != null && link.getHrmDocumentId() != null) {
+                linksByDocId.computeIfAbsent(link.getHrmDocumentId(), ignored -> new ArrayList<>()).add(link);
             }
         }
 

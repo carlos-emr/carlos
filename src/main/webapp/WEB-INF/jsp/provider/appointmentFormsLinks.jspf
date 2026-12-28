@@ -34,10 +34,7 @@
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo"%>
 <%@page import="io.github.carlos_emr.carlos.commn.model.EForm"%>
 <%@page import="io.github.carlos_emr.carlos.commn.model.Demographic"%>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.DemographicDao"%>
 <%@page import="io.github.carlos_emr.carlos.commn.model.Provider"%>
-<%@page import="io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao"%>
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils"%>
 
 <%@page import="java.net.URLEncoder"%>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
@@ -54,52 +51,21 @@
 	if (providerPreference!=null)
 	{
 		Collection<ProviderPreference.QuickLink> quickLinks = providerPreference.getAppointmentScreenQuickLinks();
-		boolean needsDemographic = false;
-		boolean needsProvider = false;
-		if (quickLinks != null && !quickLinks.isEmpty()) {
-			for (ProviderPreference.QuickLink quickLinkCheck : quickLinks) {
-				String checkUrl = quickLinkCheck.getUrl();
-				if (checkUrl != null) {
-					if (checkUrl.contains("${demographicHin}") || checkUrl.contains("${demographicVer}")) {
-						needsDemographic = true;
-					}
-					if (checkUrl.contains("${providerOhip}")) {
-						needsProvider = true;
-					}
-				}
-			}
-		}
-
+		// The day sheet supplies the authorized row. A missing or mismatched row must
+		// leave the patient placeholders blank, without a new lookup by request parameter.
 		Demographic demographic = null;
-		if (needsDemographic && demographic_no != null && !demographic_no.isEmpty()) {
-			Object preloadedAttr = request.getAttribute("preloadedDemographic");
-			if (preloadedAttr instanceof Demographic) {
-				Demographic preloadedDemo = (Demographic) preloadedAttr;
-				if (preloadedDemo.getDemographicNo() != null
-						&& preloadedDemo.getDemographicNo().toString().equals(demographic_no)) {
-					demographic = preloadedDemo;
-				}
-			}
-			if (demographic == null) {
-				try {
-					DemographicDao demographicDao = SpringUtils.getBean(DemographicDao.class);
-					demographic = demographicDao.getDemographic(demographic_no);
-				} catch (Exception e) {
-					// demographic_no invalid or not found — leave demographic null
-					org.apache.commons.logging.LogFactory.getLog("appointmentFormsLinks").debug("Could not load demographic", e);
-				}
+		Object preloadedAttr = request.getAttribute("preloadedDemographic");
+		if (preloadedAttr instanceof Demographic) {
+			Demographic preloadedDemo = (Demographic) preloadedAttr;
+			if (preloadedDemo.getDemographicNo() != null && preloadedDemo.getDemographicNo().toString().equals(demographic_no)) {
+				demographic = preloadedDemo;
 			}
 		}
 
-		Provider provider = null;
-		if (needsProvider && providerPreference.getProviderNo() != null) {
-			Provider loggedInProvider = loggedInInfo3 != null ? loggedInInfo3.getLoggedInProvider() : null;
-			if (loggedInProvider != null && java.util.Objects.equals(loggedInProvider.getProviderNo(), providerPreference.getProviderNo())) {
-				provider = loggedInProvider;
-			} else {
-				ProviderDao providerDAO = SpringUtils.getBean(ProviderDao.class);
-				provider = providerDAO.getProvider(providerPreference.getProviderNo());
-			}
+		Provider provider = loggedInInfo3 != null ? loggedInInfo3.getLoggedInProvider() : null;
+		if (providerPreference.getProviderNo() == null || provider == null
+				|| !providerPreference.getProviderNo().equals(provider.getProviderNo())) {
+			provider = null;
 		}
 
 		if (!skipFormsAndEforms) {
@@ -138,10 +104,13 @@
 			}
 		}
 
-		if (quickLinks != null) {
+		int nameLimit = Math.max(1, providerPreference.getAppointmentScreenLinkNameDisplayLength());
+		if (quickLinks == null) quickLinks = Collections.emptyList();
 		for (ProviderPreference.QuickLink quickLink : quickLinks)
 		{
-			String trimmedLinkName = AppointmentProviderAdminDayUIBean.getLengthLimitedLinkName(loggedInInfo3, quickLink.getName());
+			// Keep the legacy trailing dot without re-reading the preference for every link.
+			String linkName = quickLink.getName() == null ? "" : quickLink.getName();
+			String trimmedLinkName = linkName.length() <= nameLimit ? linkName : linkName.substring(0, nameLimit - 1) + ".";
 
 			String url = quickLink.getUrl();
 			if (url == null) {
@@ -173,7 +142,6 @@
 				|<a href=# onClick='popupPage2("<carlos:encode value='<%= url %>' context="javaScriptAttribute"/>")' title='<carlos:encode value='<%= quickLink.getName() %>' context="htmlAttribute"/>'><carlos:encode value='<%= trimmedLinkName %>' context="html"/></a>
 				<%
 			}
-		}
 		}
 	}
 %>

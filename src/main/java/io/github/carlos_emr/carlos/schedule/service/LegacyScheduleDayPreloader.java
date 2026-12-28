@@ -37,6 +37,7 @@ import io.github.carlos_emr.carlos.managers.PreventionManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleWallClock;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 /**
@@ -162,7 +163,7 @@ public class LegacyScheduleDayPreloader {
         }
 
         if (visibleColumns.isEmpty() || minVisibleDate == null) {
-            return new PreloadedSchedule(scheduleDates, Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of());
+            return new PreloadedSchedule(scheduleDates, Map.of(), Set.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of());
         }
 
         List<Appointment> rangeAppointments = appointmentDao.findByProvidersAndDateRange(
@@ -197,10 +198,14 @@ public class LegacyScheduleDayPreloader {
             }
         }
 
-        Map<Integer, Demographic> demographics = loadDemographics(loggedInInfo, displayedDemographicNos, hasUnassignedDisplayed);
-        Map<Integer, DemographicCust> demographicCusts = loadDemographicCusts(displayedDemographicNos, hasUnassignedDisplayed);
+        // Keep the occupied time of restricted visits, but never read those patients' details.
+        // Discovery uses a single read-only policy evaluation and must not lock the viewer's session.
+        Set<Integer> readablePatients = displayedDemographicNos.isEmpty() ? Set.of()
+                : securityInfoManager.getReadableDemographicIds(loggedInInfo, displayedDemographicNos);
+        Map<Integer, Demographic> demographics = loadDemographics(readablePatients);
+        Map<Integer, DemographicCust> demographicCusts = loadDemographicCusts(loggedInInfo, readablePatients, hasUnassignedDisplayed);
         Map<Integer, List<Tickler>> ticklersByDemo = loadTicklers(
-                loggedInInfo, displayedDemographicNos, hasUnassignedDisplayed, maxDisplayedDate);
+                loggedInInfo, readablePatients, hasUnassignedDisplayed, maxDisplayedDate);
         Map<Integer, String> preventionWarnings = preventionWarningDisabled
                 ? Map.of()
                 : loadPreventionWarnings(demographics);
@@ -211,6 +216,7 @@ public class LegacyScheduleDayPreloader {
         return new PreloadedSchedule(
                 scheduleDates,
                 appointmentsByColumn,
+                Set.copyOf(readablePatients),
                 demographics,
                 demographicCusts,
                 ticklersByDemo,
@@ -317,23 +323,12 @@ public class LegacyScheduleDayPreloader {
                 || sitename.equals(selectedSite);
     }
 
-    private Map<Integer, Demographic> loadDemographics(LoggedInInfo loggedInInfo,
-                                                       Set<Integer> displayedDemographicNos,
-                                                       boolean hasUnassignedDisplayed) {
-        if (!displayedDemographicNos.isEmpty()) {
-            if (!securityInfoManager.hasDemographicReadPrivileges(loggedInInfo, displayedDemographicNos)) {
-                throw new SecurityException("missing required sec object (_demographic)");
-            }
-        } else if (hasUnassignedDisplayed) {
-            if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", SecurityInfoManager.READ, null)) {
-                throw new SecurityException("missing required sec object (_demographic)");
-            }
-            return Map.of();
-        } else {
+    private Map<Integer, Demographic> loadDemographics(Set<Integer> readablePatients) {
+        if (readablePatients.isEmpty()) {
             return Map.of();
         }
 
-        List<Integer> ids = new ArrayList<>(displayedDemographicNos);
+        List<Integer> ids = new ArrayList<>(readablePatients);
         Map<Integer, Demographic> demographics = new HashMap<>(ids.size());
         for (int offset = 0; offset < ids.size(); offset += BATCH_SIZE) {
             List<Demographic> chunk = demographicDao.getDemographics(
@@ -349,14 +344,17 @@ public class LegacyScheduleDayPreloader {
         return demographics;
     }
 
-    private Map<Integer, DemographicCust> loadDemographicCusts(Set<Integer> displayedDemographicNos,
+    private Map<Integer, DemographicCust> loadDemographicCusts(LoggedInInfo loggedInInfo,
+                                                               Set<Integer> readablePatients,
                                                                boolean hasUnassignedDisplayed) {
-        if (displayedDemographicNos.isEmpty() && !hasUnassignedDisplayed) {
+        // As in DemographicManager.getDemographicCust, patient-specific access alone is insufficient.
+        if ((readablePatients.isEmpty() && !hasUnassignedDisplayed)
+                || !securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, "_demographic", SecurityInfoManager.READ, null)) {
             return Map.of();
         }
         Map<Integer, DemographicCust> custs = new HashMap<>();
-        if (!displayedDemographicNos.isEmpty()) {
-            Map<Integer, DemographicCust> batch = demographicCustDao.findByDemographicNos(displayedDemographicNos);
+        if (!readablePatients.isEmpty()) {
+            Map<Integer, DemographicCust> batch = demographicCustDao.findByDemographicNos(readablePatients);
             if (batch != null) {
                 custs.putAll(batch);
             }
@@ -371,21 +369,25 @@ public class LegacyScheduleDayPreloader {
     }
 
     private Map<Integer, List<Tickler>> loadTicklers(LoggedInInfo loggedInInfo,
-                                                     Set<Integer> displayedDemographicNos,
+                                                     Set<Integer> readablePatients,
                                                      boolean hasUnassignedDisplayed,
                                                      LocalDate maxDisplayedDate) {
-        if (maxDisplayedDate == null || (displayedDemographicNos.isEmpty() && !hasUnassignedDisplayed)) {
+        if (maxDisplayedDate == null || (readablePatients.isEmpty() && !hasUnassignedDisplayed)) {
             return Map.of();
         }
-        List<String> ticklerObjects = new ArrayList<>(displayedDemographicNos.size() + 1);
+        List<String> ticklerObjects = new ArrayList<>(readablePatients.size() + 1);
         ticklerObjects.add("_tickler");
-        for (Integer demoNo : displayedDemographicNos) {
+        for (Integer demoNo : readablePatients) {
             ticklerObjects.add("_tickler$" + demoNo);
         }
         SecurityInfoManager.PrivilegeSnapshot ticklerAccess = securityInfoManager.readOnlySnapshot(loggedInInfo, ticklerObjects);
 
-        List<Integer> allowedDemos = new ArrayList<>(displayedDemographicNos.size());
-        for (Integer demoNo : displayedDemographicNos) {
+        // The legacy tickler search also requires the general right, including for unassigned slots.
+        if (!ticklerAccess.hasPrivilege("_tickler", SecurityInfoManager.READ, null)) {
+            return Map.of();
+        }
+        List<Integer> allowedDemos = new ArrayList<>(readablePatients.size());
+        for (Integer demoNo : readablePatients) {
             if (ticklerAccess.hasPrivilege("_tickler", SecurityInfoManager.READ, String.valueOf(demoNo))) {
                 allowedDemos.add(demoNo);
             }
@@ -399,7 +401,7 @@ public class LegacyScheduleDayPreloader {
                 byDemo.putAll(batch);
             }
         }
-        if (hasUnassignedDisplayed && ticklerAccess.hasPrivilege("_tickler", SecurityInfoManager.READ, null)) {
+        if (hasUnassignedDisplayed) {
             List<Tickler> unassigned = ticklerDao.search_tickler(0, maxServiceDate);
             if (unassigned != null && !unassigned.isEmpty()) {
                 byDemo.put(0, unassigned);
@@ -421,8 +423,8 @@ public class LegacyScheduleDayPreloader {
             try {
                 String warning = preventionManager.getWarnings(demo);
                 warnings.put(entry.getKey(), warning != null ? warning : "");
-            } catch (Exception e) {
-                LOGGER.error("Error computing prevention warnings during schedule preload", e);
+            } catch (RuntimeException e) {
+                LOGGER.error("Error computing prevention warnings during schedule preload {}", LogSafe.exceptionTrace(e));
                 warnings.put(entry.getKey(), "");
             }
         }
@@ -501,6 +503,7 @@ public class LegacyScheduleDayPreloader {
      *
      * @param scheduleDates        Map&lt;ColumnKey, ScheduleDate&gt; active schedule dates by column
      * @param appointmentsByColumn Map&lt;ColumnKey, List&lt;Appointment&gt;&gt; bucketed appointments by column
+     * @param readablePatients     Set&lt;Integer&gt; displayed patients whose appointments may show identifying details
      * @param demographics         Map&lt;Integer, Demographic&gt; authorized displayed demographics
      * @param demographicCusts     Map&lt;Integer, DemographicCust&gt; alerts and notes by demographic number
      * @param ticklersByDemo       Map&lt;Integer, List&lt;Tickler&gt;&gt; active ticklers up to max displayed date
@@ -509,6 +512,7 @@ public class LegacyScheduleDayPreloader {
      */
     public record PreloadedSchedule(Map<ColumnKey, ScheduleDate> scheduleDates,
                                     Map<ColumnKey, List<Appointment>> appointmentsByColumn,
+                                    Set<Integer> readablePatients,
                                     Map<Integer, Demographic> demographics,
                                     Map<Integer, DemographicCust> demographicCusts,
                                     Map<Integer, List<Tickler>> ticklersByDemo,
@@ -521,7 +525,7 @@ public class LegacyScheduleDayPreloader {
          * @return PreloadedSchedule empty snapshot
          */
         public static PreloadedSchedule empty() {
-            return new PreloadedSchedule(Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of());
+            return new PreloadedSchedule(Map.of(), Map.of(), Set.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of());
         }
 
         /**

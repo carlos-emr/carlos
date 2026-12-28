@@ -114,7 +114,6 @@ public class CaseManagementView2Action extends ActionSupport {
     private transient SecUserRoleDao secUserRoleDao;
     private transient GroupNoteDao groupNoteDao;
     private transient DemographicDao demographicDao;
-    private transient CaseManagementIssueNotesDao cmeIssueNotesDao;
     private transient BillingONCHeader1Dao billingONCHeader1Dao;
     private transient NoteService noteService;
     private transient TicklerManager ticklerManager;
@@ -133,7 +132,6 @@ public class CaseManagementView2Action extends ActionSupport {
                 SpringUtils.getBean(SecUserRoleDao.class),
                 SpringUtils.getBean(GroupNoteDao.class),
                 SpringUtils.getBean(DemographicDao.class),
-                SpringUtils.getBean(CaseManagementIssueNotesDao.class),
                 SpringUtils.getBean(BillingONCHeader1Dao.class),
                 SpringUtils.getBean(NoteService.class),
                 SpringUtils.getBean(TicklerManager.class),
@@ -152,7 +150,6 @@ public class CaseManagementView2Action extends ActionSupport {
      * @param secUserRoleDao SecUserRoleDao for security role lookups
      * @param groupNoteDao GroupNoteDao for group note persistence
      * @param demographicDao DemographicDao for patient demographic lookups
-     * @param cmeIssueNotesDao CaseManagementIssueNotesDao for issue-note associations
      * @param billingONCHeader1Dao BillingONCHeader1Dao for Ontario billing lookups
      * @param noteService NoteService for note operations
      * @param ticklerManager TicklerManager for tickler operations
@@ -168,7 +165,6 @@ public class CaseManagementView2Action extends ActionSupport {
             SecUserRoleDao secUserRoleDao,
             GroupNoteDao groupNoteDao,
             DemographicDao demographicDao,
-            CaseManagementIssueNotesDao cmeIssueNotesDao,
             BillingONCHeader1Dao billingONCHeader1Dao,
             NoteService noteService,
             TicklerManager ticklerManager,
@@ -182,7 +178,6 @@ public class CaseManagementView2Action extends ActionSupport {
         this.secUserRoleDao = secUserRoleDao;
         this.groupNoteDao = groupNoteDao;
         this.demographicDao = demographicDao;
-        this.cmeIssueNotesDao = cmeIssueNotesDao;
         this.billingONCHeader1Dao = billingONCHeader1Dao;
         this.noteService = noteService;
         this.ticklerManager = ticklerManager;
@@ -799,7 +794,11 @@ public class CaseManagementView2Action extends ActionSupport {
         logger.debug("Filter on issues");
         startTime = System.currentTimeMillis();
 
-        if (checkedIssues != null && checkedIssues.length > 0) notes = applyIssueFilter(notes, checkedIssues);
+        // Filter and render the same issue snapshot, keyed by full-width note IDs.
+        Map<Long, List<CaseManagementIssue>> issuesByNoteId = loadTimelineIssues(notes);
+        if (checkedIssues != null && checkedIssues.length > 0) {
+            notes = applyIssueFilter(notes, checkedIssues, issuesByNoteId);
+        }
         logger.debug("Filter on issue {}", System.currentTimeMillis() - startTime);
 
         // apply issue filter
@@ -809,7 +808,6 @@ public class CaseManagementView2Action extends ActionSupport {
         logger.debug("Pop notes with editors {}", System.currentTimeMillis() - startTime);
 
         ArrayList<NoteDisplay> notesToDisplay = new ArrayList<NoteDisplay>();
-        Map<Long, List<CaseManagementIssue>> issuesByNoteId = loadTimelineIssues(notes);
         for (CaseManagementNote noteTemp : notes) {
             notesToDisplay.add(new NoteDisplayLocal(loggedInInfo, noteTemp,
                     issuesByNoteId.getOrDefault(noteTemp.getId(), Collections.emptyList())));
@@ -906,7 +904,7 @@ public class CaseManagementView2Action extends ActionSupport {
     }
 
     private Map<Long, List<CaseManagementIssue>> loadTimelineIssues(Collection<CaseManagementNote> notes) {
-        if (notes == null || notes.isEmpty() || caseManagementNoteDao == null) {
+        if (notes == null || notes.isEmpty()) {
             return Collections.emptyMap();
         }
         List<Long> noteIds = new ArrayList<>(notes.size());
@@ -918,8 +916,10 @@ public class CaseManagementView2Action extends ActionSupport {
         if (noteIds.isEmpty()) {
             return Collections.emptyMap();
         }
-        Map<Long, List<CaseManagementIssue>> found = caseManagementNoteDao.getTimelineIssues(noteIds);
-        return found == null ? Collections.emptyMap() : found;
+        if (caseManagementNoteDao == null) {
+            caseManagementNoteDao = SpringUtils.getBean(CaseManagementNoteDAO.class);
+        }
+        return caseManagementNoteDao.getTimelineIssues(noteIds);
     }
 
     private List<CaseManagementNote> applyRoleFilter(List<CaseManagementNote> notes, String[] roleId) {
@@ -938,41 +938,20 @@ public class CaseManagementView2Action extends ActionSupport {
         return filteredNotes;
     }
 
-    private List<CaseManagementNote> applyIssueFilter(List<CaseManagementNote> notes, String[] issueId) {
+    private List<CaseManagementNote> applyIssueFilter(List<CaseManagementNote> notes, String[] issueIds,
+                                                       Map<Long, List<CaseManagementIssue>> issuesByNoteId) {
+        // Checkbox values arrive in form order, which need not be sorted by issue ID.
+        Set<String> selected = new HashSet<>(Arrays.asList(issueIds));
+        if (selected.contains("a")) return notes;
 
-        // if no filter return everything
-        if (Arrays.binarySearch(issueId, "a") >= 0) return notes;
-
-        boolean none = (Arrays.binarySearch(issueId, "n") >= 0) ? true : false;
-
-        List<CaseManagementNote> filteredNotes = new ArrayList<CaseManagementNote>();
-        List<Integer> noteIds = new ArrayList<>(notes.size());
+        List<CaseManagementNote> filteredNotes = new ArrayList<>();
         for (CaseManagementNote note : notes) {
-            if (note != null && note.getId() != null) {
-                noteIds.add(note.getId().intValue());
-            }
-        }
-        Map<Integer, List<CaseManagementIssue>> issuesByNoteId = noteIds.isEmpty()
-                ? Collections.emptyMap()
-                : cmeIssueNotesDao.getNoteIssuesByNoteIds(noteIds);
-
-        for (Iterator<CaseManagementNote> iter = notes.listIterator(); iter.hasNext(); ) {
-            CaseManagementNote note = iter.next();
-            List<CaseManagementIssue> issues = (note != null && note.getId() != null && issuesByNoteId != null)
-                    ? issuesByNoteId.getOrDefault(note.getId().intValue(), Collections.emptyList())
-                    : Collections.emptyList();
-            if (issues.isEmpty() && none) {
+            List<CaseManagementIssue> linked = issuesByNoteId.getOrDefault(note.getId(), Collections.emptyList());
+            if (linked.isEmpty() ? selected.contains("n")
+                    : linked.stream().anyMatch(issue -> selected.contains(String.valueOf(issue.getId())))) {
                 filteredNotes.add(note);
-            } else {
-                for (CaseManagementIssue issue : issues) {
-                    if (Arrays.binarySearch(issueId, String.valueOf(issue.getId())) >= 0) {
-                        filteredNotes.add(note);
-                        break;
-                    }
-                }
             }
         }
-
         return filteredNotes;
     }
 

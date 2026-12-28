@@ -32,7 +32,6 @@ import io.github.carlos_emr.carlos.casemgmt.service.ClientImageManager;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteService;
 import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementView2Action;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
-import io.github.carlos_emr.carlos.commn.dao.CaseManagementIssueNotesDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.EpisodeDao;
 import io.github.carlos_emr.carlos.commn.dao.GroupNoteDao;
@@ -104,7 +103,6 @@ class Consolidated3043ConstructorInjectionUnitTest extends CarlosUnitTestBase {
                 SecUserRoleDao secUserRoleDao,
                 GroupNoteDao groupNoteDao,
                 DemographicDao demographicDao,
-                CaseManagementIssueNotesDao cmeIssueNotesDao,
                 BillingONCHeader1Dao billingONCHeader1Dao,
                 NoteService noteService,
                 TicklerManager ticklerManager,
@@ -114,7 +112,7 @@ class Consolidated3043ConstructorInjectionUnitTest extends CarlosUnitTestBase {
                 ProgramManager programMgr,
                 SecurityInfoManager securityInfoManager) {
             super(issueDao, caseManagementNoteDao, secUserRoleDao, groupNoteDao,
-                    demographicDao, cmeIssueNotesDao, billingONCHeader1Dao, noteService,
+                    demographicDao, billingONCHeader1Dao, noteService,
                     ticklerManager, caseManagementMgr, clientImageMgr, programMgr,
                     roleMgr, securityInfoManager);
         }
@@ -258,7 +256,7 @@ class Consolidated3043ConstructorInjectionUnitTest extends CarlosUnitTestBase {
             TestCaseManagementView2Action action = new TestCaseManagementView2Action(
                     mock(IssueDAO.class), mock(CaseManagementNoteDAO.class),
                     mock(SecUserRoleDao.class), mock(GroupNoteDao.class),
-                    mock(DemographicDao.class), mock(CaseManagementIssueNotesDao.class),
+                    mock(DemographicDao.class),
                     mock(BillingONCHeader1Dao.class), mock(NoteService.class),
                     mock(TicklerManager.class), caseManagementMgr,
                     mock(ClientImageManager.class), mock(RolesManager.class),

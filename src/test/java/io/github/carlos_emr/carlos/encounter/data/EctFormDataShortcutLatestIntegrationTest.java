@@ -185,6 +185,14 @@ class EctFormDataShortcutLatestIntegrationTest {
                 .containsExactly("10-03-2026 00:00:00", null, null);
         assertThat(history).extracting(EctFormData.PatientForm::getCreated)
                 .containsExactly(null, "09-03-2026", null);
+
+        // Unlike Growth, a registered physical form takes the single-row DAO path.
+        jdbc.update("INSERT INTO formBPMH VALUES (27,101,NULL,'2026-03-10'),(28,101,NULL,NULL)");
+        var shortcut = EctFormData.getShortcutLatestPatientForm(PATIENT, table);
+        assertThat(shortcut.getFormId()).isEqualTo("27");
+        assertThat(shortcut.getTable()).isEqualTo(table);
+        assertThat(shortcut.getEdited()).isEqualTo("10-03-2026 00:00:00");
+        assertThat(EctFormData.getShortcutLatestPatientForm("303", table)).isNull();
     }
 
     @Test

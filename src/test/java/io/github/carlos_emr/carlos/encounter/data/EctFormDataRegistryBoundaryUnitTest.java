@@ -32,7 +32,10 @@ class EctFormDataRegistryBoundaryUnitTest extends CarlosUnitTestBase {
                 .thenThrow(new io.github.carlos_emr.carlos.commn.dao.UnknownEncounterFormTableException());
         assertThat(EctFormData.getPatientFormsAsArrayList("123", "Form", "formUnregistered")).isEmpty();
         assertThat(EctFormData.getGroupedPatientFormsAsArrayList("123", "Form", "formUnregistered", "form.jsp")).isEmpty();
+        when(dao.findShortcutLatestPatientHistory("formUnregistered", "123"))
+                .thenThrow(new io.github.carlos_emr.carlos.commn.dao.UnknownEncounterFormTableException());
         assertThat(EctFormData.getShortcutLatestPatientForm("123", "formUnregistered")).isNull();
+        verify(dao).findShortcutLatestPatientHistory("formUnregistered", "123");
         verify(dao, never()).findByFormTable(anyString());
     }
 

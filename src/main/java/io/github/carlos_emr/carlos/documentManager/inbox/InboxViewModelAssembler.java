@@ -25,6 +25,10 @@ package io.github.carlos_emr.carlos.documentManager.inbox;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
+import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData.IncompleteCmlVersionChainException;
+import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
@@ -35,7 +39,13 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import org.springframework.stereotype.Service;
 
 /**
@@ -230,7 +240,7 @@ public class InboxViewModelAssembler {
         OscarLogDao logDao = resolveOptionalOscarLogDao();
 
         preloadAckCounts(labdocs);
-        java.util.Map<String, java.util.Set<String>> readIdsByType =
+        Map<String, Set<String>> readIdsByType =
                 preloadReadContentIds(labdocs, providerNo, logDao);
 
         List<InboxPageRowViewModel> rows = new ArrayList<>();
@@ -274,7 +284,7 @@ public class InboxViewModelAssembler {
     }
 
     private InboxPageRowViewModel toRowViewModel(
-            LabResultData data, String providerNo, java.util.Map<String, java.util.Set<String>> readIdsByType) {
+            LabResultData data, String providerNo, Map<String, Set<String>> readIdsByType) {
         String segmentId = coalesce(data.getSegmentID());
         String unreadMarker = resolveUnreadMarkerFromBatch(data, providerNo, segmentId, readIdsByType);
         return toRowViewModelWithUnread(data, segmentId, unreadMarker);
@@ -332,12 +342,12 @@ public class InboxViewModelAssembler {
                 duplicateIdsCsv);
     }
 
-    private java.util.Map<String, java.util.Set<String>> preloadReadContentIds(
+    private Map<String, Set<String>> preloadReadContentIds(
             List<LabResultData> labdocs, String providerNo, OscarLogDao logDao) {
         if (labdocs == null || labdocs.isEmpty() || logDao == null || providerNo == null || providerNo.isBlank()) {
             return null;
         }
-        java.util.Map<String, java.util.Set<String>> idsByType = new java.util.LinkedHashMap<>();
+        Map<String, Set<String>> idsByType = new LinkedHashMap<>();
         for (LabResultData data : labdocs) {
             if (data == null) {
                 continue;
@@ -347,16 +357,16 @@ public class InboxViewModelAssembler {
                 continue;
             }
             String type = contentTypeOf(data);
-            idsByType.computeIfAbsent(type, ignored -> new java.util.LinkedHashSet<>()).add(segmentId);
+            idsByType.computeIfAbsent(type, ignored -> new LinkedHashSet<>()).add(segmentId);
         }
         if (idsByType.isEmpty()) {
-            return java.util.Collections.emptyMap();
+            return Map.of();
         }
-        java.util.Map<String, java.util.Set<String>> readByType = new java.util.HashMap<>();
-        for (java.util.Map.Entry<String, java.util.Set<String>> entry : idsByType.entrySet()) {
+        Map<String, Set<String>> readByType = new HashMap<>();
+        for (Map.Entry<String, Set<String>> entry : idsByType.entrySet()) {
             try {
-                java.util.Set<String> readIds = logDao.findReadContentIds(providerNo, entry.getKey(), entry.getValue());
-                readByType.put(entry.getKey(), readIds != null ? readIds : java.util.Set.of());
+                Set<String> readIds = logDao.findReadContentIds(providerNo, entry.getKey(), entry.getValue());
+                readByType.put(entry.getKey(), readIds != null ? readIds : Set.of());
             } catch (RuntimeException ignored) {
                 // Omit key so resolveUnreadMarkerFromBatch returns "" matching single-row error handling.
             }
@@ -368,158 +378,98 @@ public class InboxViewModelAssembler {
         if (labdocs == null || labdocs.isEmpty()) {
             return;
         }
-        boolean anyMissingAck = false;
-        boolean anyMissingMultiAck = false;
-        for (LabResultData data : labdocs) {
-            if (data == null) {
+        Map<String, List<LabResultData>> pending = new LinkedHashMap<>();
+        for (LabResultData row : labdocs) {
+            if (row != null && row.getLabType() != null
+                    && (!row.hasPreloadedAckCount() || !row.hasPreloadedMultipleAckCount())) {
+                pending.computeIfAbsent(row.getLabType(), key -> new ArrayList<>()).add(row);
+            }
+        }
+        pending.forEach(this::preloadAckCountsForType);
+    }
+
+    private void preloadAckCountsForType(String type, List<LabResultData> rows) {
+        Set<Integer> ids = new LinkedHashSet<>();
+        Map<LabResultData, List<Integer>> versions = new IdentityHashMap<>();
+        CommonLabResultData labs = null;
+        for (LabResultData row : rows) {
+            Integer id = parseIntOrNull(row.getSegmentID());
+            if (id == null) {
                 continue;
             }
-            if (!data.hasPreloadedAckCount()) {
-                anyMissingAck = true;
+            if (!row.hasPreloadedAckCount()) {
+                ids.add(id);
             }
-            if (!data.hasPreloadedMultipleAckCount()) {
-                anyMissingMultiAck = true;
-            }
-        }
-        if (!anyMissingAck && !anyMissingMultiAck) {
-            return;
-        }
-
-        io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao routingDao =
-                resolveOptionalProviderLabRoutingDao();
-        io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao hrmDao =
-                resolveOptionalHrmDocumentToProviderDao();
-
-        java.util.Set<Integer> hrmIds = new java.util.LinkedHashSet<>();
-        java.util.Map<String, java.util.Set<Integer>> routingIdsByType = new java.util.LinkedHashMap<>();
-        java.util.Map<LabResultData, List<Integer>> multiVersionIdsByRow = new java.util.IdentityHashMap<>();
-        io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData commonLabData = null;
-
-        for (LabResultData data : labdocs) {
-            if (data == null) {
-                continue;
-            }
-            Integer segId = parseIntOrNull(data.getSegmentID());
-            if (data.isHRM()) {
-                if (!data.hasPreloadedAckCount() && segId != null) {
-                    hrmIds.add(segId);
-                }
-                if (!data.hasPreloadedMultipleAckCount()) {
-                    data.setMultipleAckCount(-1);
-                }
-            } else if (data.isDocument()) {
-                String labType = data.getLabType();
-                if (!data.hasPreloadedAckCount() && segId != null && labType != null) {
-                    routingIdsByType.computeIfAbsent(labType, ignored -> new java.util.LinkedHashSet<>()).add(segId);
-                }
-                if (!data.hasPreloadedMultipleAckCount()) {
-                    data.setMultipleAckCount(-1);
-                }
-            } else {
-                String labType = data.getLabType();
-                if (labType == null) {
-                    continue;
-                }
-                if (!data.hasPreloadedAckCount() && segId != null) {
-                    routingIdsByType.computeIfAbsent(labType, ignored -> new java.util.LinkedHashSet<>()).add(segId);
-                }
-                if (!data.hasPreloadedMultipleAckCount() && routingDao != null && data.getSegmentID() != null) {
-                    if (commonLabData == null) {
-                        commonLabData = new io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData();
-                    }
-                    try {
-                        String matching = commonLabData.getMatchingLabs(data.getSegmentID(), labType);
-                        if (matching != null) {
-                            String[] parts = matching.split(",");
-                            if (parts.length == 1) {
-                                data.setMultipleAckCount(-1);
-                            } else {
-                                List<Integer> versionIds = new ArrayList<>(parts.length);
-                                boolean allNumeric = true;
-                                for (String part : parts) {
-                                    Integer parsed = parseIntOrNull(part);
-                                    if (parsed == null) {
-                                        allNumeric = false;
-                                        break;
-                                    }
-                                    versionIds.add(parsed);
-                                }
-                                if (allNumeric) {
-                                    routingIdsByType
-                                            .computeIfAbsent(labType, ignored -> new java.util.LinkedHashSet<>())
-                                            .addAll(versionIds);
-                                    multiVersionIdsByRow.put(data, versionIds);
-                                }
-                            }
-                        }
-                    } catch (io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData.IncompleteCmlVersionChainException unavailable) {
-                        data.markMultipleAckCountUnavailable();
-                    } catch (RuntimeException ignored) {
-                        // Leave unset for safeCount fallback.
-                    }
-                }
-            }
-        }
-
-        java.util.Map<Integer, Integer> hrmAckCounts = null;
-        if (!hrmIds.isEmpty() && hrmDao != null) {
-            try {
-                hrmAckCounts = hrmDao.countSignedByHrmDocumentIds(hrmIds);
-            } catch (RuntimeException ignored) {
-                hrmAckCounts = null;
-            }
-        }
-
-        java.util.Map<String, java.util.Map<Integer, Integer>> routingAckCountsByType = new java.util.HashMap<>();
-        if (routingDao != null) {
-            for (java.util.Map.Entry<String, java.util.Set<Integer>> entry : routingIdsByType.entrySet()) {
-                if (entry.getValue().isEmpty()) {
-                    continue;
-                }
-                try {
-                    java.util.Map<Integer, Integer> counts = routingDao.countByLabNosAndTypeAndStatus(
-                            entry.getValue(), entry.getKey(), "A");
-                    if (counts != null) {
-                        routingAckCountsByType.put(entry.getKey(), counts);
-                    }
-                } catch (RuntimeException ignored) {
-                    // Leave unset for lazy fallback.
-                }
-            }
-        }
-
-        for (LabResultData data : labdocs) {
-            if (data == null) {
-                continue;
-            }
-            Integer segId = parseIntOrNull(data.getSegmentID());
-            if (!data.hasPreloadedAckCount() && segId != null) {
-                if (data.isHRM()) {
-                    if (hrmAckCounts != null) {
-                        data.setAckCount(hrmAckCounts.getOrDefault(segId, 0));
-                    }
+            if (!row.hasPreloadedMultipleAckCount()) {
+                if (row.isHRM() || row.isDocument()) {
+                    row.setMultipleAckCount(-1);
                 } else {
-                    String labType = data.getLabType();
-                    java.util.Map<Integer, Integer> counts =
-                            labType == null ? null : routingAckCountsByType.get(labType);
-                    if (counts != null) {
-                        data.setAckCount(counts.getOrDefault(segId, 0));
+                    if (labs == null) {
+                        labs = new CommonLabResultData();
+                    }
+                    List<Integer> chain = versionIds(row, labs);
+                    if (!chain.isEmpty()) {
+                        versions.put(row, chain);
+                        ids.addAll(chain);
                     }
                 }
             }
-            if (!data.hasPreloadedMultipleAckCount()) {
-                List<Integer> versionIds = multiVersionIdsByRow.get(data);
-                String labType = data.getLabType();
-                java.util.Map<Integer, Integer> counts =
-                        labType == null ? null : routingAckCountsByType.get(labType);
-                if (versionIds != null && counts != null) {
-                    int total = 0;
-                    for (Integer versionId : versionIds) {
-                        total += counts.getOrDefault(versionId, 0);
-                    }
-                    data.setMultipleAckCount(total);
-                }
+        }
+        Map<Integer, Integer> counts = loadAckCounts(type, ids);
+        if (counts == null) {
+            return; // Preserve the lazy, per-row fallback on lookup failure.
+        }
+        for (LabResultData row : rows) {
+            Integer id = parseIntOrNull(row.getSegmentID());
+            if (id != null && !row.hasPreloadedAckCount()) {
+                row.setAckCount(counts.getOrDefault(id, 0));
             }
+        }
+        versions.forEach((row, chain) -> row.setMultipleAckCount(
+                chain.stream().mapToInt(id -> counts.getOrDefault(id, 0)).sum()));
+    }
+
+    private static List<Integer> versionIds(LabResultData row, CommonLabResultData labs) {
+        try {
+            String matching = labs.getMatchingLabs(row.getSegmentID(), row.getLabType());
+            if (matching == null) {
+                return List.of();
+            }
+            String[] parts = matching.split(",");
+            if (parts.length == 1) {
+                row.setMultipleAckCount(-1);
+                return List.of();
+            }
+            List<Integer> ids = new ArrayList<>(parts.length);
+            for (String part : parts) {
+                Integer id = parseIntOrNull(part);
+                if (id == null) {
+                    return List.of();
+                }
+                ids.add(id);
+            }
+            return ids;
+        } catch (IncompleteCmlVersionChainException unavailable) {
+            row.markMultipleAckCountUnavailable();
+        } catch (RuntimeException ignored) {
+            // Leave the count unset for the existing per-row fallback.
+        }
+        return List.of();
+    }
+
+    private Map<Integer, Integer> loadAckCounts(String type, Set<Integer> ids) {
+        if (ids.isEmpty()) {
+            return null;
+        }
+        try {
+            if (LabResultData.HRM.equals(type)) {
+                HRMDocumentToProviderDao dao = SpringUtils.getBean(HRMDocumentToProviderDao.class);
+                return dao == null ? null : dao.countSignedByHrmDocumentIds(ids);
+            }
+            ProviderLabRoutingDao dao = SpringUtils.getBean(ProviderLabRoutingDao.class);
+            return dao == null ? null : dao.countByLabNosAndTypeAndStatus(ids, type, "A");
+        } catch (RuntimeException ignored) {
+            return null;
         }
     }
 
@@ -546,18 +496,19 @@ public class InboxViewModelAssembler {
     }
 
     private static String contentTypeOf(LabResultData data) {
-        return data.isHRM() ? "hrm" : (data.isDocument() ? "document" : "lab");
+        if (data.isHRM()) return "hrm";
+        return data.isDocument() ? "document" : "lab";
     }
 
     private String resolveUnreadMarkerFromBatch(
             LabResultData data,
             String providerNo,
             String segmentId,
-            java.util.Map<String, java.util.Set<String>> readIdsByType) {
+            Map<String, Set<String>> readIdsByType) {
         if (readIdsByType == null || providerNo == null || providerNo.isBlank() || segmentId.isEmpty()) {
             return "";
         }
-        java.util.Set<String> readIds = readIdsByType.get(contentTypeOf(data));
+        Set<String> readIds = readIdsByType.get(contentTypeOf(data));
         if (readIds == null) {
             return "";
         }
@@ -625,24 +576,6 @@ public class InboxViewModelAssembler {
         }
         try {
             return SpringUtils.getBean(SystemPreferencesDao.class);
-        } catch (RuntimeException ignored) {
-            return null;
-        }
-    }
-
-    private io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao resolveOptionalProviderLabRoutingDao() {
-        try {
-            return SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao.class);
-        } catch (RuntimeException ignored) {
-            return null;
-        }
-    }
-
-    private io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao
-            resolveOptionalHrmDocumentToProviderDao() {
-        try {
-            return SpringUtils.getBean(
-                    io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao.class);
         } catch (RuntimeException ignored) {
             return null;
         }

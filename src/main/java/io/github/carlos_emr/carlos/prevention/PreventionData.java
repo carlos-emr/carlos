@@ -113,7 +113,8 @@ public class PreventionData {
         }
         Map<Integer, String> found = partialDateDao.findFormatsByTableFieldAndIds(
                 PartialDate.PREVENTION, PartialDate.PREVENTION_PREVENTIONDATE, ids);
-        return found == null ? Map.of() : found;
+        // An unavailable lookup must not turn a partial date into an exact date.
+        return Objects.requireNonNull(found, "Partial-date lookup returned no result map");
     }
 
     private static PreventionDateDTO dateOf(Prevention prevention, Map<Integer, String> formats) {

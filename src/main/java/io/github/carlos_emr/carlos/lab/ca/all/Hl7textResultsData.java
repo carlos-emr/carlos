@@ -125,15 +125,7 @@ public class Hl7textResultsData {
     }
 
     private static PatientLabRoutingDao currentPatientLabRoutingDao() {
-        try {
-            PatientLabRoutingDao bean = SpringUtils.getBean(PatientLabRoutingDao.class);
-            if (bean != null) {
-                return bean;
-            }
-        } catch (RuntimeException ignored) {
-            // Fall back to static field when SpringUtils is not populated in unit tests.
-        }
-        return patientLabRoutingDao;
+        return SpringUtils.getBean(PatientLabRoutingDao.class);
     }
 
     /**

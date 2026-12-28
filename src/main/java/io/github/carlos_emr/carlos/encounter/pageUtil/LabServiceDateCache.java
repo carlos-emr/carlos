@@ -51,7 +51,7 @@ public class LabServiceDateCache {
             Date loaded = loader.get();
             return loaded == null ? Optional.empty() : Optional.of(loaded.getTime());
         });
-        return epochMillis == null || epochMillis.isEmpty() ? null : new Date(epochMillis.get());
+        return epochMillis.map(Date::new).orElse(null);
     }
 
     /**

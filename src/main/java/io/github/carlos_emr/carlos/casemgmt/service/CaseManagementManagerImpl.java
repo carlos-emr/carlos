@@ -174,7 +174,6 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
             return;
         }
         List<CaseManagementNote> persisted = new ArrayList<>();
-        List<CaseManagementNote> transientNotes = new ArrayList<>();
         for (CaseManagementNote note : notes) {
             if (note == null) {
                 continue;
@@ -182,18 +181,16 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
             if (note.getId() != null) {
                 persisted.add(note);
             } else {
-                transientNotes.add(note);
+                getEditors(note);
             }
         }
-        if (!persisted.isEmpty()) {
-            Map<Long, List<Provider>> editorsById = caseManagementNoteDAO.getTimelineEditors(persisted);
-            for (CaseManagementNote note : persisted) {
-                List<Provider> providers = editorsById != null ? editorsById.get(note.getId()) : null;
-                note.setEditors(providers != null ? providers : new ArrayList<Provider>());
-            }
+        if (persisted.isEmpty()) {
+            return;
         }
-        for (CaseManagementNote note : transientNotes) {
-            getEditors(note);
+        Map<Long, List<Provider>> editorsById = caseManagementNoteDAO.getTimelineEditors(persisted);
+        for (CaseManagementNote note : persisted) {
+            List<Provider> providers = editorsById.get(note.getId());
+            note.setEditors(providers != null ? providers : new ArrayList<>());
         }
     }
 

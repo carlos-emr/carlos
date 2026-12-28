@@ -199,6 +199,9 @@ public class EctDisplayLabAction22Action extends EctDisplayAction {
     }
 
     public Date getServiceDate(LoggedInInfo loggedInInfo, LabResultData labData) {
+        if (labData == null) {
+            return null;
+        }
         Date resultDate = resolveCachedServiceDate(loggedInInfo, labData);
         if (resultDate != null) {
             return resultDate;
@@ -207,7 +210,7 @@ public class EctDisplayLabAction22Action extends EctDisplayAction {
     }
 
     private Date resolveCachedServiceDate(LoggedInInfo loggedInInfo, LabResultData labData) {
-        if (labData == null || !LabResultData.HL7TEXT.equals(labData.labType)) {
+        if (!LabResultData.HL7TEXT.equals(labData.labType)) {
             return null;
         }
         ServiceDateLoader loader = new ServiceDateLoader(labData);
@@ -221,7 +224,7 @@ public class EctDisplayLabAction22Action extends EctDisplayAction {
     private static LabServiceDateCache resolveServiceDateCache() {
         try {
             return SpringUtils.getBean(LabServiceDateCache.class);
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException _) {
             return null;
         }
     }

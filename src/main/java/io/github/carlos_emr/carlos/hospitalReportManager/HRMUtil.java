@@ -238,16 +238,18 @@ public final class HRMUtil {
 
         Map<Integer, List<HRMDocumentToDemographic>> linksByDocId = new HashMap<>();
         List<HRMDocumentToDemographic> allDocLinks = toDemoDao.findByHrmDocumentIds(candidateDocIds);
-        if (allDocLinks != null) {
-            for (HRMDocumentToDemographic docLink : allDocLinks) {
-                if (docLink != null && docLink.getHrmDocumentId() != null) {
-                    linksByDocId.computeIfAbsent(docLink.getHrmDocumentId(), ignored -> new ArrayList<>())
-                            .add(docLink);
-                }
+        // An unavailable link lookup cannot establish that a report is unassigned.
+        if (allDocLinks == null) {
+            return results;
+        }
+        for (HRMDocumentToDemographic docLink : allDocLinks) {
+            if (docLink != null && docLink.getHrmDocumentId() != null) {
+                linksByDocId.computeIfAbsent(docLink.getHrmDocumentId(), ignored -> new ArrayList<>())
+                        .add(docLink);
             }
         }
 
-        List<Integer> authorizedDocIds = new ArrayList<>();
+        Map<Integer, Set<Integer>> authorizedPatients = new LinkedHashMap<>();
         for (Integer docId : candidateDocIds) {
             List<HRMDocumentToDemographic> docLinks = linksByDocId.getOrDefault(docId, List.of());
             if (!accessFilter.test(docLinks)) {
@@ -258,14 +260,14 @@ public final class HRMUtil {
                     && !linkedPatients.contains(requestedPatient)) {
                 continue;
             }
-            authorizedDocIds.add(docId);
+            authorizedPatients.put(docId, linkedPatients);
         }
-        if (authorizedDocIds.isEmpty()) {
+        if (authorizedPatients.isEmpty()) {
             return results;
         }
 
         Map<Integer, HRMDocument> docsById = new HashMap<>();
-        List<HRMDocument> batchDocs = documentDao.findByIds(authorizedDocIds);
+        List<HRMDocument> batchDocs = documentDao.findByIds(authorizedPatients.keySet());
         if (batchDocs != null) {
             for (HRMDocument doc : batchDocs) {
                 if (doc != null && doc.getId() != null) {
@@ -275,7 +277,7 @@ public final class HRMUtil {
         }
 
         Map<Integer, LoadedEntry> loadedByDocId = new LinkedHashMap<>();
-        for (Integer docId : authorizedDocIds) {
+        for (Integer docId : authorizedPatients.keySet()) {
             HRMDocument doc = docsById.get(docId);
             if (doc == null) {
                 continue;
@@ -287,7 +289,7 @@ public final class HRMUtil {
                     continue;
                 }
             }
-            Set<Integer> linkedPatients = HrmVersionService.patientIds(linksByDocId.get(docId));
+            Set<Integer> linkedPatients = authorizedPatients.get(docId);
             loadedByDocId.put(docId, new LoadedEntry(docId, doc, report, linkedPatients));
         }
 

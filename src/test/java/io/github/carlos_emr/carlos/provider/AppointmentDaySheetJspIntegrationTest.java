@@ -6,7 +6,6 @@ package io.github.carlos_emr.carlos.provider;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
@@ -15,6 +14,8 @@ import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentStatusDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.dao.MyGroupAccessRestrictionDao;
@@ -27,6 +28,7 @@ import io.github.carlos_emr.carlos.commn.dao.ScheduleDateDao;
 import io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao;
 import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
+import io.github.carlos_emr.carlos.commn.dao.TicklerDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.AppointmentStatus;
@@ -38,13 +40,12 @@ import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
 import io.github.carlos_emr.carlos.managers.AppManager;
 import io.github.carlos_emr.carlos.managers.ClinicMessageManager;
 import io.github.carlos_emr.carlos.managers.DashboardManager;
-import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.LookupListManager;
 import io.github.carlos_emr.carlos.managers.PreventionManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.managers.UserSessionManagerImpl;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
+import io.github.carlos_emr.carlos.schedule.service.LegacyScheduleDayPreloader;
 import io.github.carlos_emr.carlos.schedule.service.ScheduleViewAuditService;
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleResourceResolver;
 import io.github.carlos_emr.carlos.sec.LoginFilter;
@@ -140,28 +141,46 @@ class AppointmentDaySheetJspIntegrationTest {
                 .thenAnswer(call -> new ArrayList<>(VISITS));
 
         SecurityInfoManager security = security();
-        DemographicManager patients = mock(DemographicManager.class);
-        when(patients.getDemographic(any(), any(Integer.class))).thenAnswer(call -> {
-            int patient = call.getArgument(1);
-            require(security, "_demographic", patient);
-            return PATIENTS.get(patient);
+        ScheduleDateDao scheduleDates = mock(ScheduleDateDao.class);
+        UserPropertyDAO userProperties = mock(UserPropertyDAO.class);
+        DemographicDao patients = mock(DemographicDao.class);
+        when(patients.getDemographics(any())).thenAnswer(call -> {
+            List<Integer> ids = call.getArgument(0);
+            for (int patient : ids) {
+                require(security, "_demographic", patient);
+            }
+            return ids.stream().map(PATIENTS::get).toList();
         });
-        when(patients.getDemographicCust(any(), any())).thenAnswer(_ -> {
+        DemographicCustDao alerts = mock(DemographicCustDao.class);
+        when(alerts.findByDemographicNos(any())).thenAnswer(_ -> {
+            require(security, "_demographic", 0);
+            return Map.of();
+        });
+        when(alerts.find(0)).thenAnswer(_ -> {
             require(security, "_demographic", 0);
             return null;
         });
-        TicklerManager ticklers = mock(TicklerManager.class);
-        when(ticklers.search_tickler(any(), any(), any())).thenAnswer(_ -> {
+        TicklerDao ticklers = mock(TicklerDao.class);
+        when(ticklers.search_tickler(any(), any())).thenAnswer(_ -> {
             require(security, "_tickler", 0);
             return List.of();
         });
+        when(ticklers.findActiveByDemographicNosAndDate(any(), any())).thenAnswer(call -> {
+            require(security, "_tickler", 0);
+            for (int patient : call.<Collection<Integer>>getArgument(0)) {
+                require(security, "_tickler", patient);
+            }
+            return Map.of();
+        });
         PreventionManager preventions = mock(PreventionManager.class);
         // The rules read the birth date, which throws when it is not one.
-        when(preventions.getWarnings(any(LoggedInInfo.class), anyString())).thenAnswer(call -> {
-            int patient = Integer.parseInt(call.getArgument(1));
-            require(security, "_demographic", patient);
-            return PATIENTS.get(patient).getBirthDay() == null ? "" : "[Flu=FAKE flu vaccine due]";
+        when(preventions.getWarnings(any(Demographic.class))).thenAnswer(call -> {
+            Demographic patient = call.getArgument(0);
+            require(security, "_demographic", patient.getDemographicNo());
+            return patient.getBirthDay() == null ? "" : "[Flu=FAKE flu vaccine due]";
         });
+        LegacyScheduleDayPreloader preloader = new LegacyScheduleDayPreloader(
+                scheduleDates, appointments, patients, alerts, ticklers, userProperties, security, preventions);
 
         SiteDao sites = mock(SiteDao.class);
         MyGroupDao groups = mock(MyGroupDao.class);
@@ -178,23 +197,21 @@ class AppointmentDaySheetJspIntegrationTest {
                 .bean(EncounterFormDao.class, mock(EncounterFormDao.class))
                 .bean(MyGroupAccessRestrictionDao.class, restrictions)
                 .bean(MyGroupDao.class, groups)
-                .bean(OscarAppointmentDao.class, appointments)
                 .bean(AppointmentStatusDao.class, statuses)
                 .bean(ProviderLabRoutingDao.class, mock(ProviderLabRoutingDao.class))
                 .bean(ProviderSiteDao.class, mock(ProviderSiteDao.class))
-                .bean(ScheduleDateDao.class, mock(ScheduleDateDao.class))
+                .bean(ScheduleDateDao.class, scheduleDates)
                 .bean(ScheduleTemplateCodeDao.class, mock(ScheduleTemplateCodeDao.class))
                 .bean(SiteDao.class, sites)
                 .bean(ScheduleResourceResolver.class,
                         new ScheduleResourceResolver(security, sites, groups, restrictions, providers))
-                .bean(UserPropertyDAO.class, mock(UserPropertyDAO.class))
+                .bean(UserPropertyDAO.class, userProperties)
                 .bean(AppManager.class, mock(AppManager.class))
                 .bean(ClinicMessageManager.class, mock(ClinicMessageManager.class))
                 .bean(DashboardManager.class, mock(DashboardManager.class))
-                .bean(DemographicManager.class, patients)
+                .bean(LegacyScheduleDayPreloader.class, preloader)
                 .bean(LookupListManager.class, mock(LookupListManager.class))
                 .bean(PreventionManager.class, preventions)
-                .bean(TicklerManager.class, ticklers)
                 .bean(ScheduleViewAuditService.class, AUDIT)
                 .start();
     }
@@ -514,6 +531,7 @@ class AppointmentDaySheetJspIntegrationTest {
         when(security.hasPrivilege(any(), any(), any(), nullable(String.class))).thenAnswer(right);
         when(security.hasPrivilegeReadOnly(any(), any(), any(), nullable(String.class))).thenAnswer(right);
         when(security.getReadableDemographicIds(any(), any())).thenCallRealMethod();
+        when(security.readOnlySnapshot(any(), any())).thenCallRealMethod();
         return security;
     }
 

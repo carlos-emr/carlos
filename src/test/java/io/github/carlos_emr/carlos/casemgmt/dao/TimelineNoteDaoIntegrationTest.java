@@ -11,6 +11,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestReporter;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 
 import java.util.ArrayList;
 import java.util.Date;
@@ -25,6 +26,7 @@ class TimelineNoteDaoIntegrationTest extends CaseManagementNoteDaoBaseIntegratio
     private static final String FIRST = "t67A01";
     private static final String SECOND = "t67B02";
     @Autowired private CaseManagementIssueNotesDao issueReader;
+    @Autowired @Qualifier("CaseManagementNoteExtDAO") private CaseManagementNoteExtDAO extensions;
 
     @BeforeEach
     void addEditors() {
@@ -68,6 +70,37 @@ class TimelineNoteDaoIntegrationTest extends CaseManagementNoteDaoBaseIntegratio
         issue.setUpdate_date(new Date());
         entityManager.persist(issue);
         return issue;
+    }
+
+    @Test
+    void shouldKeepExtensionOrderAndIssueLinks_whenNoteIdsSpanMultipleBatches() {
+        var first = note("tl-batch-first", FIRST);
+        var second = note("tl-batch-second", SECOND);
+        var issue = linkedIssue("TLBATCH");
+        second.getIssues().add(issue);
+        for (var current : List.of(first, second)) {
+            var extension = new CaseManagementNoteExt();
+            extension.setNoteId(current.getId());
+            extension.setKeyVal("timeline-test");
+            extension.setValue("Synthetic extension");
+            entityManager.persist(extension);
+        }
+        entityManager.flush();
+        entityManager.clear();
+
+        // Place the newer extension in the second batch. Duplicates must not repeat results.
+        List<Long> ids = new ArrayList<>();
+        ids.add(first.getId());
+        for (long id = -1; id > -500; id--) ids.add(id);
+        ids.add(second.getId());
+        ids.add(first.getId());
+        ids.add(second.getId());
+        assertThat(extensions.getExtByNotes(ids)).extracting(CaseManagementNoteExt::getNoteId)
+                .containsExactly(second.getId(), first.getId());
+        var links = issueReader.getNoteIssuesByNoteIds(ids.stream().map(Long::intValue).toList());
+        assertThat(links).containsOnlyKeys(second.getId().intValue());
+        assertThat(links.get(second.getId().intValue())).extracting(CaseManagementIssue::getId)
+                .containsExactly(issue.getId());
     }
 
     @Test

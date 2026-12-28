@@ -34,6 +34,7 @@ package io.github.carlos_emr.carlos.casemgmt.dao;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
 import java.util.Objects;
@@ -106,6 +107,10 @@ public class CaseManagementNoteExtDAOImpl extends AbstractJpaDao implements Case
                             CaseManagementNoteExt.class)
                     .setParameter("noteIds", chunk)
                     .getResultList());
+        }
+        // ORDER BY applies to one query at a time. Restore the promised order across batches.
+        if (distinctIds.size() > BATCH_SIZE) {
+            results.sort(Comparator.comparing(CaseManagementNoteExt::getId).reversed());
         }
         return results;
     }

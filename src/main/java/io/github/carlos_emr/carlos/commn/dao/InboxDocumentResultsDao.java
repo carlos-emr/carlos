@@ -70,23 +70,12 @@ public class InboxDocumentResultsDao implements InboxResultsDao {
     @PersistenceContext(unitName = "entityManagerFactory")
     protected EntityManager entityManager;
 
-    private DocumentDao documentDao;
     private SystemPreferencesDao systemPreferencesDao;
 
     /**
      * Public no-arg constructor required by Spring proxy instantiation.
      */
     public InboxDocumentResultsDao() {
-    }
-
-    /**
-     * Optional Spring setter injection for {@link DocumentDao}.
-     *
-     * @param documentDao DocumentDao document entity repository
-     */
-    @Autowired(required = false)
-    public void setDocumentDao(DocumentDao documentDao) {
-        this.documentDao = documentDao;
     }
 
     /**
@@ -430,26 +419,11 @@ public class InboxDocumentResultsDao implements InboxResultsDao {
             return number.intValue() != 0;
         }
         String text = raw.toString().trim();
-        return "1".equals(text) || "true".equalsIgnoreCase(text);
+        return "1".equals(text) || Boolean.parseBoolean(text);
     }
 
     private static Date asDate(Object raw) {
-        if (raw == null) {
-            return null;
-        }
-        if (raw instanceof Date date) {
-            return date;
-        }
-        if (raw instanceof java.time.LocalDate localDate) {
-            return java.sql.Date.valueOf(localDate);
-        }
-        if (raw instanceof java.time.LocalDateTime localDateTime) {
-            return Timestamp.valueOf(localDateTime);
-        }
-        if (raw instanceof Instant instant) {
-            return Timestamp.from(instant);
-        }
-        return null;
+        return raw instanceof Instant instant ? Timestamp.from(instant) : NativeQueryValues.asDate(raw);
     }
 
     private boolean isReceivedCreatedDateMode() {
