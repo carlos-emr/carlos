@@ -83,6 +83,7 @@ class InboxBatchDaosIntegrationTest extends CarlosTestBase {
     void shouldReadOnlyRequiredBodies_whenResolvingOneVersionSource() {
         Hl7TextMessage msg = new Hl7TextMessage();
         msg.setType("GDML");
+        msg.setServiceName("FAKE");
         msg.setBase64EncodedeMessage("RkFLRS1ITDc=");
         hl7TextMessageDao.persist(msg);
         int cml = persistReport("CML", "FAKE-CML", "2026-03-01 11:00:00", 1);
@@ -116,6 +117,7 @@ class InboxBatchDaosIntegrationTest extends CarlosTestBase {
     private int persistReport(String type, String accession, String date, int finals) {
         Hl7TextMessage message = new Hl7TextMessage();
         message.setType(type);
+        message.setServiceName("FAKE");
         message.setBase64EncodedeMessage("RkFLRS1ITDc=");
         entityManager.persist(message);
         Hl7TextInfo info = new Hl7TextInfo();
