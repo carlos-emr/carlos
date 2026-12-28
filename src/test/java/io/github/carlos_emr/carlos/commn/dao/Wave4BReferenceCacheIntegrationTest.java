@@ -429,6 +429,31 @@ class Wave4BReferenceCacheIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldRefreshProgramForRoleAssignment_whenRenamedOutsideHibernateBetweenRequests() {
+        String name = "FAKE W4B Role Assignment";
+        Integer id = writeTx.execute(status -> {
+            Program program = new Program();
+            program.setName(name);
+            program.setType(Program.SERVICE_TYPE);
+            program.setProgramStatus(Program.PROGRAM_STATUS_ACTIVE);
+            programDao.saveProgram(program);
+            programIds.add(program.getId());
+            return program.getId();
+        });
+        try (var _ = DaoCacheSupport.openRequestScope()) {
+            assertThat(programDao.getProgramByName(name).getId()).isEqualTo(id);
+            assertThat(programDao.getProgramName(id)).isEqualTo(name);
+        }
+        writeTx.executeWithoutResult(status -> entityManager
+                .createNativeQuery("update program set name=?1 where id=?2")
+                .setParameter(1, name + " New").setParameter(2, id).executeUpdate());
+        try (var _ = DaoCacheSupport.openRequestScope()) {
+            assertThat(programDao.getProgramByName(name)).isNull();
+            assertThat(programDao.getProgramName(id)).isEqualTo(name + " New");
+        }
+    }
+
+    @Test
     @DisplayName("should cache Program reads programmatically and cross-evict PROGRAMS and PROGRAM_PROVIDERS on saveProgram")
     void shouldCacheProgramsAndCrossEvictProgramProviders_onSaveProgram() {
         Integer progId = writeTx.execute(status -> {

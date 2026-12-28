@@ -54,7 +54,7 @@ public final class DaoCacheSupport {
             CacheConfig.ENCOUNTER_FORMS, CacheConfig.SEC_USER_ROLES, CacheConfig.SEC_OBJ_PRIVILEGES,
             CacheConfig.SEC_ROLES, CacheConfig.PROVIDERS, CacheConfig.MY_GROUPS,
             CacheConfig.CLINIC_LOCATIONS, CacheConfig.BILLING_PAYMENT_TYPES, CacheConfig.CONSULTATION_SERVICE_NAMES,
-            CacheConfig.SITES, CacheConfig.PROVIDER_SITES, CacheConfig.PROGRAM_PROVIDERS);
+            CacheConfig.SITES, CacheConfig.PROVIDER_SITES, CacheConfig.PROGRAMS, CacheConfig.PROGRAM_PROVIDERS);
     private static final ThreadLocal<Map<Cache, RequestStore>> REQUEST_STORES = new ThreadLocal<>();
 
     private record RequestStore(long generation, Cache cache) {
