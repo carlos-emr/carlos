@@ -8,15 +8,20 @@ import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
 import io.github.carlos_emr.carlos.db.ReportSession;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.demographic.cds.jdbc.CdsBinaryReads;
+import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionState;
+import io.github.carlos_emr.carlos.report.data.ConfiguredReportQuery;
 import io.github.carlos_emr.carlos.test.base.IsolatedJpaTestDatabase;
 import io.github.carlos_emr.carlos.utility.CarlosDataSource;
+import io.github.carlos_emr.carlos.utility.ReportCapacityException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.sql.SQLTransientConnectionException;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.ExecutionException;
@@ -157,7 +162,7 @@ class ReportConnectionLeaseIntegrationTest {
                     assertEquals(Connection.TRANSACTION_READ_COMMITTED, connection.getTransactionIsolation());
                     if (session != 0) {
                         assertThrows(IllegalStateException.class, pool::enableCdsMetadataGuard);
-                        var state = new io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionState("test");
+                        var state = new CdsJdbcAdmissionState("test");
                         assertThrows(IllegalStateException.class, () -> pool.installCdsAdmissionState(state));
                     }
                 }
@@ -184,7 +189,7 @@ class ReportConnectionLeaseIntegrationTest {
 
     @Test
     void shouldCommitClinicalWorkAndRejectOverflow_whileReportSlotsAreFull() throws Exception {
-        try (var pool = pool(Map.of("db_max_active", "1", "db_report_max_active", "1"));
+        try (var pool = pool(Map.of("db_max_active", "1", "db_report_max_active", "1", "db_report_max_waiting", "1"));
              var workers = Executors.newVirtualThreadPerTaskExecutor();
              var spring = org.mockito.Mockito.mockStatic(SpringUtils.class)) {
             spring.when(() -> SpringUtils.getBean(javax.sql.DataSource.class)).thenReturn(pool);
@@ -208,7 +213,7 @@ class ReportConnectionLeaseIntegrationTest {
                 }
                 assertEquals(1, pool.getReportMetrics().waiting());
                 assertEquals(1, pool.getReportMetrics().active());
-                assertThrows(SQLTransientConnectionException.class, () -> ReportSession.open(null, 10));
+                assertThrows(ReportCapacityException.class, () -> ReportSession.open(null, 10));
                 assertEquals(1, pool.getReportMetrics().rejected());
                 assertEquals(0, pool.getNumActive());
                 try (var chart = pool.getConnection(); var write = chart.createStatement()) {
@@ -232,6 +237,103 @@ class ReportConnectionLeaseIntegrationTest {
             }
             assertEquals(0, pool.getReportMetrics().waiting());
             assertEquals(0, pool.getReportMetrics().active());
+        }
+    }
+
+    private static String firstValue(String sql) throws SQLException {
+        return ConfiguredReportQuery.readFirst(sql).rows().getFirst().values().getFirst();
+    }
+
+    /** A clinical report runs one configured query per patient. Each must see what is stored at that moment. */
+    @Test
+    void shouldShareSessionsWithoutStaleReads_betweenConsecutiveConfiguredQueries() throws Exception {
+        String sessionId = mariaDb ? "SELECT CONNECTION_ID()" : "SELECT SESSION_ID()";
+        try (var pool = pool(Map.of()); var writer = direct.getConnection(); var write = writer.createStatement();
+             var spring = org.mockito.Mockito.mockStatic(SpringUtils.class)) {
+            spring.when(() -> SpringUtils.getBean(javax.sql.DataSource.class)).thenReturn(pool);
+            String count = "SELECT COUNT(*) FROM report_patient";
+            write.execute("CREATE TABLE report_patient (id INT PRIMARY KEY)");
+            var sessions = new HashSet<String>();
+            for (int patient = 1; patient <= 60; patient++) {
+                if (patient == 31) installImportGuard(pool, write);
+                sessions.add(firstValue(sessionId));
+                write.executeUpdate("INSERT INTO report_patient VALUES (" + patient + ")");
+                assertEquals(Integer.toString(patient), firstValue(count));
+            }
+            // One query per login would give 120. A machine that stalls for half a second needs one more.
+            assertTrue(sessions.size() <= 5, () -> sessions.size() + " sessions");
+            assertEquals(0, pool.getReportMetrics().discarded());
+            if (mariaDb) {
+                write.executeUpdate("UPDATE cds_import_admission SET maintenance_active = TRUE");
+                assertThrows(SQLException.class, () -> firstValue(count));
+                write.executeUpdate("UPDATE cds_import_admission SET maintenance_active = FALSE");
+            }
+            assertEquals("60", firstValue(count));
+            assertEquals(0, pool.getReportMetrics().active());
+        }
+    }
+
+    /** H2 lacks the locks that the admission guard reads, so it gets the schema guard alone. */
+    private void installImportGuard(CarlosDataSource pool, java.sql.Statement write) throws SQLException {
+        if (!mariaDb) {
+            pool.enableCdsMetadataGuard();
+            return;
+        }
+        write.execute("CREATE TABLE cds_import_patient (held BOOLEAN)");
+        write.execute("CREATE TABLE cds_import_admission (id VARCHAR(64) PRIMARY KEY, maintenance_active BOOLEAN, "
+                + "maintenance_owner_token VARCHAR(64), maintenance_generation BIGINT, maintenance_connection_id BIGINT)");
+        write.executeUpdate("INSERT INTO cds_import_admission VALUES ('" + CdsJdbcAdmissionState.ROW + "', FALSE, NULL, 0, NULL)");
+        pool.installCdsAdmissionState(new CdsJdbcAdmissionState("report"));
+    }
+
+    @Test
+    void shouldServeSeveralLargeReports_withTheShippedLimits() throws Exception {
+        try (var pool = pool(Map.of()); var people = Executors.newVirtualThreadPerTaskExecutor()) {
+            assertEquals(4, pool.getReportMaxActive());
+            assertEquals(20, pool.getReportMaxWaiting());
+            var reports = new ArrayList<Future<Integer>>();
+            for (int person = 0; person < 6; person++) {
+                reports.add(people.submit(() -> {
+                    try (var spring = org.mockito.Mockito.mockStatic(SpringUtils.class)) {
+                        spring.when(() -> SpringUtils.getBean(javax.sql.DataSource.class)).thenReturn(pool);
+                        int answered = 0;
+                        for (int patient = 0; patient < 200; patient++) {
+                            if (firstValue("SELECT 1").equals("1")) answered++;
+                        }
+                        return answered;
+                    }
+                }));
+            }
+            for (var report : reports) assertEquals(200, report.get(60, TimeUnit.SECONDS));
+            var metrics = pool.getReportMetrics();
+            assertEquals(0, metrics.rejected());
+            assertEquals(0, metrics.timedOut());
+            assertEquals(0, metrics.discarded());
+            assertTrue(metrics.logins() <= 30, () -> metrics.logins() + " logins for 1200 queries");
+        }
+    }
+
+    @Test
+    void shouldNotLendTheSessionAgain_afterAReportTimesOut() throws Exception {
+        try (var pool = pool(Map.of("db_report_max_active", "1"));
+             var spring = org.mockito.Mockito.mockStatic(SpringUtils.class)) {
+            spring.when(() -> SpringUtils.getBean(javax.sql.DataSource.class)).thenReturn(pool);
+            assertEquals("1", firstValue("SELECT 1"));
+            var slow = LegacyJdbcQuery.trustedReportSelectSql(
+                    mariaDb ? "SELECT SLEEP(20)" : "SELECT QUALIFICATION_SLEEP(1500)");
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(1);
+            assertThrows(java.sql.SQLTimeoutException.class, () -> {
+                try (var rows = LegacyJdbcQuery.getBoundedReportResultSet(slow, 1, deadline)) {
+                    while (rows.next()) rows.getString(1);
+                }
+            });
+            // The only slot stays taken until the old session is really gone.
+            assertEquals("1", firstValue("SELECT 1"));
+            var metrics = pool.getReportMetrics();
+            assertEquals(1, metrics.aborted());
+            assertEquals(1, metrics.discarded());
+            assertTrue(metrics.logins() >= 2);
+            assertEquals(0, metrics.active());
         }
     }
 

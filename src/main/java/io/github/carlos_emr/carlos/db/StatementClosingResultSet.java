@@ -119,7 +119,7 @@ final class StatementClosingResultSet implements InvocationHandler {
         );
     }
 
-    /** Own an independent report session. Physical close failures must reach the caller. */
+    /** Own an independent report session. Close failures abort it and must reach the caller. */
     static ResultSet wrapReport(ResultSet rs, Statement stmt, Connection connection) {
         return (ResultSet) Proxy.newProxyInstance(rs.getClass().getClassLoader(), new Class<?>[]{ResultSet.class},
                 new StatementClosingResultSet(rs, stmt, connection, null));
@@ -174,15 +174,37 @@ final class StatementClosingResultSet implements InvocationHandler {
 
         Connection report = dataSource == null ? connection : null;
         try (report) {
+            closeCursor(report);
+        } finally {
+            releaseConnection(proxy);
+        }
+        return null;
+    }
+
+    private void closeCursor(Connection report) throws SQLException {
+        try {
             Exception closeFailure = closeDelegate();
             closeStatement(closeFailure);
             if (closeFailure != null) {
                 rethrowCloseFailure(closeFailure);
             }
-        } finally {
-            releaseConnection(proxy);
+        } catch (SQLException | RuntimeException failure) {
+            if (report != null) {
+                abort(report, failure);
+            }
+            throw failure;
         }
-        return null;
+    }
+
+    /** A healthy report session can serve the next query. One that could not end its cursor must not. */
+    private static void abort(Connection report, Exception failure) {
+        try {
+            report.abort(Runnable::run);
+        } catch (SQLException | RuntimeException abortFailure) {
+            if (abortFailure != failure) {
+                failure.addSuppressed(abortFailure);
+            }
+        }
     }
 
     private Exception closeDelegate() {

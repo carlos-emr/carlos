@@ -25,8 +25,11 @@ package io.github.carlos_emr.carlos.db;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mockito;
 
+import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -222,5 +225,43 @@ class StatementClosingResultSetUnitTest {
             .satisfies(ex -> assertThat(ex.getSuppressed())
                 .hasSize(1)
                 .allSatisfy(suppressed -> assertThat(suppressed).hasMessage("stmt close error")));
+    }
+
+    @Test
+    void shouldReturnTheReportSession_whenItsCursorClosesNormally() throws SQLException {
+        var rows = mock(ResultSet.class);
+        var statement = mock(Statement.class);
+        var session = mock(Connection.class);
+
+        StatementClosingResultSet.wrapReport(rows, statement, session).close();
+
+        var order = inOrder(rows, statement, session);
+        order.verify(rows).close();
+        order.verify(statement).close();
+        order.verify(session).close();
+        verify(session, never()).abort(any());
+    }
+
+    /** A session that may still hold an unfinished cursor must not serve the next report query. */
+    @ParameterizedTest
+    @CsvSource({"rows,false", "statement,false", "rows,true"})
+    void shouldAbortTheReportSession_whenItsCursorCannotClose(String part, boolean abortFails) throws SQLException {
+        var rows = mock(ResultSet.class);
+        var statement = mock(Statement.class);
+        var session = mock(Connection.class);
+        var failure = new SQLException("close failed");
+        var abortFailure = new SQLException("abort failed");
+        if (part.equals("rows")) doThrow(failure).when(rows).close();
+        else doThrow(failure).when(statement).close();
+        if (abortFails) doThrow(abortFailure).when(session).abort(any());
+
+        var cursor = StatementClosingResultSet.wrapReport(rows, statement, session);
+
+        assertThatThrownBy(cursor::close).isSameAs(failure);
+        assertThat(failure.getSuppressed()).containsExactly(abortFails ? new Throwable[] {abortFailure} : new Throwable[0]);
+        var order = inOrder(statement, session);
+        order.verify(statement).close();
+        order.verify(session).abort(any());
+        order.verify(session).close();
     }
 }
