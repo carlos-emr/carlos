@@ -15,8 +15,8 @@ the form and its files.
   This registers the form (its April 2016 HTML) and puts its script, images, chart
   PDFs and chart layouts in the eForm image library in one step.
 - **SQL plus files.** `sudo carlos-ctl db < release/RourkeEform.sql` loads the later
-  "2020 v6" HTML (`RourkeEformNational.sql` is the national variant). The files it
-  loads are the ones in `rbr2014.zip`; upload them, or import the zip first.
+  "2020 v6" HTML. Upload the supporting files from `rbr2014.zip` or import the ZIP
+  before loading the SQL.
 
 The Nipissing (NDDS) follow-up forms are `release/ndss.sql`, with their images in
 `release/ndss.zip`.
