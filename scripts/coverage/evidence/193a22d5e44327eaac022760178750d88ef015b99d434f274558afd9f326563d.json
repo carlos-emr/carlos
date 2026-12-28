@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "54c3b0cf177473ab01fd83a1ae3796df72316f78",
+  "comparisonSha256": "15eba383cb291e9361d34fc571f892254c96f2bdb38444b2e9d8bb966cd4cbcc",
+  "baselineCommit": "c3b0f0465c38e53c9b05d1c9fb8e9b63ad5613a7",
+  "baselineSourceTree": "54c3b0cf177473ab01fd83a1ae3796df72316f78",
+  "baselineReportSha256": "d603afb4f657690e93e93d2e5d89fd9e41d55d253dd700438e926de05e877bd7",
+  "baselineLane": "JDK 25 JaCoCo prescribing suite and CdsExportMedicationMapper*Test, EctDisplayRx*Test, MedicationBlockLoader*Test, CdsSpecificationCrosswalkUnitTest (9,950 passed, none skipped)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/FrenchWords.java": {
+      "executableLines": 225,
+      "lines": 100.0,
+      "instructions": 99.37180997251669,
+      "branches": 89.91596638655462,
+      "sourceBlob": "3566668d732ad9fdb290e9c6a166df8d92ee18b2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/NoteRules.java": {
+      "executableLines": 427,
+      "lines": 99.06323185011709,
+      "instructions": 98.80624426078971,
+      "branches": 94.91525423728814,
+      "sourceBlob": "9c12cb8a2ecb2909213b3ea949e746fba3a86aa3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/ScheduleRules.java": {
+      "executableLines": 290,
+      "lines": 97.24137931034483,
+      "instructions": 94.51612903225806,
+      "branches": 85.29411764705883,
+      "sourceBlob": "3322733aab184a8d37c9a1df42e026f3f4eb3a0c"
+    }
+  }
+}

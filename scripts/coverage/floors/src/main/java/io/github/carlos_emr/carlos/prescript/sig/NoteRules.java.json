@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/NoteRules.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 422,
-    "lines": 99.0521327014218,
-    "instructions": 98.78618113912232,
+    "executableLines": 427,
+    "lines": 99.06323185011709,
+    "instructions": 98.80624426078971,
     "branches": 95.18518518518519,
-    "sourceBlob": "d95e469fc549c6291789c748a4eec67498afef9e"
+    "sourceBlob": "9c12cb8a2ecb2909213b3ea949e746fba3a86aa3"
   },
-  "evidenceSha256": "8bcc02076568390ee42e4318a472a73fb843926dfb8dee693d56dfee3b277c6f"
+  "evidenceSha256": "193a22d5e44327eaac022760178750d88ef015b99d434f274558afd9f326563d"
 }
