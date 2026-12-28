@@ -1548,9 +1548,7 @@
 
         <tr>
             <td colspan="3">
-                <table bgcolor="#486ebd">
-                    <tr>
-                        <%
+                <%
                             int hourCursor = 0, minuteCursor = 0;
                             String am_pm = null;
                             boolean bColor = true, bColorHour = true; //to change color
@@ -1623,7 +1621,14 @@
                                     CurrentSiteMap,
                                     isPreventionWarningDisabled,
                                     loadDoctorColors);
-
+                            pageContext.setAttribute("ticklersUnavailable", preloadedSchedule.ticklersUnavailable());
+                %>
+                <c:if test="${ticklersUnavailable}">
+                    <div class="tickler-warning-unavailable" role="alert"><fmt:message key="schedule.workspace.warning.ticklers"/></div>
+                </c:if>
+                <table bgcolor="#486ebd">
+                    <tr>
+                        <%
                             // for each providers schedule in the display
                             for (LegacyScheduleDayPreloader.ColumnRequest column : preloadColumns) {
                                 nProvider = column.providerIndex();

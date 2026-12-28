@@ -34,6 +34,7 @@ import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.ScheduleDateDao;
 import io.github.carlos_emr.carlos.commn.dao.TicklerDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
+import io.github.carlos_emr.carlos.commn.exception.PatientDirectiveException;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicCust;
@@ -199,8 +200,19 @@ public class LegacyScheduleDayPreloader {
                 : securityInfoManager.getReadableDemographicIds(loggedInInfo, displayedDemographicNos);
         Map<Integer, Demographic> demographics = loadDemographics(readablePatients);
         Map<Integer, DemographicCust> demographicCusts = loadDemographicCusts(loggedInInfo, readablePatients, hasUnassignedDisplayed);
-        Map<Integer, List<Tickler>> ticklersByDemo = loadTicklers(
-                loggedInInfo, readablePatients, hasUnassignedDisplayed, maxDisplayedDate);
+        Map<Integer, List<Tickler>> ticklersByDemo;
+        boolean ticklersUnavailable = false;
+        try {
+            ticklersByDemo = loadTicklers(loggedInInfo, readablePatients, hasUnassignedDisplayed, maxDisplayedDate);
+        } catch (PatientDirectiveException directive) {
+            throw directive;
+        } catch (RuntimeException failure) {
+            // The snapshot reads the entire policy on its first check. Never use a partial
+            // result or report an unreadable batch as a schedule with no reminders.
+            LOGGER.error("Unable to load ticklers for the schedule: {}", LogSafe.exceptionTrace(failure));
+            ticklersByDemo = Map.of();
+            ticklersUnavailable = true;
+        }
         Map<Integer, Optional<String>> preventionWarnings = preventionWarningDisabled
                 ? Map.of()
                 : loadPreventionWarnings(readablePatients, demographics);
@@ -215,6 +227,7 @@ public class LegacyScheduleDayPreloader {
                 demographics,
                 demographicCusts,
                 ticklersByDemo,
+                ticklersUnavailable,
                 preventionWarnings,
                 doctorColors);
     }
@@ -403,12 +416,12 @@ public class LegacyScheduleDayPreloader {
         SecurityInfoManager.PrivilegeSnapshot ticklerAccess = securityInfoManager.readOnlySnapshot(loggedInInfo, ticklerObjects);
 
         // The legacy tickler search also requires the general right, including for unassigned slots.
-        if (!ticklerAccess.hasPrivilege("_tickler", SecurityInfoManager.READ, null)) {
+        if (!ticklerAccess.hasPrivilegeOrThrow("_tickler", SecurityInfoManager.READ, null)) {
             return Map.of();
         }
         List<Integer> allowedDemos = new ArrayList<>(readablePatients.size());
         for (Integer demoNo : readablePatients) {
-            if (ticklerAccess.hasPrivilege("_tickler", SecurityInfoManager.READ, String.valueOf(demoNo))) {
+            if (ticklerAccess.hasPrivilegeOrThrow("_tickler", SecurityInfoManager.READ, String.valueOf(demoNo))) {
                 allowedDemos.add(demoNo);
             }
         }
@@ -627,6 +640,7 @@ public class LegacyScheduleDayPreloader {
      * @param demographics         Map&lt;Integer, Demographic&gt; authorized displayed demographics
      * @param demographicCusts     Map&lt;Integer, DemographicCust&gt; alerts and notes by demographic number
      * @param ticklersByDemo       Map&lt;Integer, List&lt;Tickler&gt;&gt; active ticklers up to max displayed date
+     * @param ticklersUnavailable  true if tickler permissions or notes could not be read
      * @param preventionWarnings   evaluated patients only. An empty string means none due, an empty Optional means unavailable
      * @param doctorColors         Map&lt;String, String&gt; MRP colour value by provider number
      */
@@ -636,6 +650,7 @@ public class LegacyScheduleDayPreloader {
                                     Map<Integer, Demographic> demographics,
                                     Map<Integer, DemographicCust> demographicCusts,
                                     Map<Integer, List<Tickler>> ticklersByDemo,
+                                    boolean ticklersUnavailable,
                                     Map<Integer, Optional<String>> preventionWarnings,
                                     Map<String, String> doctorColors) {
 
@@ -645,7 +660,7 @@ public class LegacyScheduleDayPreloader {
          * @return PreloadedSchedule empty snapshot
          */
         public static PreloadedSchedule empty() {
-            return new PreloadedSchedule(Map.of(), Map.of(), Set.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of());
+            return new PreloadedSchedule(Map.of(), Map.of(), Set.of(), Map.of(), Map.of(), Map.of(), false, Map.of(), Map.of());
         }
 
         /**

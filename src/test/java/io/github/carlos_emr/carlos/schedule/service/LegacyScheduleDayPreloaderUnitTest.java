@@ -336,10 +336,10 @@ class LegacyScheduleDayPreloaderUnitTest {
 
         SecurityInfoManager.PrivilegeSnapshot ticklerSnapshot = mock(SecurityInfoManager.PrivilegeSnapshot.class);
         when(securityInfoManager.readOnlySnapshot(eq(loggedInInfo), anyCollection())).thenReturn(ticklerSnapshot);
-        when(ticklerSnapshot.hasPrivilege("_tickler", SecurityInfoManager.READ, null)).thenReturn(true);
-        when(ticklerSnapshot.hasPrivilege("_tickler", SecurityInfoManager.READ, "42")).thenReturn(true);
-        when(ticklerSnapshot.hasPrivilege("_tickler", SecurityInfoManager.READ, "43")).thenReturn(false);
-        when(ticklerSnapshot.hasPrivilege("_tickler", SecurityInfoManager.READ, "99")).thenReturn(false);
+        when(ticklerSnapshot.hasPrivilegeOrThrow("_tickler", SecurityInfoManager.READ, null)).thenReturn(true);
+        when(ticklerSnapshot.hasPrivilegeOrThrow("_tickler", SecurityInfoManager.READ, "42")).thenReturn(true);
+        when(ticklerSnapshot.hasPrivilegeOrThrow("_tickler", SecurityInfoManager.READ, "43")).thenReturn(false);
+        when(ticklerSnapshot.hasPrivilegeOrThrow("_tickler", SecurityInfoManager.READ, "99")).thenReturn(false);
 
         Tickler monTickler = tickler(10, 42, monday, "Monday note");
         Tickler tueTickler = tickler(11, 42, tuesday, "Tuesday note");
@@ -427,7 +427,7 @@ class LegacyScheduleDayPreloaderUnitTest {
 
         SecurityInfoManager.PrivilegeSnapshot ticklerSnapshot = mock(SecurityInfoManager.PrivilegeSnapshot.class);
         when(securityInfoManager.readOnlySnapshot(eq(loggedInInfo), eq(List.of("_tickler")))).thenReturn(ticklerSnapshot);
-        when(ticklerSnapshot.hasPrivilege("_tickler", SecurityInfoManager.READ, null)).thenReturn(true);
+        when(ticklerSnapshot.hasPrivilegeOrThrow("_tickler", SecurityInfoManager.READ, null)).thenReturn(true);
         Tickler unassignedTickler = tickler(77, 0, day, "Walk-in follow-up");
         when(ticklerDao.search_tickler(0, ScheduleWallClock.date(day))).thenReturn(List.of(unassignedTickler));
 
@@ -490,8 +490,8 @@ class LegacyScheduleDayPreloaderUnitTest {
         when(preventionManager.getWarningsForPatients(anyCollection())).thenThrow(new IllegalStateException("unavailable"));
         SecurityInfoManager.PrivilegeSnapshot ticklers = mock(SecurityInfoManager.PrivilegeSnapshot.class);
         when(securityInfoManager.readOnlySnapshot(loggedInInfo, List.of("_tickler", "_tickler$888"))).thenReturn(ticklers);
-        when(ticklers.hasPrivilege("_tickler", SecurityInfoManager.READ, null)).thenReturn(true);
-        when(ticklers.hasPrivilege("_tickler", SecurityInfoManager.READ, "888")).thenReturn(true);
+        when(ticklers.hasPrivilegeOrThrow("_tickler", SecurityInfoManager.READ, null)).thenReturn(true);
+        when(ticklers.hasPrivilegeOrThrow("_tickler", SecurityInfoManager.READ, "888")).thenReturn(true);
 
         PreloadedSchedule result = preloader.preload(loggedInInfo, List.of(new ColumnRequest(0, "100", day)),
                 0, true, 0, 8, 17, false, 15, false, null, Map.of(), false, false);
@@ -510,6 +510,38 @@ class LegacyScheduleDayPreloaderUnitTest {
     }
 
     @Test
+    void shouldWarnWithoutReadingAnyTicklers_whenThePrivilegeBatchFails() {
+        LocalDate day = LocalDate.of(2026, 8, 6);
+        var ids = new java.util.LinkedHashSet<Integer>();
+        var visits = new java.util.ArrayList<Appointment>();
+        for (int id = 0; id <= 501; id++) {
+            if (id != 0) ids.add(id);
+            visits.add(appointment(id + 1, "100", day, LocalTime.of(9, 0), LocalTime.of(9, 14), id, ""));
+        }
+        when(appointmentDao.findByProvidersAndDateRange(anyCollection(), any(), any(), eq(0), isNull()))
+                .thenReturn(visits);
+        when(securityInfoManager.getReadableDemographicIds(loggedInInfo, ids)).thenReturn(ids);
+        SecurityInfoManager.PrivilegeSnapshot snapshot = mock(SecurityInfoManager.PrivilegeSnapshot.class);
+        when(securityInfoManager.readOnlySnapshot(eq(loggedInInfo), org.mockito.ArgumentMatchers.argThat(
+                names -> names.size() == 502 && names.contains("_tickler$501")))).thenReturn(snapshot);
+        // The first question loads all chunks, even when the failure occurs after row 500.
+        when(snapshot.hasPrivilegeOrThrow("_tickler", SecurityInfoManager.READ, null))
+                .thenThrow(new IllegalStateException("policy batch unavailable"))
+                .thenThrow(new io.github.carlos_emr.carlos.commn.exception.PatientDirectiveException());
+
+        List<ColumnRequest> columns = List.of(new ColumnRequest(0, "100", day));
+        PreloadedSchedule result = preloader.preload(loggedInInfo, columns, 0, true, 0, 8, 17, false, 15,
+                false, null, Map.of(), true, false);
+        assertThat(result.ticklersUnavailable()).isTrue();
+        assertThat(result.ticklersByDemo()).isEmpty();
+        verify(snapshot).hasPrivilegeOrThrow("_tickler", SecurityInfoManager.READ, null);
+        org.mockito.Mockito.verifyNoInteractions(ticklerDao);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> preloader.preload(loggedInInfo, columns,
+                        0, true, 0, 8, 17, false, 15, false, null, Map.of(), true, false))
+                .isInstanceOf(io.github.carlos_emr.carlos.commn.exception.PatientDirectiveException.class);
+    }
+
+    @Test
     void shouldSkipGeneralOnlyReads_whenPatientAccessIsGrantedByException() {
         LocalDate day = LocalDate.of(2026, 8, 6);
         Appointment patient = appointment(1, "100", day, LocalTime.of(9, 0), LocalTime.of(9, 14), 777, "");
@@ -519,11 +551,12 @@ class LegacyScheduleDayPreloaderUnitTest {
         when(securityInfoManager.getReadableDemographicIds(loggedInInfo, Set.of(777))).thenReturn(Set.of(777));
         SecurityInfoManager.PrivilegeSnapshot ticklers = mock(SecurityInfoManager.PrivilegeSnapshot.class);
         when(securityInfoManager.readOnlySnapshot(eq(loggedInInfo), anyCollection())).thenReturn(ticklers);
-        when(ticklers.hasPrivilege("_tickler", SecurityInfoManager.READ, "777")).thenReturn(true);
+        when(ticklers.hasPrivilegeOrThrow("_tickler", SecurityInfoManager.READ, "777")).thenReturn(true);
 
         PreloadedSchedule result = preloader.preload(loggedInInfo, List.of(new ColumnRequest(0, "100", day)),
                 0, true, 0, 8, 17, false, 15, false, null, Map.of(), true, false);
 
+        assertThat(result.ticklersUnavailable()).isFalse();
         assertThat(result.readablePatients()).containsExactly(777);
         verify(demographicDao).getDemographics(List.of(777));
         verify(demographicCustDao, never()).findByDemographicNos(anyCollection());
