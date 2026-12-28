@@ -297,7 +297,8 @@ class BundledDatabaseApSqlUnitTest extends CarlosUnitTestBase {
             String sql = definition(name).getApSQL();
             assertThat(sql)
                     .as(name)
-                    .contains("COALESCE(CONCAT(' ', NULLIF(TRIM(d.freqcode), '')), '')");
+                    .contains("COALESCE(CONCAT(' ', NULLIF(TRIM(d.freqcode), '')), '')")
+                    .contains("AND d.archived='0'");
 
             // Execute the shipped dose expression. DISTINCT must keep a bound separate from a fixed dose.
             int caseStart = sql.indexOf("CASE WHEN d.takemin > 0");
