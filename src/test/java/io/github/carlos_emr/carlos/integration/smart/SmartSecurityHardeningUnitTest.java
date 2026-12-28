@@ -542,7 +542,15 @@ class SmartSecurityHardeningUnitTest {
                 .satisfies(ex -> assertThat(((SmartProtocolException) ex).getHttpStatus()).isEqualTo(400));
 
         // Disabling via different casing resolves canonical client_id for revocation and cache eviction
-        adminSvc.setClientEnabled(admin, "fake-mixedcase", false);
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            adminSvc.setClientEnabled(admin, "fake-mixedcase", false);
+            verify(jwksVerifier, never()).invalidateClientJwks(anyString());
+            verify(authSvc, never()).invalidateCorsOriginCache();
+            TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
         verify(revoker).revokeByClientId("FAKE-MixedCase", "CLIENT_DISABLED");
         verify(jwksVerifier).invalidateClientJwks("FAKE-MixedCase");
         verify(authSvc).invalidateCorsOriginCache();
