@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/utility/xml/XmlDecoder.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 86,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "executableLines": 97,
-    "sourceBlob": "6c69b1e60e0e1da8a64785ff78084b3ed820a314"
+    "sourceBlob": "c2fcbb0d0665b48fa37cb55fc64e57c84da5311c"
   },
-  "evidenceSha256": "3e7168187b1357a6e2d29b6a7acfd05446b05b27a13830b30b128aab36d93a09"
+  "evidenceSha256": "86997f7a5d3dfd26a8719247f4342d0eb98d71e9df45aa2ebd57b6bf08c1ec14"
 }
