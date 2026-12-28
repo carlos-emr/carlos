@@ -429,6 +429,12 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
             'shouldCloseExactlyOnce_whenAbortingOrInvalidatingWithChangedSessionState',
             'shouldEvictInvalidatedLeases_withoutReusingPhysicalConnection',
             'shouldHonorConfiguredLeakDetection_andCheckoutValidation',
+            'shouldInitializeEachReportLikeClinicalSessions_whenSetupIsConfigured',
+            'shouldRejectClinicalLeaseBeforeAdmission_whenReportCapacityIsAvailable',
+            'shouldCommitClinicalWorkAndRejectOverflow_whileReportSlotsAreFull',
+            'shouldShareSessionsWithoutStaleReads_betweenConsecutiveConfiguredQueries',
+            'shouldServeSeveralLargeReports_withTheShippedLimits',
+            'shouldNotLendTheSessionAgain_afterAReportTimesOut',
         })
         self.assertEqual(MODULE.REQUIRED['generated'][family], checks[route['check']]['requiredFamilies'][family])
         # A matching count cannot substitute an unrelated case for a required lease regression.

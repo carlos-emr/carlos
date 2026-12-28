@@ -152,6 +152,12 @@ REQUIRED_CASES = {
         "shouldCloseExactlyOnce_whenAbortingOrInvalidatingWithChangedSessionState",
         "shouldEvictInvalidatedLeases_withoutReusingPhysicalConnection",
         "shouldHonorConfiguredLeakDetection_andCheckoutValidation",
+        "shouldInitializeEachReportLikeClinicalSessions_whenSetupIsConfigured",
+        "shouldRejectClinicalLeaseBeforeAdmission_whenReportCapacityIsAvailable",
+        "shouldCommitClinicalWorkAndRejectOverflow_whileReportSlotsAreFull",
+        "shouldShareSessionsWithoutStaleReads_betweenConsecutiveConfiguredQueries",
+        "shouldServeSeveralLargeReports_withTheShippedLimits",
+        "shouldNotLendTheSessionAgain_afterAReportTimesOut",
     },
     "BillingOnOutputFilenamesIntegrationTest": {
         "shouldReserveEveryHistoricalName_acrossBothGeneratorsAndImportEvidence",
