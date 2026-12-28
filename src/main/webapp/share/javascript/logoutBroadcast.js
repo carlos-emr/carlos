@@ -8,6 +8,8 @@
     const timeout = Number(settings.inactivityMinutes) * 60000;
     const POLL_INTERVAL_MS = 60000;
     const LEASE_TTL_MS = POLL_INTERVAL_MS + 15000;
+    // Shorter than the interval: a check that gets no answer is over before the next one is due.
+    const POLL_LIMIT_MS = 30000;
     const tabId = String(Date.now()) + ':' + Math.random().toString(36).slice(2);
     const hbChannelName = 'carlos_hb:' + context;
     const lockName = 'carlos_hb_lock:' + context;
@@ -183,7 +185,7 @@
 
     // A response owned by the previous page lifetime must not log out a restored page.
     function lifetime() {
-        return {retired: false, polling: false, controller: typeof AbortController === 'function' ? new AbortController() : null};
+        return {retired: false, polling: false, controller: null};
     }
     let page = lifetime();
     window.addEventListener('pagehide', () => {
@@ -231,9 +233,14 @@
         }
 
         owner.polling = true;
+        // Without a limit, one lost answer stops every later check, and a short inactivity limit then
+        // signs out a session the server still holds.
+        const controller = typeof AbortController === 'function' ? new AbortController() : null;
+        owner.controller = controller;
+        const pollLimit = setTimeout(() => controller?.abort(), POLL_LIMIT_MS);
         try {
             const response = await fetch(context + '/status/SessionHeartbeat?autoRefresh=true',
-                {signal: owner.controller?.signal});
+                {signal: controller?.signal});
             if (done || owner.retired) return;
             // A filter that sends this request on to the sign-out page says the same as an idle answer.
             if (response.redirected && /\/(?:logoutPage|index)(?:[?#;]|$)/.test(response.url)) endSession();
@@ -247,6 +254,7 @@
         } catch (error) {
             if (!owner.retired) console.warn('CARLOS session heartbeat error:', error);
         } finally {
+            clearTimeout(pollLimit);
             owner.polling = false;
             if (!done && !owner.retired && Date.now() - lastOk > timeout) logout(true);
         }
