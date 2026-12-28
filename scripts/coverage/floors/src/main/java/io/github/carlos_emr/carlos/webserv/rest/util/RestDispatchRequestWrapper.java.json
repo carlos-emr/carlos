@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/RestDispatchRequestWrapper.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 189,
+    "lines": 81.48148148148148,
+    "instructions": 78.07606263982103,
+    "branches": 60.22727272727273,
+    "sourceBlob": "e815f2fee6683dd6fd06b3fee9a2e7ad4ef43d39"
+  },
+  "evidenceSha256": "103d5de7f923d69897fed0a002690f95ec49232d1d965baed8ff24955c5b5221"
+}

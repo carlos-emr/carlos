@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/RestHandlerExceptionResolver.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 198,
+    "lines": 82.82828282828282,
+    "instructions": 78.26086956521739,
+    "branches": 61.30952380952381,
+    "sourceBlob": "9f302a890a784742a80469282e80ee2bd658fd3d"
+  },
+  "evidenceSha256": "103d5de7f923d69897fed0a002690f95ec49232d1d965baed8ff24955c5b5221"
+}

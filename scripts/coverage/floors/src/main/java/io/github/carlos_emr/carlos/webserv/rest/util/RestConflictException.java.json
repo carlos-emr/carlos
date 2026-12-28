@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/RestConflictException.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 6,
+    "lines": 33.333333333333336,
+    "instructions": 38.46153846153846,
+    "branches": 100.0,
+    "sourceBlob": "e01e8bab3d46df610f94a4e1d3eb9e1ab85b40ee"
+  },
+  "evidenceSha256": "103d5de7f923d69897fed0a002690f95ec49232d1d965baed8ff24955c5b5221"
+}

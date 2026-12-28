@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsLegacyProjectionService.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 25,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "executableLines": 9,
-    "sourceBlob": "9015f4f7aa3232c88f3363660ad164c000a4d4f5"
+    "sourceBlob": "b0efef1ae4996ae9c1bdc4bc8861ab815f0279a8"
   },
-  "evidenceSha256": "72ec8eb038fdf39501eec88ba90f409fa6ab7e591cc443d9c7f733c79787920e"
+  "evidenceSha256": "103d5de7f923d69897fed0a002690f95ec49232d1d965baed8ff24955c5b5221"
 }

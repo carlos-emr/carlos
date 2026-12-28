@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/RestNotFoundException.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 6,
+    "lines": 66.66666666666667,
+    "instructions": 69.23076923076923,
+    "branches": 100.0,
+    "sourceBlob": "74fbf8d76abfd0e5e0308c79026322571a138609"
+  },
+  "evidenceSha256": "103d5de7f923d69897fed0a002690f95ec49232d1d965baed8ff24955c5b5221"
+}

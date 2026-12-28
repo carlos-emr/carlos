@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/RestForbiddenException.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 8,
+    "lines": 75.0,
+    "instructions": 78.94736842105263,
+    "branches": 100.0,
+    "sourceBlob": "9c08af5a476c100f0e95cbaff2932a11d5607a31"
+  },
+  "evidenceSha256": "103d5de7f923d69897fed0a002690f95ec49232d1d965baed8ff24955c5b5221"
+}

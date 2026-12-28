@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/TicklerAddRequestTo1.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 74,
+    "lines": 51.351351351351354,
+    "instructions": 47.81021897810219,
+    "branches": 7.894736842105263,
+    "sourceBlob": "f8841c56246da6a26c4a6914e12843b65dc8df0c"
+  },
+  "evidenceSha256": "103d5de7f923d69897fed0a002690f95ec49232d1d965baed8ff24955c5b5221"
+}
