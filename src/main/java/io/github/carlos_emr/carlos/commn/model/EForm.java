@@ -74,7 +74,7 @@ public class EForm extends AbstractModel<Integer> implements Serializable {
     @Column(name = "form_creator")
     private String creator;
 
-    @Column(name = "form_html")
+    @Column(name = "form_html", columnDefinition = "longtext")
     private String formHtml;
 
     private boolean showLatestFormOnly;

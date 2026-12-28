@@ -99,7 +99,7 @@ public class EFormData extends AbstractModel<Integer> implements Serializable {
     @Column(name = "form_provider")
     private String providerNo;
 
-    @Column(name = "form_data")
+    @Column(name = "form_data", columnDefinition = "longtext")
     private String formData;
 
     private boolean showLatestFormOnly;
