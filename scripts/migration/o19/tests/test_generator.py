@@ -1681,11 +1681,10 @@ class TestPrimitiveColumnManifest(unittest.TestCase):
         # nullable fields, so ETL must preserve a missing value on copy and verification.
         self.addCleanup(o19map_schema.bind, o19map_schema.O19_PROFILE)
         nullable = {
-            "casemgmt_note": {"locked": "char", "archived": "tinyint",
-                              "position": "int", "appointmentNo": "int"},
+            "casemgmt_note": {"locked": "char", "position": "int", "appointmentNo": "int"},
             "admission": {"automatic_discharge": "tinyint", "temporary_admission_flag": "tinyint"},
         }
-        required = {"casemgmt_note": {"signed", "include_issue_innote"},
+        required = {"casemgmt_note": {"archived", "signed", "include_issue_innote"},
                     "admission": {"admission_from_transfer", "discharge_from_transfer"}}
         rows = [(table, field, dtype, dtype, "YES", "1" if dtype == "char" else "0", "NULL", "")
                 for table, fields in nullable.items() for field, dtype in fields.items()]
@@ -1698,6 +1697,17 @@ class TestPrimitiveColumnManifest(unittest.TestCase):
                     for field in fields:
                         source = "s.`" + field + "`"
                         self.assertEqual(o19etl.sanitize_expr(source, columns[table][field]), source)
+
+    def test_a_note_without_an_archived_flag_is_imported_as_not_archived(self):
+        """The CPP boxes and the other active-note readers ask for
+        `archived = 0`, so a note imported with NULL would disappear."""
+        self.addCleanup(o19map_schema.bind, o19map_schema.O19_PROFILE)
+        rows = [("casemgmt_note", "archived", "tinyint", "tinyint(1)", "YES", "0", "0", "")]
+        for province in ("on", "bc"):
+            with self.subTest(province=province):
+                self.assertEqual(o19map_schema.bind(province), province)
+                archived = o19etl.introspect_columns(lambda query: rows, "target")["casemgmt_note"]["archived"]
+                self.assertEqual(o19etl.sanitize_expr("s.`archived`", archived), "IFNULL(s.`archived`, 0)")
 
     def test_stable_entities_with_default_table_names_are_readable_in_both_provinces(self):
         self.addCleanup(o19map_schema.bind, o19map_schema.O19_PROFILE)
@@ -1722,10 +1732,12 @@ class TestPrimitiveColumnManifest(unittest.TestCase):
                               "{0}.{1}".format(table, column))
 
     def test_kept_columns_exist_and_stay_as_the_released_import_has_them(self):
-        """Keep prevention flags and message routing aligned with the pinned CLI."""
+        """Keep prevention flags and message routing aligned with the pinned CLI,
+        and imported notes visible to the queries for `archived = 0`."""
         self.addCleanup(o19map_schema.bind, o19map_schema.O19_PROFILE)
         kept = load_generator().KEPT_PRIMITIVE_COLUMNS
         self.assertEqual(kept, {
+            "casemgmt_note": ("archived",),
             "preventions": ("never", "refused"),
             "messagelisttbl": ("destinationFacilityId", "sourceFacilityId"),
         })

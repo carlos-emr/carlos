@@ -1133,7 +1133,13 @@ def _depths(text: str) -> List[int]:
 #: The pinned CLI also requires the original message-routing rule for
 #: dumps predating update-2019-03-28.sql and its two adaptive columns.
 #: Retire the pair with the companion change and populated upgrade proof.
+#: `casemgmt_note.archived` is kept for its readers. The queries behind the
+#: chart's CPP boxes, consultation requests, decision support, the provider
+#: service report and the eForm note tags all ask for `archived = 0`. NULL
+#: never meets that, so a note imported with NULL would drop out of them.
+#: Keep it until those queries accept NULL.
 KEPT_PRIMITIVE_COLUMNS = {
+    "casemgmt_note": ("archived",),
     "preventions": ("never", "refused"),
     "messagelisttbl": ("destinationFacilityId", "sourceFacilityId"),
 }
