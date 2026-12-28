@@ -576,14 +576,22 @@ public class RxSessionBean implements java.io.Serializable {
     public RxDrugData.Interaction[] getInteractions() {
         try {
             Vector atcCodes = new RxPrescriptionData().getCurrentATCCodesByPatient(getDemographicNo());
-            for (int i = 0; i < getStashSize(); i++) {
-                RxPrescriptionData.Prescription rx = getStashItem(i);
+            int medications = atcCodes.size();
+            for (RxPrescriptionData.Prescription rx : getStash()) {
+                if (rx.isCustomNote()) {
+                    continue;
+                }
+                medications++;
                 if (rx.isValidAtcCode()) {
                     atcCodes.add(rx.getAtcCode());
                 }
             }
-            if (atcCodes.size() < 2) {
+            if (medications < 2) {
                 return new RxDrugData.Interaction[0];
+            }
+            if (atcCodes.size() < 2) {
+                // A pair exists but a missing ATC code prevents the comparison.
+                return null;
             }
 
             RxDrugData.Interaction[] result = RxInteractionData.getInstance().getInteractions(atcCodes);

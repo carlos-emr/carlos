@@ -50,6 +50,21 @@ class RxSessionBeanInteractionsUnitTest {
     }
 
     @Test
+    void shouldReportAnUncheckedPair_whenAStagedDrugHasNoAtcCode() {
+        RxSessionBean bean = withOneStagedDrug();
+        var custom = new RxPrescriptionData.Prescription(0, "990001", PATIENT);
+        bean.getStashList().add(custom);
+        try (var _ = mockConstruction(RxPrescriptionData.class, (data, context) ->
+                when(data.getCurrentATCCodesByPatient(PATIENT)).thenReturn(new Vector<String>()));
+             var interactions = mockStatic(RxInteractionData.class)) {
+            assertThat(bean.getInteractions()).isNull();
+            custom.setCustomNote(true);
+            assertThat(bean.getInteractions()).isEmpty();
+            interactions.verifyNoInteractions();
+        }
+    }
+
+    @Test
     void shouldDistinguishAnOutageFromNoMatches_whenCheckingAStagedDrugAgainstACurrentDrug() {
         RxSessionBean bean = withOneStagedDrug();
         RxInteractionData lookup = mock(RxInteractionData.class);
