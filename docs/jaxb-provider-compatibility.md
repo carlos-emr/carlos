@@ -1,6 +1,6 @@
 # JAXB provider compatibility
 
-CARLOS packages Glassfish JAXB and uses CXF for JAX-WS. Metro's `jaxws-ri` POM
+CARLOS packages Glassfish JAXB and dispatches SOAP through Spring MVC. Metro's `jaxws-ri` POM
 previously brought a second JAX-WS provider, a duplicate JAXB implementation, and
 EclipseLink MOXy into the WAR. MOXy remains a **test-scoped** compatibility oracle;
 it and its dependencies must not appear in `WEB-INF/lib` (#5476).

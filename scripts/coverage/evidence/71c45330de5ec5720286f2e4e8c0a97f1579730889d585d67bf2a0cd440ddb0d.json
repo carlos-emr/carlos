@@ -1,0 +1,145 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "4a5fa4af08f2873fcf54184e7cd8eb4680377ac3",
+  "comparisonSha256": "af57b2282cd6ec3cd843abab2104da5b9011ed7fa5fdf702de81681dc38ad9a0",
+  "baselineCommit": "178f44a562e5526cb51c266a7bad823ce6745922",
+  "baselineSourceTree": "4a5fa4af08f2873fcf54184e7cd8eb4680377ac3",
+  "baselineReportSha256": "1c605e6fde7dc657aba770cafcf44f3b59b7bbcdac4fa09d27d0f7d055191171",
+  "baselineLane": "JDK 25.0.3 and JaCoCo 0.8.16. Focused Maven tests for Spring MVC SOAP, JAXB, WSDL, Ontario, REST and OAuth contracts (1,009 passed), client and service tests (127 passed), and three overlapping Ontario suites (468 passed). The packaged Tomcat replay passed all 231 comparisons and both generated-client runs with Metro absent from the server. The report combines matching bytecode for the changed Java sources. Full release coverage remains separate.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/integration/SoapHttpsTransport.java": {
+      "executableLines": 67,
+      "lines": 98.50746268656717,
+      "instructions": 96.1218836565097,
+      "branches": 86.84210526315789,
+      "sourceBlob": "bea5338caafcf210be8c4708cf73d16b67809973"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EbsSoapClient.java": {
+      "executableLines": 243,
+      "lines": 94.65020576131687,
+      "instructions": 93.99555226093402,
+      "branches": 76.22950819672131,
+      "sourceBlob": "83e641706dc8a900e268fc9c0aafd2238929f7d2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EdtClientBuilder.java": {
+      "executableLines": 75,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "d069e00dadd52a0888dce6f32739659ea824443e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EdtPort.java": {
+      "executableLines": 27,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 50.0,
+      "sourceBlob": "ac11957fb1899d1d7aadc5a8942f17379fb5e4d3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/HcvPort.java": {
+      "executableLines": 7,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "c6ea8a9a6db5f626f43d91282de5d83a9d600adb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/service/OlisQueryGateway.java": {
+      "executableLines": 196,
+      "lines": 97.44897959183673,
+      "instructions": 96.96641386782233,
+      "branches": 86.45833333333333,
+      "sourceBlob": "2eaa993055ca07b36960c3697ead4657e3f8d7c4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/soap/OlisSoapClient.java": {
+      "executableLines": 182,
+      "lines": 79.67032967032966,
+      "instructions": 76.42276422764228,
+      "branches": 63.41463414634146,
+      "sourceBlob": "e816895464eb803e1ab8434884e099815eb53cca"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/soap/OlisSoapEnvelopeCodec.java": {
+      "executableLines": 144,
+      "lines": 92.36111111111111,
+      "instructions": 89.93630573248407,
+      "branches": 60.65573770491803,
+      "sourceBlob": "037b9e95e1d1eaba3abaf5054878b0158a439e26"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/soap/OlisSoapTransport.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "2cafa31e8a4e2716110533ab8ce7d9a631f5feaa"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/SoapMediaType.java": {
+      "executableLines": 19,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "2c9261606738429565fba1422c49dcf6d622560f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/AbstractWs.java": {
+      "executableLines": 50,
+      "lines": 96.0,
+      "instructions": 96.53679653679653,
+      "branches": 86.66666666666667,
+      "sourceBlob": "8d99799d9b8dfc62924a0b4a200c1e4e85863f5c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapEndpoint.java": {
+      "executableLines": 62,
+      "lines": 93.54838709677419,
+      "instructions": 94.67084639498432,
+      "branches": 86.11111111111111,
+      "sourceBlob": "73b88524a3e37bc07b5a8b7a206751f3b2342da2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapEndpoints.java": {
+      "executableLines": 55,
+      "lines": 100.0,
+      "instructions": 98.34983498349835,
+      "branches": 93.75,
+      "sourceBlob": "2a51f3896da467c36b10ba0573e143c4d8f5c4e6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapHandler.java": {
+      "executableLines": 102,
+      "lines": 97.05882352941177,
+      "instructions": 91.24513618677042,
+      "branches": 66.66666666666667,
+      "sourceBlob": "22e6bde1292a3eabb6fcbad7496e97216b5c01f3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapLegacyInputs.java": {
+      "executableLines": 102,
+      "lines": 99.01960784313725,
+      "instructions": 98.17880794701986,
+      "branches": 84.68468468468468,
+      "sourceBlob": "2fbc9cef0f214a2d7ce1fd9248bea7c7c36e4505"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapOperations.java": {
+      "executableLines": 115,
+      "lines": 96.52173913043478,
+      "instructions": 96.01706970128022,
+      "branches": 88.76404494382022,
+      "sourceBlob": "02f57118d73907d52256695ee61803515886b8ca"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapRequestBody.java": {
+      "executableLines": 27,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "61ede8ee0f5ee832e7b825b6c805b410ef6a3ca2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapRequestRejection.java": {
+      "executableLines": 6,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "1fc256630ed790f8b6345de65509289147af81bb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapServlet.java": {
+      "executableLines": 146,
+      "lines": 94.52054794520548,
+      "instructions": 95.22240527182866,
+      "branches": 92.85714285714286,
+      "sourceBlob": "dc080ee4701978555ed1910733af444293c7bbde"
+    }
+  }
+}

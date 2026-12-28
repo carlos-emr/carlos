@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EbsSoapClient.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 95.05703422053232,
+    "instructions": 94.15760869565217,
+    "branches": 77.92207792207792,
+    "executableLines": 263,
+    "sourceBlob": "3e71a2392e62072d6ad02132d54d9b87a3f27542"
+  },
+  "evidenceSha256": "28c8250ed7f462ad065b72dec126b61a4016f054a86ad771bfc7142547acfda3"
+}

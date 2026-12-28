@@ -22,19 +22,27 @@
  */
 package io.github.carlos_emr.carlos.utility;
 
+import io.github.carlos_emr.CarlosProperties;
+import jakarta.servlet.ServletContext;
+import java.net.MalformedURLException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.core.io.FileSystemResourceLoader;
+import org.springframework.mock.web.MockServletContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import org.springframework.core.io.FileSystemResourceLoader;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockPageContext;
-import org.springframework.mock.web.MockServletContext;
 import org.springframework.test.util.ReflectionTestUtils;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
-
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 @DisplayName("CustomInterfaceTag")
 @Tag("unit")
@@ -57,6 +65,24 @@ class CustomInterfaceTagUnitTest {
         Files.createFile(theme.resolve("billing.js"));
         tag.doStartTag();
         assertThat(page.getContentAsString()).containsOnlyOnce("src=\"/carlos/js/custom/default/billing.js?");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldOmitTheScript_whenTheThemeResourceIsMissingOrInvalid(boolean invalid) throws Exception {
+        var context = mock(ServletContext.class);
+        String path = "/js/custom/default/billing.js";
+        if (invalid) when(context.getResource(path)).thenThrow(new MalformedURLException("unsupported resource path"));
+        var tag = new CustomInterfaceTag();
+        tag.setSection("billing");
+        var page = new MockPageContext(context);
+        tag.setPageContext(page);
+        try (var properties = mockStatic(CarlosProperties.class)) {
+            properties.when(CarlosProperties::getInstance).thenReturn(mock(CarlosProperties.class));
+            assertThat(tag.doStartTag()).isEqualTo(CustomInterfaceTag.SKIP_BODY);
+            verify(context).getResource(path);
+            assertThat(page.getContentAsString()).isEmpty();
+        }
     }
 
     @Test

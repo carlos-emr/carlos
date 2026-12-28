@@ -33,17 +33,17 @@ class SoapRequestLimitsUnitTest {
         assertThat(SoapRequestGuardInInterceptor.MAX_INBOUND_BODY_BYTES).isEqualTo(LIMIT_BYTES);
         assertThat(SoapRequestBody.MEMORY_LIMIT).isEqualTo(1024 * 1024);
         assertThat(SoapRequestGuardInInterceptor.LAB_RECEIVE_TIMEOUT.toMillis()).isEqualTo(300000L);
-        assertThat(MetroEndpoints.services()).hasSize(13);
-        assertThat(MetroEndpoints.services().values().stream().filter(type -> !MetroEndpoints.requiresAuthentication(type)))
+        assertThat(SoapEndpoints.services()).hasSize(13);
+        assertThat(SoapEndpoints.services().values().stream().filter(type -> !SoapEndpoints.requiresAuthentication(type)))
                 .containsExactlyInAnyOrder(LoginWs.class, SystemInfoWs.class);
     }
 
     @Test
     void shouldRejectCompressedRequestsOnEveryOperationBeforeReading() {
-        var servlet = new MetroSoapServlet();
-        for (var type : MetroEndpoints.services().values()) {
+        var servlet = new SoapServlet();
+        for (var type : SoapEndpoints.services().values()) {
             var request = new org.springframework.mock.web.MockHttpServletRequest();
-            request.setServletPath("/ws/" + MetroEndpoints.serviceName(type));
+            request.setServletPath("/ws/" + SoapEndpoints.serviceName(type));
             request.setRemoteAddr("127.0.0.1");
             request.addHeader("Content-Encoding", "gzip");
             var response = new org.springframework.mock.web.MockHttpServletResponse();

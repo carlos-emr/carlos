@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/SoapDocumentOutput.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 90.47619047619048,
+    "instructions": 91.74311926605505,
+    "branches": 80.0,
+    "executableLines": 21,
+    "sourceBlob": "5fa2ec044b2094643c0917f727e886c47d7ad251"
+  },
+  "evidenceSha256": "015474d71b4291a1727c47d6108c8bf4bc9810b937b877109027dfe37a8b99c3"
+}

@@ -37,7 +37,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
-/** Verify the bytes sent by the actual Metro Dispatch, including signatures after SAAJ serialization. */
+/** Verify the bytes sent by the SOAP client, including signatures after serialization. */
 @Tag("integration")
 class OlisSoapTransportIntegrationTest {
     private static final int LIMIT = 65_536;
@@ -59,7 +59,7 @@ class OlisSoapTransportIntegrationTest {
     private record Request(Certificate peer, String action, byte[] body) { }
 
     @Test
-    void shouldPreserveSignedRequestsAndBoundBothResponsePaths_whenUsingMetroDispatch() throws Exception {
+    void shouldPreserveSignedRequestsAndBoundBothResponsePaths_whenUsingHttps() throws Exception {
         var authority = OlisTestCertificates.authority("FAKE authority");
         var client = authority.issue("FAKE client", null);
         var server = authority.issue("FAKE OLIS", OlisHttpsStandIn.HOST);
@@ -131,7 +131,7 @@ class OlisSoapTransportIntegrationTest {
             assertThat(oversized.faultCategory()).isEqualTo("SOAP_RESPONSE_TOO_LARGE");
             assertThat(oversized.hl7ResponsePayload()).isNull();
 
-            // Only wire bytes count. Metro may add a Header when serializing a headerless envelope.
+            // Only wire bytes count.
             for (String framing : List.of("fixed", "chunked")) {
                 var accepted = transport.send(QUERY, credentials);
                 assertThat(accepted.success()).as(framing).isTrue();
