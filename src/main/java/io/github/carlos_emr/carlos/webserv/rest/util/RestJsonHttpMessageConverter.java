@@ -4,7 +4,10 @@
  */
 package io.github.carlos_emr.carlos.webserv.rest.util;
 
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JavaType;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.ObjectReader;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import org.springframework.http.MediaType;
@@ -20,6 +23,12 @@ public final class RestJsonHttpMessageConverter extends MappingJackson2HttpMessa
 
     public RestJsonHttpMessageConverter(ObjectMapper objectMapper) {
         super(objectMapper);
+    }
+
+    // Require one complete JSON document before dispatching a write, as the previous provider did.
+    @Override
+    protected ObjectReader customizeReader(ObjectReader reader, JavaType javaType) {
+        return reader.with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
     }
 
     @Override

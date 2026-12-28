@@ -332,6 +332,15 @@ class RestSpringWebMvcParityUnitTest {
     }
 
     @Test
+    void shouldRejectTrailingJson_beforeInvokingWrite() throws Exception {
+        byte[] body = "{\"value\":\"one\"} {\"value\":\"two\"}".getBytes(StandardCharsets.UTF_8);
+        var response = dispatch("POST", "/parity/echo", null,
+                MediaType.APPLICATION_JSON_VALUE, MediaType.APPLICATION_JSON_VALUE, body);
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(resource.echoCalls).isZero();
+    }
+
+    @Test
     void shouldReturnUtf8JsonAfterWrite_whenAcceptNamesAnotherCharset() throws Exception {
         byte[] json = "{\"value\":\"café π\"}".getBytes(StandardCharsets.UTF_8);
         for (String charset : List.of("ISO-8859-1", "UTF-16", "UTF-16LE", "UTF-8")) {
@@ -552,6 +561,7 @@ class RestSpringWebMvcParityUnitTest {
     @RequestMapping(value = "/parity", consumes = MediaType.APPLICATION_JSON_VALUE)
     public static class ParityResource {
         private int deleteCalls;
+        private int echoCalls;
 
         @DeleteMapping(value = "/delete/{id}", produces = MediaType.APPLICATION_JSON_VALUE)
         public SampleItem delete(@PathVariable("id") int id) {
@@ -571,6 +581,7 @@ class RestSpringWebMvcParityUnitTest {
 
         @PostMapping(value = "/echo", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
         public SampleItem echo(@RequestBody SampleItem body) {
+            echoCalls++;
             return body;
         }
 
