@@ -95,6 +95,30 @@ record SigReading(List<Step> steps, Method method, List<String> routes, boolean 
                     && doses.stream().allMatch(each -> each.dose() != null && each.dose().isAsMany(first));
         }
 
+        /** A later schedule can describe the opening dose only if it goes to the same places in the same amount. */
+        private boolean hasSameDoseAs(Step other) {
+            if (!hasOneAmount() || !other.hasOneAmount()) {
+                return false;
+            }
+            TimedDose first = doses.getFirst();
+            if (!first.dose().isAsMany(other.doses.getFirst().dose())
+                    || !sharesAllocation(first) || !other.sharesAllocation(first)) {
+                return false;
+            }
+            return first.site() == null || treatedSites().isSamePlaces(other.treatedSites());
+        }
+
+        // A total shared across both eyes and the same number of drops per eye are different doses.
+        private boolean sharesAllocation(TimedDose first) {
+            return doses.stream().allMatch(each -> each.wholeDose() == first.wholeDose()
+                    && (each.site() == null) == (first.site() == null));
+        }
+
+        /** Count separately named right and left sites like a single mention of both. */
+        private Site treatedSites() {
+            return doses.stream().map(TimedDose::site).distinct().reduce(Site::and).orElseThrow();
+        }
+
         /**
          * Whether no dose of this step says how much: {@code apply BID x 2 weeks}.
          *
@@ -173,22 +197,29 @@ record SigReading(List<Step> steps, Method method, List<String> routes, boolean 
 
     /**
      * The first step in which the first dose is taken more than once: the second one in
-     * {@code 1 tab now, then 1 tab BID x 7 days}. A first dose of another size stays on its own.
+     * {@code 1 tab now, then 1 tab BID x 7 days}. A first dose of another size or at another site stays on its own.
      *
      * @return Step the step, or the {@linkplain #opening() opening} when no such step follows a single dose
      */
     Step regular() {
         Step step = opening();
+        if (hasDifferentRoutes()) {
+            return step;
+        }
         for (Step next : steps.subList(1, steps.size())) {
             Schedule often = step.schedule();
-            boolean same = often != null && often.isOnce() && step.hasOneAmount() && next.hasOneAmount()
-                    && next.doses().getFirst().dose().isAsMany(step.doses().getFirst().dose());
-            if (!same) {
+            if (often == null || !often.isOnce() || !step.hasSameDoseAs(next)) {
                 break;
             }
             step = next;
         }
         return step;
+    }
+
+    /** Whether a multi-step course names more than one administration route. */
+    boolean hasDifferentRoutes() {
+        return steps.size() > 1 && routes.size() > 1
+                && routes.stream().anyMatch(code -> !SigText.sameAscii(routes.getFirst(), code));
     }
 
     /**

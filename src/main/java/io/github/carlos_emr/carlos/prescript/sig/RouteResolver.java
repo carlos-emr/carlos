@@ -65,6 +65,11 @@ final class RouteResolver {
      * @return String the route, or empty when none is written
      */
     String route() {
+        // The legacy abbreviation order applies within a step. A route from another
+        // step must never be paired with the opening dose and frequency.
+        if (reading.hasDifferentRoutes()) {
+            return "";
+        }
         for (String code : SAVED) {
             String typed = isNamed(code) ? typed(code) : "";
             if (!typed.isEmpty()) {

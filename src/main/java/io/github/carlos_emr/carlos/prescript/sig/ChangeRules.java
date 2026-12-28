@@ -232,7 +232,17 @@ final class ChangeRules {
             return false;
         }
         int at = scan.tokens.skip(verb + 1, "it", "the", "drug", "dose", "medication");
-        return scan.tokens.is(at, "for", "x") && scan.courses.course(at, false) != null;
+        if (!scan.tokens.is(at, "for", "x")) {
+            return false;
+        }
+        PhraseMatch<Course> pause = scan.courses.course(at, false);
+        if (pause == null) {
+            return false;
+        }
+        // A terminal hold, e.g. before a procedure, does not add a second treatment phase.
+        int next = scan.tokens.skip(pause.next(), ",", ".", ";", "\n", "and", "then", "to");
+        return scan.tokens.is(next, "repeat", "restart", "resume", "continue", "again")
+                || scan.tokens.in(next, SigVocabulary.METHODS) || scan.doses.opensDose(next);
     }
 
     /** {@code then go to 1 tab daily}, {@code then stay on 1 tab daily}: the dose of the next step. */

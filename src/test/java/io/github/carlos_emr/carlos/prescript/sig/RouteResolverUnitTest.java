@@ -75,6 +75,20 @@ class RouteResolverUnitTest {
         }
     }
 
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "1 tab SL BID x 7 days then 1 tab PO daily x 7 days | '' | BID | 21",
+        "1 tab PO BID x 7 days then 1 tab SL daily x 7 days | '' | BID | 21",
+        "1 tab SL now then 1 tab PO daily x 7 days          | '' | ''  | 8",
+        "1 tab SL now then 1 tab SL daily x 7 days          | SL | OD  | 8"
+    })
+    void shouldNotCombineRoutesFromDifferentSteps(String text, String route, String frequency, int quantity) {
+        ParsedSig answer = SigParser.parse(text, ProductContext.ofForm("TABLET"));
+        assertThat(answer.route()).isEqualTo(route);
+        assertThat(answer.frequencyCode()).isEqualTo(frequency);
+        assertThat(answer.suggestedQuantity()).isEqualTo(quantity);
+    }
+
     @Test
     void shouldPreferTheRoute_whenTheUnitCouldBeOneToo() {
         assertThat(route("Insert 1 supp PO QHS", "")).isEqualTo("PO");

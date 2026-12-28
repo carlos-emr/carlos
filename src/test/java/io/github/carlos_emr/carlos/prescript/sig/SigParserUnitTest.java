@@ -318,6 +318,27 @@ class SigParserUnitTest {
     }
 
     @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "1 drop in right eye now then 1 drop in left eye QID for 7 days | OD | ''  | 29",
+        "1 drop OU now then 1 drop OS BID x 7 days                      | OU | ''  | 16",
+        "1 drop right eye now then 1 drop right eye BID and 1 drop left eye BID x 7 days | OD | '' | 29",
+        "2 drops total OU now then 2 drops OU BID x 7 days              | OU | ''  | 58",
+        "2 drops OU now then 2 drops total OU BID x 7 days              | OU | ''  | 32",
+        "1 drop in left eye now then 1 drop OS BID x 7 days             | OS | BID | 15",
+        "1 drop OU now then 1 drop in each eye BID x 7 days             | OU | BID | 30",
+        "1 drop OU now then 1 drop right eye BID and 1 drop left eye BID x 7 days | OU | BID | 30",
+        "2 drops total OU now then 2 drops total OU BID x 7 days        | OU | BID | 30"
+    })
+    void shouldUseTheLaterFrequency_onlyForTheSameOpeningDoseAndSites(String directions, String route,
+            String frequency, int quantity) {
+        ParsedSig answer = SigParser.parse(directions, ProductContext.ofForm(EYE_DROPS));
+        assertThat(answer.route()).isEqualTo(route);
+        assertThat(answer.frequencyCode()).isEqualTo(frequency);
+        assertThat(answer.suggestedQuantity()).isEqualTo(quantity);
+        assertThat(answer.saveBlocker()).isNull();
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {
         "Tobramycin in each eye 1 drop BID x 7 days",
         "Tobramycin in each eye - instill 1 drop BID x 7 days",
