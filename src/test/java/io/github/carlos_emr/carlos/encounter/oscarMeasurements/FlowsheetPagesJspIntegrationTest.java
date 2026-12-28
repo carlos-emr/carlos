@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
@@ -33,19 +34,24 @@ import io.github.carlos_emr.carlos.commn.dao.FlowSheetDrugDao;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetDxDao;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetUserCreatedDao;
 import io.github.carlos_emr.carlos.commn.dao.FlowsheetDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.dao.PrescriptionDao;
 import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
+import io.github.carlos_emr.carlos.commn.dao.ValidationsDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.FlowSheetUserCreated;
 import io.github.carlos_emr.carlos.commn.model.Flowsheet;
+import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
 import io.github.carlos_emr.carlos.dxresearch.bean.dxResearchBean;
 import io.github.carlos_emr.carlos.dxresearch.bean.dxResearchBeanHandler;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementTypes;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
@@ -59,6 +65,7 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -66,6 +73,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.Isolated;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.context.WebApplicationContext;
 
@@ -87,6 +96,7 @@ import static org.mockito.Mockito.when;
 @DisplayName("Flowsheet pages with a provider's own version of a flowsheet")
 @Tag("integration")
 @Tag("measurement")
+@Isolated
 class FlowsheetPagesJspIntegrationTest {
 
     private static final String FLOWSHEET = "/WEB-INF/jsp/encounter/oscarMeasurements/TemplateFlowSheet.jsp";
@@ -101,6 +111,8 @@ class FlowsheetPagesJspIntegrationTest {
 
     private final Set<String> switchedOff = new HashSet<>();
     private final FlowsheetDao settings = mock(FlowsheetDao.class);
+    private final MeasurementDao measurements = mock(MeasurementDao.class);
+    private final MeasurementTypeDao types = mock(MeasurementTypeDao.class);
     /** Flowsheets whose own right lets the role read only. */
     private final Set<String> readOnly = new HashSet<>();
     private final FlowSheetUserCreated ownVersion = new FlowSheetUserCreated();
@@ -174,7 +186,11 @@ class FlowsheetPagesJspIntegrationTest {
                 .bean(FavoriteDao.class, mock(FavoriteDao.class))
                 .bean(PrescriptionDao.class, mock(PrescriptionDao.class))
                 .bean(OscarLogDao.class, mock(OscarLogDao.class))
-                .bean(MeasurementTypeDao.class, mock(MeasurementTypeDao.class))
+                .bean(MeasurementTypeDao.class, types)
+                .bean(MeasurementDao.class, measurements)
+                .bean(MeasurementsExtDao.class, mock(MeasurementsExtDao.class))
+                .bean(ProviderDao.class, mock(ProviderDao.class))
+                .bean(ValidationsDao.class, mock(ValidationsDao.class))
                 .start();
     }
 
@@ -183,6 +199,44 @@ class FlowsheetPagesJspIntegrationTest {
         MeasurementTemplateFlowSheetConfig.INSTANCE.set(previousConfiguration);
         if (server != null) {
             server.close();
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void shouldShowWeightHistoryAndDisableEntry_whenMeasurementTypeLookupTimesOut() throws Exception {
+        Files.writeString(files.resolve("tracker.xml"), """
+                <flowsheet name="tracker" display_name="Health Tracker">
+                  <item measurement_type="WT" display_name="Weight" value_name="Weight"/>
+                </flowsheet>""");
+        MeasurementTemplateFlowSheetConfig.getInstance().reloadFlowsheets();
+        Measurement weight = new Measurement();
+        ReflectionTestUtils.setField(weight, "id", 1);
+        weight.setType("WT");
+        weight.setDemographicId(Integer.valueOf(PATIENT));
+        weight.setProviderNo(PROVIDER);
+        weight.setDataField("72.5");
+        weight.setMeasuringInstruction("kg");
+        weight.setDateObserved(java.sql.Date.valueOf("2026-01-05"));
+        when(measurements.findByType(Integer.valueOf(PATIENT), "WT")).thenReturn(List.of(weight));
+        var timeout = new QueryTimeoutException("FAKE measurement type lookup timed out");
+        when(types.findAll()).thenThrow(timeout);
+        when(types.findByType("WT")).thenThrow(timeout);
+
+        MeasurementTypes registry = MeasurementTypes.getInstance();
+        var catalog = (AtomicReference<Object>) ReflectionTestUtils.getField(registry, "catalog");
+        Object previousRetry = ReflectionTestUtils.getField(registry, "retryAfterNanos");
+        Object previousCatalog = catalog.getAndSet(null);
+        try {
+            ReflectionTestUtils.setField(registry, "retryAfterNanos", null);
+            var page = open(HEALTH_TRACKER, "tracker").document();
+
+            assertThat(page.select("#wrap-WT .history-value .value").eachText()).containsExactly("72.5");
+            assertThat(page.select("#wrap-WT .alert-warning").text()).isNotBlank();
+            assertThat(page.select("#wrap-WT input")).isEmpty();
+        } finally {
+            catalog.set(previousCatalog);
+            ReflectionTestUtils.setField(registry, "retryAfterNanos", previousRetry);
         }
     }
 

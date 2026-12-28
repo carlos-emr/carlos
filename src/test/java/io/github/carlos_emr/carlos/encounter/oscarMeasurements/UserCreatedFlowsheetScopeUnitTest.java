@@ -549,7 +549,7 @@ class UserCreatedFlowsheetScopeUnitTest extends CarlosUnitTestBase {
         assertThat(configuration.saveUpload(xml)).isEqualTo(MeasurementTemplateFlowSheetConfig.UploadResult.REFRESH_PENDING);
         configuration.evictDeletedCustomFlowsheet(placeholder.getId());
         assertThat(configuration.getFlowSheet("U2", PROVIDER, PATIENT).getMeasurementList()).containsExactly("WT");
-        assertThat(configuration.getFlowsheetsFromDxCodes(List.of(DIABETES))).isEmpty();
+        assertThat(configuration.getFlowsheetsFromDxCodes(List.of(DIABETES))).containsExactly("builtin");
         assertThat(configuration.getFlowsheetsFromPrograms(List.of("31"))).containsExactly("U2");
     }
 

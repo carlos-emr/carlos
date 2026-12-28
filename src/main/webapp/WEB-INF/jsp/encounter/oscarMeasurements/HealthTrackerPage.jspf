@@ -580,17 +580,12 @@
 
         if (h2.get("measurement_type") != null) {
             var entry = mType.getEntryType(measure);
-            if (entry.unavailable() && hidden.isEmpty()) {
-%>
-                <div class="alert alert-warning" role="alert">
-                    <strong><carlos:encode value='<%= measure %>' context="html"/></strong>
-                    <fmt:setBundle basename="oscarResources"/><fmt:message key="encounter.healthtracker.entryUnavailable"/>
-                </div>
-<%
-            }
             EctMeasurementTypesBean mtypeBean = entry.type();
-            if (mtypeBean == null) {
+            if (mtypeBean == null && (!entry.unavailable() || !hidden.isEmpty())) {
                 continue;
+            }
+            if (displayName == null || displayName.isBlank()) {
+                displayName = measure;
             }
 
             // Must match HealthTrackerSubmissionParser.fieldNameFor exactly, or the
@@ -599,7 +594,8 @@
             // display names are not.
             String fieldName = HealthTrackerSubmissionParser.fieldNameFor(measure);
             String encField = SafeEncode.forHtmlAttribute(fieldName);
-            String validationName = mtypeBean.getValidationName() == null ? "" : mtypeBean.getValidationName();
+            String validationName = mtypeBean == null || mtypeBean.getValidationName() == null
+                    ? "" : mtypeBean.getValidationName();
             boolean yesNo = "Yes/No".equals(validationName)
                     || "Yes/No/NA".equals(validationName)
                     || "Yes/No/X".equals(validationName);
@@ -705,6 +701,11 @@
                                 <% } %>
                             </div>
 
+                            <% if (entry.unavailable()) { %>
+                            <div class="col-lg-7 alert alert-warning mb-0" role="alert">
+                                <fmt:setBundle basename="oscarResources"/><fmt:message key="encounter.healthtracker.entryUnavailable"/>
+                            </div>
+                            <% } else { %>
                             <security:oscarSec roleName="<%=roleName$%>" objectName="_flowsheet" rights="w">
                             <div class="col-lg-7 d-flex justify-content-end gap-2 DoNotPrint entry-controls">
                                 <label class="visually-hidden" for="<%= encField %>_date">Observation date for <carlos:encode
@@ -766,8 +767,10 @@
                                 <% } %>
                             </div>
                             </security:oscarSec>
+                            <% } %>
                         </div>
 
+                        <% if (!entry.unavailable()) { %>
                         <%-- Comment / add-to-note row, revealed by script once the
                              clinician starts entering a value for this measurement. --%>
                         <security:oscarSec roleName="<%=roleName$%>" objectName="_flowsheet" rights="w">
@@ -793,6 +796,7 @@
                             </div>
                         </div>
                         </security:oscarSec>
+                        <% } %>
                     </div>
 
                     <div class="card-body p-0">

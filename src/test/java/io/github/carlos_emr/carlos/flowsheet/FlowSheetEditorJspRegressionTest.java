@@ -98,8 +98,9 @@ class FlowSheetEditorJspRegressionTest {
     @Test
     void shouldWarnAboutAnUnavailableInput_withoutRevealingHiddenRows() throws IOException {
         assertThat(Files.readString(HEALTH_TRACKER_PAGE))
-                .containsSubsequence("mType.getEntryType(measure)", "entry.unavailable() && hidden.isEmpty()",
-                        "encounter.healthtracker.entryUnavailable", "if (mtypeBean == null)", "continue;");
+                .containsSubsequence("mType.getEntryType(measure)", "!entry.unavailable() || !hidden.isEmpty()",
+                        "continue;", "if (entry.unavailable())", "encounter.healthtracker.entryUnavailable",
+                        "entry-controls", "if (!entry.unavailable())", "add-box", "history-strip");
     }
 
     @Test
