@@ -21,9 +21,7 @@
  */
 package io.github.carlos_emr.carlos.prescript.util;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.StringReader;
 import java.net.InetAddress;
 import java.net.ProxySelector;
@@ -31,7 +29,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.nio.charset.StandardCharsets;
+import java.net.http.HttpTimeoutException;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -41,6 +39,10 @@ import java.util.Base64;
 import java.util.Date;
 import java.util.Hashtable;
 import java.util.Vector;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import javax.xml.parsers.DocumentBuilderFactory;
 
@@ -54,7 +56,7 @@ import org.w3c.dom.NodeList;
 import org.xml.sax.InputSource;
 
 /**
- * Minimal XML-RPC 1.0 client using Java 21's built-in {@link HttpClient}.
+ * Minimal XML-RPC 1.0 client using the JDK's built-in {@link HttpClient}.
  *
  * <p>Replaces the removed {@code xmlrpc:xmlrpc:1.2-b1} dependency. Supports the full
  * XML-RPC type set and returns {@link Vector} for arrays and {@link Hashtable} for
@@ -89,6 +91,7 @@ public class SimpleXmlRpcClient {
     };
 
     private final String serverUrl;
+    private final Duration timeout;
 
     /**
      * Creates a client for the given XML-RPC endpoint.
@@ -97,7 +100,12 @@ public class SimpleXmlRpcClient {
      * @since 2026-02-26
      */
     public SimpleXmlRpcClient(String serverUrl) {
+        this(serverUrl, Duration.ofSeconds(30));
+    }
+
+    SimpleXmlRpcClient(String serverUrl, Duration timeout) {
         this.serverUrl = serverUrl;
+        this.timeout = timeout;
     }
 
     /**
@@ -117,17 +125,37 @@ public class SimpleXmlRpcClient {
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(endpoint)
                 .header("Content-Type", "text/xml")
-                .timeout(Duration.ofSeconds(30))
+                .timeout(timeout)
                 .POST(HttpRequest.BodyPublishers.ofString(requestXml))
                 .build();
 
-        HttpResponse<InputStream> response = HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.ofInputStream());
-        try (InputStream body = response.body()) {
-            if (response.statusCode() != 200) {
-                throw new IOException("DrugRef XML-RPC server returned HTTP " + response.statusCode()
-                        + " for '" + methodName + "'");
+        // Limit bytes before decoding with the server's charset. The request timeout alone
+        // does not cover a stalled response body once the headers have arrived.
+        var pending = HTTP_CLIENT.sendAsync(request,
+                HttpResponse.BodyHandlers.limiting(HttpResponse.BodyHandlers.ofString(), MAX_RESPONSE_BYTES));
+        HttpResponse<String> response = awaitResponse(pending);
+        if (response.statusCode() != 200) {
+            throw new IOException("DrugRef XML-RPC server returned HTTP " + response.statusCode()
+                    + " for '" + methodName + "'");
+        }
+        return parseResponse(response.body());
+    }
+
+    HttpResponse<String> awaitResponse(CompletableFuture<HttpResponse<String>> pending)
+            throws IOException, InterruptedException {
+        try {
+            return pending.get(timeout.toNanos(), TimeUnit.NANOSECONDS);
+        } catch (TimeoutException e) {
+            pending.cancel(true);
+            throw new HttpTimeoutException("Timed out reading DrugRef response");
+        } catch (InterruptedException e) {
+            pending.cancel(true);
+            throw e;
+        } catch (ExecutionException e) {
+            if (e.getCause() instanceof IOException failure) {
+                throw failure;
             }
-            return parseResponse(readBoundedBody(body, MAX_RESPONSE_BYTES));
+            throw new IOException("Failed to read DrugRef response", e.getCause());
         }
     }
 
@@ -162,21 +190,6 @@ public class SimpleXmlRpcClient {
         } catch (IllegalArgumentException e) {
             return false;
         }
-    }
-
-    static String readBoundedBody(InputStream body, int maxBytes) throws IOException {
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        byte[] buffer = new byte[8192];
-        int total = 0;
-        int read;
-        while ((read = body.read(buffer)) != -1) {
-            total += read;
-            if (total > maxBytes) {
-                throw new IOException("DrugRef XML-RPC response exceeded maximum size of " + maxBytes + " bytes");
-            }
-            out.write(buffer, 0, read);
-        }
-        return out.toString(StandardCharsets.UTF_8);
     }
 
     /**

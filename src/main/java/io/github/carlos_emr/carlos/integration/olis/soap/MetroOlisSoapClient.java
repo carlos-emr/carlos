@@ -359,9 +359,9 @@ public final class MetroOlisSoapClient implements OlisSoapTransport {
         @SuppressFBWarnings(
                 value = "UNENCRYPTED_SOCKET",
                 justification = "Pre-TLS unconnected socket pinned to validated IPs; JDK HTTPS client immediately layers TLS via createSocket(Socket, host, port, autoClose)")
-        public Socket createSocket() {
+        public Socket createSocket() throws IOException {
             if (!isPinned()) {
-                return new Socket(Proxy.NO_PROXY);
+                return delegate.createSocket();
             }
             return new PinnedPlainSocket(pinnedAddrs, connectTimeoutMs);
         }

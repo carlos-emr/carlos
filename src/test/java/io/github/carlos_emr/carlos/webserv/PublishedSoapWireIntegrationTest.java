@@ -292,6 +292,7 @@ class PublishedSoapWireIntegrationTest {
         var servlet = new MetroSoapServlet(beans, new FixtureTokenValidator());
         servlet.init(new MockServletConfig());
         try {
+            var closed = new java.util.concurrent.atomic.AtomicBoolean();
             var bytesRead = new java.util.concurrent.atomic.AtomicInteger();
             byte[] header = WireProbe.envelope("", "wrong").replace("</s:Body></s:Envelope>", "").getBytes(StandardCharsets.UTF_8);
             int totalBodyBytes = 2 * 1024 * 1024;
@@ -300,6 +301,9 @@ class PublishedSoapWireIntegrationTest {
                 @Override public jakarta.servlet.ServletInputStream getInputStream() {
                     return new org.springframework.mock.web.DelegatingServletInputStream(new java.io.InputStream() {
                         private int pos;
+                        @Override public void close() {
+                            closed.set(true);
+                        }
                         @Override public int read() {
                             if (pos < header.length) {
                                 bytesRead.incrementAndGet();
@@ -324,6 +328,7 @@ class PublishedSoapWireIntegrationTest {
 
             assertThat(response.getStatus()).isEqualTo(401);
             assertThat(response.getHeader("Connection")).isEqualTo("close");
+            assertThat(closed).isTrue();
             assertThat(bytesRead.get()).isLessThanOrEqualTo(MetroSoapServlet.MAX_PREAUTH_HEADER_BYTES);
             assertThat(response.getContentAsString()).contains("ns1:SecurityError");
 

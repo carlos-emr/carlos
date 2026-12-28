@@ -149,34 +149,8 @@ public final class MetroSoapServlet extends HttpServlet {
                 delegate.doGet(metadataRequest(request), response, getServletContext());
                 return;
             }
-            InputStream bounded = guard.open(input);
-            ParsedContentType contentType = parseAndValidateContentType(request, response);
-            InputStream fullStream = bounded;
-            if (authentication != null && MetroEndpoints.requiresAuthentication(serviceName)) {
-                byte[] prefix = bounded.readNBytes(MAX_PREAUTH_HEADER_BYTES);
-                SOAPMessage headerOnly = extractHeaderOnlyMessage(prefix, contentType.charset());
-                int failureStatus = headerOnly == null
-                        ? authentication.rejectPreSaaj(input, WSSecurityException.ErrorCode.INVALID_SECURITY)
-                        : authentication.checkPreSaaj(input, headerOnly);
-                if (failureStatus != 0) {
-                    if (!response.isCommitted()) response.setHeader("Connection", "close");
-                    responseHeaders(input);
-                    securityFault(response, failureStatus);
-                    return;
-                }
-                fullStream = new SequenceInputStream(new ByteArrayInputStream(prefix), bounded);
-            }
-            try (var body = SoapRequestBody.capture(fullStream, spillDirectory)) {
-                try (var preflight = body.open()) {
-                    checkEnvelope(preflight, contentType.charset());
-                }
-                responseHeaders(input);
-                try (var replay = body.open()) {
-                    SoapRequestContext.bind(input).call(() -> {
-                        delegate.doPost(replay(request, replay, contentType.canonical()), response, getServletContext());
-                        return null;
-                    });
-                }
+            try (InputStream bounded = guard.open(input)) {
+                dispatchPost(input, serviceName, bounded);
             }
         } catch (SoapRequestRejection rejected) {
             responseHeaders(input);
@@ -184,6 +158,40 @@ public final class MetroSoapServlet extends HttpServlet {
         } catch (XMLStreamException malformed) {
             responseHeaders(input);
             fault(response, 500, "Client", "Problems creating SAAJ object model");
+        }
+    }
+
+    private void dispatchPost(SoapRequestContext input, String serviceName, InputStream bounded)
+            throws IOException, ServletException, XMLStreamException {
+        HttpServletRequest request = input.request();
+        HttpServletResponse response = input.response();
+        ParsedContentType contentType = parseAndValidateContentType(request, response);
+        byte[] prefix = new byte[0];
+        if (authentication != null && MetroEndpoints.requiresAuthentication(serviceName)) {
+            prefix = bounded.readNBytes(MAX_PREAUTH_HEADER_BYTES);
+            SOAPMessage headerOnly = extractHeaderOnlyMessage(prefix, contentType.charset());
+            int failureStatus = headerOnly == null
+                    ? authentication.rejectPreSaaj(input, WSSecurityException.ErrorCode.INVALID_SECURITY)
+                    : authentication.checkPreSaaj(input, headerOnly);
+            if (failureStatus != 0) {
+                if (!response.isCommitted()) response.setHeader("Connection", "close");
+                responseHeaders(input);
+                securityFault(response, failureStatus);
+                return;
+            }
+        }
+        try (var fullStream = new SequenceInputStream(new ByteArrayInputStream(prefix), bounded);
+             var body = SoapRequestBody.capture(fullStream, spillDirectory)) {
+            try (var preflight = body.open()) {
+                checkEnvelope(preflight, contentType.charset());
+            }
+            responseHeaders(input);
+            try (var replay = body.open()) {
+                SoapRequestContext.bind(input).call(() -> {
+                    delegate.doPost(replay(request, replay, contentType.canonical()), response, getServletContext());
+                    return null;
+                });
+            }
         }
     }
 

@@ -34,12 +34,18 @@ import org.xml.sax.SAXParseException;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Date;
 import java.util.Hashtable;
 import java.util.List;
 import java.util.Map;
 import java.util.Vector;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -422,17 +428,100 @@ class SimpleXmlRpcClientTest {
     }
 
     @Test
-    @DisplayName("should reject XML-RPC responses exceeding configured byte ceiling")
-    void shouldRejectResponse_whenBodyExceedsMaxBytes() throws Exception {
-        byte[] withinLimit = "<methodResponse/>".getBytes(StandardCharsets.UTF_8);
-        assertThat(SimpleXmlRpcClient.readBoundedBody(
-                new java.io.ByteArrayInputStream(withinLimit), withinLimit.length))
-                .isEqualTo("<methodResponse/>");
+    void shouldAcceptResponse_whenExactlyAtByteLimit() throws Exception {
+        String xml = "<methodResponse/>";
+        serveXml(xml + " ".repeat(SimpleXmlRpcClient.MAX_RESPONSE_BYTES - xml.length()));
+        assertThat(client.execute("test", new Vector<>())).isNull();
+    }
 
-        byte[] oversized = new byte[100];
-        assertThatThrownBy(() -> SimpleXmlRpcClient.readBoundedBody(
-                new java.io.ByteArrayInputStream(oversized), 64))
+    @Test
+    void shouldRejectResponse_whenBodyExceedsMaxBytes() {
+        serveXml(" ".repeat(SimpleXmlRpcClient.MAX_RESPONSE_BYTES + 1));
+        assertThatThrownBy(() -> client.execute("test", new Vector<>()))
                 .isInstanceOf(IOException.class)
-                .hasMessageContaining("maximum size");
+                .hasMessageContaining(Integer.toString(SimpleXmlRpcClient.MAX_RESPONSE_BYTES));
+    }
+
+    @Test
+    void shouldPreserveTransportTimeout_whenRequestDeadlineFiresFirst() {
+        var timeout = new HttpTimeoutException("request timed out");
+        assertThatThrownBy(() -> client.awaitResponse(CompletableFuture.failedFuture(timeout)))
+                .isSameAs(timeout);
+    }
+
+    @Test
+    void shouldKeepCause_whenAsyncHandlerFails() {
+        var failure = new IllegalStateException("response handler failed");
+        assertThatThrownBy(() -> client.awaitResponse(CompletableFuture.failedFuture(failure)))
+                .isInstanceOf(IOException.class)
+                .hasCause(failure);
+    }
+
+    @Test
+    void shouldDecodeAccents_whenServerDeclaresLatin1() throws Exception {
+        mockServer.createContext("/", exchange -> {
+            String xml = "<methodResponse><params><param><value><string>médicament</string></value>"
+                    + "</param></params></methodResponse>";
+            byte[] bytes = xml.getBytes(StandardCharsets.ISO_8859_1);
+            exchange.getResponseHeaders().set("Content-Type", "text/xml; charset=ISO-8859-1");
+            exchange.sendResponseHeaders(200, bytes.length);
+            try (var out = exchange.getResponseBody()) {
+                out.write(bytes);
+            }
+        });
+        assertThat(client.execute("test", new Vector<>())).isEqualTo("médicament");
+    }
+
+    @Test
+    void shouldCancelRequest_whenCallerIsInterrupted() throws Exception {
+        var sent = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        mockServer.createContext("/", exchange -> {
+            try (exchange) {
+                sent.countDown();
+                release.await(10, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        var call = new FutureTask<>(() -> client.execute("test", new Vector<>()));
+        Thread caller = Thread.startVirtualThread(call);
+        try {
+            assertThat(sent.await(5, TimeUnit.SECONDS)).isTrue();
+            caller.interrupt();
+            assertThatThrownBy(() -> call.get(5, TimeUnit.SECONDS))
+                    .hasCauseInstanceOf(InterruptedException.class);
+        } finally {
+            release.countDown();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldStopWaiting_whenResponseStallsBeforeOrAfterHeaders(boolean sendHeaders) {
+        var sent = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        mockServer.createContext("/", exchange -> {
+            try (exchange) {
+                if (sendHeaders) {
+                    exchange.sendResponseHeaders(200, 0);
+                    exchange.getResponseBody().write('<');
+                    exchange.getResponseBody().flush();
+                }
+                sent.countDown();
+                release.await(10, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        var impatient = new SimpleXmlRpcClient("http://localhost:" + mockServer.getAddress().getPort(),
+                Duration.ofSeconds(2));
+        try {
+            assertThatThrownBy(() -> impatient.execute("test", new Vector<>()))
+                    .isInstanceOf(HttpTimeoutException.class);
+            assertThat(sent.getCount()).isZero();
+        } finally {
+            release.countDown();
+        }
     }
 }
