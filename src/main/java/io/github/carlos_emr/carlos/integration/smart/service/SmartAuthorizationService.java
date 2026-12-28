@@ -52,6 +52,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.persistence.LockModeType;
 import java.io.IOException;
 import java.net.URLDecoder;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
@@ -1670,6 +1671,13 @@ public class SmartAuthorizationService {
         } catch (IOException e) {
             return List.of();
         }
+    }
+
+    /** RFC 6749 section 2.3.1 form-encodes each field before Base64 encoding the pair. */
+    static boolean fitsBasicHeader(String clientId, String secret) {
+        int bytes = URLEncoder.encode(clientId, StandardCharsets.UTF_8).length() + 1
+                + URLEncoder.encode(secret, StandardCharsets.UTF_8).length();
+        return "Basic ".length() + 4L * ((bytes + 2L) / 3) <= MAX_BASIC_AUTH_HEADER_BYTES;
     }
 
     private static String[] decodeBasicAuth(String encoded) {

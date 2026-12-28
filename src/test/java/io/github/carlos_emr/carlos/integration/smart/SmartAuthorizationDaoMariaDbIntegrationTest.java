@@ -336,24 +336,39 @@ class SmartAuthorizationDaoMariaDbIntegrationTest {
     @Test
     @DisplayName("should end the whole family when two requests bring the same refresh token")
     void shouldRevokeFamily_whenRefreshTokenIsUsedTwiceAtOnce() throws Exception {
-        Map<String, Object> token = exchange(issueCode("launch offline_access user/ServiceRequest.cruds"));
+        String code = issueCode("launch offline_access user/ServiceRequest.cruds");
+        Map<String, Object> token = exchange(code);
         String refreshToken = (String) token.get("refresh_token");
-        AtomicReference<CompletableFuture<Map<String, Object>>> second = new AtomicReference<>();
         authorizationDao.setBeforeRenewedGrant(() -> {
             authorizationDao.setBeforeRenewedGrant(null);
-            second.set(CompletableFuture.supplyAsync(() -> refresh(refreshToken, null)));
-            try {
-                second.get().get(1, TimeUnit.SECONDS);
-            } catch (TimeoutException | ExecutionException | InterruptedException e) {
-                // It waits for the first request or was refused; both are looked at below.
-            }
+            // Finish the replay before the first request can persist its replacement.
+            var second = CompletableFuture.supplyAsync(() -> refresh(refreshToken, null));
+            assertThatThrownBy(() -> second.get(20, TimeUnit.SECONDS))
+                    .isInstanceOf(ExecutionException.class).cause()
+                    .isInstanceOf(SmartProtocolException.class)
+                    .hasMessage("Refresh token reuse detected; family revoked");
         });
 
-        Map<String, Object> renewed = refresh(refreshToken, null);
+        assertThatThrownBy(() -> refresh(refreshToken, null))
+                .isInstanceOf(SmartProtocolException.class)
+                .hasMessage("Refresh grant was concurrently revoked");
+        assertThat(stored(code).getStatus()).isEqualTo(SmartAuthorization.STATUS_REVOKED);
+        assertThatThrownBy(() -> service.authenticateBearerToken((String) token.get("access_token"), "corr-twice"))
+                .isInstanceOf(SmartProtocolException.class);
+    }
 
-        assertThatThrownBy(() -> second.get().get(20, TimeUnit.SECONDS))
-                .hasCauseInstanceOf(SmartProtocolException.class);
-        assertThatThrownBy(() -> service.authenticateBearerToken((String) renewed.get("access_token"), "corr-twice"))
+    @Test
+    @DisplayName("should revoke the replacement when the prior refresh token is replayed after renewal")
+    void shouldRevokeReplacement_whenPreviousRefreshTokenIsReused() throws Exception {
+        Map<String, Object> token = exchange(issueCode("launch offline_access user/ServiceRequest.cruds"));
+        String refreshToken = (String) token.get("refresh_token");
+        Map<String, Object> renewed = refresh(refreshToken, null);
+        assertThatThrownBy(() -> refresh(refreshToken, null))
+                .isInstanceOf(SmartProtocolException.class)
+                .hasMessage("Refresh token reuse detected; family revoked");
+        assertThatThrownBy(() -> service.authenticateBearerToken((String) renewed.get("access_token"), "corr-late-replay"))
+                .isInstanceOf(SmartProtocolException.class);
+        assertThatThrownBy(() -> refresh((String) renewed.get("refresh_token"), null))
                 .isInstanceOf(SmartProtocolException.class);
     }
 

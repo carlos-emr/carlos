@@ -65,6 +65,7 @@ import io.github.carlos_emr.carlos.integration.smart.protocol.SmartOriginValidat
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAdminService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuthorizationService;
+import io.github.carlos_emr.carlos.integration.smart.service.SmartClientEntryException;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartDirectOneIdVerifier;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartReplayProtectionService;
@@ -470,6 +471,38 @@ class SmartSecurityHardeningUnitTest {
             releaseFetch.countDown();
             refreshing.get(5, TimeUnit.SECONDS);
         }
+    }
+
+    @Test
+    void shouldCheckEncodedBasicHeaderSize_whenRegisteringOrChangingClientSecret() {
+        SmartClientDao clients = mock(SmartClientDao.class);
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        when(security.hasPrivilege(any(), eq(SmartPrivileges.SMART_ADMIN), eq("w"), eq(null))).thenReturn(true);
+        LoggedInInfo admin = mock(LoggedInInfo.class);
+        when(admin.getLoggedInProviderNo()).thenReturn("999998");
+        SmartAdminService service = new SmartAdminService(
+                mock(SmartPlatformConfigDao.class), clients, mock(SmartSigningKeyDao.class),
+                mock(SmartKeyEnvelopeService.class), new SmartOriginValidator(), security,
+                mock(SmartAuditService.class), Clock.fixed(T0, ZoneOffset.UTC));
+        String id = "a".repeat(128);
+        List<String> redirects = List.of("https://app.example.test/cb");
+        String scopes = "launch patient/Patient.rs";
+        // 378 bytes including ':' fit in 510 header bytes. One more requires 514.
+        String fits = "b".repeat(249);
+        SmartClient client = service.registerClient(admin, id, "FAKE", SmartClient.AUTH_CLIENT_SECRET_BASIC,
+                fits, null, null, redirects, scopes);
+        verify(clients).persist(client);
+        client.setId(1L);
+        when(clients.findByClientIdWithLock(id, LockModeType.PESSIMISTIC_WRITE)).thenReturn(Optional.of(client));
+        for (String oversized : List.of(fits + "b", "b".repeat(256), "b".repeat(247) + "+")) {
+            assertThatThrownBy(() -> service.registerClient(admin, id, "FAKE", SmartClient.AUTH_CLIENT_SECRET_BASIC,
+                    oversized, null, null, redirects, scopes))
+                    .isInstanceOfSatisfying(SmartClientEntryException.class, failure -> {
+                        assertThat(failure.getField()).isEqualTo("clientSecret");
+                        assertThat(failure.getMessageKey()).isEqualTo("smart.admin.error.clientSecretTooLong");
+                    });
+        }
+        verify(clients, never()).merge(any());
     }
 
     @Test

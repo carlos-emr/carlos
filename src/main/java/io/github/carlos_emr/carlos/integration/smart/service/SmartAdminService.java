@@ -321,6 +321,10 @@ public class SmartAdminService {
                         || isRegisteredInOtherLetters(clientId))) {
             throw new SmartClientEntryException("clientId", "smart.admin.error.clientIdCase");
         }
+        if (SmartClient.AUTH_CLIENT_SECRET_BASIC.equals(authMethod) && rawClientSecret != null
+                && !SmartAuthorizationService.fitsBasicHeader(clientId, rawClientSecret)) {
+            throw new SmartClientEntryException("clientSecret", "smart.admin.error.clientSecretTooLong");
+        }
         String secretHash = resolveClientSecretHash(
                 authMethod, rawClientSecret, jwksUri, jwksJson, client.getClientSecretHash());
         boolean effectiveEnabled = enabled != null ? enabled : (isNew || client.isEnabled());
@@ -500,7 +504,7 @@ public class SmartAdminService {
      * marks all prior active keys as retired so they leave JWKS after the OIDC verification grace
      * window. Serializes concurrent rotations via the singleton configuration row lock.
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public SmartSigningKey rotateSigningKey(LoggedInInfo admin, String algorithm) {
         requireAdmin(admin, "w");
         beginKeyChange(admin.getLoggedInProviderNo());
