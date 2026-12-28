@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "430593eaf7a7311330b0baaa135448d7549a0609",
+  "comparisonSha256": "47d1e9b9cb1236e2753a7c8abb0be8ba18316072f32ca374ac5c52402c3f493d",
+  "baselineCommit": "86fe92d143a95b98e1d01d4c914b47b2e8a89b61",
+  "baselineSourceTree": "430593eaf7a7311330b0baaa135448d7549a0609",
+  "baselineReportSha256": "c33d966128e94125b9bf4abeb95aeec26daf488cd5c34fc841f14bf26e1dca64",
+  "baselineLane": "PR #7646 issue filters and guarded report connection on JDK 25, H2 and MariaDB, Ontario and BC",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementNoteDAOImpl.java": {
+      "executableLines": 400,
+      "lines": 69.5,
+      "instructions": 66.73031026252983,
+      "branches": 62.64367816091954,
+      "sourceBlob": "6c3b9bbe9a9af8ee008cbde05a12b42fba75ef04"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/ReportConnectionGate.java": {
+      "executableLines": 170,
+      "lines": 92.3529411764706,
+      "instructions": 90.0,
+      "branches": 76.3157894736842,
+      "sourceBlob": "ad9613af0a2964771bbfbbb25d89a6202de076c6"
+    }
+  }
+}
