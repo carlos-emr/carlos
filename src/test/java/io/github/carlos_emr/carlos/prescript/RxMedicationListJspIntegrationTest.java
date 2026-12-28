@@ -134,7 +134,12 @@ class RxMedicationListJspIntegrationTest {
     }
 
     private static Document renderList(String path, String... parameters) throws Exception {
-        JspRenderServer.Request page = server.request(path).parameter("demographicNo", String.valueOf(PATIENT));
+        return renderLocalizedList(path, "en", parameters);
+    }
+
+    private static Document renderLocalizedList(String path, String language, String... parameters) throws Exception {
+        JspRenderServer.Request page = server.request(path).header("Accept-Language", language)
+                .parameter("demographicNo", String.valueOf(PATIENT));
         for (int i = 0; i < parameters.length; i += 2) {
             page.parameter(parameters[i], parameters[i + 1]);
         }
@@ -157,6 +162,34 @@ class RxMedicationListJspIntegrationTest {
     private static List<String> arrows(Document page) {
         return page.select("img[onclick]").eachAttr("onclick").stream().map(call -> call.replace(";return false;", ""))
                 .toList();
+    }
+
+    @Test
+    void shouldLocalizeSectionLabels_withoutChangingTheTableIdentifiers() throws Exception {
+        for (var section : java.util.Map.of("Long Term Meds", "Traitements au long cours",
+                "Acute", "Traitements aigus", "Inactive", "Médicaments inactifs",
+                "External", "Médicaments externes").entrySet()) {
+            var page = renderLocalizedList(CARLOS_PAGE, "fr-CA", "heading", section.getKey());
+            assertThat(page.select("h4").text()).isEqualTo(section.getValue());
+            assertThat(page.getElementById("Drug_table" + section.getKey())).isNotNull();
+        }
+        var portuguese = renderLocalizedList(CARLOS_PAGE, "pt-BR", "heading", "Long Term Meds");
+        assertThat(portuguese.select("h4").text()).isEqualTo("Medicamentos de uso contínuo");
+        var polish = renderLocalizedList(CARLOS_PAGE, "pl", "heading", "External");
+        assertThat(polish.select("h4").text()).isEqualTo("Leki zewnętrzne");
+        var spanish = renderLocalizedList(CARLOS_PAGE, "es", "heading", "Acute");
+        assertThat(spanish.select("h4").text()).isEqualTo("Tratamientos agudos");
+    }
+
+    @Test
+    void shouldLabelVoidedOrdersWithoutThePrintWarning_inBothEditors() throws Exception {
+        Drug drug = stored(1, EARLIER, 1);
+        drug.setArchived(true);
+        drug.setArchivedReason(Drug.DELETED);
+        for (String path : List.of(PAGE, CARLOS_PAGE)) {
+            var page = renderList(path, "show", "all");
+            assertThat(page.select(".rx-import-status").text()).isEqualTo("Voided order");
+        }
     }
 
     @Test
