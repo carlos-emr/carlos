@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.admin.service;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 
 import org.junit.jupiter.api.AfterEach;
@@ -46,7 +47,6 @@ import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
 import io.github.carlos_emr.carlos.commn.model.SecRole;
 import io.github.carlos_emr.carlos.commn.model.Security;
-import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -54,6 +54,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -116,13 +117,6 @@ class UserAdminTargetValidatorUnitTest {
         SecRole r = mock(SecRole.class);
         when(r.getName()).thenReturn(name);
         return r;
-    }
-
-    private static Site site(int id) {
-        Site s = new Site();
-        s.setSiteId(id);
-        s.setStatus((byte) 1);
-        return s;
     }
 
     private static SecUserRole userRole(String providerNo, String roleName, boolean active) {
@@ -303,18 +297,18 @@ class UserAdminTargetValidatorUnitTest {
             CarlosProperties.getInstance().setProperty("multisites", "on");
             when(securityInfoManager.hasPrivilege(actor, "_admin", "w", null)).thenReturn(true);
             when(securityInfoManager.hasPrivilegeOrThrow(actor, "_site_access_privacy", "r", null)).thenReturn(true);
-            when(siteDao.getActiveSitesByProviderNo("100")).thenReturn(List.of(site(1)));
-            when(siteDao.getActiveSitesByProviderNo("200")).thenReturn(List.of(site(1)));
-            when(siteDao.getActiveSitesByProviderNo("300")).thenReturn(List.of(site(2)));
+            when(siteDao.findActiveSiteIdsByProviderNo("100")).thenReturn(Set.of(1));
+            when(siteDao.findActiveSiteIdsByProviderNo("200")).thenReturn(Set.of(1));
+            when(siteDao.findActiveSiteIdsByProviderNo("300")).thenReturn(Set.of(2));
         }
 
         @Test
         void shouldEnforceSharedActiveSiteAndSuperRootExclusion_forSiteScopedAdmin() {
             when(secUserRoleDao.getUserRoles("200")).thenReturn(List.of(userRole("200", "doctor", true)));
             when(secUserRoleDao.getUserRoles("205")).thenReturn(List.of(userRole("205", "siteroot", true)));
-            when(siteDao.getActiveSitesByProviderNo("205")).thenReturn(List.of(site(1)));
+            when(siteDao.findActiveSiteIdsByProviderNo("205")).thenReturn(Set.of(1));
             when(secUserRoleDao.getUserRoles("206")).thenReturn(List.of(userRole("206", "siteroot", false)));
-            when(siteDao.getActiveSitesByProviderNo("206")).thenReturn(List.of(site(1)));
+            when(siteDao.findActiveSiteIdsByProviderNo("206")).thenReturn(Set.of(1));
 
             assertThat(validator.isSiteScoped(actor)).isTrue();
             assertThat(validator.isSuperAdmin(actor)).isFalse();
@@ -386,7 +380,7 @@ class UserAdminTargetValidatorUnitTest {
             when(secObjPrivilegeDao.findByObjectNames(List.of("_admin", "_all")))
                     .thenReturn(List.of(privilege("custom_super", "_admin", "w")));
             when(secUserRoleDao.getUserRoles("210")).thenReturn(List.of(userRole("210", "admin", true)));
-            when(siteDao.getActiveSitesByProviderNo("210")).thenReturn(List.of(site(1)));
+            when(siteDao.findActiveSiteIdsByProviderNo("210")).thenReturn(Set.of(1));
 
             assertThat(validator.mayAssignSite(actor, 1)).isTrue();
             assertThat(validator.mayAssignSite(actor, 2)).isFalse();
@@ -408,11 +402,13 @@ class UserAdminTargetValidatorUnitTest {
             when(secUserRoleDao.getUserRoles("200")).thenReturn(List.of(userRole("200", "doctor", true)));
             assertThat(validator.filterAdministrableProviderNos(actor, List.of("200", "200", "210", "300", "-1", " ")))
                     .containsExactly("200");
+            verify(siteDao).findActiveSiteIdsByProviderNo("200");
+            verify(siteDao, never()).getActiveSitesByProviderNo("200");
             assertThat(validator.filterAdministrableProviderNos(actor, List.of())).isEmpty();
             assertThat(validator.filterAdministrableProviderNos(null, List.of("200"))).isEmpty();
             assertThat(validator.assignedActiveSiteIds(null)).isEmpty();
             assertThat(validator.sharesActiveSiteWith(null, "200")).isFalse();
-            when(siteDao.getActiveSitesByProviderNo("100")).thenReturn(List.of());
+            when(siteDao.findActiveSiteIdsByProviderNo("100")).thenReturn(Set.of());
             assertThat(validator.filterAdministrableProviderNos(actor, List.of("200"))).isEmpty();
             assertThat(validator.sharesActiveSiteWith(actor, "200")).isFalse();
             when(securityInfoManager.hasPrivilegeOrThrow(actor, "_site_access_privacy", "r", null)).thenReturn(false);

@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "f8e9f672f304fe5802ef339c93eb6dcbf7156df0",
+  "comparisonSha256": "65ed8871c8278251d706730653df3c0cab752137a76f1b9c928fc2583f4f9613",
+  "baselineCommit": "00cafb49ee286774d9bfac5b8abe5cb969d6816f",
+  "baselineSourceTree": "f8e9f672f304fe5802ef339c93eb6dcbf7156df0",
+  "baselineReportSha256": "346ad3a312b84a9dc256b98a8b69c08000911b2d8967ec74bde632bfe6a6c7e4",
+  "baselineLane": "PR #7541 after removing the unused bulk patient lookup: H2 and unit tests using DemographicManager and note revisions on JDK 25, 7535 run, 0 failed, 144 skipped",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/managers/DemographicManager.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "14e77e1407b338123d095057aed0160111f4ab79"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/DemographicManagerImpl.java": {
+      "executableLines": 697,
+      "lines": 94.97847919655668,
+      "instructions": 94.61440407903123,
+      "branches": 80.5,
+      "sourceBlob": "4d1732f86dc18a9cc62e596c2250ae7cbb473de1"
+    }
+  }
+}

@@ -358,6 +358,15 @@ class UserAdminTargetValidatorIntegrationTest extends CarlosTestBase {
         assertThat(validator.mayAdministerProvider(siteAdminA, "686005")).isFalse();
         assertThat(validator.mayAdministerProvider(siteAdminA, "686006")).isFalse();
         assertThat(validator.mayAdministerProvider(siteAdminA, "686007")).isFalse();
+        assertThat(siteDao.findProviderNosSharingActiveSite("686003"))
+                .containsExactlyInAnyOrder("686003", "686004", "686006");
+        assertThat(providerSiteDao.findLinksAtSharedActiveSites("686003"))
+                .allSatisfy(link -> assertThat(link.getId().getSiteId()).isEqualTo(activeSiteA))
+                .extracting(link -> link.getId().getProviderNo())
+                .containsExactlyInAnyOrder("686003", "686004", "686006");
+        assertThat(validator.filterAdministrableProviderNos(siteAdminA,
+                List.of("686001", "686003", "686004", "686005", "686006", "686007")))
+                .containsExactly("686004");
         assertThat(validator.mayAdministerLogin(siteAdminA, loginB.getSecurityNo())).isFalse();
         assertThat(validator.mayAssignSite(siteAdminA, activeSiteA)).isTrue();
         assertThat(validator.mayAssignSite(siteAdminA, activeSiteB)).isFalse();

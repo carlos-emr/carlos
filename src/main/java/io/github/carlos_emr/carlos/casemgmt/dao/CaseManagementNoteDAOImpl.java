@@ -75,7 +75,7 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
     public int replaceUnassignedReporterRole(int roleId) {
         if (roleId <= 0) throw new IllegalArgumentException("Invalid reporter role");
         return entityManager().createNativeQuery("UPDATE casemgmt_note SET reporter_caisi_role=?1 WHERE reporter_caisi_role='0'")
-                .setParameter(1, roleId).executeUpdate();
+                .setParameter(1, String.valueOf(roleId)).executeUpdate();
     }
 
     @Override
@@ -432,8 +432,8 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
         return (List<CaseManagementNote>) q.getResultList();
     }
 
-    // This was created by OSCAR. if all notes' UUID are same like null, it will
-    // only get one note.
+    // A revision can move a note to another patient. Find the latest ID across the entire
+    // UUID chain before filtering by patient, or a superseded note reappears on the old chart.
     @SuppressWarnings("unchecked")
     @Override
     public List<CaseManagementNote> getNotesByDemographic(String demographic_no) {
@@ -552,36 +552,59 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
     @Override
     public Collection<CaseManagementNote> findNotesByDemographicAndIssueCode(Integer demographic_no,
                                                                              String[] issueCodes) {
-        List<CaseManagementNote> notes = new ArrayList<CaseManagementNote>();
         StringBuilder sqlCommand = new StringBuilder(
                 "select distinct casemgmt_note.note_id from issue,casemgmt_issue,casemgmt_issue_notes,casemgmt_note " +
                 "where casemgmt_issue.issue_id=issue.issue_id and casemgmt_issue.demographic_no=:demographicNo ");
             
-            if (issueCodes != null && issueCodes.length > 0) {
-                sqlCommand.append("and issue.code in (:issueCodes) ");
-            }
+        if (issueCodes != null && issueCodes.length > 0) {
+            sqlCommand.append("and issue.code in (:issueCodes) ");
+        }
             
-            sqlCommand.append("and casemgmt_issue_notes.id=casemgmt_issue.id and casemgmt_issue_notes.note_id=casemgmt_note.note_id");
+        sqlCommand.append("and casemgmt_issue_notes.id=casemgmt_issue.id and casemgmt_issue_notes.note_id=casemgmt_note.note_id");
             
-            Query query = entityManager().createNativeQuery(sqlCommand.toString());
-            query.setParameter("demographicNo", demographic_no);
+        Query query = entityManager().createNativeQuery(sqlCommand.toString());
+        query.setParameter("demographicNo", demographic_no);
 
-            if (issueCodes != null && issueCodes.length > 0) {
-                // Hibernate 7 extension: setParameter with a List on a native query expands the collection
-                // into the IN clause — this is not guaranteed by the JPA spec but is supported by Hibernate
-                // as NativeQueryImplementor (replaces the pre-migration setParameterList() call).
-                query.setParameter("issueCodes", Arrays.asList(issueCodes));
-            }
+        if (issueCodes != null && issueCodes.length > 0) {
+            // Hibernate 7 extension: setParameter with a List on a native query expands the collection
+            // into the IN clause — this is not guaranteed by the JPA spec but is supported by Hibernate
+            // as NativeQueryImplementor (replaces the pre-migration setParameterList() call).
+            query.setParameter("issueCodes", Arrays.asList(issueCodes));
+        }
 
-            @SuppressWarnings("unchecked")
-            List<?> ids = query.getResultList();
-            for (Object id : ids) {
-                if (id instanceof Number) {
-                    notes.add(getNote(((Number) id).longValue()));
-                } else {
-                    log.warn("findNotesByDemographicAndIssueCode: unexpected non-Number id type: {}", id == null ? "null" : id.getClass().getName());
-                }
+        @SuppressWarnings("unchecked")
+        List<?> ids = query.getResultList();
+        List<Long> noteIds = new ArrayList<>(ids.size());
+        for (Object id : ids) {
+            if (id instanceof Number) {
+                noteIds.add(((Number) id).longValue());
+            } else {
+                log.warn("findNotesByDemographicAndIssueCode: unexpected non-Number id type: {}", id == null ? "null" : id.getClass().getName());
             }
+        }
+        if (noteIds.isEmpty()) {
+            return new ArrayList<>();
+        }
+
+        List<CaseManagementNote> notes = new ArrayList<>(noteIds.size());
+        for (int start = 0; start < noteIds.size(); start += TIMELINE_BATCH_SIZE) {
+            List<Long> chunk = noteIds.subList(start, Math.min(start + TIMELINE_BATCH_SIZE, noteIds.size()));
+            // An old issue link survives a chart transfer. Check the note itself
+            // and exclude chains moved away since that link, even when the new
+            // revision no longer carries the issue. Legacy blank UUIDs are local.
+            List<CaseManagementNote> loaded = entityManager().createQuery("""
+                    select distinct n from CaseManagementNote n left join fetch n.issues
+                    where n.id in (:ids) and n.demographic_no = :patient
+                      and (n.uuid is null or trim(n.uuid) = '' or not exists (
+                          select 1 from CaseManagementNote later
+                          where later.uuid = n.uuid and later.id > n.id
+                            and (later.demographic_no is null or later.demographic_no <> :patient)))
+                    """, CaseManagementNote.class)
+                    .setParameter("ids", chunk)
+                    .setParameter("patient", String.valueOf(demographic_no))
+                    .getResultList();
+            notes.addAll(loaded);
+        }
 
         // Keep the newest revision per UUID; database timestamp precision can leave tied updates.
         HashMap<String, CaseManagementNote> uniqueForUuid = new HashMap<String, CaseManagementNote>();
@@ -850,27 +873,31 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
 
     @Override
     public List<CaseManagementNote> getMostRecentNotesByAppointmentNo(int appointmentNo) {
-        String hql = "select distinct cmn.uuid from CaseManagementNote cmn where cmn.appointmentNo = ?1";
-        @SuppressWarnings("unchecked")
-        List<String> tmp = (List<String>) JpqlQueryHelper.find(entityManager(), hql, appointmentNo);
-        List<CaseManagementNote> mostRecents = new ArrayList<CaseManagementNote>();
-        for (String uuid : tmp) {
-            mostRecents.add(this.getMostRecentNote(uuid));
-        }
-        return mostRecents;
+        // Follow changes of appointment within the same chart. A historical link
+        // must never pull in a revision that now belongs to another patient.
+        return entityManager().createQuery("""
+                select distinct latest from CaseManagementNote linked, CaseManagementNote latest
+                where linked.appointmentNo = :appointment
+                  and latest.demographic_no = linked.demographic_no
+                  and latest.id = case when linked.uuid is null or trim(linked.uuid) = '' then linked.id
+                      else (select max(r.id) from CaseManagementNote r where r.uuid = linked.uuid) end
+                """, CaseManagementNote.class)
+                .setParameter("appointment", appointmentNo)
+                .getResultList();
     }
 
     @Override
     public List<CaseManagementNote> getMostRecentNotes(Integer demographicNo) {
-        String hql = "select distinct cmn.uuid from CaseManagementNote cmn where cmn.demographic_no = ?1";
-        @SuppressWarnings("unchecked")
-        List<String> tmp = (List<String>) JpqlQueryHelper.find(entityManager(), hql,
-                String.valueOf(demographicNo));
-        List<CaseManagementNote> mostRecents = new ArrayList<CaseManagementNote>();
-        for (String uuid : tmp) {
-            mostRecents.add(this.getMostRecentNote(uuid));
-        }
-        return mostRecents;
+        // Print legacy entries individually. A missing UUID cannot identify a
+        // revision chain, even if another chart has the same blank value.
+        return entityManager().createQuery("""
+                select n from CaseManagementNote n where n.demographic_no = :patient
+                  and (n.uuid is null or trim(n.uuid) = ''
+                    or n.id = (select max(r.id) from CaseManagementNote r where r.uuid = n.uuid))
+                order by n.observation_date asc nulls last, n.id
+                """, CaseManagementNote.class)
+                .setParameter("patient", String.valueOf(demographicNo))
+                .getResultList();
     }
 
     @Override
@@ -970,6 +997,8 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
     public EncounterCounts getDemographicEncounterCountsByProgramAndRoleId(Integer programId, int roleId,
                                                                            Date startDate, Date endDate) {
         EncounterCounts results = new EncounterCounts();
+        String roleIdParam = String.valueOf(roleId);
+        String programIdParam = programId == null ? null : String.valueOf(programId);
 
         // Broken down by encounter type
         String breakdownSql = String.join(" ",
@@ -984,14 +1013,14 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
                 "and newer.note_id > n.note_id))",
                 "and observation_date >= :startDate",
                 "and observation_date < :endDate",
-                (programId == null ? "" : "and program_no = :programId"),
+                (programIdParam == null ? "" : "and program_no = :programId"),
                 "group by encounter_type");
 
         Query breakdownQuery = entityManager().createNativeQuery(breakdownSql);
-        breakdownQuery.setParameter("roleId", roleId);
+        breakdownQuery.setParameter("roleId", roleIdParam);
         breakdownQuery.setParameter("startDate", new Timestamp(startDate.getTime()));
         breakdownQuery.setParameter("endDate", new Timestamp(endDate.getTime()));
-        if (programId != null) breakdownQuery.setParameter("programId", programId);
+        if (programIdParam != null) breakdownQuery.setParameter("programId", programIdParam);
 
         @SuppressWarnings("unchecked")
         List<Object[]> breakdownRows = breakdownQuery.getResultList();
@@ -1015,13 +1044,13 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
                 "and newer.note_id > n.note_id))",
                 "and observation_date >= :startDate",
                 "and observation_date < :endDate",
-                (programId == null ? "" : "and program_no = :programId"));
+                (programIdParam == null ? "" : "and program_no = :programId"));
 
         Query totalQuery = entityManager().createNativeQuery(totalSql);
-        totalQuery.setParameter("roleId", roleId);
+        totalQuery.setParameter("roleId", roleIdParam);
         totalQuery.setParameter("startDate", new Timestamp(startDate.getTime()));
         totalQuery.setParameter("endDate", new Timestamp(endDate.getTime()));
-        if (programId != null) totalQuery.setParameter("programId", programId);
+        if (programIdParam != null) totalQuery.setParameter("programId", programIdParam);
 
         results.totalUniqueCount = ((Number) totalQuery.getSingleResult()).intValue();
 

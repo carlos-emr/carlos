@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/DemographicExt.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 86,
+    "executableLines": 82,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "4f115bd567c75bafc9fe705dde6ef1bafd4b347a"
+    "sourceBlob": "87dc553733005c33d4efb27d60658aa191974de4"
   },
-  "evidenceSha256": "4250ead56c967007e05da6afa1aba0b5b2405b73904b49592973c60e737ad1a2"
+  "evidenceSha256": "766a21e5018fa1b534c68cfef61a448f90d7918fd0c246899a14f479629457b1"
 }

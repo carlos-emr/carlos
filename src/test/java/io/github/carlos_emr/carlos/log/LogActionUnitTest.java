@@ -59,6 +59,41 @@ class LogActionUnitTest {
     }
 
     @Test
+    void shouldBoundRetries_whenTheAuditTransactionCannotStart() {
+        var dao = mock(OscarLogDao.class);
+        LogAction.setOscarLogDaoForTesting(dao);
+        var entries = List.of(new OscarLog(), new OscarLog());
+        doThrow(new org.springframework.transaction.CannotCreateTransactionException("Pool timeout",
+                new IllegalStateException(NOTE_TEXT_WITH_PHI)))
+                .when(dao).persistBatch(entries);
+        try (LogCapture capture = LogCapture.forLogger(LogAction.class)) {
+            LogAction.addLogsSynchronous(entries);
+            assertThatNothingEchoesThePhi(capture);
+            assertThat(capture.events()).noneMatch(event -> event.getThrown() != null);
+            assertThat(capture.events()).anyMatch(event -> event.getMessage().getFormattedMessage()
+                    .contains("CannotCreateTransactionException"));
+        }
+        verify(dao, org.mockito.Mockito.times(2)).persistBatch(entries);
+        org.mockito.Mockito.verifyNoMoreInteractions(dao);
+    }
+
+    @Test
+    void shouldBoundAuditBatchesInResultOrder_whenSearchReturnsMoreThanOneBatch() {
+        var dao = mock(OscarLogDao.class);
+        LogAction.setOscarLogDaoForTesting(dao);
+        var data = java.util.stream.IntStream.rangeClosed(1, 501).mapToObj(id -> "id=" + id).toList();
+        LogAction.addLogsSynchronous(mock(LoggedInInfo.class), "Synthetic search", data);
+
+        var ordered = org.mockito.Mockito.inOrder(dao);
+        org.mockito.ArgumentCaptor<List<OscarLog>> batch = org.mockito.ArgumentCaptor.captor();
+        ordered.verify(dao).persistBatch(batch.capture());
+        assertThat(batch.getValue()).extracting(OscarLog::getData).containsExactlyElementsOf(data.subList(0, 500));
+        ordered.verify(dao).persist(argThat((OscarLog entry) -> "id=501".equals(entry.getData())
+                && "Synthetic search".equals(entry.getAction())));
+        ordered.verifyNoMoreInteractions();
+    }
+
+    @Test
     @Tag("create")
     void shouldPersistSynchronously_whenExecutorRejectsAuditTask() {
         OscarLogDao oscarLogDao = mock(OscarLogDao.class);
@@ -201,7 +236,7 @@ class LogActionUnitTest {
     @Tag("create")
     void shouldSwallowPersistenceFailure_fromBestEffortAuditFallback() {
         OscarLogDao oscarLogDao = mock(OscarLogDao.class);
-        doThrow(new IllegalStateException("synthetic persistence failure")).when(oscarLogDao).persist(any());
+        doThrow(new IllegalStateException(NOTE_TEXT_WITH_PHI)).when(oscarLogDao).persist(any());
         LogAction.setOscarLogDaoForTesting(oscarLogDao);
         // Saturated executor: the best-effort addLog falls back to a synchronous persist.
         LogAction.setExecutorServiceForTesting(new RejectingExecutorService());
@@ -221,13 +256,12 @@ class LogActionUnitTest {
         LogAction.setExecutorServiceForTesting(new RejectingExecutorService());
 
         try (LogCapture capture = LogCapture.forLogger(LogAction.class)) {
-            LogAction.addLog("999998", "read", "Jane Roe 4034-chart", "chest-pain-501", "127.0.0.1", "101", NOTE_TEXT_WITH_PHI);
+            LogAction.addLog("999998", "read", "Jane Roe 4034-chart", "chest-pain-501", "127.0.0.1", "754100101", NOTE_TEXT_WITH_PHI);
 
+            assertThatNothingEchoesThePhi(capture);
             assertThat(capture.events()).anyMatch(event -> event.getMessage().getFormattedMessage().contains("action=read"));
-            assertThat(capture.events()).noneMatch(event -> event.getMessage().getFormattedMessage().contains("Jane Roe")
-                    || event.getMessage().getFormattedMessage().contains("chest pain")
-                    || event.getMessage().getFormattedMessage().contains("chest-pain-501")
-                    || event.getMessage().getFormattedMessage().contains("101"));
+            assertThat(capture.events()).noneMatch(event -> event.getMessage().getFormattedMessage().contains("chest-pain-501")
+                    || event.getMessage().getFormattedMessage().contains("754100101"));
         }
     }
 
@@ -350,7 +384,7 @@ class LogActionUnitTest {
     @Tag("create")
     void shouldSwallowPersistenceFailureAndNotLogAuditedData_fromIndependentAudit() {
         OscarLogDao oscarLogDao = mock(OscarLogDao.class);
-        doThrow(new IllegalStateException("synthetic persistence failure")).when(oscarLogDao)
+        doThrow(new IllegalStateException(NOTE_TEXT_WITH_PHI)).when(oscarLogDao)
                 .persistInNewTransaction(any());
         LogAction.setOscarLogDaoForTesting(oscarLogDao);
         OscarLog entry = new OscarLog();
@@ -361,9 +395,8 @@ class LogActionUnitTest {
         try (LogCapture capture = LogCapture.forLogger(LogAction.class)) {
             assertThatCode(() -> LogAction.addLogSynchronousInNewTransaction(entry)).doesNotThrowAnyException();
 
+            assertThatNothingEchoesThePhi(capture);
             assertThat(capture.events()).anyMatch(event -> event.getMessage().getFormattedMessage().contains("action=read"));
-            assertThat(capture.events()).noneMatch(event -> event.getMessage().getFormattedMessage().contains("Jane Roe")
-                    || event.getMessage().getFormattedMessage().contains("chest pain"));
         }
     }
 

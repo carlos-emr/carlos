@@ -91,6 +91,7 @@
 
 %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.TableSortValues" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 
@@ -134,6 +135,7 @@
             //-->
 
         </script>
+        <%@ include file="/WEB-INF/jsp/common/carlosTableAssets.jspf" %>
     </head>
     <body bgcolor="ivory" onLoad="setfocus()" topmargin="0" leftmargin="0"
     rightmargin="0">
@@ -162,29 +164,31 @@
 
     <hr>
     <table BORDER="0" CELLPADDING="1" CELLSPACING="1" WIDTH="100%"
-           class="sortable tabular_list">
+           data-carlos-table class="carlos-sort-arrows tabular_list">
         <thead>
         <tr BGCOLOR="#66CCCC">
             <% for (int i = 0; i < vecFieldCaption.size(); i++) { %>
-            <th><carlos:encode value='<%= (String) vecFieldCaption.get(i) %>' context="html"/>
-            </th>
+            <th scope="col"><span data-table-sort><carlos:encode value='<%= (String) vecFieldCaption.get(i) %>' context="html"/></span></th>
             <% } %>
         </tr>
         </thead>
+        <tbody>
         <% for (int i = 0; i < vecFieldValue.size(); i++) {
             String color = i % 2 == 0 ? "#EEEEFF" : "#DDDDFF";
             Properties prop = (Properties) vecFieldValue.get(i);
         %>
         <tr BGCOLOR="<%=color%>">
-            <% for (int j = 0; j < vecFieldCaption.size(); j++) { %>
-            <td><carlos:encode value='<%= prop.getProperty((String) vecFieldCaption.get(j), "") %>' context="html"/>&nbsp;</td>
+            <% for (int j = 0; j < vecFieldCaption.size(); j++) {
+                String cell = prop.getProperty((String) vecFieldCaption.get(j), "");
+                TableSortValues.Key sortKey = TableSortValues.reportKey(cell);
+            %>
+            <td data-sort-type="<carlos:encode value='<%= sortKey.type() %>' context="htmlAttribute"/>"
+                data-sort-value="<carlos:encode value='<%= sortKey.value() %>' context="htmlAttribute"/>"><carlos:encode value='<%= cell %>' context="html"/>&nbsp;</td>
             <% } %>
         </tr>
         <% } %>
+        </tbody>
     </table>
 
-    <script language="javascript" src="<%= request.getContextPath() %>/commons/scripts/sort_table/css.js">
-    <script language="javascript" src="<%= request.getContextPath() %>/commons/scripts/sort_table/common.js">
-        <script language="javascript" src="<%= request.getContextPath() %>/commons/scripts/sort_table/standardista-table-sorting.js">
-        </body>
+    </body>
 </html>

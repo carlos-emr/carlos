@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/ClinicLocationDaoImpl.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 30,
+    "executableLines": 129,
     "lines": 96.67,
     "instructions": 98.21,
     "branches": 75.0,
-    "sourceBlob": "43a3b6b5a895bce331678b8bf817a90644d59141"
+    "sourceBlob": "12156da6b61f58430307801827af3e5110bb5d82"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "5b8130d106f7e0df2272c19367b04f05bb15b34ededbaa308f90e44b9ce19242"
 }

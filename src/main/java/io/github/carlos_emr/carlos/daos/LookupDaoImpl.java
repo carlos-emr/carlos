@@ -551,7 +551,8 @@ public class LookupDaoImpl extends AbstractJpaDao implements LookupDao {
         if ("ROL".equals(tableId)) {
             DaoCacheSupport.evictAll(cacheManager,
                     io.github.carlos_emr.carlos.config.CacheConfig.SEC_ROLES,
-                    io.github.carlos_emr.carlos.config.CacheConfig.SEC_USER_ROLES);
+                    io.github.carlos_emr.carlos.config.CacheConfig.SEC_USER_ROLES,
+                    io.github.carlos_emr.carlos.config.CacheConfig.PROGRAM_PROVIDERS);
         }
         return id;
     }

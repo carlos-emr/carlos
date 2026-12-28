@@ -48,7 +48,8 @@ class TransactionAwareCacheServiceUnitTest {
         var singleNode = new CacheConfig(new MockEnvironment()
                 .withProperty("carlos.cache.singleNodeAuthorization", "true")).cacheManager();
         for (String name : List.of(CacheConfig.SEC_USER_ROLES, CacheConfig.SEC_OBJ_PRIVILEGES,
-                CacheConfig.SEC_ROLES, CacheConfig.PROVIDERS)) {
+                CacheConfig.SEC_ROLES, CacheConfig.PROVIDERS,
+                CacheConfig.SITES, CacheConfig.PROVIDER_SITES, CacheConfig.PROGRAM_PROVIDERS)) {
             var cache = defaults.getCache(name);
             cache.put("role", "old");
             assertThat(cache.get("role")).as(name).isNull();

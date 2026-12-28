@@ -59,4 +59,10 @@ public interface ProviderSiteDao extends AbstractDao<ProviderSite> {
     List<String> findByProviderNoBySiteName(String siteName);
 
     List<ProviderSite> findBySiteId(Integer siteId);
+
+    /**
+     * Returns all membership links at the given provider's nonzero-status sites.
+     * Resolves both the caller's sites and their rosters in one database statement.
+     */
+    List<ProviderSite> findLinksAtSharedActiveSites(String providerNo);
 }

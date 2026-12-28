@@ -72,7 +72,7 @@ public class SecRoleDaoImpl extends AbstractDaoImpl<SecRole> implements SecRoleD
 
     // A staff precheck can precede a concurrent change. Re-read both the target's
     // assignments and the actor's privileges after acquiring the administration lock.
-    @CacheEvict(value = {CacheConfig.SEC_ROLES, CacheConfig.SEC_USER_ROLES, CacheConfig.SEC_OBJ_PRIVILEGES},
+    @CacheEvict(value = {CacheConfig.SEC_ROLES, CacheConfig.SEC_USER_ROLES, CacheConfig.PROGRAM_PROVIDERS, CacheConfig.SEC_OBJ_PRIVILEGES},
             allEntries = true)
     @Override
     public void lockRoleAdministration() {
@@ -163,56 +163,56 @@ public class SecRoleDaoImpl extends AbstractDaoImpl<SecRole> implements SecRoleD
         return copies;
     }
 
-    @CacheEvict(value = {CacheConfig.SEC_ROLES, CacheConfig.SEC_USER_ROLES}, allEntries = true)
+    @CacheEvict(value = {CacheConfig.SEC_ROLES, CacheConfig.SEC_USER_ROLES, CacheConfig.PROGRAM_PROVIDERS}, allEntries = true)
     @Override
     public void persist(AbstractModel<?> o) { super.persist(o); }
 
-    @CacheEvict(value = {CacheConfig.SEC_ROLES, CacheConfig.SEC_USER_ROLES}, allEntries = true)
+    @CacheEvict(value = {CacheConfig.SEC_ROLES, CacheConfig.SEC_USER_ROLES, CacheConfig.PROGRAM_PROVIDERS}, allEntries = true)
     @Override
     public void merge(AbstractModel<?> o) { super.merge(o); }
 
-    @CacheEvict(value = {CacheConfig.SEC_ROLES, CacheConfig.SEC_USER_ROLES}, allEntries = true)
+    @CacheEvict(value = {CacheConfig.SEC_ROLES, CacheConfig.SEC_USER_ROLES, CacheConfig.PROGRAM_PROVIDERS}, allEntries = true)
     @Override
     public void remove(AbstractModel<?> o) { super.remove(o); }
 
-    @CacheEvict(value = {CacheConfig.SEC_ROLES, CacheConfig.SEC_USER_ROLES}, allEntries = true)
+    @CacheEvict(value = {CacheConfig.SEC_ROLES, CacheConfig.SEC_USER_ROLES, CacheConfig.PROGRAM_PROVIDERS}, allEntries = true)
     @Override
     public boolean remove(Object id) { return super.remove(id); }
 
-    @CacheEvict(value = {CacheConfig.SEC_ROLES, CacheConfig.SEC_USER_ROLES}, allEntries = true)
+    @CacheEvict(value = {CacheConfig.SEC_ROLES, CacheConfig.SEC_USER_ROLES, CacheConfig.PROGRAM_PROVIDERS}, allEntries = true)
     @Override
     public SecRole saveEntity(SecRole entity) { return super.saveEntity(entity); }
 
-    @CacheEvict(value = {CacheConfig.SEC_ROLES, CacheConfig.SEC_USER_ROLES}, allEntries = true, beforeInvocation = true)
+    @CacheEvict(value = {CacheConfig.SEC_ROLES, CacheConfig.SEC_USER_ROLES, CacheConfig.PROGRAM_PROVIDERS}, allEntries = true, beforeInvocation = true)
     @Override
-    public void batchPersist(List<SecRole> oList) { try { super.batchPersist(oList); } finally { io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAll(cacheManager, CacheConfig.SEC_ROLES, CacheConfig.SEC_USER_ROLES); } }
+    public void batchPersist(List<SecRole> oList) { try { super.batchPersist(oList); } finally { io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAll(cacheManager, CacheConfig.SEC_ROLES, CacheConfig.SEC_USER_ROLES, CacheConfig.PROGRAM_PROVIDERS); } }
 
-    @CacheEvict(value = {CacheConfig.SEC_ROLES, CacheConfig.SEC_USER_ROLES}, allEntries = true, beforeInvocation = true)
+    @CacheEvict(value = {CacheConfig.SEC_ROLES, CacheConfig.SEC_USER_ROLES, CacheConfig.PROGRAM_PROVIDERS}, allEntries = true, beforeInvocation = true)
     @Override
-    public void batchPersist(List<SecRole> oList, int batchSize) { try { super.batchPersist(oList, batchSize); } finally { io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAll(cacheManager, CacheConfig.SEC_ROLES, CacheConfig.SEC_USER_ROLES); } }
+    public void batchPersist(List<SecRole> oList, int batchSize) { try { super.batchPersist(oList, batchSize); } finally { io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAll(cacheManager, CacheConfig.SEC_ROLES, CacheConfig.SEC_USER_ROLES, CacheConfig.PROGRAM_PROVIDERS); } }
 
-    @CacheEvict(value = {CacheConfig.SEC_ROLES, CacheConfig.SEC_USER_ROLES}, allEntries = true, beforeInvocation = true)
+    @CacheEvict(value = {CacheConfig.SEC_ROLES, CacheConfig.SEC_USER_ROLES, CacheConfig.PROGRAM_PROVIDERS}, allEntries = true, beforeInvocation = true)
     @Override
-    public void batchRemove(List<SecRole> oList) { try { super.batchRemove(oList); } finally { io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAll(cacheManager, CacheConfig.SEC_ROLES, CacheConfig.SEC_USER_ROLES); } }
+    public void batchRemove(List<SecRole> oList) { try { super.batchRemove(oList); } finally { io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAll(cacheManager, CacheConfig.SEC_ROLES, CacheConfig.SEC_USER_ROLES, CacheConfig.PROGRAM_PROVIDERS); } }
 
-    @CacheEvict(value = {CacheConfig.SEC_ROLES, CacheConfig.SEC_USER_ROLES}, allEntries = true, beforeInvocation = true)
+    @CacheEvict(value = {CacheConfig.SEC_ROLES, CacheConfig.SEC_USER_ROLES, CacheConfig.PROGRAM_PROVIDERS}, allEntries = true, beforeInvocation = true)
     @Override
-    public void batchRemove(List<SecRole> oList, int batchSize) { try { super.batchRemove(oList, batchSize); } finally { io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAll(cacheManager, CacheConfig.SEC_ROLES, CacheConfig.SEC_USER_ROLES); } }
+    public void batchRemove(List<SecRole> oList, int batchSize) { try { super.batchRemove(oList, batchSize); } finally { io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAll(cacheManager, CacheConfig.SEC_ROLES, CacheConfig.SEC_USER_ROLES, CacheConfig.PROGRAM_PROVIDERS); } }
 
-    @CacheEvict(value = {CacheConfig.SEC_ROLES, CacheConfig.SEC_USER_ROLES}, allEntries = true)
+    @CacheEvict(value = {CacheConfig.SEC_ROLES, CacheConfig.SEC_USER_ROLES, CacheConfig.PROGRAM_PROVIDERS}, allEntries = true)
     @Override public void batchPersistAtomically(List<SecRole> list) { super.batchPersistAtomically(list); }
-    @CacheEvict(value = {CacheConfig.SEC_ROLES, CacheConfig.SEC_USER_ROLES}, allEntries = true)
+    @CacheEvict(value = {CacheConfig.SEC_ROLES, CacheConfig.SEC_USER_ROLES, CacheConfig.PROGRAM_PROVIDERS}, allEntries = true)
     @Override public void batchPersistAtomically(List<SecRole> list, int size) { super.batchPersistAtomically(list, size); }
-    @CacheEvict(value = {CacheConfig.SEC_ROLES, CacheConfig.SEC_USER_ROLES}, allEntries = true)
+    @CacheEvict(value = {CacheConfig.SEC_ROLES, CacheConfig.SEC_USER_ROLES, CacheConfig.PROGRAM_PROVIDERS}, allEntries = true)
     @Override public void batchRemoveAtomically(List<SecRole> list) { super.batchRemoveAtomically(list); }
-    @CacheEvict(value = {CacheConfig.SEC_ROLES, CacheConfig.SEC_USER_ROLES}, allEntries = true)
+    @CacheEvict(value = {CacheConfig.SEC_ROLES, CacheConfig.SEC_USER_ROLES, CacheConfig.PROGRAM_PROVIDERS}, allEntries = true)
     @Override public void batchRemoveAtomically(List<SecRole> list, int size) { super.batchRemoveAtomically(list, size); }
-    @CacheEvict(value = {CacheConfig.SEC_ROLES, CacheConfig.SEC_USER_ROLES}, allEntries = true, beforeInvocation = true)
-    @Override public void batchPersistWithIndependentCommits(List<SecRole> list) { try { super.batchPersistWithIndependentCommits(list); } finally { io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAll(cacheManager, CacheConfig.SEC_ROLES, CacheConfig.SEC_USER_ROLES); } }
-    @CacheEvict(value = {CacheConfig.SEC_ROLES, CacheConfig.SEC_USER_ROLES}, allEntries = true, beforeInvocation = true)
-    @Override public void batchPersistWithIndependentCommits(List<SecRole> list, int size) { try { super.batchPersistWithIndependentCommits(list, size); } finally { io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAll(cacheManager, CacheConfig.SEC_ROLES, CacheConfig.SEC_USER_ROLES); } }
-    @CacheEvict(value = {CacheConfig.SEC_ROLES, CacheConfig.SEC_USER_ROLES}, allEntries = true, beforeInvocation = true)
-    @Override public void batchRemoveWithIndependentCommits(List<SecRole> list) { try { super.batchRemoveWithIndependentCommits(list); } finally { io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAll(cacheManager, CacheConfig.SEC_ROLES, CacheConfig.SEC_USER_ROLES); } }
-    @CacheEvict(value = {CacheConfig.SEC_ROLES, CacheConfig.SEC_USER_ROLES}, allEntries = true, beforeInvocation = true)
-    @Override public void batchRemoveWithIndependentCommits(List<SecRole> list, int size) { try { super.batchRemoveWithIndependentCommits(list, size); } finally { io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAll(cacheManager, CacheConfig.SEC_ROLES, CacheConfig.SEC_USER_ROLES); } }
+    @CacheEvict(value = {CacheConfig.SEC_ROLES, CacheConfig.SEC_USER_ROLES, CacheConfig.PROGRAM_PROVIDERS}, allEntries = true, beforeInvocation = true)
+    @Override public void batchPersistWithIndependentCommits(List<SecRole> list) { try { super.batchPersistWithIndependentCommits(list); } finally { io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAll(cacheManager, CacheConfig.SEC_ROLES, CacheConfig.SEC_USER_ROLES, CacheConfig.PROGRAM_PROVIDERS); } }
+    @CacheEvict(value = {CacheConfig.SEC_ROLES, CacheConfig.SEC_USER_ROLES, CacheConfig.PROGRAM_PROVIDERS}, allEntries = true, beforeInvocation = true)
+    @Override public void batchPersistWithIndependentCommits(List<SecRole> list, int size) { try { super.batchPersistWithIndependentCommits(list, size); } finally { io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAll(cacheManager, CacheConfig.SEC_ROLES, CacheConfig.SEC_USER_ROLES, CacheConfig.PROGRAM_PROVIDERS); } }
+    @CacheEvict(value = {CacheConfig.SEC_ROLES, CacheConfig.SEC_USER_ROLES, CacheConfig.PROGRAM_PROVIDERS}, allEntries = true, beforeInvocation = true)
+    @Override public void batchRemoveWithIndependentCommits(List<SecRole> list) { try { super.batchRemoveWithIndependentCommits(list); } finally { io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAll(cacheManager, CacheConfig.SEC_ROLES, CacheConfig.SEC_USER_ROLES, CacheConfig.PROGRAM_PROVIDERS); } }
+    @CacheEvict(value = {CacheConfig.SEC_ROLES, CacheConfig.SEC_USER_ROLES, CacheConfig.PROGRAM_PROVIDERS}, allEntries = true, beforeInvocation = true)
+    @Override public void batchRemoveWithIndependentCommits(List<SecRole> list, int size) { try { super.batchRemoveWithIndependentCommits(list, size); } finally { io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAll(cacheManager, CacheConfig.SEC_ROLES, CacheConfig.SEC_USER_ROLES, CacheConfig.PROGRAM_PROVIDERS); } }
 }
