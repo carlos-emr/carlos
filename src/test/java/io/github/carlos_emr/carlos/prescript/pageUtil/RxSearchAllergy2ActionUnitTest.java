@@ -72,9 +72,9 @@ class RxSearchAllergy2ActionUnitTest extends CarlosWebTestBase {
         var placeholder = new Hashtable<>(Map.of("id", "0", "name", "None found"));
         try (var clients = mockConstruction(SimpleXmlRpcClient.class, (client, context) ->
                 when(client.execute(anyString(), any())).thenAnswer(call -> switch (kind) {
-                    case "missingName" -> new Vector<>(List.of(new Hashtable<>(Map.of("id", 3))));
+                    case "missingName" -> new Vector<>(List.of(Map.of("id", 3, "category", 13)));
                     case "badRow" -> new Vector<>(List.of("unexpected"));
-                    case "blankName" -> new Vector<>(List.of(Map.of("name", " ")));
+                    case "blankName" -> new Vector<>(List.of(Map.of("id", 3, "category", 13, "name", " ")));
                     case "missingId" -> new Vector<>(List.of(Map.of("category", "13", "name", "Synthetic")));
                     case "zeroId" -> new Vector<>(List.of(Map.of("category", "13", "name", "Synthetic", "id", 0)));
                     case "badCategory" -> new Vector<>(List.of(Map.of("id", 3, "name", "Synthetic", "category", "invalid")));
@@ -137,7 +137,8 @@ class RxSearchAllergy2ActionUnitTest extends CarlosWebTestBase {
                         case "unavailable" -> throw new XmlRpcFaultException(42, "Unavailable");
                         case "placeholder" -> new Vector<>(List.of(new Hashtable<>(
                                 Map.of("pharm_cd_form_code", "", "pharmaceutical_cd_form", "None found"))));
-                        case "mixed" -> new Vector<>(List.of(drugClass, "unexpected", Map.of("name", " "),
+                        case "mixed" -> new Vector<>(List.of(drugClass, "unexpected",
+                                Map.of("id_drug", 9, "id_class", 56, "name", " "),
                                 Map.of("name", "Missing brand", "id_class", 55),
                                 Map.of("name", "Missing class", "id_drug", 9)));
                         case "empty" -> new Vector<>();
