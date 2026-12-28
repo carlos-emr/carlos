@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/SoapEndpoint.java",
   "kind": "floor",
   "floor": {
-    "lines": 94.28571428571429,
-    "instructions": 95.3804347826087,
-    "branches": 91.30434782608695,
-    "executableLines": 70,
-    "sourceBlob": "f5514f64295f537a1f3ca61bb03ec37ce87918cc"
+    "lines": 96.875,
+    "instructions": 97.57575757575758,
+    "branches": 92.10526315789474,
+    "executableLines": 64,
+    "sourceBlob": "897d684f420ee209fcea603c702c20d2d1a690c2"
   },
-  "evidenceSha256": "2debd640937d55f6bf602ec7d5dcbf10f9efd222cbcd9350e7d7046f06456110"
+  "evidenceSha256": "28c8250ed7f462ad065b72dec126b61a4016f054a86ad771bfc7142547acfda3"
 }
