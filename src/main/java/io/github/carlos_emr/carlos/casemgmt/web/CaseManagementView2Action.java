@@ -1532,7 +1532,8 @@ public class CaseManagementView2Action extends ActionSupport {
         response.setContentType("application/json");
         response.setCharacterEncoding("UTF-8");
         response.setHeader("Cache-Control", "no-store");
-        response.getWriter().write(payload.toString());
+        objectMapper.writer().without(com.fasterxml.jackson.core.JsonGenerator.Feature.AUTO_CLOSE_TARGET)
+                .writeValue(response.getWriter(), payload);
         return NONE;
     }
 

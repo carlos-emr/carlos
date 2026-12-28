@@ -884,8 +884,13 @@
                         if (entry && entry.status === 200 && typeof entry.html === "string") {
                             var container = $(panel.id);
                             if (container) {
-                                container.update(entry.html);
-                                if (typeof notifyDivLoaded === "function") notifyDivLoaded(container.id);
+                                try {
+                                    container.update(entry.html);
+                                    if (typeof notifyDivLoaded === "function") notifyDivLoaded(container.id);
+                                } catch (renderError) {
+                                    // Each quadrant used to have its own callback. Keep failures local.
+                                    showChartLoadError(panel.id, 500);
+                                }
                             }
                         } else {
                             showChartLoadError(panel.id, entry && entry.status ? entry.status : 500);

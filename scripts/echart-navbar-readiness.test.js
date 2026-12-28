@@ -942,5 +942,19 @@ test('loadCppPanelsBatch consolidates four CPP quadrants into one POST and isola
   assert.equal(elements.divR2I2.html, '<p>Rem</p>');
   assert.deepEqual(notified, ['divR1I1', 'divR2I2']);
   assert.deepEqual(errors, [['divR1I2', 403], ['divR2I1', 500]]);
+
+  // A client-side rendering failure must also leave later quadrants usable.
+  elements.divR1I1.throwRender = true;
+  errors.length = notified.length = 0;
+  ctx.showIssueNotes();
+  requests[1].options.onSuccess({
+    status: 200,
+    responseText: JSON.stringify({
+      panels: params.getAll('panelId').map(id => ({id, status: 200, html: '<p>Updated</p>'})),
+    }),
+  });
+  assert.deepEqual(errors, [['divR1I1', 500]]);
+  assert.deepEqual(notified, ['divR1I2', 'divR2I1', 'divR2I2']);
+  assert.equal(elements.divR2I2.html, '<p>Updated</p>');
 });
 
