@@ -446,6 +446,7 @@ class Flowsheet2ActionTest extends CarlosWebTestBase {
             verify(mockFlowSheetUserCreatedDao).persist(org.mockito.ArgumentMatchers.any(FlowSheetUserCreated.class));
         } else {
             verify(mockFlowSheetUserCreatedDao).remove(123);
+            verify(config).evictDeletedCustomFlowsheet(123);
         }
     }
 
@@ -596,12 +597,13 @@ class Flowsheet2ActionTest extends CarlosWebTestBase {
     }
 
     @Test
-    void shouldEnableMissingExternalTemplate_whenTheAdminEnablesIt() {
+    void shouldEnableMissingExternalTemplate_whenTheAdminEnablesIt() throws Exception {
         var dao = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.FlowsheetDao.class);
         replaceSpringUtilsBean(io.github.carlos_emr.carlos.commn.dao.FlowsheetDao.class, dao);
-        var configuration = org.mockito.Mockito.mock(
-                io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.class);
-        org.mockito.Mockito.doCallRealMethod().when(configuration).enableFlowsheet("test-template");
+        var constructor = MeasurementTemplateFlowSheetConfig.class.getDeclaredConstructor();
+        constructor.setAccessible(true);
+        var configuration = org.mockito.Mockito.spy(constructor.newInstance());
+        org.mockito.Mockito.doNothing().when(configuration).reloadFlowsheets();
         configuration.enableFlowsheet("test-template");
         var saved = org.mockito.ArgumentCaptor.forClass(io.github.carlos_emr.carlos.commn.model.Flowsheet.class);
         verify(dao).persist(saved.capture());

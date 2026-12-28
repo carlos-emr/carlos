@@ -100,6 +100,14 @@ class FlowSheetEditorJspRegressionTest {
     }
 
     @Test
+    void shouldShowTheSavedChangeNotice_whenCustomFlowsheetRefreshIsPending() throws IOException {
+        assertThat(Files.readString(EDIT_FLOWSHEET_JSP.resolveSibling("FlowsheetAdd.jsp")))
+                .contains("data.refreshPending", "ViewFlowsheetManager' + pending");
+        assertThat(Files.readString(EDIT_FLOWSHEET_JSP.resolveSibling("FlowsheetManager.jsp")))
+                .contains("get('refreshPending')", "!xml.refreshPending", "flowsheet.refreshPending");
+    }
+
+    @Test
     void shouldTellTheAdministrator_whenAFlowsheetOrItemCouldNotBeSaved() throws IOException {
         for (String page : new String[] {"FlowsheetAdd.jsp", "FlowsheetItemEditor.jsp"}) {
             assertThat(Files.readString(EDIT_FLOWSHEET_JSP.resolveSibling(page), StandardCharsets.UTF_8)).as(page)

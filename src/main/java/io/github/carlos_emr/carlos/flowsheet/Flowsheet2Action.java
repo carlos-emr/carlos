@@ -617,7 +617,7 @@ public class Flowsheet2Action extends ActionSupport {
         ObjectNode obj = objectMapper.createObjectNode();
         obj.put("success", true);
         obj.put("id", fsuc.getId());
-        refreshAfterWrite(obj);
+        refreshAfterWrite(obj, null);
         writeJsonResponse(obj);
 
         return NONE;
@@ -626,22 +626,27 @@ public class Flowsheet2Action extends ActionSupport {
     public String deleteFlowsheet() throws IOException {
         String id = request.getParameter("id");
 
-        flowsheetUserCreatedDao.remove(Integer.parseInt(id));
+        int deletedId = Integer.parseInt(id);
+        flowsheetUserCreatedDao.remove(deletedId);
 
         ObjectNode obj = objectMapper.createObjectNode();
         obj.put("success", true);
         obj.put("id", id);
 
-        refreshAfterWrite(obj);
+        refreshAfterWrite(obj, deletedId);
         writeJsonResponse(obj);
 
         return NONE;
     }
 
     /** The DAO has committed. Keep the successful result and let the registry retry the refresh. */
-    private static void refreshAfterWrite(ObjectNode result) {
+    private static void refreshAfterWrite(ObjectNode result, Integer deletedId) {
         try {
-            MeasurementTemplateFlowSheetConfig.getInstance().reloadFlowsheets();
+            var config = MeasurementTemplateFlowSheetConfig.getInstance();
+            if (deletedId != null) {
+                config.evictDeletedCustomFlowsheet(deletedId);
+            }
+            config.reloadFlowsheets();
         } catch (RuntimeException failure) {
             MiscUtils.getLogger().warn("Custom flowsheet saved, registry refresh pending ({})",
                     failure.getClass().getSimpleName());

@@ -29,6 +29,8 @@
 
 --%>
 <!DOCTYPE html>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
@@ -69,6 +71,8 @@
 
         <script>
             document.addEventListener('DOMContentLoaded', function () {
+                const pending = new URLSearchParams(location.search).get('refreshPending') === '1';
+                document.getElementById('refresh-pending').hidden = !pending;
                 listSystemFlowsheets();
                 listFlowsheets1();
             });
@@ -176,6 +180,8 @@
                     jQuery.post("<%=request.getContextPath()%>/admin/Flowsheet",
                         {method: "deleteFlowsheet", id: id},
                         function (xml) {
+                            document.getElementById('refresh-pending').hidden = !xml.refreshPending;
+                            listSystemFlowsheets();
                             listFlowsheets1();
                         }, 'json'
                     );
@@ -186,6 +192,7 @@
 
     <body>
     <h2>Manage Flowsheets</h2>
+    <p id="refresh-pending" role="status" hidden><fmt:message key="flowsheet.refreshPending"/></p>
     <br/>
 
     <h4>System Flowsheets</h4>

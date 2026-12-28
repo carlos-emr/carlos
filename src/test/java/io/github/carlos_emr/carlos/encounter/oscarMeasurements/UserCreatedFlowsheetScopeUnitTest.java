@@ -385,7 +385,8 @@ class UserCreatedFlowsheetScopeUnitTest extends CarlosUnitTestBase {
             assertThatThrownBy(() -> configuration.disableFlowsheet("builtin"))
                     .isInstanceOf(IllegalStateException.class);
             assertThat(switchedOff).contains("builtin");
-            assertThat(configuration.getFlowsheetSettings().get("builtin").isEnabled()).isTrue();
+            assertThat(configuration.getFlowsheetSettings().get("builtin").isEnabled()).isFalse();
+            assertThat(before.isEnabled()).isTrue();
 
             var recovered = MeasurementTemplateFlowSheetConfig.getInstance();
             assertThat(recovered.getFlowsheetSettings().get("builtin").isEnabled()).isFalse();
@@ -484,6 +485,30 @@ class UserCreatedFlowsheetScopeUnitTest extends CarlosUnitTestBase {
 
         assertThat(configuration.getFlowSheet("invalid")).isNull();
         assertThat(configuration.getFlowSheet("builtin").getMeasurementList()).containsExactly("WT", "BP");
+    }
+
+    @Test
+    void shouldNeverOfferADeletedClinicSheet_whenBothReloadAttemptsFail() {
+        var previous = MeasurementTemplateFlowSheetConfig.INSTANCE.getAndSet(configuration);
+        try {
+            var deleted = add("clinic", FlowSheetUserCreated.SCOPE_CLINIC, null, content("Clinic", "A1C"));
+            configuration.loadFlowsheets();
+            var before = configuration.getDxTrigHash();
+            assertThat(before.get(DIABETES)).contains("clinic");
+            rows.remove(deleted);
+            configuration.evictDeletedCustomFlowsheet(deleted.getId());
+            when(settings.findAll()).thenThrow(new org.springframework.dao.QueryTimeoutException("FAKE timeout"));
+
+            assertThatThrownBy(configuration::reloadFlowsheets)
+                    .isInstanceOf(org.springframework.dao.QueryTimeoutException.class);
+            var current = MeasurementTemplateFlowSheetConfig.getInstance();
+            assertThat(current.getFlowSheet("clinic", PROVIDER, PATIENT)).isNull();
+            assertThat(current.getFlowsheetDisplayNames()).doesNotContainKey("clinic");
+            assertThat(current.getFlowsheetsFromDxCodes(List.of(DIABETES))).containsExactly("builtin");
+            assertThat(before.get(DIABETES)).contains("clinic");
+        } finally {
+            MeasurementTemplateFlowSheetConfig.INSTANCE.set(previous);
+        }
     }
 
     @Test

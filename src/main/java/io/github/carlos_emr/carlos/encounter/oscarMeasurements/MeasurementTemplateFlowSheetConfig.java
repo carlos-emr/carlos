@@ -158,6 +158,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
         final Hashtable<String, MeasurementFlowSheet> flowsheets = new Hashtable<>();
         final HashMap<String, Flowsheet> flowsheetSettings = new HashMap<>();
         final Hashtable<String, File> flowsheetFiles = new Hashtable<>();
+        final Map<String, Integer> customDefinitionIds = new HashMap<>();
 
         FlowsheetSnapshot() {
         }
@@ -166,15 +167,20 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
         void register(String name, MeasurementFlowSheet sheet) {
             String label = Objects.requireNonNullElse(sheet.getDisplayName(), name);
             sheet.setDisplayName(label);
-            if (flowsheets.put(name, sheet) != null) {
-                // A clinic-wide replacement owns its template and visibility. Scoped
-                // overrides never register here and leave the built-in sheet intact.
+            unregister(name);
+            flowsheets.put(name, sheet);
+            flowsheetDisplayNames.put(name, label);
+        }
+
+        void unregister(String name) {
+            if (flowsheets.remove(name) != null) {
+                customDefinitionIds.remove(name);
+                flowsheetDisplayNames.remove(name);
                 flowsheetFiles.remove(name);
                 universalFlowSheets.remove(name);
                 removeTriggers(name, dxTriggers, dxTrigHash);
                 removeTriggers(name, programTriggers, programTrigHash);
             }
-            flowsheetDisplayNames.put(name, label);
         }
 
         private static void removeTriggers(String name, List<String> triggers, Map<String, ArrayList<String>> index) {
@@ -196,6 +202,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
             flowsheets.putAll(source.flowsheets);
             flowsheetSettings.putAll(source.flowsheetSettings);
             flowsheetFiles.putAll(source.flowsheetFiles);
+            customDefinitionIds.putAll(source.customDefinitionIds);
         }
     }
 
@@ -468,47 +475,58 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
      * @param name String the internal name of the flowsheet to enable
      */
     public void enableFlowsheet(String name) {
-        FlowsheetDao flowsheetDao = (FlowsheetDao) SpringUtils.getBean(FlowsheetDao.class);
-        Flowsheet fs = flowsheetDao.findByName(name);
-        if (fs != null) {
-            fs.setEnabled(true);
-            flowsheetDao.merge(fs);
-        } else {
-            // Create a new tracking record for this externally-defined flowsheet
-            fs = new Flowsheet();
-            fs.setCreatedDate(new Date());
-            fs.setEnabled(true);
-            fs.setExternal(true);
-            fs.setName(name);
-            flowsheetDao.persist(fs);
-        }
-        reloadFlowsheets();
+        setEnabled(name, true);
     }
 
-    /**
-     * Disables a flowsheet by updating its database record and reloading all configurations.
-     *
-     * <p>If a database record exists for the flowsheet, its enabled flag is set to {@code false}. If no record
-     * exists, a new disabled, external record is created for tracking purposes.</p>
-     *
-     * @param name String the internal name of the flowsheet to disable
-     */
+    /** Disables the named flowsheet, creating an external tracking record if necessary. */
     public void disableFlowsheet(String name) {
-        FlowsheetDao flowsheetDao = (FlowsheetDao) SpringUtils.getBean(FlowsheetDao.class);
-        Flowsheet fs = flowsheetDao.findByName(name);
-        if (fs != null) {
-            fs.setEnabled(false);
-            flowsheetDao.merge(fs);
-        } else {
-            // Create a new tracking record for this externally-defined flowsheet
-            fs = new Flowsheet();
-            fs.setCreatedDate(new Date());
-            fs.setEnabled(false);
-            fs.setExternal(true);
-            fs.setName(name);
-            flowsheetDao.persist(fs);
+        setEnabled(name, false);
+    }
+
+    private void setEnabled(String name, boolean enabled) {
+        synchronized (loadLock) {
+            FlowsheetDao dao = SpringUtils.getBean(FlowsheetDao.class);
+            Flowsheet setting = dao.findByName(name);
+            if (setting == null) {
+                setting = new Flowsheet();
+                setting.setCreatedDate(new Date());
+                setting.setEnabled(enabled);
+                setting.setExternal(true);
+                setting.setName(name);
+                dao.persist(setting);
+            } else {
+                setting.setEnabled(enabled);
+                dao.merge(setting);
+            }
+            // A committed toggle must remain visible even if another definition
+            // cannot reload. Update aliases that matched the same database row.
+            if (snapshotRef.get() != null) {
+                FlowsheetSnapshot updated = new FlowsheetSnapshot(currentSnapshot());
+                Flowsheet saved = setting;
+                if (saved.getId() != null) {
+                    updated.flowsheetSettings.replaceAll((key, row) ->
+                            saved.getId().equals(row.getId()) ? saved : row);
+                }
+                updated.flowsheetSettings.put(name, saved);
+                snapshotRef.set(updated);
+            }
+            reloadFlowsheets();
         }
-        reloadFlowsheets();
+    }
+
+    /** Remove only the deleted record, never a different definition with the same name. */
+    public void evictDeletedCustomFlowsheet(int id) {
+        synchronized (loadLock) {
+            FlowsheetSnapshot current = currentSnapshot();
+            for (var entry : current.customDefinitionIds.entrySet()) {
+                if (Integer.valueOf(id).equals(entry.getValue())) {
+                    FlowsheetSnapshot updated = new FlowsheetSnapshot(current);
+                    updated.unregister(entry.getKey());
+                    snapshotRef.set(updated);
+                    return;
+                }
+            }
+        }
     }
 
     /**
@@ -729,6 +747,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
                 if (!isForOnePatientOrProvider(row)) {
                     MeasurementFlowSheet sheet = customFlowsheet(row, DefinitionUse.REGISTRY);
                     built.register(name, sheet);
+                    built.customDefinitionIds.put(name, row.getId());
                     addTriggers(built, sheet.getDxTriggers(), name);
                 }
             } catch (Exception e) {
