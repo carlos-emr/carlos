@@ -23,6 +23,8 @@
 package io.github.carlos_emr.carlos.prescript.sig;
 
 import java.math.BigDecimal;
+import java.util.List;
+import java.util.Set;
 
 /**
  * Reads the written directions of a prescription. The package description explains the stages.
@@ -112,7 +114,7 @@ public final class SigParser {
      * @return boolean whether the first step alone is insufficient
      */
     public static boolean hasMultipleDosingSteps(String written) {
-        return needsWrittenRegimen(written, false);
+        return regimen(written, false) != null;
     }
 
     /**
@@ -123,22 +125,54 @@ public final class SigParser {
      * @return boolean whether the chart must compare the written regimen
      */
     public static boolean needsWrittenRegimen(String written) {
-        return needsWrittenRegimen(written, true);
+        return chartRegimen(written) != null;
     }
 
-    private static boolean needsWrittenRegimen(String written, boolean forChart) {
-        SigText text = SigText.of(written);
-        if (text.tooLong() || text.text().isBlank()) {
-            return text.tooLong();
+    /** A chart comparison key holding either the original directions or the timed doses and sites. */
+    public record ChartRegimen(String directions, List<?> doses) {
+        public ChartRegimen {
+            doses = List.copyOf(doses);
         }
+
+        public ChartRegimen(String directions) {
+            this(directions, List.of());
+        }
+    }
+
+    /**
+     * Details of the regimen missing from the chart's structured fields. For a single schedule
+     * compare the timed doses and sites independently of the length of the prescription. Keep the
+     * whole text for tapers, conditional changes and uncertain readings.
+     *
+     * @param written String directions without the product heading and dispensing footer
+     * @return ChartRegimen for equality comparison, or null when the structured fields suffice
+     */
+    public static ChartRegimen chartRegimen(String written) {
+        return regimen(written, true);
+    }
+
+    private static final Set<Class<? extends SigPhrase>> SIMPLE_REGIMEN = Set.of(
+            SigPhrase.Method.class, SigPhrase.Route.class, Dose.class, Site.class, SigPhrase.WholeDose.class,
+            Schedule.class, Course.class);
+
+    private static ChartRegimen regimen(String written, boolean forChart) {
+        SigText text = SigText.of(written);
+        if (text.tooLong()) return new ChartRegimen(written);
+        if (text.text().isBlank()) return null;
         ProductContext product = ProductContext.EMPTY;
         SigTokens tokens = tokenize(text.text(), product, ProductStrength.of(product));
-        var phrases = SigPhraseParser.parse(tokens, ProductForm.of(product));
-        SigReading reading = SigStepComposer.compose(phrases);
-        return reading.steps().size() > 1
-                || forChart && (reading.steps().stream().anyMatch(SigParser::needsWrittenStep)
-                        || phrases.stream().anyMatch(SigParser::changesRegimen)
-                        || hasFurtherInstruction(tokens));
+        var parsed = SigPhraseParser.parseWithSkipped(tokens, ProductForm.of(product));
+        SigReading reading = SigStepComposer.compose(parsed.phrases());
+        if (reading.steps().size() != 1) return new ChartRegimen(written);
+        if (!forChart) return null;
+        if (hasFurtherInstruction(tokens)) return new ChartRegimen(written);
+        SigReading.Step step = reading.steps().getFirst();
+        if (!needsWrittenStep(step) && parsed.phrases().stream().noneMatch(SigParser::changesRegimen)) {
+            return null;
+        }
+        return reading.doubts().isEmpty() && parsed.skipped().isEmpty()
+                && parsed.phrases().stream().allMatch(phrase -> SIMPLE_REGIMEN.contains(phrase.getClass()))
+                ? new ChartRegimen(null, step.doses()) : new ChartRegimen(written);
     }
 
     // The chart records an eye route and one amount. It cannot distinguish unequal doses by eye,

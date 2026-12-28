@@ -949,7 +949,17 @@ public class RxUtil {
 
     /** Whether the chart must compare directions as well as the structured dose and frequency. */
     public static boolean needsWrittenRegimen(String directions) {
-        return checkRegimen(directions, SigParser::needsWrittenRegimen);
+        return chartRegimen(directions) != null;
+    }
+
+    /** Compare the missing parts of the regimen, keeping the original text if the parser cannot read it. */
+    public static SigParser.ChartRegimen chartRegimen(String directions) {
+        try {
+            return SigParser.chartRegimen(directions);
+        } catch (RuntimeException unreadable) {
+            logger.error("Chart regimen could not be read ({})", unreadable.getClass().getSimpleName());
+            return new SigParser.ChartRegimen(directions);
+        }
     }
 
     private static boolean checkRegimen(String directions, java.util.function.Predicate<String> needsText) {

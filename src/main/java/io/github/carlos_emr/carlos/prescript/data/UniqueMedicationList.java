@@ -54,8 +54,9 @@ import java.util.stream.Collectors;
  * stay apart. Dates, quantity, repeats, duration, dispensing details, prescriber, pharmacy,
  * comments and term flags are prescription history, not regimen, and do not split an entry.
  *
- * <p>Of the rows that make up one entry the newest current, unarchived row is listed; when
- * none is current and unarchived, the newest row is. A newer archived copy therefore does not
+ * <p>Of the rows that make up one entry the newest current, unarchived row is listed. An
+ * incomplete row that could describe several concurrent regimens yields to a current row that
+ * identifies just one. When none is current and unarchived, the newest row is. A newer archived copy does not
  * hide a sibling the patient is still taking, and a discontinued renewal is not replaced by an
  * expired predecessor. Deleted rows never appear, and rows that do not identify their product
  * are never merged. The full history stays available through
@@ -95,7 +96,7 @@ public final class UniqueMedicationList {
         List<Drug> result = new ArrayList<>(unidentified);
         for (List<Group> groups : byProduct.values()) {
             for (Group group : groups) {
-                result.add(group.chosen);
+                result.add(group.representative(groups));
             }
         }
         result.sort(new Drug.ComparatorIdDesc());
@@ -132,28 +133,39 @@ public final class UniqueMedicationList {
     }
 
     private static final class Group {
-        private Drug chosen;
-        private final List<Entry> members = new ArrayList<>();
+        private record Member(Drug drug, Entry entry) {}
+
+        private final List<Member> members = new ArrayList<>();
 
         private Group(Drug drug, Entry entry) {
-            this.chosen = drug;
-            this.members.add(entry);
+            add(drug, entry);
         }
 
         private boolean matches(Entry candidate) {
-            for (Entry member : members) {
-                if (!member.sameRegimen(candidate)) {
+            for (Member member : members) {
+                if (!member.entry().sameRegimen(candidate)) {
                     return false;
                 }
             }
-            return !members.isEmpty();
+            return true;
         }
 
         private void add(Drug drug, Entry entry) {
-            members.add(entry);
-            if (!isActive(chosen) && isActive(drug)) {
-                chosen = drug;
+            members.add(new Member(drug, entry));
+        }
+
+        // A new row with no frequency might fit both BID and TID. Decide which row to show
+        // only once all the regimens are known, so neither recorded frequency disappears.
+        private Drug representative(List<Group> groups) {
+            Drug newestActive = null;
+            for (Member member : members) {
+                if (!isActive(member.drug())) continue;
+                if (newestActive == null) newestActive = member.drug();
+                if (groups.stream().noneMatch(other -> other != this && other.matches(member.entry()))) {
+                    return member.drug();
+                }
             }
+            return newestActive == null ? members.getFirst().drug() : newestActive;
         }
     }
 
@@ -226,7 +238,7 @@ public final class UniqueMedicationList {
             String route,
             String method,
             boolean prn,
-            String freeText,
+            Object writtenRegimen,
             String writtenDirections,
             String prnDirections) {
 
@@ -236,9 +248,9 @@ public final class UniqueMedicationList {
             String directions = RxUtil.renewalDirections(drug);
             // The saved frequency can omit specific weekdays as well as later steps of a taper.
             // Compare those directions without letting pharmacy notes or repeats split renewals.
-            String freeText = written;
+            Object regimen = written;
             if (!drug.isCustomInstructions() && freq != null) {
-                freeText = RxUtil.needsWrittenRegimen(directions) ? directions : null;
+                regimen = RxUtil.chartRegimen(directions);
             }
             // A generated product heading can survive footer removal even when no directions
             // were written. It cannot explain a difference in the structured dosing fields.
@@ -249,7 +261,7 @@ public final class UniqueMedicationList {
                             strengthText(drug.getDosage()), text(drug.getUnit()), text(drug.getDrugForm())),
                     // Not unitName: RxWriteScript2Action stores the quantity's unit (and the Mitte marker) there.
                     drug.getTakeMin(), drug.getTakeMax(), freq, text(drug.getRoute()),
-                    text(drug.getMethod()), drug.isPrn(), freeText, backfillEvidence,
+                    text(drug.getMethod()), drug.isPrn(), regimen, backfillEvidence,
                     drug.isPrn() ? directions : null);
         }
 
@@ -265,7 +277,7 @@ public final class UniqueMedicationList {
                     && java.util.Objects.equals(route, other.route)
                     && java.util.Objects.equals(method, other.method)
                     && prn == other.prn
-                    && java.util.Objects.equals(freeText, other.freeText)) {
+                    && java.util.Objects.equals(writtenRegimen, other.writtenRegimen)) {
                 return true;
             }
             // A renewal written with the exact same directions after a parser upgrade may fill

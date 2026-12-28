@@ -569,6 +569,43 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
+            "QAM | Take 1 tablet QAM | 28 | 84",
+            "QHS | Take 1 tablet QHS | 28 | 84",
+            "OD | Take 1 tablet at 8 am | 28 | 84",
+            "Q1Week | Take 1 tablet on Mondays | 4 | 12",
+            "BID | Instill 1 drop in the left ear BID | 56 | 168"
+    })
+    void shouldMergeSingleStepRenewals_whenOnlyTheCourseLengthChanges(
+            String frequency, String directions, String firstQuantity, String renewalQuantity) {
+        Drug first = drug(1, "Synthetic X");
+        Drug renewal = drug(2, "Synthetic X");
+        for (Drug row : List.of(first, renewal)) {
+            String days = row == first ? "28" : "84";
+            String quantity = row == first ? firstQuantity : renewalQuantity;
+            row.setMethod(directions.startsWith("Instill") ? "Instill" : "Take");
+            row.setRoute(null);
+            row.setFreqCode(frequency);
+            row.setDuration(days);
+            row.setDurUnit("D");
+            row.setQuantity(quantity);
+            row.setSpecial("Synthetic X\n" + directions + " for " + days + " days\nQty:" + quantity + " Repeats:0");
+        }
+        assertThat(UniqueMedicationList.currentForDisplay(List.of(first, renewal))).containsExactly(renewal);
+    }
+
+    @Test
+    void shouldKeepDistinctTapers_whenTheOpeningPhaseHasADifferentLength() {
+        Drug first = drug(1, "Synthetic X");
+        Drug second = drug(2, "Synthetic X");
+        first.setFreqCode("QAM");
+        second.setFreqCode("QAM");
+        first.setSpecial("Synthetic X\nTake 1 tablet QAM for 7 days then half a tablet QAM");
+        second.setSpecial("Synthetic X\nTake 1 tablet QAM for 14 days then half a tablet QAM");
+        assertThat(UniqueMedicationList.currentForDisplay(List.of(first, second))).containsExactly(second, first);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
             "0 |    | 1 drop in the right eye and 2 drops in the left eye"
                     + " | 2 drops in the right eye and 1 drop in the left eye",
             "2 | OU | 2 drops in each eye | 2 drops total for both eyes",
@@ -978,7 +1015,7 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @CsvSource({"2,0,0,1", "2,-1,-1,1", "NaN,1,0,1", "1,Infinity,1,0", "2,1,0,0", "NaN,1,NaN,1"})
+    @CsvSource({"2,0,0,1", "2,-1,-1,1", "NaN,1,0,1", "1,Infinity,1,0", "2,1,0,0", "NaN,1,NaN,1", "1,3,2,3"})
     void shouldKeepConflictingOrInvalidBoundsSeparate_whenRenewalTextMatches(
             float firstMin, float firstMax, float secondMin, float secondMax) {
         Drug first = drug(1, "Synthetic X");
@@ -1037,6 +1074,18 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         tid.setSpecial("Synthetic X\nTake 1 tab as directed\nQty:30 Repeats:0");
 
         assertThat(uniqueIds(bid, blankFreq, tid)).containsExactly(3, 1);
+
+        // A missing frequency in the newest record cannot stand in for either known schedule.
+        blankFreq.setId(4);
+        assertThat(uniqueIds(bid, blankFreq, tid)).containsExactly(3, 1);
+        assertThat(UniqueMedicationList.currentForDisplay(List.of(blankFreq, tid, bid))).containsExactly(bid, tid);
+        tid.setId(5);
+        blankFreq.setId(6);
+        assertThat(uniqueIds(bid, blankFreq, tid)).containsExactly(5, 3);
+
+        // An ambiguous active record still takes precedence over an archived sibling.
+        tid.setArchived(true);
+        assertThat(uniqueIds(bid, blankFreq, tid)).containsExactly(6, 3);
     }
 
     @Test
@@ -1136,6 +1185,10 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         Drug freeNonPrn = freeText(5, "Synthetic X\nApply as directed\nQty:1 Repeats:0");
         freeNonPrn.setPrn(false);
         Drug freePrn = freeText(6, "Synthetic X\nApply as directed\nQty:1 Repeats:0");
+        for (Drug row : List.of(freeNonPrn, freePrn)) {
+            row.setRoute(null);
+            row.setMethod(null);
+        }
         freePrn.setPrn(true);
         assertThat(uniqueIds(freeNonPrn, freePrn)).containsExactly(6, 5);
 
