@@ -1002,8 +1002,9 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void shouldFavoriteOnlyTheReviewedDirections_whenRenamingAnIssuedCard(boolean supplyOverrides) throws Exception {
+    @CsvSource({"true, true", "false, true", "true, false", "false, false"})
+    void shouldFavoriteOnlyTheReviewedDirections_whenRenamingAnIssuedCard(
+            boolean supplyOverrides, boolean hasSeparateInstruction) throws Exception {
         var bean = openRxForWrite(1001);
         var data = new RxPrescriptionData();
         var card = data.newPrescription(PROVIDER_NO, 1001, data.getFavorite(FAVORITE_ID));
@@ -1013,6 +1014,7 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
         card.setQuantity("30");
         card.setRepeat(0);
         card.useIssuedText(issued, directions);
+        if (hasSeparateInstruction) card.setSpecialInstruction("Dispense in weekly blister packs");
         card.setCustomName("Replacement product");
         bean.getStashList().add(card);
         request.setParameter("randomId", "42");
@@ -1031,7 +1033,8 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(200);
         var saved = org.mockito.ArgumentCaptor.forClass(Favorite.class);
         verify(favoriteDao).createOrFind(saved.capture());
-        assertThat(saved.getValue().getSpecial()).isEqualTo(directions);
+        String expected = hasSeparateInstruction ? directions + "\nDispense in weekly blister packs" : directions;
+        assertThat(saved.getValue().getSpecial()).isEqualTo(expected);
         assertThat(saved.getValue().getCustomName()).isEqualTo("Replacement product");
         assertThat(card.getSpecial()).isEqualTo(issued);
     }

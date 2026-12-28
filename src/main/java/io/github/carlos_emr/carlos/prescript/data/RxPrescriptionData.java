@@ -2532,10 +2532,23 @@ public class RxPrescriptionData {
             drug.restoreNullDefaultColumns(sourceNullDefaultColumns);
         }
 
+        // Favorites store a single instructions field. Use the two current editor values
+        // so a previous product heading or an earlier pharmacy note cannot leak into a template.
+        private String favoriteInstructions() {
+            String directions = Objects.toString(editableDirections(), "");
+            String extra = getSpecialInstruction();
+            if (StringUtils.isBlank(extra) || "null".equalsIgnoreCase(extra)) return directions;
+            String text = directions.replace("\r\n", "\n").stripTrailing();
+            String note = extra.replace("\r\n", "\n").strip();
+            if (text.isEmpty()) return note;
+            if (text.equals(note) || text.endsWith("\n" + note)) return text;
+            return text + "\n" + note;
+        }
+
         public boolean AddToFavorites(String providerNo, String favoriteName) {
             Favorite fav = new Favorite(0, providerNo, favoriteName, getBrandName(), getGCN_SEQNO(),
                     getCustomName(), getTakeMin(), getTakeMax(), getFrequencyCode(), getDuration(), getDurationUnit(),
-                    getRecordedQuantity(), getRepeat(), getNosubsInt(), getPrnInt(), editableDirections(),
+                    getRecordedQuantity(), getRepeat(), getNosubsInt(), getPrnInt(), favoriteInstructions(),
                     getGenericName(), getAtcCode(), getRegionalIdentifier(), getUnit(), getRecordedUnitName(),
                     getMethod(), getRoute(), getDrugForm(), getCustomInstr(), getRecordedDosage());
             fav.setRecordedRepeat(this.getRecordedRepeat());

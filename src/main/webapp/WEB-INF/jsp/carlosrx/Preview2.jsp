@@ -757,7 +757,7 @@
                         <%
                             if (bean.getStashSize() > 0) {
                                 rx = bean.getStashItem(0);
-                                if (rePrint.equalsIgnoreCase("true") && rx != null) {
+                                if (!hasVoidedOrder && rePrint.equalsIgnoreCase("true") && rx != null) {
                                     String originalPrintDate = Objects.toString(rx.getPrintDate(), "");
                         %>
                         <tr>

@@ -30,6 +30,7 @@
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsMedicationCompatibilityException;
 import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter.ConflictingInstructionsException;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
@@ -148,22 +149,18 @@ public final class RxRePrescribe2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
-        RxPrescriptionData.Prescription p = null;
         // The reprint is audited by the script and its medication row ids; the drug names and
         // instructions it prints are clinical text and are not copied into the audit log.
         StringBuilder auditStr = new StringBuilder("drugIds=");
         for (int idx = 0; idx < list.size(); ++idx) {
-            p = list.get(idx);
+            Prescription p = list.get(idx);
             // Preserve every persisted line, including the same drug with different instructions.
             beanRX.getStashList().add(p);
             beanRX.setStashIndex(beanRX.getStashSize() - 1);
             auditStr.append(idx == 0 ? "" : ",").append(p.getDrugId());
         }
 
-        // save print date/time to prescription table
-        if (p != null) {
-            p.Print(loggedInInfo);
-        }
+        String auditAction = recordPrintOrView(list, loggedInInfo);
 
         String comment = rxData.getScriptComment(script_no);
 
@@ -174,9 +171,20 @@ public final class RxRePrescribe2Action extends ActionSupport {
         request.setAttribute("rePrint", "true");
         request.setAttribute("comment", comment);
 
-        LogAction.addLog(loggedInInfo.getLoggedInProviderNo(), LogConst.REPRINT, LogConst.CON_PRESCRIPTION, script_no, ip, "" + beanRX.getDemographicNo(), auditStr.toString());
+        LogAction.addLog(loggedInInfo.getLoggedInProviderNo(), auditAction, LogConst.CON_PRESCRIPTION, script_no, ip, "" + beanRX.getDemographicNo(), auditStr.toString());
 
         return "reprint";
+    }
+
+    /** A voided CARLOS Rx script can only be viewed. Its original print history must stay intact. */
+    private String recordPrintOrView(List<Prescription> lines, LoggedInInfo caller) {
+        if (CarlosRxFilter.isWorkspace(request) && lines.stream().anyMatch(Prescription::isVoidedOrSuperseded)) {
+            return LogConst.READ;
+        }
+        if (!lines.getLast().Print(caller)) {
+            throw new IllegalStateException("Could not record prescription reprint");
+        }
+        return LogConst.REPRINT;
     }
 
     /**
@@ -229,22 +237,17 @@ public final class RxRePrescribe2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
-        RxPrescriptionData.Prescription p = null;
         // The reprint is audited by the script and its medication row ids; the drug names and
         // instructions it prints are clinical text and are not copied into the audit log.
         StringBuilder auditStr = new StringBuilder("drugIds=");
         for (int idx = 0; idx < list.size(); ++idx) {
-            p = list.get(idx);
+            Prescription p = list.get(idx);
             // Preserve every persisted line, including the same drug with different instructions.
             beanRX.getStashList().add(p);
             beanRX.setStashIndex(beanRX.getStashSize() - 1);
             auditStr.append(idx == 0 ? "" : ",").append(p.getDrugId());
         }
-        // p("auditStr "+auditStr.toString());
-        // save print date/time
-        if (p != null) {
-            p.Print(loggedInInfo);
-        }
+        String auditAction = recordPrintOrView(list, loggedInInfo);
 
         String comment = rxData.getScriptComment(script_no);
         // The reprinted script, its comment and the "reprinting" state are kept per patient: the
@@ -253,7 +256,7 @@ public final class RxRePrescribe2Action extends ActionSupport {
         // database for the resolved patient only.
         RxReprintWorkspace.Entry stored = RxReprintWorkspace.store(request.getSession(), beanRX, comment);
         RxReprintWorkspace.pinForRequest(request, stored);
-        LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), LogConst.REPRINT, LogConst.CON_PRESCRIPTION, script_no, ip, "" + beanRX.getDemographicNo(), auditStr.toString());
+        LogAction.addLog(loggedInInfo.getLoggedInProviderNo(), auditAction, LogConst.CON_PRESCRIPTION, script_no, ip, "" + beanRX.getDemographicNo(), auditStr.toString());
 
         return null;
     }

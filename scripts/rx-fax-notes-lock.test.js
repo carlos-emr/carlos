@@ -329,6 +329,7 @@ function faxResultFixture({ submitThrows = false, notesReject = false, notesGate
     if (result === 'inaccessible') throw new Error('response inaccessible');
     if (id === 'preview2Form') return result === 'preview' ? form : null;
     if (id === 'fax-success') return result === 'success' ? {} : null;
+    if (id === 'fax-failure' && result === 'voided') return {dataset: {stalePreview: 'true'}};
     if (id === 'fax-failure') return result === 'failure' ? {} : null;
     return null;
   };
@@ -722,4 +723,14 @@ test('a note conflict blocks Print until an acknowledged retry and never resends
   };
   context.addNotes(); await context.pendingNotesSave;
   assert.equal(context.notesConflict, false);
+});
+
+test('a stale preview keeps the refusal visible and disables fax retries', async () => {
+  const fixture = faxResultFixture();
+  await new Promise((resolve) => setImmediate(resolve));
+  fixture.load('voided');
+  assert.equal(fixture.context.faxPreviewReloading, false);
+  assert.equal(fixture.context.faxSubmissionPending, false);
+  assert.equal(fixture.elements.faxButton.disabled, true);
+  assert.equal(fixture.elements.faxPreviewChanged.hidden, false);
 });

@@ -996,3 +996,23 @@ test('failed QR loading preserves the encounter choice and retries before printi
     assert.equal(controls.qrUnavailable.hidden, true);
     assert.deepEqual(calls, [['note', true, false, true]]);
 });
+
+test('a voided order in a refreshed preview stops both print paths and fax', () => {
+    for (const signed of [true, false]) {
+        const {controls, state, preview, calls} = workspace();
+        preview.halfLetterPrint = {style: {}};
+        state.hasStoredSignature = signed;
+        if (!signed) delete preview.signature;
+        state.refreshImage();
+        assert.equal(controls.printButton.disabled, false);
+        delete preview.signature;
+        preview.voidedOrder = {};
+        state.refreshImage();
+        assert.equal(controls.printButton.disabled, true);
+        assert.equal(controls.faxButton.disabled, true);
+        assert.equal(preview.halfLetterPrint.disabled, true);
+        assert.equal(controls.rxPreviewLoading.hidden, true);
+        state.printHalfLetter('rePrint', '24');
+        assert.equal(calls.length, 0);
+    }
+});

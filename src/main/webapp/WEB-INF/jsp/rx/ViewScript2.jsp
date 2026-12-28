@@ -567,6 +567,14 @@
                                         setTimeout(function () { window.top.close(); }, 3000);
                                     }
                                 } else {
+                                    // Keep a permanent refusal (for example a voided order) visible.
+                                    // Rebuilding this preview would offer a retry that cannot succeed.
+                                    if (faxFailed.dataset?.stalePreview === 'true') {
+                                        hasPreview = false;
+                                        resetFailedFaxSubmission(previousUnloadHandler);
+                                        document.getElementById('faxPreviewChanged').hidden = false;
+                                        return;
+                                    }
                                     resetFailedFaxSubmission(previousUnloadHandler);
                                     restoreFaxPreviewAfterFailure();
                                 }
