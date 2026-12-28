@@ -262,6 +262,15 @@ final class FrenchWords {
         if (word.equals("non") && tokens.is(i + 1, "renouvelable", "renouvelables")) {
             return "no";                                                           // "no refills"
         }
+        // "7j" can make an English direction French. Keep the side in "L eye" and "L & R eyes".
+        if (word.equals("l")) {
+            int next = tokens.is(i + 1, ".") ? i + 2 : i + 1;
+            boolean paired = tokens.is(next, "and", "et", "&", "+", "/", "or", "ou")
+                    && tokens.is(next + 1, "r", "rt", "right");
+            if (paired || tokens.is(next, "eye", "eyes", "ear", "ears", "nostril", "nostrils")) {
+                return word;
+            }
+        }
         int organ = tokens.is(i + 1, "deux", "2") ? i + 2 : i + 1;
         if (word.equals("aux") && tokens.is(organ, "yeux", "oreilles", "narines")) {
             return "in";                                                           // "aux deux yeux"

@@ -277,6 +277,48 @@ class SigParserUnitTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
+        "1 drop BID x 7 days in the left eye and the right",
+        "1 drop in the right eye and left BID x 7 days",
+        "Instiller une goutte 2 fois par jour pendant 7 jours dans l’œil gauche et le droit",
+        "1 goutte dans l'oeil droit et le gauche matin et soir pendant 7 jours",
+        "1 gtt L & R eyes BID x 7j",
+        "1 gtt R & L eyes BID x 7j"
+    })
+    void shouldCountBothEyes_whenSidesShareAnOrgan(String directions) {
+        ParsedSig answer = SigParser.parse(directions, ProductContext.ofForm(EYE_DROPS));
+        assertThat(answer.suggestedQuantity()).isEqualTo(28);
+        assertThat(answer.route()).isEqualTo("OU");
+        assertThat(answer.suggestionSites()).isEqualTo(2);
+        assertThat(answer.saveBlocker()).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "1 drop BID x 7 days in the left eye or the right",
+        "1 goutte BID x 7 jours dans l'œil droit ou le gauche"
+    })
+    void shouldWithholdQuantity_whenTheOtherEyeIsAnAlternative(String directions) {
+        ParsedSig answer = SigParser.parse(directions, ProductContext.ofForm(EYE_DROPS));
+        assertThat(answer.noQuantityReason()).isEqualTo(NoQuantityReason.SITES_UNCLEAR);
+        assertThat(answer.suggestedQuantity()).isZero();
+        assertThat(answer.route()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "1 gtt in L eye BID x 7j                                      | OS | 14",
+        "1 goutte dans l oeil droit BID pendant 7 jours                | OD | 14",
+        "1 drop BID x 7 days in the right eye then left eye for 3 days | OD | 20",
+        "1 drop BID x 7 days in the left eye and right away            | OS | 14"
+    })
+    void shouldKeepTheOpeningEye_whenThereIsNoSharedDose(String directions, String route, int quantity) {
+        ParsedSig answer = SigParser.parse(directions, ProductContext.ofForm(EYE_DROPS));
+        assertThat(answer.suggestedQuantity()).isEqualTo(quantity);
+        assertThat(answer.route()).isEqualTo(route);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
         "Tobramycin in each eye 1 drop BID x 7 days",
         "Tobramycin in each eye - instill 1 drop BID x 7 days",
         "Tobramycin in each eye. 1 drop BID x 7 days",
@@ -604,6 +646,31 @@ class SigParserUnitTest {
         assertThat(answer.suggestedQuantityText()).isEqualTo(quantity);
         assertThat(answer.quantityUnit()).isEqualTo(unit);
         assertThat(answer.atMost()).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "then repeat in left eye", "then repeat in the other eye", "then repeat for left eye",
+        "then repeat on the other side", "then repeat OS", "then repeat in both eyes"
+    })
+    void shouldWithholdWhenARepeatNamesAnotherSite(String second) {
+        ParsedSig answer = SigParser.parse("1 drop into right eye BID x 7 days " + second,
+                ProductContext.ofForm("OPHTHALMIC SOLUTION"));
+
+        assertThat(answer.suggestedQuantityText()).isEmpty();
+        assertThat(answer.route()).isEmpty();
+        assertThat(answer.suggestionSites()).isZero();
+        assertThat(answer.noQuantityReason()).isEqualTo(NoQuantityReason.SITES_UNCLEAR);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"repeat x 3", "do not repeat in left eye", "then repeat BW"})
+    void shouldKeepTheSingleSiteForRefillsNegationsAndMonitoring(String note) {
+        ParsedSig answer = SigParser.parse("1 drop into right eye BID x 7 days " + note,
+                ProductContext.ofForm("OPHTHALMIC SOLUTION"));
+
+        assertThat(answer.suggestedQuantity()).isEqualTo(14);
+        assertThat(answer.route()).isEqualTo("OD");
     }
 
     @Test

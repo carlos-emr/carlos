@@ -387,6 +387,20 @@ final class RepeatRules {
         return i + 1;
     }
 
+    /** An instruction to repeat at a site is a further administration, even after a course length. */
+    static boolean repeatsAtSite(SigPhraseScan scan, int i) {
+        SigTokens tokens = scan.tokens;
+        if (!tokens.is(i, "repeat", "repeated") || scan.conditions.isDenied(i)) {
+            return false;
+        }
+        int next = tokens.skip(i + 1, "the", "this", "same", "dose", "doses", "once");
+        if (scan.sites.site(next) != null) {
+            return true;
+        }
+        int side = tokens.skip(next, "on", "in", "into", "to", "for", "the", "your");
+        return tokens.is(side, "other", "opposite") && tokens.is(side + 1, "side", "eye", "ear");
+    }
+
     /**
      * {@code may repeat in 2 hours}, {@code repeat if needed}: another dose may be taken. {@code repeat x 3} is about
      * refills, and so is {@code may repeat x 3} after a length or a count for the pharmacy; {@code repeat BW} is a

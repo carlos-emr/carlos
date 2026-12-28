@@ -292,16 +292,14 @@ class BundledDatabaseApSqlUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldCoalesceNullFreqcodeAndOmitZeroDose_inDruglistTags() throws Exception {
+    void shouldQualifyPartialDosesAndCoalesceNullFrequency_inDruglistTags() throws Exception {
         for (String name : List.of("druglist_generic", "druglist_line")) {
             String sql = definition(name).getApSQL();
             assertThat(sql)
                     .as(name)
-                    .contains("COALESCE(CONCAT(' ', NULLIF(TRIM(d.freqcode), '')), '')")
-                    .contains("CASE WHEN d.takemin > 0 AND d.takemax > d.takemin THEN CONCAT(' ', d.takemin, '-', d.takemax) "
-                            + "WHEN d.takemin > 0 THEN CONCAT(' ', d.takemin) "
-                            + "WHEN d.takemax > 0 THEN CONCAT(' ', d.takemax) ELSE '' END");
+                    .contains("COALESCE(CONCAT(' ', NULLIF(TRIM(d.freqcode), '')), '')");
 
+            // Execute the shipped dose expression. DISTINCT must keep a bound separate from a fixed dose.
             int caseStart = sql.indexOf("CASE WHEN d.takemin > 0");
             int caseEnd = sql.indexOf("ELSE '' END", caseStart) + "ELSE '' END".length();
             String caseExpr = sql.substring(caseStart, caseEnd);
@@ -310,15 +308,20 @@ class BundledDatabaseApSqlUnitTest extends CarlosUnitTestBase {
                          "SELECT " + caseExpr + " FROM (SELECT CAST(? AS DOUBLE) AS takemin, CAST(? AS DOUBLE) AS takemax) d")) {
                 Object[][] cases = new Object[][] {
                         {1.0, 2.0, " 1-2"},
-                        {1.0, 1.0, " 1"},
-                        {2.0, 0.0, " 2"},
-                        {0.0, 2.0, " 2"},
-                        {-1.0, 2.0, " 2"},
+                        {0.5, 1.0, " 0.5-1"},
+                        {2.0, 2.0, " 2"},
+                        {2.0, 0.0, " min 2"},
+                        {2.0, -1.0, " min 2"},
+                        {2.0, null, " min 2"},
+                        {0.0, 2.0, " max 2"},
+                        {-1.0, 2.0, " max 2"},
+                        {null, 2.0, " max 2"},
+                        {2.0, 1.0, ""},
+                        {-2.0, 2.0, ""},
+                        {2.0, -2.0, ""},
                         {0.0, 0.0, ""},
                         {-1.0, -1.0, ""},
-                        {null, null, ""},
-                        {null, 2.0, " 2"},
-                        {2.0, null, " 2"}
+                        {null, null, ""}
                 };
                 for (Object[] row : cases) {
                     if (row[0] == null) statement.setNull(1, java.sql.Types.DOUBLE);

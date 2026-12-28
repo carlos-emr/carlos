@@ -144,6 +144,10 @@ public final class SigParser {
     // A conditional increase can leave just the opening dose. Days off can also be folded into
     // a single schedule, while historical rows still record only the opening frequency.
     private static boolean changesRegimen(SigPhrase phrase) {
+        if (phrase instanceof Schedule schedule) {
+            // Explicit times can share the same saved frequency, e.g. 08:00 and 20:00 both become OD.
+            return !schedule.moments().isEmpty();
+        }
         if (phrase instanceof SigPhrase.Doubtful doubt) {
             return doubt.why().reason() == NoQuantityReason.MAY_CHANGE
                     || doubt.why().reason() == NoQuantityReason.DAYS_OFF;
@@ -154,11 +158,13 @@ public final class SigParser {
     // A historical row may still have a frequency when a later instruction cannot be read.
     // The lexer normalizes "followed by" to "then" and "d/c" to "discontinue".
     private static boolean hasUnreadStep(SigReading reading, SigTokens tokens) {
-        if (reading.doubts().stream().noneMatch(doubt -> doubt.why().reason() == NoQuantityReason.UNREAD_TEXT)) {
-            return false;
-        }
+        boolean unread = reading.doubts().stream().anyMatch(doubt -> doubt.why().reason() == NoQuantityReason.UNREAD_TEXT);
         for (int i = 0; i < tokens.size(); i++) {
-            if (tokens.is(i, "then") && !tokens.is(i + 1, "stop", "discontinue", "dc")) {
+            if (!tokens.is(i, "then")) {
+                continue;
+            }
+            // An explicit pause carries information that a terminal "then stop" does not.
+            if (tokens.is(i + 1, "stop", "discontinue", "dc") ? tokens.is(i + 2, "for", "until", "x") : unread) {
                 return true;
             }
         }

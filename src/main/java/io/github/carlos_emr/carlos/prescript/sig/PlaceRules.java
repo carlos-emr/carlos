@@ -73,7 +73,7 @@ final class PlaceRules {
             PlaceRules::placeOfComplaint);
     static final Spec SITE_SPEC = PhraseRuleTable.specAny("PlaceRules.site", PlaceRules::site);
     static final Spec OTHER_SIDE_SPEC = PhraseRuleTable.specWords("PlaceRules.otherSide",
-            PlaceRules::otherSide, "left", "right");
+            PlaceRules::otherSide, "left", "right", "l", "r", "lt", "rt");
     static final Spec BODY_PART_SPEC = PhraseRuleTable.specWords("PlaceRules.bodyPart",
             PlaceRules::bodyPart, BODY_PART_PREPOSITIONS);
     static final Spec ROUTE_SPEC = PhraseRuleTable.specAny("PlaceRules.route", PlaceRules::route);
@@ -432,10 +432,19 @@ final class PlaceRules {
         };
     }
 
-    /** {@code one drop left eye and one drop right}: the other of the pair named before. */
+    /** {@code left eye and one drop right}, or the same dose in {@code the left eye and the right}. */
     static int otherSide(SigPhraseScan scan, int i) {
-        Site first = scan.last() instanceof Dose && scan.tokens.is(i, "left", "right") ? scan.last(Site.class) : null;
-        Site.Side side = scan.tokens.is(i, "left") ? Site.Side.LEFT : Site.Side.RIGHT;
+        SigTokens tokens = scan.tokens;
+        int link = tokens.is(i - 1, "the") ? i - 2 : i - 1;
+        Site first = null;
+        if (scan.last() instanceof Dose && tokens.is(i, "left", "right")) {
+            first = scan.last(Site.class);
+        } else if (tokens.is(link, "and", "&", "+", "or") && scan.isRightAfterDosing(link)
+                && scan.last() instanceof SigPhrase.Joint && scan.lastBeforeJoint() instanceof Site site
+                && (site.organ() == Site.Organ.EYE || site.organ() == Site.Organ.EAR)) {
+            first = site;
+        }
+        Site.Side side = tokens.is(i, "left", "l", "lt") ? Site.Side.LEFT : Site.Side.RIGHT;
         Site other = first == null ? null : new Site(first.organ(), 1, side);
         boolean ends = scan.tokens.isEnd(i + 1) || scan.tokens.endsSentence(i + 1) || scan.tokens.is(i + 1, ",", ")")
                 || scan.schedules.schedule(i + 1) != null || scan.courses.course(i + 1, false) != null;

@@ -1525,7 +1525,12 @@
 	</databaseap>
 	<databaseap>
 		<ap-name>druglist_generic</ap-name>
-		<ap-sql>SELECT GROUP_CONCAT(DISTINCT if(LENGTH(d.GN) &gt; 4, GN, d.customName) , CASE WHEN d.takemin &gt; 0 AND d.takemax &gt; d.takemin THEN CONCAT(' ', d.takemin, '-', d.takemax) WHEN d.takemin &gt; 0 THEN CONCAT(' ', d.takemin) WHEN d.takemax &gt; 0 THEN CONCAT(' ', d.takemax) ELSE '' END ,
+		<ap-sql>SELECT GROUP_CONCAT(DISTINCT if(LENGTH(d.GN) &gt; 4, GN, d.customName),
+			CASE WHEN d.takemin &gt; 0 AND d.takemax &gt; d.takemin THEN CONCAT(' ', d.takemin, '-', d.takemax)
+				WHEN d.takemin &gt; 0 AND d.takemax = d.takemin THEN CONCAT(' ', d.takemin)
+				WHEN d.takemin &gt; 0 AND COALESCE(d.takemax, 0) IN (0, -1) THEN CONCAT(' min ', d.takemin)
+				WHEN d.takemax &gt; 0 AND COALESCE(d.takemin, 0) IN (0, -1) THEN CONCAT(' max ', d.takemax)
+				ELSE '' END,
 			COALESCE(CONCAT(' ', NULLIF(TRIM(d.freqcode), '')), '') , if(d.prn=1,' prn','')
 			ORDER BY d.rx_date DESC SEPARATOR ' &#10;' ) AS rxgen
 			FROM drugs d WHERE d.demographic_no=${demographic} AND d.end_date &gt; DATE_ADD(CURDATE(), INTERVAL -1
@@ -1536,7 +1541,12 @@
 	<databaseap>
 		<ap-name>druglist_line</ap-name>
 		<ap-sql>SELECT GROUP_CONCAT(DISTINCT if(LENGTH(d.GN) &gt; 4, CONCAT(UCASE(SUBSTRING(d.BN, 1,
-			1)),LOWER(SUBSTRING(d.BN, 2))), d.customName) , CASE WHEN d.takemin &gt; 0 AND d.takemax &gt; d.takemin THEN CONCAT(' ', d.takemin, '-', d.takemax) WHEN d.takemin &gt; 0 THEN CONCAT(' ', d.takemin) WHEN d.takemax &gt; 0 THEN CONCAT(' ', d.takemax) ELSE '' END ,
+			1)),LOWER(SUBSTRING(d.BN, 2))), d.customName),
+			CASE WHEN d.takemin &gt; 0 AND d.takemax &gt; d.takemin THEN CONCAT(' ', d.takemin, '-', d.takemax)
+				WHEN d.takemin &gt; 0 AND d.takemax = d.takemin THEN CONCAT(' ', d.takemin)
+				WHEN d.takemin &gt; 0 AND COALESCE(d.takemax, 0) IN (0, -1) THEN CONCAT(' min ', d.takemin)
+				WHEN d.takemax &gt; 0 AND COALESCE(d.takemin, 0) IN (0, -1) THEN CONCAT(' max ', d.takemax)
+				ELSE '' END,
 			COALESCE(CONCAT(' ', NULLIF(TRIM(d.freqcode), '')), '') , IF(d.prn=1,' prn','') ORDER BY
 			d.rx_date DESC SEPARATOR ', ' ) AS rxlist
 			FROM drugs d WHERE d.demographic_no=${demographic} AND d.end_date &gt; DATE_ADD(CURDATE(), INTERVAL -1

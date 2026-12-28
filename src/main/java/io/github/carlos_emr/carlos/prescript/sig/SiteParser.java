@@ -302,7 +302,8 @@ final class SiteParser {
                     ? new PhraseMatch<>(new Site(Organ.ELSEWHERE, limbs(side, token.word()), side), at + 1) : null;
         }
         Side behind = side == null ? SIDES.get(tokens.at(at + 1).word()) : null;
-        if ((behind == Side.LEFT || behind == Side.RIGHT) && isEndOfPlace(at + 2)) {
+        if ((behind == Side.LEFT || behind == Side.RIGHT)
+                && (isEndOfPlace(at + 2) || tokens.is(at + 2, "or"))) {
             return new PhraseMatch<>(new Site(organ, 1, behind), at + 2);          // "l'oeil gauche"
         }
         boolean plural = token.word().endsWith("s");

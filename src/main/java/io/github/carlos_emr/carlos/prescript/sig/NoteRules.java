@@ -688,7 +688,10 @@ final class NoteRules {
                 && tokens.isNumber(cycleRepeat) && tokens.is(cycleRepeat + 1, "times", "time");
         boolean repeatsOpenCycle = tokens.is(again, "repeat") && scan.has(SigPhrase.DaysOff.class)
                 && cycleRepeat > again + 1 && tokens.is(cycleRepeat - 1, "cycle", "course");
-        if (scan.hasStarted() && (repeatsTimes || repeatsOpenCycle
+        // The site of a second course cannot be folded into the first course's route.
+        if (scan.hasStarted() && RepeatRules.repeatsAtSite(scan, again)) {
+            scan.doubt(SigDoubt.SITES_UNKNOWN, again);
+        } else if (scan.hasStarted() && (repeatsTimes || repeatsOpenCycle
                 || RepeatRules.isRepeatOfDose(scan, may ? i + 1 : i, may)
                 || may && tokens.is(i + 1, "take") && !hasRegularSchedule(scan))) {
             scan.doubt(SigDoubt.MAY_REPEAT, i);

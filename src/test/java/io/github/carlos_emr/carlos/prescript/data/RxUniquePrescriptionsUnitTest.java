@@ -530,6 +530,7 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
             "then reduce to 1/2 tablets if tolerated | then reduce to 1/4 tablets if tolerated",
             "then 2 if tolerated | then 3 if tolerated",
             "then repeat in 7 days | then repeat in 14 days",
+            "then stop for 7 days | then stop for 14 days",
             "then stop for 7 days, repeat cycle 4 times | then stop for 14 days, repeat cycle 4 times",
             "then 7 days off x 3 cycles | then 14 days off x 3 cycles"
     })
@@ -545,6 +546,22 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
 
         assertThat(UniqueMedicationList.currentForDisplay(List.of(first, other, renewal)))
                 .containsExactly(renewal, other);
+    }
+
+    @Test
+    void shouldDistinguishClockTimes_whenBothSchedulesAreSavedAsDaily() {
+        Drug morning = drug(1, "Synthetic X");
+        Drug evening = drug(2, "Synthetic X");
+        Drug renewal = drug(3, "Synthetic X");
+        for (Drug drug : List.of(morning, evening, renewal)) {
+            drug.setFreqCode("OD");
+        }
+        morning.setSpecial("Synthetic X\n1 tab at 8 am x 30 days");
+        evening.setSpecial("Synthetic X\n1 tab at 8 pm x 30 days");
+        renewal.setSpecial("Synthetic X\n1 tab at 8 am x 30 days\nQty:30 Repeats:2");
+
+        assertThat(UniqueMedicationList.currentForDisplay(List.of(morning, evening, renewal)))
+                .containsExactly(renewal, evening);
     }
 
     @ParameterizedTest

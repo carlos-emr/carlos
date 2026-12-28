@@ -3560,6 +3560,55 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             assertThat(saved.getEndDate()).isEqualTo(java.sql.Date.valueOf("2027-01-30"));
         }
 
+        @ParameterizedTest
+        @ValueSource(strings = {"echo", "directions", "package", "quantity", "repeats", "pharmacy"})
+        void shouldExemptOnlyUnchangedRenewal_whenSavingAgainAfterSaveAndPrint(String edit) throws Exception {
+            String directions = "1 drop OD x 7 days";
+            card.markIssuedRenewal();
+            card.setSpecial(directions);
+            card.setSpecialInstruction("Deliver on Monday");
+            card.setQuantity("1");
+            card.setUnitName("bottle");
+            card.setRepeat(0);
+            request.setParameter("drugName_1", card.getPrescribingName());
+            request.setParameter("instructions_1", directions);
+            request.setParameter("quantity_1", "1 bottle");
+            request.setParameter("repeats_1", "0");
+            request.setParameter("draftRevision_1", card.getDraftRevision());
+            request.setParameter("calculationAck_1", "0");
+
+            try (var _ = mockConstruction(RxPrescriptionData.class,
+                    (mock, context) -> when(mock.saveScript(any(), any())).thenReturn("77"))) {
+                assertThat(action.updateSaveAllDrugs()).isEqualTo("refresh");
+                String issued = card.getSpecial();
+                assertThat(issued).isEqualTo("SYNTHETIC DRUG\n" + directions + "\nDeliver on Monday\nQty:1 bottle Repeats:0");
+
+                // Edit Rx updates the revision and acknowledgement, leaving the raw directions in the textarea.
+                request.setParameter("draftRevision_1", card.getDraftRevision());
+                when(mockDrugDao.find(501)).thenReturn(row(501, false));
+                when(mockRxManager.archiveDrug(eq(mockLoggedInInfo), eq(501), eq(DEMOGRAPHIC_NO),
+                        eq(Drug.REPRESCRIBED), any())).thenReturn(true);
+                switch (edit) {
+                    case "directions" -> request.setParameter("instructions_1", "1 drop OD x 14 days");
+                    case "package" -> request.setParameter("instructions_1", directions + "\nQty:1 bottle (30 mL) Repeats:0");
+                    case "quantity" -> request.setParameter("quantity_1", "2 bottles");
+                    case "repeats" -> request.setParameter("repeats_1", "1");
+                    case "pharmacy" -> request.setParameter("specialInstruction_1", "Deliver on Tuesday");
+                }
+
+                if ("echo".equals(edit)) {
+                    assertThat(action.updateSaveAllDrugs()).isEqualTo("refresh");
+                    assertThat(card.getDrugId()).isEqualTo(502);
+                } else {
+                    assertThat(action.updateSaveAllDrugs()).isEqualTo(RxWriteScript2Action.NONE);
+                    assertThat(response.getStatus()).isEqualTo(400);
+                    assertThat(response.getContentAsString()).contains("AMBIGUOUS_RX_DIRECTIONS");
+                    assertThat(card.getDrugId()).isEqualTo(501);
+                }
+                assertThat(card.getSpecial()).isEqualTo(issued);
+            }
+        }
+
         @Test
         void shouldAllowUnchangedCarriedEyeRenewal_whileEnforcingInstitutionPolicyOnEditedCards() throws Exception {
             // S19: an unchanged renewal carrying historical "OD" eye wording must still save without 400.
