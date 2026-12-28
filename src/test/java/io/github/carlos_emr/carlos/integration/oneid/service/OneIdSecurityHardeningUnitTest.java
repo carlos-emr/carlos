@@ -444,7 +444,7 @@ class OneIdSecurityHardeningUnitTest {
         assertThat(svc.handleBackchannelLogout("bad", "198.51.100.20").httpStatus()).isEqualTo(400);
         verify(auditSvc, times(1)).record(eq(DEPLOY), eq("ONEID_BACKCHANNEL_LOGOUT_REJECTED"), eq("DENIED"),
                 anyString(), any(), any(), any(), eq("198.51.100.20"), any(), anyString());
-        verify(txManager, times(1)).commit(any(TransactionStatus.class));
+        verifyNoInteractions(txManager); // Only the audit service needs a transaction for a rejection.
 
         // Valid token runs revocation inside short TransactionTemplate
         String validJws = b64Url("{\"alg\":\"RS256\",\"kid\":\"k1\",\"typ\":\"logout+jwt\"}") + ".e30.c2ln";
@@ -454,11 +454,11 @@ class OneIdSecurityHardeningUnitTest {
                         OneIdExactBytes.toUtf8Bytes(profile.getIssuer()), null, sid, "jti-1", NOW, NOW.plusSeconds(300)));
         when(grantDao.findActiveByBrokerSid(cfg.getDeploymentId(), sid)).thenReturn(List.of());
         assertThat(svc.handleBackchannelLogout(validJws, "198.51.100.21").httpStatus()).isEqualTo(200);
-        verify(txManager, times(2)).commit(any(TransactionStatus.class));
+        verify(txManager).commit(any(TransactionStatus.class));
 
         // Exhaust per-IP backchannel logout quota (60/min) -> 429 before calling loadActiveProfile
         OneIdRateLimiter tightLimiter = mock(OneIdRateLimiter.class);
-        when(tightLimiter.tryAcquirePerMinute(eq("backchannel_logout"), anyString(),
+        when(tightLimiter.tryAcquirePerMinute(eq("bcl"), anyString(),
                 eq(OneIdRateLimiter.BACKCHANNEL_LOGOUT_PER_IP_PER_MINUTE))).thenReturn(false);
         OneIdProfileRuntimeLoader freshLoader = mock(OneIdProfileRuntimeLoader.class);
         OneIdLogoutService throttledSvc = new OneIdLogoutService(

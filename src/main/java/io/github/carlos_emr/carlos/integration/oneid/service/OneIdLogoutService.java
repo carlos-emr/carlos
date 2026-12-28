@@ -872,7 +872,9 @@ public class OneIdLogoutService {
             return new BackchannelLogoutOutcome(HttpServletResponse.SC_OK, null);
         } catch (OneIdTokenValidationException invalid) {
             if (rateLimiter.tryAcquireAuditLogSlot("bcl_rejected", ipRateKey + ":" + invalid.getReason().name())) {
-                runInTransaction(() -> auditService.record(
+                // The audit service opens its own transaction. Holding a second connection here
+                // can block the rejection response when the pool has only one connection left.
+                auditService.record(
                         deploymentId,
                         "ONEID_BACKCHANNEL_LOGOUT_REJECTED",
                         "DENIED",
@@ -882,19 +884,10 @@ public class OneIdLogoutService {
                         null,
                         remoteIp,
                         null,
-                        "rejected invalid logout_token"));
+                        "rejected invalid logout_token");
             }
             return new BackchannelLogoutOutcome(HttpServletResponse.SC_BAD_REQUEST, "invalid_logout_token");
         }
-    }
-
-    private void runInTransaction(Runnable work) {
-        if (transactionManager == null) {
-            work.run();
-            return;
-        }
-        new org.springframework.transaction.support.TransactionTemplate(transactionManager)
-                .executeWithoutResult(status -> work.run());
     }
 
     /**
