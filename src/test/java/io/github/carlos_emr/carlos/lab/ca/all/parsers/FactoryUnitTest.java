@@ -312,16 +312,51 @@ class FactoryUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldUseOneMappingPerPageAndBypassUnavailableOrLiveConfiguration(@TempDir Path directory) throws Exception {
+        var message = new Hl7TextMessage();
+        message.setType("CUSTOM");
+        message.setBase64EncodedeMessage(Base64.getEncoder().encodeToString(
+                PathL7EmbeddedDocumentMessage.message().getBytes(StandardCharsets.UTF_8)));
+        when(dao.find(42)).thenReturn(message);
+        Path file = directory.resolve("handlers.xml");
+        var properties = mock(CarlosProperties.class);
+        try (var settings = mockStatic(CarlosProperties.class, CALLS_REAL_METHODS);
+             var factory = mockStatic(Factory.class, CALLS_REAL_METHODS)) {
+            settings.when(CarlosProperties::getInstance).thenReturn(properties);
+            factory.when(() -> Factory.bundledPath(Factory.class.getClassLoader())).thenReturn(file);
+            assertThat(Factory.bundledSnapshot()).isNull();
+            String xml = "<handlers><handler name='CUSTOM' className='PATHL7Handler'/></handlers>";
+            Files.writeString(file, xml);
+            var first = Factory.bundledSnapshot();
+            assertThat(first).isNotNull().isSameAs(Factory.bundledSnapshot());
+            Files.writeString(file, xml.replace("PATHL7Handler", "DefaultGenericHandler"));
+            var next = Factory.bundledSnapshot();
+            assertThat(next).isNotNull().isNotSameAs(first);
+            assertThat(first.getHandler("42")).isInstanceOf(PATHL7Handler.class);
+            assertThat(next.getHandler("42")).isInstanceOf(DefaultGenericHandler.class);
+            Files.writeString(file, "<broken>");
+            assertThat(Factory.bundledSnapshot()).isNull();
+            Files.writeString(file, xml);
+            when(properties.getProperty("LAB_TYPES")).thenReturn(file.toString());
+            assertThat(Factory.bundledSnapshot()).isNull();
+            assertThat(Factory.getHandler(message)).isInstanceOf(PATHL7Handler.class);
+            assertThat(first.getHandler(message)).isInstanceOf(PATHL7Handler.class);
+            assertThat(next.getHandler(message)).isExactlyInstanceOf(DefaultGenericHandler.class);
+            assertThat(next.getHandler("42")).isExactlyInstanceOf(DefaultGenericHandler.class);
+        }
+    }
+
+    @Test
     void shouldUseTheCurrentOverride_whenItIsAddedEditedBrokenAndRemoved(@TempDir Path directory) throws Exception {
         String body = PathL7EmbeddedDocumentMessage.message();
         Path override = directory.resolve("handlers.xml");
         CarlosProperties properties = mock(CarlosProperties.class);
         try (var settings = mockStatic(CarlosProperties.class, CALLS_REAL_METHODS)) {
             settings.when(CarlosProperties::getInstance).thenReturn(properties);
-            assertThat(Factory.readCacheableMapping()).isNotEmpty();
+            assertThat(Factory.bundledSnapshot()).isNotNull();
             assertThat(Factory.getHandler("PATHL7", body)).isInstanceOf(PATHL7Handler.class);
             when(properties.getProperty("LAB_TYPES")).thenReturn(override.toString());
-            assertThat(Factory.readCacheableMapping()).isNull();
+            assertThat(Factory.bundledSnapshot()).isNull();
             String xml = "<handlers><handler name='CUSTOM' className='PATHL7Handler'/></handlers>";
             Files.writeString(override, xml);
             assertThat(Factory.getHandler(" custom ", body)).isInstanceOf(PATHL7Handler.class);

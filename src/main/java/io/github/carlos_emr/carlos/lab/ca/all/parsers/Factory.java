@@ -83,46 +83,82 @@ public final class Factory {
     static final class BundledMappings {
         // The shipped mapping is under 2 KiB. Parse larger local replacements live.
         private static final int MAX_CACHED_BYTES = 64 * 1024;
-        private static final class Snapshot {
-            private final byte[] xml;
-            private final Map<String, String> classes;
-
-            private Snapshot(byte[] xml, Map<String, String> classes) {
-                this.xml = xml;
-                this.classes = Collections.unmodifiableMap(classes);
-            }
-        }
-
-        private final AtomicReference<Snapshot> current = new AtomicReference<>();
+        private final AtomicReference<MappingSnapshot> current = new AtomicReference<>();
 
         String resolve(InputStream input, String type) throws IOException, SAXException {
             byte[] xml = input.readNBytes(MAX_CACHED_BYTES + 1);
             if (xml.length > MAX_CACHED_BYTES) {
                 return liveMapping(elements(new SequenceInputStream(new ByteArrayInputStream(xml), input)), type);
             }
-            Snapshot snapshot = current.get();
-            if (snapshot == null || !Arrays.equals(snapshot.xml, xml)) {
-                return load(xml, type);
-            }
-            return snapshot.classes.get(type);
+            MappingSnapshot snapshot = snapshot(xml);
+            // Keep the legacy per-type behavior of incomplete local edits. Retry on the next read.
+            return snapshot == null ? liveMapping(elements(new ByteArrayInputStream(xml)), type)
+                    : snapshot.classes.get(type);
         }
 
-        private synchronized String load(byte[] xml, String type) throws IOException, SAXException {
-            Snapshot snapshot = current.get();
+        private MappingSnapshot snapshot(byte[] xml) throws IOException, SAXException {
+            MappingSnapshot snapshot = current.get();
+            if (snapshot != null && Arrays.equals(snapshot.xml, xml)) return snapshot;
+            return load(xml);
+        }
+
+        private synchronized MappingSnapshot load(byte[] xml) throws IOException, SAXException {
+            MappingSnapshot snapshot = current.get();
             if (snapshot == null || !Arrays.equals(snapshot.xml, xml)) {
                 Map<String, String> classes = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
-                List<XmlElement> entries = elements(new ByteArrayInputStream(xml));
-                for (XmlElement entry : entries) {
+                for (XmlElement entry : elements(new ByteArrayInputStream(xml))) {
                     if (entry.getAttributeValue("name") == null || entry.getAttributeValue("className") == null) {
-                        // Keep the legacy per-type behavior of incomplete local edits. Retry on the next read.
-                        return liveMapping(entries, type);
+                        return null;
                     }
                     classes.put(entry.getAttributeValue("name"), qualifiedClass(entry));
                 }
-                snapshot = new Snapshot(xml, classes);
+                snapshot = new MappingSnapshot(xml, classes);
                 current.set(snapshot);
             }
-            return snapshot.classes.get(type);
+            return snapshot;
+        }
+    }
+
+    /** One immutable mapping per version of the bundled XML. A page can use it for both cache keys and parsing. */
+    public static final class MappingSnapshot {
+        private final byte[] xml;
+        private final Map<String, String> classes;
+
+        private MappingSnapshot(byte[] xml, Map<String, String> classes) {
+            this.xml = xml;
+            this.classes = Collections.unmodifiableMap(classes);
+        }
+
+        private String handlerClass(String type) {
+            return type == null ? null : classes.get(type.trim());
+        }
+
+        public MessageHandler getHandler(String segmentId) {
+            return Factory.storedHandler(segmentId, this);
+        }
+
+        public MessageHandler getHandler(Hl7TextMessage message) {
+            return Factory.storedHandler(message, this);
+        }
+    }
+
+    /** Read once per page. A live override or unavailable mapping requires ordinary uncached handler lookup. */
+    public static MappingSnapshot bundledSnapshot() {
+        try {
+            String setting = CarlosProperties.getInstance().getProperty("LAB_TYPES");
+            if (setting != null && !setting.isEmpty()) return null;
+            Path path = bundledPath(Factory.class.getClassLoader());
+            if (path == null) return null;
+            try (InputStream input = openMapping(path)) {
+                byte[] xml = input.readNBytes(BundledMappings.MAX_CACHED_BYTES + 1);
+                if (xml.length > BundledMappings.MAX_CACHED_BYTES) return null;
+                MappingSnapshot snapshot = BUNDLED.snapshot(xml);
+                if (snapshot == null) logger.warn("Incomplete HL7 configuration, using live handler lookups");
+                return snapshot;
+            }
+        } catch (IOException | SAXException | RuntimeException failure) {
+            logger.warn("Cannot cache HL7 configuration, using live handler lookups ({})", failure.getClass().getSimpleName());
+            return null;
         }
     }
 
@@ -135,30 +171,6 @@ public final class Factory {
             return new ClassPathResource(MESSAGE_CONFIG, loader).getFile().toPath();
         } catch (IOException invalid) {
             logger.error("Could not resolve the bundled HL7 configuration path", invalid);
-            return null;
-        }
-    }
-
-    /**
-     * Read the current bundled mapping for caches of derived lab data. The caller owns the
-     * returned bytes. Overrides, unavailable files and oversized mappings require live parsing.
-     *
-     * @return the exact mapping bytes, or null to bypass caching
-     */
-    public static byte[] readCacheableMapping() {
-        String setting = CarlosProperties.getInstance().getProperty("LAB_TYPES");
-        if (setting != null && !setting.isEmpty()) {
-            return null;
-        }
-        Path configuration = bundledPath(Factory.class.getClassLoader());
-        if (configuration == null) {
-            return null;
-        }
-        try (InputStream input = openMapping(configuration)) {
-            byte[] xml = input.readNBytes(BundledMappings.MAX_CACHED_BYTES + 1);
-            return xml.length <= BundledMappings.MAX_CACHED_BYTES ? xml : null;
-        } catch (IOException | SecurityException unavailable) {
-            logger.warn("Cannot verify the HL7 mapping, bypassing derived data caches", unavailable);
             return null;
         }
     }
@@ -193,9 +205,13 @@ public final class Factory {
      * PathNet and other lab stores must not be passed to this factory.
      */
     public static MessageHandler getHandler(String segmentID) {
+        return storedHandler(segmentID, null);
+    }
+
+    private static MessageHandler storedHandler(String segmentID, MappingSnapshot snapshot) {
         try {
             Hl7TextMessageDao hl7TextMessageDao = (Hl7TextMessageDao) SpringUtils.getBean(Hl7TextMessageDao.class);
-            return getHandler(hl7TextMessageDao.find(Integer.parseInt(segmentID)));
+            return storedHandler(hl7TextMessageDao.find(Integer.parseInt(segmentID)), snapshot);
         } catch (Exception e) {
             logger.error("Could not retrieve lab for segmentID(" + segmentID + ")", e);
         }
@@ -205,9 +221,13 @@ public final class Factory {
 
 
     public static MessageHandler getHandler(Hl7TextMessage hl7TextMessage) {
+        return storedHandler(hl7TextMessage, null);
+    }
+
+    private static MessageHandler storedHandler(Hl7TextMessage hl7TextMessage, MappingSnapshot snapshot) {
         try {
             String hl7Body = decodeHL7Body(hl7TextMessage);
-            return hl7Body == null ? null : getHandler(hl7TextMessage.getType(), hl7Body, BUNDLED, hl7TextMessage.getId());
+            return hl7Body == null ? null : getHandler(hl7TextMessage.getType(), hl7Body, BUNDLED, hl7TextMessage.getId(), snapshot);
         } catch (Exception e) {
             logger.error("Could not create handler for stored HL7 message: {}", LogSafe.exceptionTrace(e));
         }
@@ -248,11 +268,11 @@ public final class Factory {
     }
 
     static MessageHandler getHandler(String type, String hl7Body, BundledMappings bundled) {
-        return getHandler(type, hl7Body, bundled, null);
+        return getHandler(type, hl7Body, bundled, null, null);
     }
 
-    // LAB_TYPES is administrator-supplied configuration and passes the configured-file validator.
-    private static MessageHandler getHandler(String type, String hl7Body, BundledMappings bundled, Integer selectedLab) {
+    private static MessageHandler getHandler(String type, String hl7Body, BundledMappings bundled, Integer selectedLab,
+                                             MappingSnapshot snapshot) {
         if (hl7Body == null || hl7Body.isBlank()) {
             logger.warn("HL7 message body is missing; cannot create a message handler");
             return null;
@@ -271,43 +291,9 @@ public final class Factory {
         }
         boolean ontario = type != null && "ExcellerisON".equals(type.trim());
         boolean olis = type != null && "OLIS_HL7".equals(type.trim().toUpperCase(Locale.ROOT));
-        Path override = null;
-        String setting = CarlosProperties.getInstance().getProperty("LAB_TYPES");
-        if (setting != null && !setting.isEmpty()) {
-            try {
-                override = PathValidationUtils.validateConfiguredFile(setting, "LAB_TYPES").toPath();
-            } catch (SecurityException invalid) {
-                logger.error("Configured LAB_TYPES override is invalid; using default message configuration instead", invalid);
-            }
-        }
-
         try {
-            Path configuration = override;
-            if (configuration == null) {
-                configuration = bundledPath(Factory.class.getClassLoader());
-                if (configuration == null) {
-                    if (ontario) return ontarioHandler(hl7Body);
-                    if (olis) return olisHandler(hl7Body);
-                    logger.error("Could not resolve Message configuration file. Using default message handler instead.");
-                    MessageHandler handler = new DefaultGenericHandler();
-                    handler.init(hl7Body);
-                    return handler;
-                }
-            }
-
-            String msgHandler;
-            try (InputStream input = openMapping(configuration)) {
-                if (type == null) {
-                    MessageHandler handler = new DefaultGenericHandler();
-                    handler.init(hl7Body);
-                    return handler;
-                }
-                type = type.trim();
-                // An exploded deployment can replace its bundled XML between requests. Compare its bytes
-                // before reusing a parse. Administrator overrides are always opened and parsed live.
-                msgHandler = override == null ? bundled.resolve(input, type) : liveMapping(elements(input), type);
-            }
-
+            String msgHandler = snapshot == null ? liveHandlerClass(type, bundled)
+                    : snapshot.handlerClass(type);
             if (msgHandler == null) {
                 if (ontario) return ontarioHandler(hl7Body);
                 if (olis) return olisHandler(hl7Body);
@@ -381,6 +367,36 @@ public final class Factory {
 
         return null;
     }
+
+    // LAB_TYPES is administrator-supplied configuration and passes the configured-file validator.
+    private static String liveHandlerClass(String type, BundledMappings bundled) throws IOException, SAXException {
+        Path override = null;
+        String setting = CarlosProperties.getInstance().getProperty("LAB_TYPES");
+        if (setting != null && !setting.isEmpty()) {
+            try {
+                override = PathValidationUtils.validateConfiguredFile(setting, "LAB_TYPES").toPath();
+            } catch (SecurityException invalid) {
+                logger.error("Configured LAB_TYPES override is invalid; using default message configuration instead", invalid);
+            }
+        }
+
+        Path configuration = override;
+        if (configuration == null) {
+            configuration = bundledPath(Factory.class.getClassLoader());
+            if (configuration == null) {
+                return null;
+            }
+        }
+
+        try (InputStream input = openMapping(configuration)) {
+            if (type == null) return null;
+            type = type.trim();
+            // An exploded deployment can replace its bundled XML between requests. Compare its bytes
+            // before reusing a parse. Administrator overrides are always opened and parsed live.
+            return override == null ? bundled.resolve(input, type) : liveMapping(elements(input), type);
+        }
+    }
+
     private static MessageHandler ontarioHandler(String body) throws ca.uhn.hl7v2.HL7Exception {
         MessageHandler handler = new ExcellerisOntarioHandler();
         handler.init(body);

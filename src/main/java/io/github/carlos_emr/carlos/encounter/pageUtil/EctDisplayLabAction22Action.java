@@ -212,12 +212,12 @@ public class EctDisplayLabAction22Action extends EctDisplayAction {
         if (!LabResultData.HL7TEXT.equals(labData.labType)) {
             return null;
         }
-        ServiceDateLoader loader = new ServiceDateLoader(labData);
         LabServiceDateCache serviceDateCache = LabServiceDateCache.resolve();
         if (serviceDateCache == null) {
-            return loader.determineResultDate(loggedInInfo);
+            return new ServiceDateLoader(labData).determineResultDate(loggedInInfo);
         }
-        return serviceDateCache.getOrLoad(labData.getSegmentID(), () -> loader.determineResultDate(loggedInInfo));
+        return serviceDateCache.getOrLoad(labData.getSegmentID(),
+                mapping -> new ServiceDateLoader(labData, mapping).determineResultDate(loggedInInfo));
     }
 
     public String getCmd() {
@@ -229,10 +229,16 @@ public class EctDisplayLabAction22Action extends EctDisplayAction {
      */
     public static class ServiceDateLoader {
 
-        private LabResultData labData;
+        private final LabResultData labData;
+        private final Factory.MappingSnapshot mapping;
 
         public ServiceDateLoader(LabResultData labData) {
+            this(labData, null);
+        }
+
+        private ServiceDateLoader(LabResultData labData, Factory.MappingSnapshot mapping) {
             this.labData = labData;
+            this.mapping = mapping;
         }
 
         /**
@@ -266,7 +272,8 @@ public class EctDisplayLabAction22Action extends EctDisplayAction {
 
         public MessageHandler getLocalHandler(String segmentId) {
             // Numeric report IDs overlap between source tables. Only HL7 IDs belong to this factory.
-            return LabResultData.HL7TEXT.equals(labData.labType) ? Factory.getHandler(segmentId) : null;
+            if (!LabResultData.HL7TEXT.equals(labData.labType)) return null;
+            return mapping == null ? Factory.getHandler(segmentId) : mapping.getHandler(segmentId);
         }
     }
 
