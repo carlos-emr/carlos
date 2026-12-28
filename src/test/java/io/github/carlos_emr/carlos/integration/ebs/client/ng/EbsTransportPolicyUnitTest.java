@@ -6,18 +6,11 @@ package io.github.carlos_emr.carlos.integration.ebs.client.ng;
 
 import ca.ontario.health.edt.EDTDelegate;
 import ca.ontario.health.hcv.HCValidation;
-import com.sun.xml.ws.api.message.Packet;
-import com.sun.xml.ws.client.ClientTransportException;
-import io.github.carlos_emr.carlos.integration.MetroHttpsTransport;
-import io.github.carlos_emr.carlos.integration.MetroHttpsTransport.ResponseCache;
+import io.github.carlos_emr.carlos.integration.SoapHttpsTransport;
+import io.github.carlos_emr.carlos.integration.SoapHttpsTransport.ResponseCache;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
-import jakarta.xml.soap.MessageFactory;
-import jakarta.xml.soap.SOAPMessage;
-import jakarta.xml.ws.Dispatch;
-import jakarta.xml.ws.Service;
 import jakarta.xml.ws.WebServiceException;
 import jakarta.xml.ws.handler.MessageContext;
-import jakarta.xml.ws.soap.SOAPBinding;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -33,7 +26,6 @@ import java.util.List;
 import java.util.Map;
 import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLContext;
-import javax.xml.namespace.QName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -98,8 +90,8 @@ class EbsTransportPolicyUnitTest {
         config.setServiceUrl("https://localhost/ebs");
         var port = new EdtClientBuilder(config).build(HCValidation.class);
         try (var client = (java.io.Closeable) port) {
-            var settings = ((jakarta.xml.ws.BindingProvider) port).getRequestContext();
-            var factory = (javax.net.ssl.SSLSocketFactory) settings.get(com.sun.xml.ws.developer.JAXWSProperties.SSL_SOCKET_FACTORY);
+            var settings = ((EbsSoapClient<?>) port).getRequestContext();
+            var factory = (javax.net.ssl.SSLSocketFactory) settings.get(EbsSoapClient.SSL_SOCKET_FACTORY);
             try (var socket = (javax.net.ssl.SSLSocket) factory.createSocket()) {
                 assertThat(socket.getEnabledProtocols()).containsExactlyInAnyOrder("TLSv1.2", "TLSv1.3");
             }
@@ -144,20 +136,15 @@ class EbsTransportPolicyUnitTest {
 
     @Test
     void shouldKeepVerifiedContentBinary_untilTheGeneratedPortReadsIt() throws Exception {
-        var doc = javax.xml.parsers.DocumentBuilderFactory.newDefaultNSInstance().newDocumentBuilder().newDocument();
-        var payload = doc.createElementNS(null, "content");
-        var include = doc.createElementNS("http://www.w3.org/2004/08/xop/include", "xop:Include");
-        payload.appendChild(include);
         byte[] bytes = new byte[1024 * 1024];
-        var data = new org.jvnet.staxex.Base64Data();
-        data.set(bytes, bytes.length, "application/octet-stream", true);
-        var buffer = MetroEbsClientBuilder.binaryPayload(payload, Map.of(include, data));
-        var reader = buffer.readAsXMLStreamReader();
-        reader.nextTag();
-        reader.next();
-        assertThat(reader.getPCDATA()).isInstanceOf(org.jvnet.staxex.Base64Data.class);
-        assertThat(((org.jvnet.staxex.Base64Data) reader.getPCDATA()).getExact()).isSameAs(bytes);
-        reader.close();
+        var attachments = new EbsSoapClient.VerifiedAttachments(Map.of("cid:fixture", bytes));
+        assertThat(attachments.isXOPPackage()).isTrue();
+        assertThat(attachments.getAttachmentAsByteArray("cid:fixture")).isSameAs(bytes);
+        try (var data = attachments.getAttachmentAsDataHandler("cid:fixture").getInputStream()) {
+            assertThat(data.readAllBytes()).containsExactly(bytes);
+        }
+        assertThatThrownBy(() -> attachments.getAttachmentAsByteArray("cid:missing"))
+                .isInstanceOf(WebServiceException.class);
     }
 
     @Test
@@ -184,7 +171,7 @@ class EbsTransportPolicyUnitTest {
 
     @Test
     void shouldReplayAndCloseLargeReplies_withoutAnAttachmentDirectory() throws Exception {
-        var cache = MetroEbsClientBuilder.responseCache(Map.of("attachment-memory-threshold", 1));
+        var cache = EbsSoapClient.responseCache(Map.of("attachment-memory-threshold", 1));
         byte[] bytes = "synthetic".getBytes(StandardCharsets.UTF_8);
         var replay = cache.read(new ByteArrayInputStream(bytes), -1);
         try (replay) {
@@ -195,7 +182,7 @@ class EbsTransportPolicyUnitTest {
 
     @Test
     void shouldCloseSpilledReplay_andLeaveConcurrentFilesUntouched() throws Exception {
-        var cache = MetroEbsClientBuilder.responseCache(Map.of("attachment-directory", directory.toFile(),
+        var cache = EbsSoapClient.responseCache(Map.of("attachment-directory", directory.toFile(),
                 "attachment-memory-threshold", "128", EbsEnvelope.RESPONSE_MAX_SIZE, 1024));
         var bytes = new byte[1024];
         new java.util.Random(3868).nextBytes(bytes);
@@ -210,18 +197,16 @@ class EbsTransportPolicyUnitTest {
         }
     }
 
-    private static Dispatch<SOAPMessage> dispatch(MetroHttpsTransport transport, URI endpoint) {
-        var service = transport.create(null, new QName("urn:fixture", "Service"));
-        var port = new QName("urn:fixture", "Port");
-        service.addPort(port, SOAPBinding.SOAP11HTTP_BINDING, endpoint.toString());
-        return service.createDispatch(port, SOAPMessage.class, Service.Mode.MESSAGE);
+    private static SoapHttpsTransport.Request request() {
+        return new SoapHttpsTransport.Request(HttpsURLConnection.getDefaultSSLSocketFactory(), 1000, 1000,
+                "text/xml", "", output -> output.write(1));
     }
 
     @Test
     void shouldRequireHttpsAndPositiveResponseLimit_beforeCreatingTheService() {
-        assertThatThrownBy(() -> new MetroHttpsTransport(URI.create("http://example.invalid/ebs"), 1024))
+        assertThatThrownBy(() -> new SoapHttpsTransport(URI.create("http://example.invalid/ebs"), new ResponseCache(1024, 1024, null)))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new MetroHttpsTransport(URI.create("https://example.invalid/ebs"), 0))
+        assertThatThrownBy(() -> new SoapHttpsTransport(URI.create("https://example.invalid/ebs"), new ResponseCache(0, 0, null)))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -229,54 +214,47 @@ class EbsTransportPolicyUnitTest {
     void shouldKeepConnectionFailure_whenNoResponseResourcesWereOpened() throws Exception {
         var endpoint = URI.create("https://example.invalid/ebs");
         var failure = new IOException("synthetic connection failure");
-        var transport = new MetroHttpsTransport(endpoint, 1024) {
+        var transport = new SoapHttpsTransport(endpoint, new ResponseCache(1024, 1024, null)) {
             @Override protected HttpsURLConnection openHttpsConnection(URL url) throws IOException { throw failure; }
         };
-        var client = dispatch(transport, endpoint);
-        try (var ignored = (java.io.Closeable) client) {
-            var request = MessageFactory.newInstance().createMessage();
-            assertThatThrownBy(() -> client.invoke(request)).isInstanceOf(WebServiceException.class).hasRootCause(failure);
-        }
+        assertThatThrownBy(() -> transport.post(request())).isInstanceOf(WebServiceException.class).hasRootCause(failure);
     }
 
     @ParameterizedTest
     @ValueSource(ints = {200, 500})
-    void shouldCloseSpilledReplay_whenMetroRejectsHtmlBeforeDecoding(int status) throws Exception {
+    void shouldDisconnectBeforeDecoding_andReleaseSpilledReplay(int status) throws Exception {
         var endpoint = URI.create("https://example.invalid/ebs");
         byte[] page = "<html>Gateway error</html>".getBytes(StandardCharsets.UTF_8);
         var body = new ByteArrayInputStream(page);
         var connection = mock(HttpsURLConnection.class);
-        when(connection.getRequestMethod()).thenReturn("POST");
         when(connection.getOutputStream()).thenReturn(OutputStream.nullOutputStream());
         when(connection.getResponseCode()).thenReturn(status);
         when(connection.getContentType()).thenReturn("text/html; charset=UTF-8");
-        when(connection.getContentLength()).thenReturn(page.length);
         when(connection.getContentLengthLong()).thenReturn((long) page.length);
         when(connection.getInputStream()).thenReturn(body);
         when(connection.getErrorStream()).thenReturn(body);
 
-        var cache = mock(ResponseCache.class);
-        when(cache.limit()).thenReturn(1024L);
-        var transport = new MetroHttpsTransport(endpoint, 1024) {
+        var cache = new ResponseCache(1024, 1, directory);
+        var transport = new SoapHttpsTransport(endpoint, cache) {
             @Override protected HttpsURLConnection openHttpsConnection(URL url) { return connection; }
-            @Override protected ResponseCache cache(Packet request) { return cache; }
         };
-        var dispatch = dispatch(transport, endpoint);
-        // DELETE_ON_CLOSE can unlink a spill immediately. Check the actual file handle.
-        try (var ignored = (java.io.Closeable) dispatch;
-             var replay = new ResponseCache(1024, 1, directory).read(new ByteArrayInputStream(page), page.length)) {
-            when(cache.read(body, page.length)).thenReturn(replay);
-            var request = MessageFactory.newInstance().createMessage();
-            assertThatThrownBy(() -> dispatch.invoke(request)).isInstanceOf(ClientTransportException.class);
-            verify(cache).read(body, page.length);
-            verify(connection).disconnect();
-            assertThatThrownBy(replay::read).isInstanceOf(IOException.class);
+        var replay = transport.post(request());
+        verify(connection).setRequestMethod("POST");
+        verify(connection).setInstanceFollowRedirects(false);
+        verify(connection).setChunkedStreamingMode(8192);
+        verify(connection).disconnect();
+        assertThat(transport.status()).isEqualTo(status);
+        try (replay) {
+            assertThat(transport.contentType()).startsWith("text/html");
+            assertThat(replay.readAllBytes()).containsExactly(page);
         }
+        assertThatThrownBy(replay::read).isInstanceOf(IOException.class);
+        assertThat(directory).isEmptyDirectory();
     }
 
     @Test
     void shouldDiscardPartialReplay_onOversizeTruncationAndFailedReads() throws Exception {
-        var cache = MetroEbsClientBuilder.responseCache(Map.of("attachment-directory", directory.toString(),
+        var cache = EbsSoapClient.responseCache(Map.of("attachment-directory", directory.toString(),
                 "attachment-memory-threshold", 1, EbsEnvelope.RESPONSE_MAX_SIZE, "128"));
         assertThatThrownBy(() -> cache.read(new ByteArrayInputStream(new byte[129]), -1))
                 .isInstanceOf(IOException.class);
@@ -296,7 +274,7 @@ class EbsTransportPolicyUnitTest {
     @ParameterizedTest
     @ValueSource(strings = {"0", "-1", "invalid"})
     void shouldRejectInvalidResponseLimits(String value) {
-        assertThatThrownBy(() -> MetroEbsClientBuilder.responseCache(Map.of(EbsEnvelope.RESPONSE_MAX_SIZE, value)))
+        assertThatThrownBy(() -> EbsSoapClient.responseCache(Map.of(EbsEnvelope.RESPONSE_MAX_SIZE, value)))
                 .isInstanceOf(IOException.class);
     }
 
@@ -304,33 +282,33 @@ class EbsTransportPolicyUnitTest {
     void shouldRejectUnusableSpillConfiguration() throws IOException {
         for (Object path : java.util.List.of("relative/path", directory.resolve("absent"),
                 Files.createFile(directory.resolve("file")))) {
-            assertThatThrownBy(() -> MetroEbsClientBuilder.responseCache(Map.of("attachment-directory", path)))
+            assertThatThrownBy(() -> EbsSoapClient.responseCache(Map.of("attachment-directory", path)))
                     .isInstanceOf(IOException.class);
         }
-        assertThatThrownBy(() -> MetroEbsClientBuilder.responseCache(Map.of("attachment-memory-threshold", "bad")))
+        assertThatThrownBy(() -> EbsSoapClient.responseCache(Map.of("attachment-memory-threshold", "bad")))
                 .isInstanceOf(IOException.class);
     }
 
     @Test
     void shouldDefaultOnlyMissingSoap11XopStartInfo() throws Exception {
         String xop = "multipart/related; boundary=fixture; type=\"application/xop+xml\"";
-        var inferred = new jakarta.activation.MimeType(MetroEbsClientBuilder.multipartContentType(xop));
+        var inferred = new jakarta.activation.MimeType(EbsSoapClient.multipartContentType(xop));
         assertThat(inferred.getParameter("start-info")).isEqualTo("text/xml");
         assertThat(inferred.getParameter("boundary")).isEqualTo("fixture");
 
         String explicit = xop + "; start-info=\"application/soap+xml\"";
-        assertThat(new jakarta.activation.MimeType(MetroEbsClientBuilder.multipartContentType(explicit))
+        assertThat(new jakarta.activation.MimeType(EbsSoapClient.multipartContentType(explicit))
                 .getParameter("start-info")).isEqualTo("application/soap+xml");
         for (String other : List.of("multipart/related; boundary=fixture; type=\"text/xml\"",
                 "multipart/mixed; boundary=fixture; type=\"application/xop+xml\"")) {
-            assertThat(new jakarta.activation.MimeType(MetroEbsClientBuilder.multipartContentType(other))
+            assertThat(new jakarta.activation.MimeType(EbsSoapClient.multipartContentType(other))
                     .getParameter("start-info")).isNull();
         }
     }
 
     @Test
     void shouldNormalizeGatewayContentIds_beforeMatchingSignedAttachments() {
-        assertThat(MetroEbsClientBuilder.contentId("urn%3Aexample%40fixture")).isEqualTo("urn:example@fixture");
-        assertThatThrownBy(() -> MetroEbsClientBuilder.contentId("urn%XX")).isInstanceOf(IllegalArgumentException.class);
+        assertThat(EbsSoapClient.contentId("urn%3Aexample%40fixture")).isEqualTo("urn:example@fixture");
+        assertThatThrownBy(() -> EbsSoapClient.contentId("urn%XX")).isInstanceOf(IllegalArgumentException.class);
     }
 }

@@ -38,7 +38,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
-/** Verify the bytes sent by the actual Metro Dispatch, including signatures after SAAJ serialization. */
+/** Verify the bytes sent by the SOAP client, including signatures after serialization. */
 @Tag("integration")
 class OlisSoapTransportIntegrationTest {
     private static final int LIMIT = 65_536;
@@ -60,7 +60,7 @@ class OlisSoapTransportIntegrationTest {
     private record Request(Certificate peer, String action, byte[] body) { }
 
     @Test
-    void shouldPreserveSignedRequestsAndBoundBothResponsePaths_whenUsingMetroDispatch() throws Exception {
+    void shouldPreserveSignedRequestsAndBoundBothResponsePaths_whenUsingHttps() throws Exception {
         var authority = OlisTestCertificates.authority("FAKE authority");
         var client = authority.issue("FAKE client", null);
         var server = authority.issue("FAKE OLIS", OlisHttpsStandIn.HOST);
@@ -132,7 +132,7 @@ class OlisSoapTransportIntegrationTest {
             assertThat(oversized.faultCategory()).isEqualTo("SOAP_RESPONSE_TOO_LARGE");
             assertThat(oversized.hl7ResponsePayload()).isNull();
 
-            // Only wire bytes count. Metro may add a Header when serializing a headerless envelope.
+            // Only wire bytes count.
             for (String framing : List.of("fixed", "chunked")) {
                 var accepted = transport.send(QUERY, credentials);
                 assertThat(accepted.success()).as(framing).isTrue();
@@ -284,6 +284,7 @@ class OlisSoapTransportIntegrationTest {
             }
         };
     }
+
     @Test
     void shouldRejectDtdAndDeeplyNestedReplies_asXmlParseErrors() throws Exception {
         var authority = OlisTestCertificates.authority("FAKE authority");
@@ -325,14 +326,14 @@ class OlisSoapTransportIntegrationTest {
     @Test
     void shouldShareOneConnectTimeoutAcrossResolvedAddresses() throws SocketTimeoutException {
         long deadline = TimeUnit.SECONDS.toNanos(10);
-        assertThat(MetroOlisSoapClient.remainingConnectMillis(deadline, 0)).isEqualTo(10_000);
-        assertThat(MetroOlisSoapClient.remainingConnectMillis(deadline, TimeUnit.MILLISECONDS.toNanos(7_500)))
+        assertThat(OlisSoapClient.remainingConnectMillis(deadline, 0)).isEqualTo(10_000);
+        assertThat(OlisSoapClient.remainingConnectMillis(deadline, TimeUnit.MILLISECONDS.toNanos(7_500)))
                 .isEqualTo(2_500);
-        assertThat(MetroOlisSoapClient.remainingConnectMillis(deadline, deadline - 1)).isOne();
+        assertThat(OlisSoapClient.remainingConnectMillis(deadline, deadline - 1)).isOne();
         assertThatExceptionOfType(SocketTimeoutException.class)
-                .isThrownBy(() -> MetroOlisSoapClient.remainingConnectMillis(deadline, deadline));
+                .isThrownBy(() -> OlisSoapClient.remainingConnectMillis(deadline, deadline));
         assertThatExceptionOfType(SocketTimeoutException.class)
-                .isThrownBy(() -> MetroOlisSoapClient.remainingConnectMillis(deadline, deadline + 1));
+                .isThrownBy(() -> OlisSoapClient.remainingConnectMillis(deadline, deadline + 1));
     }
 
     @Test
@@ -364,7 +365,7 @@ class OlisSoapTransportIntegrationTest {
 
             var factory = transport.tlsSocketFactory(credentials, "127.0.0.1", new InetAddress[]{loopback}, null);
             try (var plain = factory.createSocket()) {
-                assertThat(plain).isInstanceOf(MetroOlisSoapClient.PinnedPlainSocket.class);
+                assertThat(plain).isInstanceOf(OlisSoapClient.PinnedPlainSocket.class);
                 plain.setSoTimeout(5000);
                 plain.setTcpNoDelay(true);
                 // Pass an unpinned/rebound address in SocketAddress; PinnedPlainSocket must ignore it and use pinnedAddrs.
@@ -457,7 +458,7 @@ class OlisSoapTransportIntegrationTest {
             }
             var unpinnedFactory = transport.tlsSocketFactory(credentials, "127.0.0.1", null, null);
             try (var plainUnpinned = unpinnedFactory.createSocket()) {
-                assertThat(plainUnpinned).isNotInstanceOf(MetroOlisSoapClient.PinnedPlainSocket.class);
+                assertThat(plainUnpinned).isNotInstanceOf(OlisSoapClient.PinnedPlainSocket.class);
             }
         } finally {
             https.stop(0);

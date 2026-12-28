@@ -45,10 +45,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** Verify the actual Metro SOAP handler, validator, WSS4J policy and bounded failure audits. */
+/** Verify the actual SOAP handler, validator, WSS4J policy and bounded failure audits. */
 @Tag("unit")
 @Tag("security")
 class AuthenticationInWSS4JInterceptorUnitTest extends CarlosUnitTestBase {
@@ -83,20 +82,6 @@ class AuthenticationInWSS4JInterceptorUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldSkipInboundAuthenticationForOutboundReplies() throws Exception {
-        try (var authentication = new MetroSoapHandler.Authentication(new OscarUsernameTokenValidator());
-                var wsdl = getClass().getResourceAsStream("/wsdl/published/ScheduleService.wsdl")) {
-            var parser = io.github.carlos_emr.carlos.utility.XmlUtils.createSecureDocumentBuilderFactory();
-            parser.setNamespaceAware(true);
-            var handler = new MetroSoapHandler(parser.newDocumentBuilder().parse(wsdl).getDocumentElement(), authentication);
-            var context = mock(SOAPMessageContext.class);
-            when(context.get(MessageContext.MESSAGE_OUTBOUND_PROPERTY)).thenReturn(true);
-            assertThat(handler.handleMessage(context)).isTrue();
-            logActionMock.verifyNoInteractions();
-        }
-    }
-
-    @Test
     void shouldReportMissingTokenWithoutExposingDetails() throws Exception {
         var input = new SoapRequestContext(new MockHttpServletRequest(), new MockHttpServletResponse());
         var context = mock(SOAPMessageContext.class);
@@ -117,13 +102,13 @@ class AuthenticationInWSS4JInterceptorUnitTest extends CarlosUnitTestBase {
                 throw new WSSecurityException(WSSecurityException.ErrorCode.FAILED_AUTHENTICATION);
             }
         };
-        try (var authentication = new MetroSoapHandler.Authentication(validator)) {
+        try (var authentication = new SoapHandler.Authentication(validator)) {
             var failure = catchThrowableOfType(() -> SoapRequestContext.bind(input).call(() -> {
-                authentication.check(context);
+                authentication.check(context.getMessage());
                 return null;
             }), SOAPFaultException.class);
             assertThat(failure).hasMessage("A security error was encountered when verifying the message");
-            verify(context).put(MessageContext.HTTP_RESPONSE_CODE, status);
+            assertThat(input.response().getStatus()).isEqualTo(status);
             logActionMock.verify(() -> LogAction.addLogSynchronous(any(OscarLog.class)), times(1));
         }
     }
@@ -143,11 +128,11 @@ class AuthenticationInWSS4JInterceptorUnitTest extends CarlosUnitTestBase {
                 validationCount.incrementAndGet();
             }
         };
-        try (var authentication = new MetroSoapHandler.Authentication(validator)) {
+        try (var authentication = new SoapHandler.Authentication(validator)) {
             var config = (WSSConfig) ReflectionTestUtils.getField(authentication, "config");
             assertThat(config.getValidator(WSConstants.USERNAME_TOKEN)).isSameAs(validator);
             SoapRequestContext.bind(input).call(() -> {
-                authentication.check(context);
+                authentication.check(context.getMessage());
                 return null;
             });
             assertThat(ReflectionTestUtils.getField(authentication, "config")).isSameAs(config);
@@ -248,7 +233,7 @@ class AuthenticationInWSS4JInterceptorUnitTest extends CarlosUnitTestBase {
             @Override public java.time.Clock withZone(java.time.ZoneId zone) { return this; }
             @Override public java.time.Instant instant() { return java.time.Instant.ofEpochMilli(now.get()); }
         };
-        try (var cache = new MetroSoapHandler.BoundedReplayCache(clock, 100, MetroSoapHandler.BoundedReplayCache.MAX_TTL)) {
+        try (var cache = new SoapHandler.BoundedReplayCache(clock, 100, SoapHandler.BoundedReplayCache.MAX_TTL)) {
             assertThat(cache.contains(null)).isFalse();
             assertThat(cache.contains("")).isFalse();
             cache.add(null);
@@ -262,7 +247,7 @@ class AuthenticationInWSS4JInterceptorUnitTest extends CarlosUnitTestBase {
             cache.add("nonce-clamped", clock.instant().plusSeconds(3600));
             assertThat(cache.contains("nonce-clamped")).isTrue();
 
-            now.addAndGet(MetroSoapHandler.BoundedReplayCache.MAX_TTL.toMillis() + 1);
+            now.addAndGet(SoapHandler.BoundedReplayCache.MAX_TTL.toMillis() + 1);
             assertThat(cache.contains("nonce-1")).isFalse();
             assertThat(cache.contains("nonce-clamped")).isFalse();
 
@@ -286,7 +271,7 @@ class AuthenticationInWSS4JInterceptorUnitTest extends CarlosUnitTestBase {
                 validationCount.incrementAndGet();
             }
         };
-        try (var authentication = new MetroSoapHandler.Authentication(validator);
+        try (var authentication = new SoapHandler.Authentication(validator);
                 var wsdl = getClass().getResourceAsStream("/wsdl/published/ScheduleService.wsdl")) {
             assertThat(authentication.checkPreSaaj(input, msgContext.getMessage())).isZero();
             assertThat(input.isAuthenticated()).isTrue();
@@ -294,11 +279,11 @@ class AuthenticationInWSS4JInterceptorUnitTest extends CarlosUnitTestBase {
 
             var parser = io.github.carlos_emr.carlos.utility.XmlUtils.createSecureDocumentBuilderFactory();
             parser.setNamespaceAware(true);
-            var handler = new MetroSoapHandler(parser.newDocumentBuilder().parse(wsdl).getDocumentElement(), authentication);
+            var handler = new SoapHandler(parser.newDocumentBuilder().parse(wsdl).getDocumentElement(), authentication);
             msgContext.getMessage().getSOAPBody()
                     .addBodyElement(new QName("http://ws.oscarehr.org/", "getAppointment", "c"));
             SoapRequestContext.bind(input).call(() -> {
-                assertThat(handler.handleMessage(msgContext)).isTrue();
+                assertThat(handler.payload(msgContext.getMessage()).getLocalName()).isEqualTo("getAppointment");
                 return null;
             });
             assertThat(validationCount).hasValue(1);
@@ -309,7 +294,7 @@ class AuthenticationInWSS4JInterceptorUnitTest extends CarlosUnitTestBase {
             directCtx.getMessage().getSOAPBody()
                     .addBodyElement(new QName("http://ws.oscarehr.org/", "getAppointment", "c"));
             SoapRequestContext.bind(unpreauthed).call(() -> {
-                assertThat(handler.handleMessage(directCtx)).isTrue();
+                assertThat(handler.payload(directCtx.getMessage()).getLocalName()).isEqualTo("getAppointment");
                 return null;
             });
             assertThat(validationCount).hasValue(2);

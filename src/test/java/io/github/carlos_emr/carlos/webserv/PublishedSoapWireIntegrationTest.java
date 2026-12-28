@@ -7,13 +7,11 @@ package io.github.carlos_emr.carlos.webserv;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.utility.NotAuthorisedException;
 import io.github.carlos_emr.carlos.utility.ResponseSanitizationFilter;
-import io.github.carlos_emr.carlos.utility.XmlUtils;
 import io.github.carlos_emr.carlos.utility.xml.XmlWireProfile;
 import jakarta.activation.MimeType;
 import jakarta.xml.soap.MessageFactory;
-import jakarta.xml.ws.handler.MessageContext;
-import jakarta.xml.ws.handler.soap.SOAPMessageContext;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -21,9 +19,11 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import javax.xml.namespace.QName;
+import org.aopalliance.intercept.MethodInterceptor;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.mock.web.MockFilterConfig;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -34,7 +34,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -45,7 +45,7 @@ class PublishedSoapWireIntegrationTest {
     @Test
     void shouldServeAllContracts(@TempDir Path work) throws Exception {
         long started = System.nanoTime();
-        try (var server = new MetroServer();
+        try (var server = new SoapServer();
              var probe = new WireProbe(server.start(work), server.calls, work.resolve("responses"))) {
             probe.run(started, server.operations, server.samples);
             server.samples.checkInvalidInputs();
@@ -55,8 +55,8 @@ class PublishedSoapWireIntegrationTest {
     @Test
     void shouldPublishWsdlWithContainerResolvedOrigin() throws Exception {
         var beans = new DefaultListableBeanFactory();
-        MetroEndpoints.services().forEach((name, type) -> beans.registerSingleton(name, mock(type)));
-        var servlet = new MetroSoapServlet(beans, new FixtureTokenValidator());
+        SoapEndpoints.services().forEach((name, type) -> beans.registerSingleton(name, mock(type)));
+        var servlet = new SoapServlet(beans, new FixtureTokenValidator());
         servlet.init(new MockServletConfig());
         try {
             assertWsdlOrigin(servlet, "wsdl", "https", "clinic.example", 8443, "https://clinic.example:8443");
@@ -104,7 +104,7 @@ class PublishedSoapWireIntegrationTest {
         }
     }
 
-    private static void assertWsdlOrigin(MetroSoapServlet servlet, String query, String scheme,
+    private static void assertWsdlOrigin(SoapServlet servlet, String query, String scheme,
                                          String host, int port, String expected) throws Exception {
         var request = new MockHttpServletRequest("GET", "/carlos/ws/LoginService");
         request.setContextPath("/carlos");
@@ -127,7 +127,7 @@ class PublishedSoapWireIntegrationTest {
 
     @Test
     void shouldFailStartupWhenSpringServiceIsMissing() {
-        var servlet = new MetroSoapServlet(new DefaultListableBeanFactory(), new FixtureTokenValidator());
+        var servlet = new SoapServlet(new DefaultListableBeanFactory(), new FixtureTokenValidator());
         assertThatThrownBy(() -> servlet.init(new MockServletConfig()))
                 .isInstanceOf(jakarta.servlet.ServletException.class)
                 .hasRootCauseInstanceOf(org.springframework.beans.factory.NoSuchBeanDefinitionException.class);
@@ -135,33 +135,55 @@ class PublishedSoapWireIntegrationTest {
 
     @Test
     void shouldRejectInvalidRequestsBeforeDispatch() throws Exception {
-        new MetroIngressChecks().verify();
+        new SoapIngressChecks().verify();
     }
 
     @Test
     void shouldCanonicalizeOnlyTheSoapCharsetWhenItIsAnAlias() throws Exception {
-        var mime = new MimeType(MetroSoapServlet.soapContentType(
-                "Text/Xml; action=\"\"; CHARSET=\"ISO_8859-1:1987\"; note=\"urn:test;charset=819\"; version=1"));
+        var mime = new MimeType(SoapServlet.parseContentType(
+                "Text/Xml; action=\"\"; CHARSET=\"ISO_8859-1:1987\"; note=\"urn:test;charset=819\"; version=1").canonical());
         assertThat(mime.getBaseType()).isEqualTo("text/xml");
         assertThat(mime.getParameter("charset")).isEqualToIgnoringCase("ISO-8859-1");
         assertThat(mime.getParameter("action")).isEmpty();
         assertThat(mime.getParameter("note")).isEqualTo("urn:test;charset=819");
         assertThat(mime.getParameter("version")).isEqualTo("1");
-        assertThat(new MimeType(MetroSoapServlet.soapContentType("text/xml; charset=latin1")).getParameter("charset"))
+        assertThat(new MimeType(SoapServlet.parseContentType("text/xml; charset=latin1").canonical()).getParameter("charset"))
                 .isEqualToIgnoringCase("ISO-8859-1");
-        for (String value : List.of("text/xml", "text/xml; charset=\"UTF-8\"",
-                "text/xml; charset=999999", "text/xml; charset=\"unterminated", "text/xml; charset=819; charset=UTF-8",
-                "application/xml; charset=819")) {
-            assertThat(MetroSoapServlet.soapContentType(value)).isEqualTo(value);
+        for (String value : List.of("text/xml", "text/xml; charset=\"UTF-8\"")) {
+            assertThat(SoapServlet.parseContentType(value).canonical()).isEqualTo(value);
         }
-        assertThat(MetroSoapServlet.soapContentType(null)).isNull();
+        for (String value : List.of("text/xml; charset=999999", "text/xml; charset=\"unterminated", "text/xml; charset=819; charset=UTF-8",
+                "application/xml; charset=819")) {
+            assertThat(SoapServlet.parseContentType(value)).isNull();
+        }
+        assertThat(SoapServlet.parseContentType(null)).isNull();
     }
 
     @Test
     void shouldIgnoreEmptySoapParametersOutsideQuotedValues() {
-        assertThat(MetroSoapServlet.soapContentType("Text/XML; ;\t; charset=UTF-8;; note=\"a\\\";;b\";"))
+        assertThat(SoapServlet.parseContentType("Text/XML; ;\t; charset=UTF-8;; note=\"a\\\";;b\";").canonical())
                 .isEqualTo("text/xml; charset=UTF-8; note=\"a\\\";;b\"");
-        assertThat(MetroSoapServlet.soapContentType("text/xml;;")).isEqualTo("text/xml");
+        assertThat(SoapServlet.parseContentType("text/xml;;").canonical()).isEqualTo("text/xml");
+    }
+
+    @Test
+    void shouldRejectDocumentType_beforeDispatchingAWellFormedEnvelope() throws Exception {
+        var request = new MockHttpServletRequest("POST", "/ws/LoginService");
+        request.setServletPath("/ws/LoginService");
+        request.setContentType("text/xml");
+        request.setContent("""
+                <!DOCTYPE soap:Envelope>
+                <soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
+                  <soap:Body><ws:login xmlns:ws="http://ws.oscarehr.org/"/></soap:Body>
+                </soap:Envelope>""".getBytes(StandardCharsets.UTF_8));
+        var response = new MockHttpServletResponse();
+        var dispatcher = mock(SoapServlet.EndpointDispatcher.class);
+        var servlet = new SoapServlet(new DefaultListableBeanFactory(), new FixtureTokenValidator(),
+                new SoapRequestGuardInInterceptor(), dispatcher);
+        servlet.doPost(request, response);
+        verifyNoInteractions(dispatcher);
+        assertThat(response.getStatus()).isEqualTo(500);
+        assertThat(response.getContentAsString()).contains(">soap:Client</faultcode>");
     }
 
     @Test
@@ -173,18 +195,22 @@ class PublishedSoapWireIntegrationTest {
         request.addHeader("X-Other", "first");
         request.addHeader("X-Other", "second");
         byte[] body = "<request><label>café</label></request>".getBytes(StandardCharsets.UTF_8);
+        request.addHeader("SOAPAction", "urn:fixture");
         request.setContent(body);
         var beans = new DefaultListableBeanFactory();
-        MetroEndpoints.services().forEach((name, type) -> beans.registerSingleton(name, mock(type)));
+        SoapEndpoints.services().forEach((name, type) -> beans.registerSingleton(name, mock(type)));
         var dispatched = new AtomicBoolean();
-        var servlet = new MetroSoapServlet(beans, new FixtureTokenValidator(),
+        var servlet = new SoapServlet(beans, new FixtureTokenValidator(),
                 new SoapRequestGuardInInterceptor(), (replayed, response) -> {
             dispatched.set(true);
+            assertThat(replayed.getCharacterEncoding()).isEqualTo("UTF-8");
             assertThat(replayed.getContentType()).isEqualToIgnoringCase("text/xml; charset=UTF-8");
             assertThat(replayed.getHeader("content-type")).isEqualTo(replayed.getContentType());
             assertThat(java.util.Collections.list(replayed.getHeaders("Content-Type"))).containsExactly(replayed.getContentType());
             assertThat(replayed.getHeader("X-Other")).isEqualTo("first");
             assertThat(java.util.Collections.list(replayed.getHeaders("X-Other"))).containsExactly("first", "second");
+            assertThat(replayed.getHeader("SOAPAction")).isEqualTo("urn:fixture");
+            assertThat(replayed.getHeader("X-Absent")).isNull();
             var input = replayed.getInputStream();
             assertThat(input.isReady()).isTrue();
             assertThat(input.isFinished()).isFalse();
@@ -206,7 +232,7 @@ class PublishedSoapWireIntegrationTest {
     void shouldDelegateFailedBodyReadsToTheApplicationErrorFilter() throws Exception {
         var guard = mock(SoapRequestGuardInInterceptor.class);
         when(guard.open(any())).thenThrow(new IOException("synthetic read diagnostic"));
-        var servlet = new MetroSoapServlet(new DefaultListableBeanFactory(), new FixtureTokenValidator(), guard);
+        var servlet = new SoapServlet(new DefaultListableBeanFactory(), new FixtureTokenValidator(), guard);
         var request = new MockHttpServletRequest("POST", "/carlos/ws/LoginService");
         request.setContextPath("/carlos");
         request.setServletPath("/ws/LoginService");
@@ -226,7 +252,7 @@ class PublishedSoapWireIntegrationTest {
 
     @Test
     void shouldPreserveProfileConversionsAndPagingHeaders() throws Exception {
-        MetroProfileChecks.verify();
+        SoapProfileChecks.verify();
     }
 
     @Test
@@ -235,7 +261,7 @@ class PublishedSoapWireIntegrationTest {
         var input = new SoapRequestContext(new MockHttpServletRequest(), response);
         input.attributes().put(ScheduleSyncHeaders.KEY, new ScheduleSyncHeaders.Selection(true, 0, 0, 1, new byte[0], null));
         input.attributes().put(ScheduleSyncHeaders.RESULT, new ScheduleSyncHeaders.Result(false, null));
-        MetroSoapServlet.responseHeaders(input);
+        SoapServlet.responseHeaders(input);
         assertThat(response.getHeader(ScheduleSyncHeaders.MORE)).isEqualTo("false");
         assertThat(response.getHeader(ScheduleSyncHeaders.NEXT)).isNull();
     }
@@ -244,72 +270,69 @@ class PublishedSoapWireIntegrationTest {
     void shouldNotDuplicateVaryHeader_whenResponseAlreadyVariesOnProfileOrWildcard() {
         var existingProfileResponse = new MockHttpServletResponse();
         existingProfileResponse.addHeader("Vary", "Accept-Encoding, " + XmlWireProfile.HEADER);
-        MetroSoapServlet.responseHeaders(new SoapRequestContext(new MockHttpServletRequest(), existingProfileResponse));
+        SoapServlet.responseHeaders(new SoapRequestContext(new MockHttpServletRequest(), existingProfileResponse));
         assertThat(existingProfileResponse.getHeaders("Vary")).containsExactly("Accept-Encoding, " + XmlWireProfile.HEADER);
 
         var wildcardResponse = new MockHttpServletResponse();
         wildcardResponse.addHeader("Vary", "*");
-        MetroSoapServlet.responseHeaders(new SoapRequestContext(new MockHttpServletRequest(), wildcardResponse));
+        SoapServlet.responseHeaders(new SoapRequestContext(new MockHttpServletRequest(), wildcardResponse));
         assertThat(wildcardResponse.getHeaders("Vary")).containsExactly("*");
     }
 
     @Test
-    void shouldKeepLoginFaultStringAndClearOnlyThePublishedLoginDetail() throws Exception {
-        try (var wsdl = getClass().getResourceAsStream("/wsdl/published/LoginService.wsdl")) {
-            var parser = XmlUtils.createSecureDocumentBuilderFactory();
-            parser.setNamespaceAware(true);
-            var handler = new MetroSoapHandler(parser.newDocumentBuilder().parse(wsdl).getDocumentElement(), null);
-            var context = mock(SOAPMessageContext.class);
-            var message = MessageFactory.newInstance().createMessage();
-            var fault = message.getSOAPBody().addFault();
-            fault.setFaultString("Login failed");
-            var detail = fault.addDetail();
-            var login = detail.addDetailEntry(new QName("http://ws.oscarehr.org/", "NotAuthorisedException", "ws"));
-            login.addChildElement("message").addTextNode("Login failed");
-            var other = detail.addDetailEntry(new QName("urn:example", "NotAuthorisedException", "other"));
-            other.addTextNode("Preserved");
-            when(context.getMessage()).thenReturn(message);
-            assertThat(handler.handleFault(context)).isTrue();
-            assertThat(login.hasChildNodes()).isTrue();
-            when(context.get(MessageContext.MESSAGE_OUTBOUND_PROPERTY)).thenReturn(true);
-            assertThat(handler.handleFault(context)).isTrue();
-            assertThat(message.getSOAPHeader()).isNull();
+    void shouldRejectUnknownRequiredHeadersAndKeepTypedDetailsEmpty_forLoginFaults() throws Exception {
+        var login = mock(LoginWs.class);
+        when(login.login("42", "fixture")).thenThrow(new NotAuthorisedException("Login failed"));
+        var beans = new DefaultListableBeanFactory();
+        SoapEndpoints.services().forEach((name, type) -> beans.registerSingleton(name, type == LoginWs.class ? login : mock(type)));
+        var servlet = new SoapServlet(beans, new FixtureTokenValidator());
+        servlet.init(new MockServletConfig());
+        try {
+            var required = loginFault(servlet, "<x:Unknown xmlns:x='urn:unknown' soap:mustUnderstand='1'/>");
+            assertThat(required.getFaultCodeAsQName().getLocalPart()).isEqualTo("MustUnderstand");
+            verifyNoInteractions(login);
+            var fault = loginFault(servlet, "");
             assertThat(fault.getFaultString()).isEqualTo("Login failed");
-            assertThat(login.hasChildNodes()).isFalse();
-            assertThat(other.getTextContent()).isEqualTo("Preserved");
+            var entries = fault.getDetail().getDetailEntries();
+            var entry = entries.next();
+            assertThat(entry.getElementQName()).isEqualTo(new QName("http://ws.oscarehr.org/", "NotAuthorisedException"));
+            assertThat(entry.hasChildNodes()).isFalse();
+            assertThat(entries.hasNext()).isFalse();
+        } finally {
+            servlet.destroy();
         }
     }
 
     @Test
-    void shouldLeaveInlineDocumentResponsesOnTheStreamingWriter() throws Exception {
-        assertStreamingResponse("DocumentService");
-    }
-
-    @Test
-    void shouldLeaveBulkPrescriptionResponsesOnTheStreamingWriter() throws Exception {
-        assertStreamingResponse("PrescriptionService");
-    }
-
-    private void assertStreamingResponse(String service) throws Exception {
-        try (var wsdl = getClass().getResourceAsStream("/wsdl/published/" + service + ".wsdl")) {
-            var parser = XmlUtils.createSecureDocumentBuilderFactory();
-            parser.setNamespaceAware(true);
-            var handler = new MetroSoapHandler(parser.newDocumentBuilder().parse(wsdl).getDocumentElement(), null);
-            for (var profile : List.of(XmlWireProfile.GLASSFISH_LEGACY, XmlWireProfile.MOXY_LEGACY)) {
-                var context = mock(SOAPMessageContext.class);
-                when(context.get(MessageContext.MESSAGE_OUTBOUND_PROPERTY)).thenReturn(true);
-                when(context.getMessage()).thenReturn(MessageFactory.newInstance().createMessage());
-                XmlWireProfile.bind(profile).run(() -> assertThat(handler.handleMessage(context)).isTrue());
-                // SOAPMessageContext.getMessage() alone makes Metro materialize the whole page.
-                verify(context, never()).getMessage();
-            }
+    void shouldInvokeScopedAdviceAndHideDiagnostics_whenLoginFailsInternally() throws Exception {
+        var called = new AtomicBoolean();
+        var proxy = new ProxyFactory(new LoginWs());
+        proxy.addAdvice((MethodInterceptor) invocation -> {
+            assertThat(invocation.getMethod().getName()).isEqualTo("login");
+            assertThat(SoapRequestContext.current().request().getServletPath()).isEqualTo("/ws/LoginService");
+            called.set(true);
+            throw new IllegalStateException("private diagnostic");
+        });
+        var beans = new DefaultListableBeanFactory();
+        SoapEndpoints.services().forEach((name, type) -> beans.registerSingleton(name,
+                type == LoginWs.class ? proxy.getProxy() : mock(type)));
+        var servlet = new SoapServlet(beans, new FixtureTokenValidator());
+        servlet.init(new MockServletConfig());
+        try {
+            var fault = loginFault(servlet, "");
+            assertThat(called).isTrue();
+            assertThat(fault.getFaultCodeAsQName().getLocalPart()).isEqualTo("Server");
+            assertThat(fault.getFaultString()).doesNotContain("private diagnostic", "IllegalStateException");
+            assertThat(fault.hasDetail()).isFalse();
+            assertThat(SoapRequestContext.current()).isNull();
+        } finally {
+            servlet.destroy();
         }
     }
 
     @Test
-    void shouldDisableStatusPageAndRejectNonWsdlGet_withHttp405() throws Exception {
-        var servlet = new MetroSoapServlet();
-        assertThat(com.sun.xml.ws.transport.http.HttpAdapter.publishStatusPage).isFalse();
+    void shouldRejectNonWsdlGet_withHttp405() throws Exception {
+        var servlet = new SoapServlet();
         for (String query : List.of("", "xsd=1", "info=true")) {
             var request = new MockHttpServletRequest("GET", "/carlos/ws/LoginService");
             request.setContextPath("/carlos");
@@ -324,7 +347,7 @@ class PublishedSoapWireIntegrationTest {
 
     @Test
     void shouldRejectMalformedContentTypeAndDuplicateHeader_andDecodeUtf32Preflight() throws Exception {
-        var servlet = new MetroSoapServlet();
+        var servlet = new SoapServlet();
         for (String badType : List.of("", " ", "text/xml; x", "application/xml",
                 "text/xml; charset=999999", "text/xml; charset=UTF-8; charset=ISO-8859-1")) {
             var request = new MockHttpServletRequest("POST", "/carlos/ws/LoginService");
@@ -340,25 +363,25 @@ class PublishedSoapWireIntegrationTest {
 
         String dupHeader = "<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\">"
                 + "<soap:Header/><soap:Header/><soap:Body/></soap:Envelope>";
-        assertThatThrownBy(() -> MetroSoapServlet.checkEnvelope(
-                new java.io.ByteArrayInputStream(dupHeader.getBytes(StandardCharsets.UTF_8)), StandardCharsets.UTF_8))
+        assertThatThrownBy(() -> SoapServlet.checkEnvelope(
+                new java.io.ByteArrayInputStream(dupHeader.getBytes(StandardCharsets.UTF_8)), StandardCharsets.UTF_8.name()))
                 .isInstanceOfSatisfying(SoapRequestRejection.class, r -> assertThat(r.getStatusCode()).isEqualTo(400));
 
         String utf32Xml = "<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\"><soap:Body/></soap:Envelope>";
         for (java.nio.charset.Charset order : List.of(java.nio.charset.Charset.forName("UTF-32BE"),
                 java.nio.charset.Charset.forName("UTF-32LE"))) {
-            MetroSoapServlet.checkEnvelope(
-                    new java.io.ByteArrayInputStream(utf32Xml.getBytes(order)), StandardCharsets.UTF_32);
+            SoapServlet.checkEnvelope(
+                    new java.io.ByteArrayInputStream(utf32Xml.getBytes(order)), StandardCharsets.UTF_32.name());
         }
     }
 
     @Test
     void shouldIgnoreCommentsAndKeepCharacterData_whenReadingTheSoapHeader() throws Exception {
         var beans = new DefaultListableBeanFactory();
-        MetroEndpoints.services().forEach((name, type) -> beans.registerSingleton(name, mock(type)));
+        SoapEndpoints.services().forEach((name, type) -> beans.registerSingleton(name, mock(type)));
         String xml = WireProbe.envelope(WireProbe.operation("getAppointment", "<arg0>1</arg0>"),
                 "fixture-<!--note--><![CDATA[only]]>").replace(">42</w:Username>", "><!--account-->42</w:Username>");
-        var servlet = new MetroSoapServlet(beans, new FixtureTokenValidator(),
+        var servlet = new SoapServlet(beans, new FixtureTokenValidator(),
                 new SoapRequestGuardInInterceptor(), (request, response) -> {
             assertThat(SoapRequestContext.current().isAuthenticated()).isTrue();
             assertThat(request.getInputStream().readAllBytes()).isEqualTo(xml.getBytes(StandardCharsets.UTF_8));
@@ -375,12 +398,12 @@ class PublishedSoapWireIntegrationTest {
     @Test
     void shouldStopTimingReceiptOnlyWhenTheSoapPrefixReachedEof() throws Exception {
         var beans = new DefaultListableBeanFactory();
-        MetroEndpoints.services().forEach((name, type) -> beans.registerSingleton(name, mock(type)));
+        SoapEndpoints.services().forEach((name, type) -> beans.registerSingleton(name, mock(type)));
         var clock = new AtomicLong();
         var guard = new SoapRequestGuardInInterceptor(SoapRequestGuardInInterceptor.MAX_INBOUND_BODY_BYTES, clock::get);
         String xml = WireProbe.envelope(WireProbe.operation("getAppointment", "<arg0>1</arg0>"), "fixture-only");
         byte[] expected = xml.getBytes(StandardCharsets.UTF_8);
-        var servlet = new MetroSoapServlet(beans, new FixtureTokenValidator(), guard, (request, response) -> {
+        var servlet = new SoapServlet(beans, new FixtureTokenValidator(), guard, (request, response) -> {
             assertThat(request.getInputStream().readAllBytes()).isEqualTo(expected);
             response.setStatus(204);
         });
@@ -393,7 +416,7 @@ class PublishedSoapWireIntegrationTest {
             assertThat(postRaw(servlet, "/ws/ScheduleService", xml).getStatus()).isEqualTo(204);
 
             // A full prefix still requires a timed read to distinguish EOF from more bytes.
-            String full = xml + " ".repeat(MetroSoapServlet.MAX_PREAUTH_HEADER_BYTES - expected.length);
+            String full = xml + " ".repeat(SoapServlet.MAX_PREAUTH_HEADER_BYTES - expected.length);
             assertThat(postRaw(servlet, "/ws/ScheduleService", full).getStatus()).isEqualTo(408);
             assertThat(postRaw(servlet, "/ws/ScheduleService", full + " ").getStatus()).isEqualTo(408);
         } finally {
@@ -404,8 +427,8 @@ class PublishedSoapWireIntegrationTest {
     @Test
     void shouldRejectUnauthenticatedOversizedLabUploadPreSaaj_withoutReadingBodyOrSpilling() throws Exception {
         var beans = new DefaultListableBeanFactory();
-        MetroEndpoints.services().forEach((name, type) -> beans.registerSingleton(name, mock(type)));
-        var servlet = new MetroSoapServlet(beans, new FixtureTokenValidator());
+        SoapEndpoints.services().forEach((name, type) -> beans.registerSingleton(name, mock(type)));
+        var servlet = new SoapServlet(beans, new FixtureTokenValidator());
         servlet.init(new MockServletConfig());
         try {
             var closed = new java.util.concurrent.atomic.AtomicBoolean();
@@ -445,12 +468,12 @@ class PublishedSoapWireIntegrationTest {
             assertThat(response.getStatus()).isEqualTo(401);
             assertThat(response.getHeader("Connection")).isEqualTo("close");
             assertThat(closed).isTrue();
-            assertThat(bytesRead.get()).isLessThanOrEqualTo(MetroSoapServlet.MAX_PREAUTH_HEADER_BYTES);
+            assertThat(bytesRead.get()).isLessThanOrEqualTo(SoapServlet.MAX_PREAUTH_HEADER_BYTES);
             assertThat(response.getContentAsString()).contains("ns1:SecurityError");
 
             // Oversized >32 KiB header fails fast with 400 ns1:SecurityError.
             String hugeHeader = "<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\"><soap:Header>"
-                    + "<x>" + "A".repeat(MetroSoapServlet.MAX_PREAUTH_HEADER_BYTES + 1024) + "</x></soap:Header><soap:Body/></soap:Envelope>";
+                    + "<x>" + "A".repeat(SoapServlet.MAX_PREAUTH_HEADER_BYTES + 1024) + "</x></soap:Header><soap:Body/></soap:Envelope>";
             assertThat(postRaw(servlet, "/ws/ScheduleService", hugeHeader).getStatus()).isEqualTo(400);
             String soap = "http://schemas.xmlsoap.org/soap/envelope/";
             for (String message : List.of(
@@ -474,14 +497,14 @@ class PublishedSoapWireIntegrationTest {
                     + "<w:Password Type=\"" + org.apache.wss4j.common.WSS4JConstants.PASSWORD_TEXT + "\">wrong</w:Password>"
                     + "</w:UsernameToken></w:Security></Header><Body/></Envelope>";
             assertThat(postRaw(servlet, "/ws/ScheduleService", defaultNs).getStatus()).isEqualTo(401);
-            assertThat(MetroEndpoints.requiresAuthentication((String) null)).isFalse();
-            assertThat(MetroEndpoints.requiresAuthentication("LoginService")).isFalse();
+            assertThat(SoapEndpoints.requiresAuthentication((String) null)).isFalse();
+            assertThat(SoapEndpoints.requiresAuthentication("LoginService")).isFalse();
         } finally {
             servlet.destroy();
         }
     }
 
-    private static MockHttpServletResponse postRaw(MetroSoapServlet servlet, String servletPath, String xml) throws Exception {
+    private static MockHttpServletResponse postRaw(SoapServlet servlet, String servletPath, String xml) throws Exception {
         var req = new MockHttpServletRequest("POST", "/carlos" + servletPath);
         req.setContextPath("/carlos");
         req.setServletPath(servletPath);
@@ -490,5 +513,25 @@ class PublishedSoapWireIntegrationTest {
         var res = new MockHttpServletResponse();
         servlet.doPost(req, res);
         return res;
+    }
+
+    private static jakarta.xml.soap.SOAPFault loginFault(SoapServlet servlet, String header) throws Exception {
+        var request = new MockHttpServletRequest("POST", "/ws/LoginService");
+        request.setServletPath("/ws/LoginService");
+        request.setContentType("text/xml");
+        request.setContent("""
+                <soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
+                  <soap:Header>%s</soap:Header>
+                  <soap:Body><ws:login xmlns:ws="http://ws.oscarehr.org/">
+                    <arg0>42</arg0><arg1>fixture</arg1>
+                  </ws:login></soap:Body>
+                </soap:Envelope>""".formatted(header).getBytes(StandardCharsets.UTF_8));
+        var response = new MockHttpServletResponse();
+        servlet.doPost(request, response);
+        assertThat(response.getStatus()).isEqualTo(500);
+        var message = MessageFactory.newInstance().createMessage(null,
+                new java.io.ByteArrayInputStream(response.getContentAsByteArray()));
+        assertThat(message.getSOAPHeader()).isNull();
+        return message.getSOAPBody().getFault();
     }
 }

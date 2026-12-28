@@ -4,7 +4,7 @@
  */
 package io.github.carlos_emr.carlos.webserv;
 
-/** An HTTP status and safe SOAP 1.1 fault for a request rejected before Metro dispatch. */
+/** An HTTP status and safe SOAP 1.1 fault for a request rejected before SOAP dispatch. */
 final class SoapRequestRejection extends RuntimeException {
     private final int statusCode;
     private final String faultCode;

@@ -731,7 +731,7 @@
     "scripts/waf-chart-save.test.js": "741fa954cc505678420f836dfa601e819284267c7d33c3ebf1c1c4376eb3bb15",
     "scripts/waf-clinical-text-corpus.test.js": "578a13f23d6553f7af260d2e8079d39091e234aa024b72f716a706bf6991a3d0",
     "scripts/waf-corpus-outcome.test.js": "5c38bcf29137a948446c3de997243d28d5fd6d791ee8a2a83ab5962804eda71b",
-    "scripts/waf-exclusion-routes.test.js": "e14a1eedbd88c69ca6affd23bb8de631765c7b8e75dcf1db855914c2b3c0205b",
+    "scripts/waf-exclusion-routes.test.js": "08466a40c544c47a73559711d2d6b32d7a7f6ee24f3e0fd38119246a7711a298",
     "scripts/waf-https-bootstrap.test.js": "dfd63d01f6015ba5cbddcb2eda87c080598737e329bd25ff8b5c685bbbfe497e",
     "scripts/waiting-list-row-update.test.js": "ea23302ab15c07d31b9778989d4fcd66d94f6a8f39e794365721634fbbe0d404",
     "scripts/waitinglist-schedule-links.test.js": "659f13248e4e2485457c98e75864d771f672078082e602c548be28295a45bdee",

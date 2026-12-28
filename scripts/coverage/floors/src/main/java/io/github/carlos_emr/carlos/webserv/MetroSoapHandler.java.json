@@ -1,13 +1,5 @@
 {
   "schemaVersion": 1,
-  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/MetroSoapHandler.java",
-  "kind": "floor",
-  "floor": {
-    "executableLines": 180,
-    "lines": 96.11111111111111,
-    "instructions": 94.60122699386503,
-    "branches": 76.85185185185185,
-    "sourceBlob": "54fc1b53f8798d075fbe8d2fe39abdcf90415bab"
-  },
-  "evidenceSha256": "ea55bedc06586f8df59b3dfb39c1cdaf102fb90513696868b02d669a75b8bd98"
+  "kind": "remove",
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/MetroSoapHandler.java"
 }

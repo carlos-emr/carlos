@@ -1,13 +1,5 @@
 {
   "schemaVersion": 1,
-  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/MetroEndpoints.java",
-  "kind": "floor",
-  "floor": {
-    "executableLines": 109,
-    "lines": 96.3302752293578,
-    "instructions": 95.7841483979764,
-    "branches": 88.46153846153847,
-    "sourceBlob": "a63e08cf4ce55eceb869831c146f2639befad4e3"
-  },
-  "evidenceSha256": "abb1561768a2c85fc229d5f7ede7301ee950395d5e03a4905c484136236f3c74"
+  "kind": "remove",
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/MetroEndpoints.java"
 }
