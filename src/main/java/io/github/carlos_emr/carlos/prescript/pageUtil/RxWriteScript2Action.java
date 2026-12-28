@@ -529,6 +529,10 @@ public final class RxWriteScript2Action extends ActionSupport {
                 && Objects.equals(current.getRecordedQuantity(), edited.getRecordedQuantity())
                 && Objects.equals(current.getRecordedUnitName(), edited.getRecordedUnitName())
                 && Objects.equals(current.getRecordedRepeat(), edited.getRecordedRepeat())
+                // The card's More section posts these limits only on save, without a calculation.
+                && Objects.equals(current.getRefillQuantity(), edited.getRefillQuantity())
+                && Objects.equals(current.getRefillDuration(), edited.getRefillDuration())
+                && formText(current.getDispenseInterval()).equals(formText(edited.getDispenseInterval()))
                 && current.getNosubs() == edited.getNosubs()
                 && formText(current.getSpecialInstruction()).equals(formText(edited.getSpecialInstruction()))
                 && (original.equals(formText(edited.getSpecial()))

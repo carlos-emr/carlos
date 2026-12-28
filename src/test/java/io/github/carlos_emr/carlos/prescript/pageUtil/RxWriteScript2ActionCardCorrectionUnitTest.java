@@ -1746,6 +1746,54 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         assertThat(card.getNosubs()).isTrue();
     }
 
+    @ParameterizedTest
+    @CsvSource({
+            ",,,true",
+            "1,7,7 days,true",
+            "01,07,' 7 days ',true",
+            "3,,,false",
+            ",21,,false",
+            ",,14 days,false",
+            "'',,,false",
+            ",'',,false",
+            ",,'',false"
+    })
+    void shouldExemptAmbiguousRenewalOnlyForUnchangedRefillTerms_whenSavingCard(
+            String quantity, String duration, String interval, boolean unchanged) throws Exception {
+        stageRecordedMedication("1", "bottle");
+        card.setSpecial("1 drop OD x 7 days");
+        card.setRepeat(2);
+        card.setRefillQuantity(1);
+        card.setRefillDuration(7);
+        card.setDispenseInterval("7 days");
+        request.setParameter("parameterValue", "updateSaveAllDrugs");
+        request.setParameter("drugName_1", card.getPrescribingName());
+        request.setParameter("draftRevision_1", card.getDraftRevision());
+        request.setParameter("calculationAck_1", "0");
+        request.setParameter("instructions_1", card.getSpecial());
+        request.setParameter("quantity_1", "1 bottle");
+        request.setParameter("repeats_1", "2");
+        if (quantity != null) request.setParameter("refillQuantity_1", quantity);
+        if (duration != null) request.setParameter("refillDuration_1", duration);
+        if (interval != null) request.setParameter("dispenseInterval_1", interval);
+        action = spy(action);
+        doReturn("9001").when(action).persistStash(mockLoggedInInfo, bean);
+
+        if (unchanged) {
+            assertThat(action.execute()).isEqualTo("refresh");
+            verify(action).persistStash(mockLoggedInInfo, bean);
+        } else {
+            assertThat(action.execute()).isEqualTo(RxWriteScript2Action.NONE);
+            assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(response.getContentAsString()).contains("AMBIGUOUS_RX_DIRECTIONS");
+            verify(action, never()).persistStash(any(), any());
+            assertThat(card.getSpecial()).isEqualTo("1 drop OD x 7 days");
+        }
+        assertThat(card.getRefillQuantity()).isEqualTo(1);
+        assertThat(card.getRefillDuration()).isEqualTo(7);
+        assertThat(card.getDispenseInterval()).isEqualTo("7 days");
+    }
+
     @Test
     void shouldRequireProductReview_whenLegacyFullPageRenamesProductWithStaleHeadingOrCalculatedQuantity() throws Exception {
         card.setBrandName("FAKE AMOXICILLIN 500MG");
