@@ -44,8 +44,6 @@ import io.github.carlos_emr.carlos.utility.XmlUtils;
 import org.w3c.dom.Document;
 import org.xml.sax.SAXException;
 
-import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.lab.ca.bc.PathNet.Communication.HTTP;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /*
@@ -63,64 +61,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 public class Connection {
     private static Logger logger = MiscUtils.getLogger();
 
-    private boolean secure;
-    private String url;
-    private static final
-    String LoginQuery = "Page=Login&Mode=Silent&UserID=@username&Password=@password",
-            RequestNewQuery = "Page=HL7&Query=NewRequests",
-            PositiveAckQuery = "Page=HL7&ACK=Positive",
-            NegativeAckQuery = "Page=HL7&ACK=Negative",
-            LogoutQuery = "Logout=Yes";
-    private HTTP http;
-
     public Connection() {
-        this.url = CarlosProperties.getInstance().getProperty("pathnet_url");
-        this.http = new HTTP(this.url);
-    }
-
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public boolean Open(String username, String password) {
-        boolean success = true;
-        try {
-            String response = this.CreateString(LoginQuery.replaceAll("@username", username).replaceAll("@password", password));
-            success = (response.toUpperCase().indexOf("ACCESSGRANTED") > -1);
-        } catch (Exception ex) {
-            logger.error("Error - oscar.PathNet.Connection.Open - Message: " + ex.getMessage(), ex);
-            success = false;
-        }
-        return success;
-    }
-
-    public void Close() {
-        try {
-            this.CreateInputStream(LogoutQuery).close();
-        } catch (Exception ex) {
-            logger.error("Error - oscar.PathNet.Connection.Close - Message: " + ex.getMessage(), ex);
-        }
-    }
-
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public ArrayList<String> Retrieve() {
-        ArrayList<String> messages = null;
-        try {
-            Document document = this.CreateDocument(this.CreateInputStream(RequestNewQuery));
-
-            if (document.getDocumentElement().getAttribute("MessageFormat").toUpperCase().equals("ORUR01") && document.getDocumentElement().getAttribute("Version").toUpperCase().equals("2.3")) {
-                if (document.getDocumentElement().getAttribute("MessageCount").equals(String.valueOf(document.getDocumentElement().getChildNodes().getLength()))) {
-                    messages = new ArrayList<String>(document.getDocumentElement().getChildNodes().getLength());
-                    for (int i = 0; i < document.getDocumentElement().getChildNodes().getLength(); i++) {
-                        messages.add(document.getDocumentElement().getChildNodes().item(i).getFirstChild().getNodeValue());
-                    }
-                } else {
-                    this.Acknowledge(false);
-                }
-            }
-        } catch (Exception ex) {
-            logger.error("Error - oscar.PathNet.Connection.Retrieve - Message: " + ex.getMessage(), ex);
-        }
-        return messages;
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -136,8 +77,6 @@ public class Connection {
                     for (int i = 0; i < document.getDocumentElement().getChildNodes().getLength(); i++) {
                         messages.add(document.getDocumentElement().getChildNodes().item(i).getFirstChild().getNodeValue());
                     }
-                } else {
-                    this.Acknowledge(false);
                 }
             }
         } catch (Exception ex) {
@@ -146,27 +85,10 @@ public class Connection {
         return messages;
     }
 
-
-    public void Acknowledge(boolean success) {
-        try {
-            this.CreateInputStream((success ? PositiveAckQuery : NegativeAckQuery)).close();
-        } catch (Exception ex) {
-            logger.error("Error - oscar.PathNet.Connection.Acknowledge - Message: " + ex.getMessage(), ex);
-        }
-    }
-
     public Document CreateDocument(InputStream input) throws SAXException, IOException, ParserConfigurationException {
         DocumentBuilderFactory factory = XmlUtils.createSecureDocumentBuilderFactory();
 
         DocumentBuilder builder = factory.newDocumentBuilder();
         return builder.parse(input);
-    }
-
-    private InputStream CreateInputStream(String queryString) throws IOException {
-        return this.http.Get(queryString);
-    }
-
-    private String CreateString(String queryString) throws IOException {
-        return this.http.GetString(queryString);
     }
 }

@@ -28,7 +28,7 @@ import static org.mockito.Mockito.when;
 import java.util.Collections;
 import java.util.List;
 
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.test.base.RestTestResponse;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -113,7 +113,7 @@ class PersonaServiceEndpointTest extends CarlosRestTestBase {
             when(mockSecurityInfoManager.getSecurityObjects(any(LoggedInInfo.class)))
                 .thenReturn(Collections.emptyList());
 
-            Response response = request().path("/persona/rights").get();
+            RestTestResponse response = request().path("/persona/rights").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             PersonaRightsResponse body = response.readEntity(PersonaRightsResponse.class);
@@ -135,7 +135,7 @@ class PersonaServiceEndpointTest extends CarlosRestTestBase {
                 any(LoggedInInfo.class), eq("_demographic"), eq("r"), eq("123")))
                 .thenReturn(true);
 
-            Response response = request().path("/persona/hasRight")
+            RestTestResponse response = request().path("/persona/hasRight")
                 .query("objectName", "_demographic")
                 .query("privilege", "r")
                 .query("demographicNo", "123")
@@ -153,7 +153,7 @@ class PersonaServiceEndpointTest extends CarlosRestTestBase {
                 any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("123")))
                 .thenReturn(false);
 
-            Response response = request().path("/persona/hasRight")
+            RestTestResponse response = request().path("/persona/hasRight")
                 .query("objectName", "_demographic")
                 .query("privilege", "w")
                 .query("demographicNo", "123")
@@ -193,7 +193,7 @@ class PersonaServiceEndpointTest extends CarlosRestTestBase {
             when(mockDashboardManager.getActiveDashboards(any(LoggedInInfo.class)))
                 .thenReturn(Collections.emptyList());
 
-            Response response = request().path("/persona/navbar").get();
+            RestTestResponse response = request().path("/persona/navbar").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -238,7 +238,7 @@ class PersonaServiceEndpointTest extends CarlosRestTestBase {
         dashboard.setActive(true);
         when(mockDashboardManager.getActiveDashboards(any(LoggedInInfo.class))).thenReturn(List.of(dashboard));
 
-        Response response = request().path("/persona/" + endpoint).get();
+        RestTestResponse response = request().path("/persona/" + endpoint).get();
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(responseJson(response).at("/menus/menu/items").findValues("dropdownItems"))

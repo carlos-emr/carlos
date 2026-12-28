@@ -22,10 +22,16 @@
  */
 package io.github.carlos_emr.carlos.prescript.data;
 
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
+import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
+import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
+import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.demographic.data.RxInformation;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -73,6 +79,18 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         return Date.valueOf(LocalDate.now().plusDays(days));
     }
 
+    @Test
+    void shouldPreserveLegacyProductOrderAndRowsWithNoProductKey() {
+        var first = drug(1, "A");
+        var repeat = drug(2, "A");
+        var other = drug(3, "B");
+        var unnamed = drug(4, null);
+        var unknown = drug(5, "A");
+        unknown.setGcnSeqNo(null);
+        assertThat(UniqueMedicationList.legacyProfile(List.of(first, repeat, other, unnamed, unknown)))
+                .containsExactly(first, other, unnamed, unknown);
+    }
+
     /** A current custom-name prescription with parsed (structured) instructions. */
     private Drug drug(int id, String name) {
         Drug drug = new Drug();
@@ -92,6 +110,7 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         drug.setTakeMax(1);
         drug.setFreqCode("OD");
         drug.setRoute("oral");
+        drug.setMethod("take");
         drug.setQuantity("30");
         drug.setRepeat(0);
         drug.setPosition(id);
@@ -105,6 +124,561 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
 
     private List<Integer> uniqueIds(Drug... drugs) {
         return Stream.of(unique(drugs)).map(RxPrescriptionData.Prescription::getDrugId).toList();
+    }
+
+    @Test
+    void shouldOfferOneTimelineRowPerProduct_whenTheChartContainsAnUntitledNote() {
+        Drug note = drug(1, "Note");
+        note.setCustomName(null);
+        note.setBrandName(null);
+        note.setCustomNote(true);
+        note.setRegionalIdentifier("");
+        Drug imported = drug(2, "Imported without DIN");
+        imported.setCustomName(null);
+        imported.setCdsCurrentness("CURRENT");
+        imported.setRegionalIdentifier("  ");
+        Drug custom = drug(3, "Custom");
+        custom.setRegionalIdentifier("99000003");
+        Drug archived = drug(4, "Archived");
+        archived.setCustomName(null);
+        archived.setArchived(true);
+        archived.setRegionalIdentifier("99000004");
+        Drug first = drug(5, "Product");
+        first.setCustomName(null);
+        first.setRegionalIdentifier("99000005");
+        Drug second = drug(6, "Product");
+        second.setCustomName(null);
+        second.setRegionalIdentifier("99000005");
+        second.setFreqCode("BID");
+        Drug identifiedNote = drug(7, "Note with an identifier");
+        identifiedNote.setCustomName(null);
+        identifiedNote.setCustomNote(true);
+        identifiedNote.setRegionalIdentifier("99000007");
+
+        assertThat(uniqueIds(note, imported, custom, archived, first, second, identifiedNote)).contains(1, 2);
+        createAndRegisterMock(PartialDateDao.class);
+        var timeline = MedicationTimeline.load(1001, null);
+
+        assertThat(timeline.products()).containsOnlyKeys("99000005", "99000004", "99000003", "#2");
+        assertThat(timeline.selected()).containsExactlyElementsOf(timeline.products().keySet());
+        assertThat(timeline.products().get("99000005")).extracting(MedicationTimeline.Course::id)
+                .containsExactly(6, 5);
+        assertThat(timeline.notes()).isEqualTo(2);
+        assertThat(timeline.omissions()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "00000000", " 0 ", "NULL", " "})
+    void shouldKeepImportsSeparate_whenProductIdentifiersAreMissing(String placeholder) {
+        Drug first = drug(1, "Product A");
+        Drug second = drug(2, "Product B");
+        Drug unnamed = drug(3, null);
+        for (Drug row : List.of(first, second, unnamed)) {
+            row.setCdsCurrentness("CURRENT");
+            row.setRegionalIdentifier(placeholder);
+        }
+        createAndRegisterMock(PartialDateDao.class);
+        when(dao.findByDemographicId(1001)).thenReturn(List.of(first, second, unnamed));
+
+        var timeline = MedicationTimeline.load(1001, new String[]{"#1"});
+        assertThat(timeline.products()).containsOnlyKeys("#1", "#2");
+        assertThat(timeline.products().get("#1").getFirst().name()).isEqualTo("Product A");
+        assertThat(timeline.selected()).containsExactly("#1");
+        assertThat(timeline.omissions()).containsExactlyInAnyOrder(
+                new MedicationTimeline.Omission("Product B", MedicationTimeline.Reason.NOT_SELECTED),
+                new MedicationTimeline.Omission("", MedicationTimeline.Reason.NO_NAME));
+    }
+
+    @Test
+    void shouldDistinguishUncheckedRowsFromMissingDates_whenGraphingCustomProducts() {
+        Drug first = drug(1, "Compound");
+        Drug second = drug(2, "Compound");
+        Drug suspended = drug(3, "Imported history");
+        suspended.setCdsCurrentness("SUSPENDED");
+        suspended.setRegionalIdentifier("99000003");
+        Drug deleted = drug(4, "Deleted");
+        deleted.setArchived(true);
+        deleted.setArchivedReason(Drug.DELETED);
+        Drug undated = drug(5, "Undated");
+        undated.setRxDate(null);
+        undated.setEndDate(null);
+        undated.setWrittenDate(null);
+        createAndRegisterMock(DemographicDao.class);
+        Drug other = drug(6, "Other chart");
+        other.setDemographicId(1002);
+        Drug invalid = drug(7, "Invalid");
+        invalid.setEndDate(daysFromToday(-90));
+        Drug unnamed = drug(8, "Unnamed");
+        unnamed.setBrandName(null);
+        unnamed.setCustomName(null);
+        createAndRegisterMock(PartialDateDao.class);
+        when(dao.findByDemographicId(1001)).thenReturn(List.of(first, second, suspended, deleted, undated, other, invalid, unnamed));
+
+        var filtered = MedicationTimeline.load(1001, new String[]{"#1", "#1", "99000003", "#6", "unknown"});
+        assertThat(filtered.products()).containsOnlyKeys("#1", "#2", "99000003");
+        assertThat(filtered.selected()).containsExactly("99000003", "#1");
+        assertThat(filtered.omissions()).containsExactlyInAnyOrder(
+                new MedicationTimeline.Omission("Compound", MedicationTimeline.Reason.NOT_SELECTED),
+                new MedicationTimeline.Omission("Undated", MedicationTimeline.Reason.NO_DATE),
+                new MedicationTimeline.Omission("Invalid", MedicationTimeline.Reason.REVERSED_DATES),
+                new MedicationTimeline.Omission("", MedicationTimeline.Reason.NO_NAME));
+        assertThat(filtered.notes()).isZero();
+        var cleared = MedicationTimeline.load(1001, new String[0]);
+        assertThat(cleared.products().keySet()).isEqualTo(filtered.products().keySet());
+        assertThat(cleared.selected()).isEmpty();
+        assertThat(cleared.omissions()).hasSize(6);
+        assertThat(cleared.version()).isNotEqualTo(filtered.version());
+    }
+
+    @Test
+    void shouldIncludeLinkedChartDates_withoutTreatingPartialStartsAsExact() {
+        Drug child = drug(1, "Linked medication");
+        child.setDuration("90");
+        child.setDurUnit("D");
+        child.setDemographicId(1002);
+        child.setCustomName(null);
+        child.setRegionalIdentifier("00123456");
+        Drug unrelated = drug(2, "Unrelated");
+        unrelated.setDemographicId(1003);
+        var demographics = createAndRegisterMock(DemographicDao.class);
+        when(demographics.getMergedDemographics(1001)).thenReturn(List.of(1002));
+        when(dao.findByDemographicId(1001)).thenReturn(List.of(child, unrelated));
+        var dates = createAndRegisterMock(PartialDateDao.class);
+        when(dates.findMedicationDates(java.util.Set.of(1001, 1002))).thenReturn(List.of(
+                new PartialDate(PartialDate.DRUGS, 1, PartialDate.DRUGS_STARTDATE, PartialDate.YEARONLY)));
+
+        var timeline = MedicationTimeline.load(1001, null);
+
+        assertThat(timeline.selected()).containsExactly("00123456");
+        assertThat(timeline.products().get("00123456").getFirst().kind()).isEqualTo(MedicationTimeline.Kind.WRITTEN);
+        assertThat(timeline.omissions()).isEmpty();
+    }
+
+    @Test
+    void shouldDistinguishAuthoredAndCalculatedEnds_whenTheStartIsPartial() {
+        Drug drug = drug(1, "Recorded course");
+        drug.setRxDate(Date.valueOf("2026-03-01"));
+        drug.setEndDate(Date.valueOf("2026-03-11"));
+        drug.setDuration("10");
+        drug.setDurUnit("D");
+        assertThat(UniqueMedicationList.profileStatusDate(drug, false)).isEqualTo(drug.getEndDate());
+        assertThat(UniqueMedicationList.profileStatusDate(drug, true)).isNull();
+        assertThat(UniqueMedicationList.recordedEnd(drug, true)).isNull();
+        drug.setStartDateUnknown(true);
+        assertThat(UniqueMedicationList.recordedEnd(drug, false)).isNull();
+        drug.setDuration("until reviewed");
+        assertThat(UniqueMedicationList.profileStatusDate(drug, true)).isEqualTo(drug.getEndDate());
+        createAndRegisterMock(PartialDateDao.class);
+        when(dao.findByDemographicId(1001)).thenReturn(List.of(drug));
+        var end = MedicationTimeline.load(1001, null).products().get("#1").getFirst();
+        assertThat(end.kind()).isEqualTo(MedicationTimeline.Kind.END);
+        assertThat(end.first()).isEqualTo(LocalDate.of(2026, 3, 11));
+        drug.setCdsCurrentness("SUSPENDED");
+        assertThat(UniqueMedicationList.profileStatusDate(drug, false)).isNull();
+        drug.setArchived(true);
+        drug.setArchivedReason(Drug.DELETED);
+        assertThat(UniqueMedicationList.profileStatusDate(drug, false)).isNull();
+        drug.setArchivedDate(Date.valueOf("2026-03-05"));
+        assertThat(UniqueMedicationList.profileStatusDate(drug, true)).isEqualTo(drug.getArchivedDate());
+    }
+
+    @Test
+    void shouldOmitThePlannedCourse_whenAnEntryWasMadeInError() {
+        Drug error = drug(1, "Erroneous product");
+        error.setArchived(true);
+        error.setArchivedReason("enteredInError");
+        createAndRegisterMock(PartialDateDao.class);
+        when(dao.findByDemographicId(1001)).thenReturn(List.of(error));
+        var timeline = MedicationTimeline.load(1001, null);
+        assertThat(timeline.products()).isEmpty();
+        assertThat(timeline.omissions()).containsExactly(new MedicationTimeline.Omission(
+                "Erroneous product", MedicationTimeline.Reason.ENTERED_IN_ERROR));
+    }
+
+    @Test
+    void shouldExplainVoidedOrders_alongsideValidCoursesOfTheSameProduct() {
+        Drug valid = drug(1, "Product");
+        Drug voided = drug(2, "Product");
+        Drug imported = drug(3, "Imported");
+        Drug error = drug(4, "Other");
+        valid.setRegionalIdentifier("99000001");
+        voided.setRegionalIdentifier("99000001");
+        voided.setRxStatus("Nullified");
+        imported.setArchived(true);
+        imported.setCdsCurrentness("HISTORICAL");
+        imported.setArchivedReason("cds:Nullified");
+        error.setArchived(true);
+        error.setArchivedReason(Drug.PRESCRIBING_ERROR);
+        error.setArchivedDate(daysFromToday(-2));
+        createAndRegisterMock(PartialDateDao.class);
+        when(dao.findByDemographicId(1001)).thenReturn(List.of(valid, voided, imported, error));
+
+        var timeline = MedicationTimeline.load(1001, null);
+
+        assertThat(timeline.products()).containsOnlyKeys("99000001");
+        assertThat(timeline.products().get("99000001")).extracting(MedicationTimeline.Course::id).containsExactly(1);
+        assertThat(timeline.omissions()).containsExactlyInAnyOrder(
+                new MedicationTimeline.Omission("Product", MedicationTimeline.Reason.NULLIFIED),
+                new MedicationTimeline.Omission("Imported", MedicationTimeline.Reason.NULLIFIED),
+                new MedicationTimeline.Omission("Other", MedicationTimeline.Reason.PRESCRIBING_ERROR));
+    }
+
+    @Test
+    void shouldKeepExpiredCoursesSeparateAndRespectEarlyStops_whenRenewed() {
+        Drug shortCourse = drug(1, "Compound");
+        shortCourse.setEndDate(daysFromToday(-53));
+        shortCourse.setArchived(true);
+        shortCourse.setArchivedReason(Drug.REPRESCRIBED);
+        shortCourse.setArchivedDate(daysFromToday(-1));
+        Drug stopped = drug(2, "Stopped early");
+        stopped.setArchived(true);
+        stopped.setArchivedReason(Drug.ALLERGY);
+        stopped.setArchivedDate(daysFromToday(-30));
+        when(dao.findByDemographicId(1001)).thenReturn(List.of(shortCourse, stopped));
+        createAndRegisterMock(PartialDateDao.class);
+        var timeline = MedicationTimeline.load(1001, null);
+
+        assertThat(timeline.products().get("#1").getFirst().last()).isEqualTo(daysFromToday(-53).toLocalDate());
+        assertThat(timeline.products().get("#2").getFirst().last()).isEqualTo(daysFromToday(-30).toLocalDate());
+        assertThat(shortCourse.getEndDate()).isEqualTo(shortCourse.getArchivedDate());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {Drug.ARCHIVED_REASON_LT_ENABLED, Drug.ARCHIVED_REASON_LT_DISABLED})
+    void shouldShowOnlyTheLatestCourse_afterALongTermChange(String statusChange) {
+        Drug original = drug(1, "Compound");
+        original.setArchived(true);
+        original.setArchivedReason(statusChange);
+        Drug replacement = drug(2, "Compound");
+        replacement.setArchived(true);
+        replacement.setArchivedReason(Drug.ALLERGY);
+        replacement.setArchivedDate(daysFromToday(-30));
+        when(dao.findByDemographicId(1001)).thenReturn(List.of(original, replacement));
+        createAndRegisterMock(PartialDateDao.class);
+        var timeline = MedicationTimeline.load(1001, null);
+        assertThat(timeline.products()).containsOnlyKeys("#2");
+        assertThat(timeline.products().get("#2").getFirst().last()).isEqualTo(daysFromToday(-30).toLocalDate());
+        assertThat(timeline.omissions()).containsExactly(new MedicationTimeline.Omission(
+                "Compound", MedicationTimeline.Reason.SUPERSEDED));
+
+        assertThat(MedicationTimeline.isVoidedOrder(original)).isFalse();
+        assertThat(MedicationTimeline.isVoidedOrder(replacement)).isFalse();
+        replacement.setArchivedReason("enteredInError");
+        assertThat(MedicationTimeline.isVoidedOrder(replacement)).isTrue();
+        assertThat(MedicationTimeline.load(1001, null).products()).isEmpty();
+        replacement.setArchivedReason(Drug.DELETED);
+        assertThat(MedicationTimeline.isVoidedOrder(replacement)).isTrue();
+    }
+
+    @Test
+    void shouldRenderBoundedImagesAndDetectChanges_betweenTimelineRequests() {
+        var rows = java.util.stream.IntStream.rangeClosed(1, 534).mapToObj(i -> drug(i, "Custom " + i)).toList();
+        createAndRegisterMock(PartialDateDao.class);
+        when(dao.findByDemographicId(1001)).thenReturn(rows);
+        var timeline = MedicationTimeline.load(1001, null);
+        var included = new ArrayList<String>();
+        assertThat(timeline.imageQueries()).hasSize(6);
+        for (String query : timeline.imageQueries()) {
+            assertThat(query.length()).isLessThan(4300);
+            String[] components = query.substring("&timeline=".length()).split("&drug=");
+            String[] keys = Stream.of(components).skip(1)
+                    .map(key -> java.net.URLDecoder.decode(key, java.nio.charset.StandardCharsets.UTF_8))
+                    .toArray(String[]::new);
+            assertThat(keys).hasSizeLessThanOrEqualTo(100);
+            included.addAll(List.of(keys));
+            assertThat(MedicationTimeline.load(1001, keys).version()).isEqualTo(components[0]);
+        }
+        assertThat(included).containsExactlyElementsOf(timeline.selected());
+        var cleared = MedicationTimeline.load(1001, new String[0]);
+        assertThat(cleared.imageQueries()).containsExactly("&timeline=" + cleared.version());
+    }
+
+    @Test
+    void shouldPlotOneDateWithoutClaimingADuration_whenAsNeededPrescriptionHasOnlyAQuantity() {
+        Drug row = drug(1, "As needed");
+        row.setPrn(true);
+        var prescription = new RxPrescriptionData.Prescription(1, "prescriber", 1001);
+        prescription.setPrn(true);
+        prescription.setRxDate(row.getRxDate());
+        prescription.setQuantity("30");
+        prescription.setDuration(null);
+        prescription.calcEndDate();
+        row.setEndDate(prescription.getEndDate());
+        when(dao.findByDemographicId(1001)).thenReturn(List.of(row));
+        createAndRegisterMock(PartialDateDao.class);
+
+        var course = MedicationTimeline.load(1001, null).products().get("#1").getFirst();
+        assertThat(row.scheduledEndDate()).isEqualTo(row.getRxDate());
+        assertThat(UniqueMedicationList.recordedEnd(row, false)).isEqualTo(row.getRxDate());
+        assertThat(UniqueMedicationList.uncertainDuration(row)).isTrue();
+        assertThat(UniqueMedicationList.profileStatusDate(row, false)).isNull();
+        assertThat(UniqueMedicationList.uncertainStatus(row, false)).isTrue();
+        assertThat(course.kind()).isEqualTo(MedicationTimeline.Kind.SINGLE_DATE);
+        assertThat(course.first()).isEqualTo(daysFromToday(-60).toLocalDate());
+        assertThat(course.last()).isEqualTo(course.first());
+
+        row.setArchived(true);
+        row.setArchivedReason(Drug.ALLERGY);
+        row.setArchivedDate(daysFromToday(-21));
+        assertThat(UniqueMedicationList.uncertainDuration(row)).isFalse();
+        assertThat(UniqueMedicationList.uncertainStatus(row, false)).isFalse();
+        assertThat(UniqueMedicationList.recordedEnd(row, false)).isEqualTo(row.getArchivedDate());
+        var stopped = MedicationTimeline.load(1001, null).products().get("#1").getFirst();
+        assertThat(stopped.kind()).isEqualTo(MedicationTimeline.Kind.INTERVAL);
+        assertThat(stopped.last()).isEqualTo(daysFromToday(-21).toLocalDate());
+    }
+
+    @Test
+    void shouldKeepOpenCoursesUndated_whenRenewedAdministratively() {
+        Drug imported = drug(1, "Imported compound");
+        imported.setCdsCurrentness("CURRENT");
+        imported.setEndDate(null);
+        Drug partial = drug(2, "Uncertain start");
+        partial.setStartDateUnknown(true);
+        partial.setDuration("90");
+        partial.setDurUnit("D");
+        partial.setWrittenDate(daysFromToday(-55));
+        for (Drug source : List.of(imported, partial)) {
+            source.setArchived(true);
+            source.setArchivedReason(Drug.REPRESCRIBED);
+            source.setArchivedDate(daysFromToday(-1));
+            assertThat(UniqueMedicationList.recordedEnd(source, false)).isNull();
+        }
+        when(dao.findByDemographicId(1001)).thenReturn(List.of(imported, partial));
+        createAndRegisterMock(PartialDateDao.class);
+        var timeline = MedicationTimeline.load(1001, null);
+        var course = timeline.products().get("#1").getFirst();
+        assertThat(course.kind()).isEqualTo(MedicationTimeline.Kind.START);
+        assertThat(course.first()).isEqualTo(daysFromToday(-60).toLocalDate());
+        var written = timeline.products().get("#2").getFirst();
+        assertThat(written.kind()).isEqualTo(MedicationTimeline.Kind.WRITTEN);
+        assertThat(written.first()).isEqualTo(daysFromToday(-55).toLocalDate());
+
+        imported.setArchivedReason(Drug.ALLERGY);
+        assertThat(UniqueMedicationList.recordedEnd(imported, false)).isEqualTo(imported.getArchivedDate());
+    }
+
+    @Test
+    void shouldKeepExplicitSameDayOrdersSeparate_fromLaterRenewals() {
+        Drug order = drug(1, "One-time order");
+        order.setEndDate(order.getRxDate());
+        order.setDuration(null);
+        when(dao.findByDemographicId(1001)).thenReturn(List.of(order));
+        createAndRegisterMock(PartialDateDao.class);
+        assertThat(UniqueMedicationList.recordedEnd(order, false)).isEqualTo(order.getRxDate());
+        order.setArchived(true);
+        order.setArchivedReason(Drug.REPRESCRIBED);
+        order.setArchivedDate(daysFromToday(-1));
+        assertThat(UniqueMedicationList.recordedEnd(order, false)).isEqualTo(order.getRxDate());
+        var course = MedicationTimeline.load(1001, null).products().get("#1").getFirst();
+        assertThat(course.kind()).isEqualTo(MedicationTimeline.Kind.SINGLE_DATE);
+        assertThat(course.last()).isEqualTo(daysFromToday(-60).toLocalDate());
+    }
+
+    @Test
+    void shouldQualifyOnlyDependentStatuses_withAnUnreliableEndDate() {
+        Drug row = drug(1, "Course");
+        row.setEndDate(daysFromToday(-50));
+        row.setDuration("10");
+        row.setDurUnit("D");
+        assertThat(UniqueMedicationList.uncertainStatus(row, false)).isFalse();
+        assertThat(UniqueMedicationList.uncertainStatus(row, true)).isTrue();
+        row.setRxStatus("Completed");
+        assertThat(UniqueMedicationList.uncertainStatus(row, true)).isFalse();
+        row.setCdsCurrentness("SUSPENDED");
+        assertThat(UniqueMedicationList.uncertainStatus(row, true)).isFalse();
+        row.setCdsCurrentness(null);
+        row.setRxStatus("Active");
+        row.setLongTerm(true);
+        assertThat(UniqueMedicationList.uncertainStatus(row, true)).isFalse();
+    }
+
+    @Test
+    void shouldUseTheIndependentStop_insteadOfALegacyMissingDate() {
+        Drug row = drug(1, "Historic");
+        var placeholder = Date.valueOf("0001-01-01");
+        row.setEndDate(placeholder);
+        row.setWrittenDate(placeholder);
+        assertThat(UniqueMedicationList.recordedEnd(row, false)).isNull();
+        assertThat(UniqueMedicationList.profileStatusDate(row, false)).isNull();
+        row.setArchived(true);
+        row.setArchivedReason(Drug.ALLERGY);
+        row.setArchivedDate(daysFromToday(-14));
+        when(dao.findByDemographicId(1001)).thenReturn(List.of(row));
+        createAndRegisterMock(PartialDateDao.class);
+        assertThat(UniqueMedicationList.recordedEnd(row, false)).isEqualTo(row.getArchivedDate());
+        var course = MedicationTimeline.load(1001, null).products().get("#1").getFirst();
+        assertThat(course.kind()).isEqualTo(MedicationTimeline.Kind.INTERVAL);
+        assertThat(course.last()).isEqualTo(daysFromToday(-14).toLocalDate());
+
+        row.setRxDate(placeholder);
+        row.setArchivedDate(placeholder);
+        assertThat(UniqueMedicationList.recordedStart(row, false)).isNull();
+        assertThat(UniqueMedicationList.recordedEnd(row, false)).isNull();
+        assertThat(UniqueMedicationList.profileStatusDate(row, false)).isNull();
+        assertThat(MedicationTimeline.load(1001, null).omissions()).containsExactly(
+                new MedicationTimeline.Omission("Historic", MedicationTimeline.Reason.NO_DATE));
+    }
+
+    @Test
+    void shouldDisplayOnlyTheAvailablePrecision_forAnUnknownStart() {
+        Drug row = drug(1, "Partial");
+        row.setStartDateUnknown(true);
+        for (String precision : List.of(PartialDate.YEARONLY, PartialDate.YEARMONTH)) {
+            assertThat(UniqueMedicationList.recordedStart(row, UniqueMedicationList.partialDate(precision)))
+                    .isEqualTo(row.getRxDate());
+        }
+        assertThat(UniqueMedicationList.recordedStart(row, UniqueMedicationList.partialDate(null))).isNull();
+        row.setRxDate(null);
+        assertThat(UniqueMedicationList.recordedStart(row, true)).isNull();
+    }
+
+    @Test
+    void shouldRetainDispensingRestrictions_withTimelineDirectionsAndImportedFallbacks() {
+        Drug nativeDrug = drug(1, "Product");
+        nativeDrug.setNoSubs(true);
+        nativeDrug.setRefillQuantity(10);
+        nativeDrug.setRefillDuration(7);
+        Drug imported = drug(2, "Imported");
+        imported.setSpecial(null);
+        imported.setCdsCurrentness("CURRENT");
+        imported.setRefillDuration(14);
+        when(dao.findByDemographicId(1001)).thenReturn(List.of(nativeDrug, imported));
+        createAndRegisterMock(PartialDateDao.class);
+
+        var products = MedicationTimeline.load(1001, null).products();
+        String directions = products.get("#1").getFirst().directions();
+        assertThat(directions).contains(nativeDrug.getSpecial(), "SUBSTITUTION NOT ALLOWED", "Refill: Qty:10 Duration:7 Days");
+        assertThat(RxPrescriptionData.getFullOutLine(directions)).isEqualTo(data.toPrescription(nativeDrug, 1001).getFullOutLine());
+        assertThat(products.get("#2").getFirst().directions())
+                .contains("Imported", "Refill: Qty:Unknown Duration:14 Days").doesNotContain("SUBSTITUTION NOT ALLOWED");
+    }
+
+    @Test
+    void shouldKeepAnIndependentlyEditedEnd_withoutStartOrWrittenDate() {
+        Drug edited = drug(1, "Edited imported medication");
+        edited.setRxDate(null);
+        edited.setStartDateUnknown(true);
+        edited.setWrittenDate(null);
+        edited.setEndDate(daysFromToday(-7));
+        edited.setDuration("14");
+        edited.setDurUnit("D");
+        when(dao.findByDemographicId(1001)).thenReturn(List.of(edited));
+        createAndRegisterMock(PartialDateDao.class);
+
+        assertThat(UniqueMedicationList.recordedEnd(edited, false)).isEqualTo(edited.getEndDate());
+        assertThat(UniqueMedicationList.profileStatusDate(edited, false)).isEqualTo(edited.getEndDate());
+        var timeline = MedicationTimeline.load(1001, null);
+        assertThat(timeline.omissions()).isEmpty();
+        var course = timeline.products().get("#1").getFirst();
+        assertThat(course.kind()).isEqualTo(MedicationTimeline.Kind.END);
+        assertThat(course.first()).isEqualTo(daysFromToday(-7).toLocalDate());
+    }
+
+    @Test
+    void shouldHideTheProjectedEndOfAPartialStart_whenTheCourseAlreadyIncludesRefills() {
+        Drug order = drug(1, "Recorded course");
+        order.setRxDate(Date.valueOf("2026-01-01"));
+        order.setDrugForm("TABLET");
+        order.setSpecial("Recorded course\nTake 1 tablet daily for 90 days. Dispense 30 tablets with 2 refills.\nQty:30 Repeats:2");
+        order.setDuration("90");
+        order.setDurUnit("D");
+        order.setRepeat(2);
+        order.setEndDate(Date.valueOf("2026-04-01"));
+
+        assertThat(UniqueMedicationList.recordedEnd(order, false)).isEqualTo(order.getEndDate());
+        assertThat(UniqueMedicationList.recordedEnd(order, true)).isNull();
+        order.setEndDate(Date.valueOf("2026-09-28"));
+        assertThat(UniqueMedicationList.recordedEnd(order, true)).isNull();
+        order.setEndDate(Date.valueOf("2026-04-18"));
+        assertThat(UniqueMedicationList.recordedEnd(order, true)).isEqualTo(order.getEndDate());
+    }
+
+    @Test
+    void shouldDistinguishAnEditedEnd_fromTheProjectedEndOfAPartialStart() {
+        Drug edited = drug(1, "Edited course");
+        edited.setRxDate(Date.valueOf("2026-01-01"));
+        edited.setWrittenDate(null);
+        edited.setDuration("14");
+        edited.setDurUnit("D");
+        edited.setRepeat(1);
+        edited.setEndDate(Date.valueOf("2026-01-29"));
+        when(dao.findByDemographicId(1001)).thenReturn(List.of(edited));
+        var dates = createAndRegisterMock(PartialDateDao.class);
+        when(dates.findMedicationDates(java.util.Set.of(1001))).thenReturn(List.of(
+                new PartialDate(PartialDate.DRUGS, 1, PartialDate.DRUGS_STARTDATE, PartialDate.YEARMONTH)));
+        assertThat(MedicationTimeline.load(1001, null).omissions()).containsExactly(
+                new MedicationTimeline.Omission("Edited course", MedicationTimeline.Reason.NO_DATE));
+
+        edited.setEndDate(Date.valueOf("2026-04-18"));
+        var timeline = MedicationTimeline.load(1001, null);
+        assertThat(timeline.omissions()).isEmpty();
+        var course = timeline.products().get("#1").getFirst();
+        assertThat(course.kind()).isEqualTo(MedicationTimeline.Kind.END);
+        assertThat(course.first()).isEqualTo(LocalDate.of(2026, 4, 18));
+
+        edited.setDuration(null);
+        edited.setUnitName("weeks");
+        edited.setQuantity("2");
+        edited.setEndDate(Date.valueOf("2026-01-29"));
+        assertThat(UniqueMedicationList.recordedEnd(edited, true)).isNull();
+        edited.setEndDate(Date.valueOf("2026-04-18"));
+        assertThat(UniqueMedicationList.recordedEnd(edited, true)).isEqualTo(edited.getEndDate());
+    }
+
+    @Test
+    void shouldPlotOnlyKnownDates_whenAnUnknownCourseCouldExtendToToday() {
+        Drug start = drug(1, "Open duration");
+        start.setEndDate(null);
+        Drug end = drug(2, "Unknown start");
+        end.setStartDateUnknown(true);
+        end.setEndDate(end.getRxDate());
+        Drug written = drug(3, "Partial start");
+        written.setDuration("10");
+        written.setDurUnit("D");
+        written.setEndDate(daysFromToday(-50));
+        written.setWrittenDate(daysFromToday(-55));
+        Drug uncertain = drug(4, "Year only");
+        uncertain.setRxDate(null);
+        uncertain.setEndDate(null);
+        Drug singleDate = drug(5, "One date");
+        singleDate.setCdsCurrentness("HISTORICAL");
+        singleDate.setEndDate(singleDate.getRxDate());
+        singleDate.setRegionalIdentifier("#1");
+        Drug sentinel = drug(6, "Missing date");
+        sentinel.setRxDate(Date.valueOf("0001-01-01"));
+        sentinel.setWrittenDate(null);
+        sentinel.setEndDate(null);
+        Drug stopped = drug(7, "Unknown start with recorded stop");
+        stopped.setStartDateUnknown(true);
+        stopped.setArchived(true);
+        stopped.setArchivedReason(Drug.ALLERGY);
+        stopped.setArchivedDate(daysFromToday(-3));
+        Drug onlyEnd = drug(8, "Only an end date");
+        onlyEnd.setRxDate(null);
+        var dates = createAndRegisterMock(PartialDateDao.class);
+        when(dates.findMedicationDates(java.util.Set.of(1001))).thenReturn(List.of(
+                new PartialDate(PartialDate.DRUGS, 3, PartialDate.DRUGS_STARTDATE, PartialDate.YEARMONTH),
+                new PartialDate(PartialDate.DRUGS, 4, PartialDate.DRUGS_WRITTENDATE, PartialDate.YEARONLY),
+                new PartialDate(PartialDate.DRUGS, 1, PartialDate.DRUGS_STARTDATE, PartialDate.YEARONLY),
+                new PartialDate(PartialDate.DRUGS, 1, PartialDate.DRUGS_STARTDATE, null)));
+        when(dao.findByDemographicId(1001)).thenReturn(List.of(start, end, written, uncertain, singleDate, sentinel, stopped, onlyEnd));
+
+        var timeline = MedicationTimeline.load(1001, null);
+
+        assertThat(timeline.products().get("#1").getFirst().kind()).isEqualTo(MedicationTimeline.Kind.START);
+        assertThat(timeline.products().get("#2").getFirst().kind()).isEqualTo(MedicationTimeline.Kind.WRITTEN);
+        assertThat(timeline.products().get("#7").getFirst().kind()).isEqualTo(MedicationTimeline.Kind.END);
+        assertThat(timeline.products().get("#7").getFirst().first()).isEqualTo(daysFromToday(-3).toLocalDate());
+        assertThat(timeline.products().get("#8").getFirst().kind()).isEqualTo(MedicationTimeline.Kind.END);
+        var issued = timeline.products().get("#3").getFirst();
+        assertThat(issued.kind()).isEqualTo(MedicationTimeline.Kind.WRITTEN);
+        assertThat(issued.first()).isEqualTo(daysFromToday(-55).toLocalDate());
+        assertThat(timeline.products().get("##1").getFirst().kind()).isEqualTo(MedicationTimeline.Kind.SINGLE_DATE);
+        assertThat(timeline.products().values()).isNotEmpty().allSatisfy(courses -> assertThat(courses).isNotEmpty()
+                .allSatisfy(course -> assertThat(course.first()).isEqualTo(course.last())));
+        assertThat(timeline.omissions()).extracting(MedicationTimeline.Omission::name)
+                .containsExactlyInAnyOrder("Year only", "Missing date");
     }
 
     @ParameterizedTest
@@ -304,6 +878,30 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldCollapseBlankQuantityBareRepeatsFooter_withPriorQuantityLine() {
+        Drug first = freeText(1, "Synthetic X\nApply thinly to rash twice daily\nQty:30 Repeats:0");
+        Drug renewal = freeText(2, "Synthetic X\nApply thinly to rash twice daily\nRepeats:0");
+        assertThat(uniqueIds(first, renewal)).containsExactly(2);
+    }
+
+    @Test
+    void shouldCollapseIdenticalDirections_whenParserUpgradeFillsPreviouslyEmptyStructuredColumns() {
+        Drug preUpgrade = drug(1, "Synthetic X");
+        preUpgrade.setSpecial("Synthetic X\nTake 1 tab at bedtime\nQty:30 Repeats:0");
+        preUpgrade.setFreqCode("");
+        preUpgrade.setRoute("");
+        preUpgrade.setMethod("");
+
+        Drug postUpgrade = drug(2, "Synthetic X");
+        postUpgrade.setSpecial("Synthetic X\nTake 1 tab at bedtime\nQty:90 Repeats:2");
+        postUpgrade.setFreqCode("QHS");
+        postUpgrade.setRoute("PO");
+        postUpgrade.setMethod("Take");
+
+        assertThat(uniqueIds(preUpgrade, postUpgrade)).containsExactly(2);
+    }
+
+    @Test
     void shouldMergeBlankDirectionsWithDispensingDetailsAlone_whenNoFrequencyWasParsed() {
         Drug first = freeText(1, null);
         Drug renewal = freeText(2, "Qty:30\n\nMitte:30");
@@ -498,6 +1096,212 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         assertThat(new RxInformation().getCurrentMedication("1001")).contains("half a tab daily", "half a tab twice daily");
     }
 
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "then increase to 2 tabs daily if tolerated | then increase to 3 tabs daily if tolerated",
+            "followed by increasing to 2 tabs daily if tolerated | followed by increasing to 3 tabs daily if tolerated",
+            "then reduce to 1/2 tablets if tolerated | then reduce to 1/4 tablets if tolerated",
+            "then 2 if tolerated | then 3 if tolerated",
+            "then repeat in 7 days | then repeat in 14 days",
+            "then stop for 7 days | then stop for 14 days",
+            "then hold for 7 days and repeat | then hold for 14 days and repeat",
+            "then stop if INR > 3 | then stop if INR > 4",
+            "followed by a hold for 7 days | followed by a hold for 14 days",
+            "then stop for 7 days, repeat cycle 4 times | then stop for 14 days, repeat cycle 4 times",
+            "then 7 days off x 3 cycles | then 14 days off x 3 cycles"
+    })
+    void shouldKeepDifferentDoseChanges_whenOnlyTheInitialScheduleIsRecorded(String firstChange, String otherChange) {
+        Drug first = drug(1, "Synthetic X");
+        Drug other = drug(2, "Synthetic X");
+        Drug renewal = drug(3, "Synthetic X");
+        String start = "Synthetic X\n1 tab daily x 7 days ";
+        first.setSpecial(start + firstChange + "\nQty:30 Repeats:0");
+        other.setSpecial(start + otherChange + "\nQty:30 Repeats:0");
+        renewal.setQuantity("60");
+        renewal.setSpecial(start + firstChange + "\nQty:60 Repeats:0");
+
+        assertThat(UniqueMedicationList.currentForDisplay(List.of(first, other, renewal)))
+                .containsExactly(renewal, other);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "0 | 0 | 10 units SC daily if glucose below 10 | 15 units SC daily if glucose above 10",
+            "1 | 1 | 1 tab daily if glucose below 10 | 1 tab daily if glucose above 10",
+            "0 | 1 | 1 tab daily | 2 tabs daily",
+            "1 | 0 | 1 tab daily | 1-2 tabs daily",
+            "3 | 3 | Take 300 mg/day in 3 divided doses x 10 days | Take 300 mg daily x 10 days",
+            "3 | 3 | Take 300 mg/day in 3 divided doses x 10 days | Take 300 mg/day in 2 divided doses x 10 days"
+    })
+    void shouldDistinguishWrittenDoses_whenTheDailyFieldsMatch(
+            float minimum, float maximum, String original, String different) {
+        Drug first = drug(1, "Synthetic X");
+        Drug other = drug(2, "Synthetic X");
+        Drug renewal = drug(3, "Synthetic X");
+        for (Drug row : List.of(first, other, renewal)) {
+            row.setFreqCode("OD");
+            row.setTakeMin(minimum);
+            row.setTakeMax(maximum);
+        }
+        first.setSpecial("Synthetic X\n" + original);
+        other.setSpecial("Synthetic X\n" + different);
+        renewal.setSpecial("Synthetic X\n" + original + "\nQty:30 Repeats:2");
+
+        assertThat(UniqueMedicationList.currentForDisplay(List.of(first, other, renewal)))
+                .containsExactly(renewal, other);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "1/2 | 0.5 | 0.5 | 0.5",
+            "1   | 1.0 | 1   | 1",
+            "1-2 | 1 to 2 | 1 | 2"
+    })
+    void shouldGroupTimedRenewals_whenOnlyTheSpellingOfTheDoseChanges(
+            String original, String equivalent, float minimum, float maximum) {
+        Drug first = drug(1, "Synthetic X");
+        Drug renewal = drug(2, "Synthetic X");
+        for (Drug row : List.of(first, renewal)) {
+            row.setFreqCode("QAM");
+            row.setTakeMin(minimum);
+            row.setTakeMax(maximum);
+        }
+        first.setSpecial("Take " + original + " tablet every morning for 30 days");
+        renewal.setSpecial("Take " + equivalent + " tablet every morning for 30 days");
+
+        assertThat(UniqueMedicationList.currentForDisplay(List.of(first, renewal))).containsExactly(renewal);
+    }
+
+    @Test
+    void shouldDistinguishClockTimes_whenBothSchedulesAreSavedAsDaily() {
+        Drug morning = drug(1, "Synthetic X");
+        Drug evening = drug(2, "Synthetic X");
+        Drug renewal = drug(3, "Synthetic X");
+        for (Drug drug : List.of(morning, evening, renewal)) {
+            drug.setFreqCode("OD");
+        }
+        morning.setSpecial("Synthetic X\n1 tab at 8 am x 30 days");
+        evening.setSpecial("Synthetic X\n1 tab at 8 pm x 30 days");
+        renewal.setSpecial("Synthetic X\n1 tab at 8 am x 30 days\nQty:30 Repeats:2");
+
+        assertThat(UniqueMedicationList.currentForDisplay(List.of(morning, evening, renewal)))
+                .containsExactly(renewal, evening);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "QAM | Take 1 tablet QAM | 28 | 84",
+            "QHS | Take 1 tablet QHS | 28 | 84",
+            "QHS | Take 1 tablet QHS PRN | 28 | 84",
+            "QAM | Take 1 tablet QAM PRN | 28 | 84",
+            "OD | Take 1 tablet at 8 am | 28 | 84",
+            "Q1Week | Take 1 tablet on Mondays | 4 | 12",
+            "BID | Instill 1 drop in the left ear BID | 56 | 168"
+    })
+    void shouldMergeSingleStepRenewals_whenOnlyTheCourseLengthChanges(
+            String frequency, String directions, String firstQuantity, String renewalQuantity) {
+        Drug first = drug(1, "Synthetic X");
+        Drug renewal = drug(2, "Synthetic X");
+        for (Drug row : List.of(first, renewal)) {
+            String days = row == first ? "28" : "84";
+            String quantity = row == first ? firstQuantity : renewalQuantity;
+            row.setMethod(directions.startsWith("Instill") ? "Instill" : "Take");
+            row.setRoute(null);
+            row.setFreqCode(frequency);
+            row.setPrn(directions.endsWith("PRN"));
+            row.setDuration(days);
+            row.setDurUnit("D");
+            row.setQuantity(quantity);
+            row.setSpecial("Synthetic X\n" + directions + " for " + days + " days\nQty:" + quantity + " Repeats:0");
+        }
+        assertThat(UniqueMedicationList.currentForDisplay(List.of(first, renewal))).containsExactly(renewal);
+    }
+
+    @Test
+    void shouldKeepDistinctTapers_whenTheOpeningPhaseHasADifferentLength() {
+        Drug first = drug(1, "Synthetic X");
+        Drug second = drug(2, "Synthetic X");
+        first.setFreqCode("QAM");
+        second.setFreqCode("QAM");
+        first.setSpecial("Synthetic X\nTake 1 tablet QAM for 7 days then half a tablet QAM");
+        second.setSpecial("Synthetic X\nTake 1 tablet QAM for 14 days then half a tablet QAM");
+        assertThat(UniqueMedicationList.currentForDisplay(List.of(first, second))).containsExactly(second, first);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "0 |    | 1 drop in the right eye and 2 drops in the left eye"
+                    + " | 2 drops in the right eye and 1 drop in the left eye",
+            "2 | OU | 2 drops in each eye | 2 drops total for both eyes",
+            "1 |    | 1 drop in the left ear | 1 drop in the right ear",
+            "1 |    | 1 spray in each nostril | 1 spray in the left nostril"
+    })
+    void shouldKeepDistinctSiteAllocations_whenTheSavedDoseAndRouteMatch(
+            float amount, String route, String firstDose, String otherDose) {
+        Drug first = drug(1, "Synthetic X");
+        Drug other = drug(2, "Synthetic X");
+        Drug renewal = drug(3, "Synthetic X");
+        for (Drug row : List.of(first, other, renewal)) {
+            row.setMethod("Instill");
+            row.setTakeMin(amount);
+            row.setTakeMax(amount);
+            row.setRoute(route);
+            row.setFreqCode("BID");
+            row.setQuantity(row == renewal ? "60" : "30");
+            row.setSpecial("Synthetic X\nInstill " + (row == other ? otherDose : firstDose)
+                    + " BID for 7 days\nQty:" + row.getQuantity() + " Repeats:0");
+        }
+
+        assertThat(uniqueIds(first, other, renewal)).containsExactly(3, 2);
+        assertThat(UniqueMedicationList.currentForDisplay(List.of(first, other, renewal)))
+                .containsExactly(renewal, other);
+    }
+
+    @Test
+    void shouldMergeEquivalentEyeDoses_whenTheRouteRecordsBothEyes() {
+        Drug first = drug(1, "Synthetic X");
+        Drug renewal = drug(2, "Synthetic X");
+        for (Drug row : List.of(first, renewal)) {
+            row.setMethod("Instill");
+            row.setRoute("OU");
+            row.setFreqCode("BID");
+        }
+        first.setSpecial("Synthetic X\nInstill 1 drop in each eye BID for 7 days");
+        renewal.setSpecial("Synthetic X\nInstill 1 drop OU twice daily for 14 days");
+
+        assertThat(uniqueIds(first, renewal)).containsExactly(2);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"then hold if systolic BP below 100", "then check BP and hold if low",
+            "then INR. Do not take if INR > 3", "then INR, continue every other day",
+            "then INR and continue only if INR < 3", "then INR, no further doses until reviewed",
+            "then repeat labs in 7 days and resume if normal", "then return to clinic in 2 weeks, take as directed",
+            "then d/c 3 days before surgery", "then switch to warfarin", "then return to previous dose"})
+    void shouldKeepTheLaterInstruction_whenTheOtherPrescriptionContinuesDaily(String change) {
+        Drug changed = drug(1, "Synthetic X");
+        Drug continuous = drug(2, "Synthetic X");
+        changed.setSpecial("Synthetic X\n1 tab daily x 7 days " + change);
+        continuous.setSpecial("Synthetic X\n1 tab daily");
+
+        assertThat(uniqueIds(changed, continuous)).containsExactly(2, 1);
+        assertThat(UniqueMedicationList.currentForDisplay(List.of(changed, continuous)))
+                .containsExactly(continuous, changed);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"then stop", "then discontinue.", "then d/c", "then DC", "then review in 2 weeks",
+            "then recheck BP in 2 days", "then repeat labs in 7 days", "then return to clinic in 2 weeks",
+            "then INR in 3 days.", "then repeat INR after 24 hours"})
+    void shouldMergeRenewals_whenTheFinalClauseAddsNoFurtherDose(String ending) {
+        Drug first = drug(1, "Synthetic X");
+        Drug renewal = drug(2, "Synthetic X");
+        first.setSpecial("Synthetic X\n1 tab daily x 7 days " + ending);
+        renewal.setSpecial("Synthetic X\n1 tab daily x 7 days");
+
+        assertThat(uniqueIds(first, renewal)).containsExactly(2);
+    }
+
     @Test
     void countedFormAbbreviationIsADoseUnitEvenForACatalogueDrug() {
         Drug tablet = drug(1, "Synthetic tablet");
@@ -507,6 +1311,28 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         tablet.setUnit("tab");
         tablet.setSpecial(null);
         assertThat(UniqueMedicationList.displayText(tablet)).isEqualTo("Synthetic tablet 250 Dose: 1 tab oral OD");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"1 large tube", "1 tube of 30g", "QS"})
+    void shouldGroupVerifiedTextualDispensingAmounts_whenRenewingAnUnscheduledMedication(String amount) {
+        String directions = "Synthetic cream\nApply as directed\nQty:";
+        Drug first = drug(11, "Synthetic cream");
+        first.setFreqCode(null);
+        first.setExactMedicationDetails(amount, null, null, null);
+        first.setSpecial(directions + amount + " Repeats:0");
+        Drug latest = drug(12, "Synthetic cream");
+        latest.setFreqCode(null);
+        latest.setExactMedicationDetails("2", "tubes", null, null);
+        latest.setSpecial(directions + "2 tubes Repeats:0");
+        List<Drug> orders = List.of(first, latest);
+
+        assertThat(UniqueMedicationList.currentForDisplay(orders)).containsExactly(latest);
+        assertThat(UniqueMedicationList.currentImportLines(orders))
+                .containsExactly("Synthetic cream Apply as directed Qty:2 tubes Repeats:0");
+
+        first.setSpecial(directions + "1 large tube per affected area Repeats:0");
+        assertThat(UniqueMedicationList.currentForDisplay(orders)).containsExactly(latest, first);
     }
 
     @Test
@@ -587,6 +1413,141 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
                     + "\nRepeats:" + row.getRepeat());
         }
         assertThat(uniqueIds(first, second)).containsExactly(2);
+    }
+
+    @Test
+    void shouldPreserveAllDosesOnce_whenReviewingNestedAndPreloadedCharts() {
+        var merges = mock(DemographicMergeResolver.class);
+        registerMock(DemographicMergeResolver.class, merges);
+        var security = mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
+        registerMock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class, security);
+        var caller = new LoggedInInfo();
+        var local = drug(1, "Local");
+        var child = drug(2, "Child");
+        child.setDemographicId(1002);
+        var nested = drug(3, "Nested");
+        nested.setDemographicId(1003);
+        when(merges.findHead(1001)).thenReturn(1001);
+        when(merges.getTail(1001)).thenReturn(new ArrayList<>(List.of("1002", "1003")));
+        for (int chart : List.of(1002, 1003)) {
+            when(merges.findHead(chart)).thenReturn(1001);
+            when(security.hasPrivilege(caller, "_rx", "r", chart)).thenReturn(true);
+            when(security.isAllowedAccessToPatientRecord(caller, chart)).thenReturn(true);
+        }
+        var manager = mock(CaseManagementManager.class);
+        registerMock(CaseManagementManager.class, manager);
+        when(manager.getCurrentPrescriptions(1001)).thenReturn(List.of(local, child));
+        when(manager.getCurrentPrescriptions(1003)).thenReturn(List.of(nested));
+
+        assertThat(RxPatientData.getMedicationProfile(caller, 1001, false, null, null, null))
+                .containsExactly(local, child, nested);
+        org.mockito.Mockito.verify(manager, org.mockito.Mockito.never()).getCurrentPrescriptions(1002);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"missing", "ambiguous", "detached", "changed", "unresolved"})
+    void shouldRefuseIncompleteMedicationLists_whenMembershipIsUncertain(String problem) {
+        var merges = mock(DemographicMergeResolver.class);
+        registerMock(DemographicMergeResolver.class, merges);
+        when(merges.findHead(1001)).thenReturn(1001);
+        var row = drug(1, "Local");
+        switch (problem) {
+            case "missing" -> when(merges.findHead(1001)).thenReturn(1002);
+            case "ambiguous" -> when(merges.getTail(1001)).thenReturn(new ArrayList<>(List.of("1002")));
+            case "detached" -> row.setDemographicId(1002);
+            case "unresolved" -> when(merges.findHead(1001)).thenReturn(null);
+            case "changed" -> {
+                when(merges.findHead(1002)).thenReturn(1001);
+                when(merges.getTail(1001)).thenReturn(new ArrayList<>()).thenReturn(new ArrayList<>(List.of("1002")));
+            }
+        }
+        org.assertj.core.api.Assertions.assertThatIllegalStateException().isThrownBy(() ->
+                RxMedicationReview.complete(new LoggedInInfo(), 1001, List.of(row), ignored -> List.of()));
+    }
+
+    @Test
+    void shouldIncludeSuspendedImportsInInactive_withoutChangingCurrentOrArchivedVisibility() {
+        var manager = mock(CaseManagementManager.class);
+        registerMock(CaseManagementManager.class, manager);
+        var merges = mock(DemographicMergeResolver.class);
+        when(merges.findHead(1001)).thenReturn(1001);
+        registerMock(DemographicMergeResolver.class, merges);
+        var caller = new LoggedInInfo();
+        Drug current = drug(1, "Current");
+        Drug suspended = drug(2, "Suspended import");
+        suspended.setCdsCurrentness("SUSPENDED");
+        Drug expired = drug(3, "Expired");
+        expired.setEndDate(daysFromToday(-2));
+        Drug archived = drug(4, "Archived");
+        archived.setArchived(true);
+        var history = List.of(current, suspended, expired, archived);
+        when(manager.getPrescriptions(caller, 1001, true)).thenReturn(history);
+        when(manager.getCurrentPrescriptions(1001)).thenReturn(List.of(current, expired));
+
+        assertThat(RxPatientData.getMedicationProfile(caller, 1001, false, "inactive", null, null)).containsExactly(suspended, expired);
+        assertThat(RxPatientData.getMedicationProfile(caller, 1001, false, "active", null, null)).containsExactly(current);
+        assertThat(RxPatientData.getMedicationProfile(caller, 1001, false, null, null, null)).containsExactly(current, expired);
+        assertThat(RxPatientData.getMedicationProfile(caller, 1001, true, null, null, null)).containsExactlyElementsOf(history);
+        assertThat(RxPatientData.getMedicationProfile(caller, 1001, true, "inactive", null, null)).containsExactly(suspended, expired, archived);
+    }
+
+    @Test
+    void shouldPlaceEachUnarchivedMedicationOnce_inTheCombinedProfile() {
+        var manager = mock(CaseManagementManager.class);
+        registerMock(CaseManagementManager.class, manager);
+        var merges = mock(DemographicMergeResolver.class);
+        when(merges.findHead(1001)).thenReturn(1001);
+        registerMock(DemographicMergeResolver.class, merges);
+        var caller = new LoggedInInfo();
+        Drug active = drug(1, "Current acute");
+        Drug longTerm = drug(2, "Suspended long term");
+        longTerm.setLongTerm(true);
+        longTerm.setCdsCurrentness("SUSPENDED");
+        Drug acute = drug(3, "Suspended acute");
+        acute.setCdsCurrentness("SUSPENDED");
+        Drug outside = drug(4, "External");
+        outside.setOutsideProviderName("Outside");
+        Drug imported = drug(5, "External suspended");
+        imported.setOutsideProviderOhip("123");
+        imported.setLongTerm(true);
+        imported.setCdsCurrentness("SUSPENDED");
+        Drug archived = drug(6, "Archived");
+        archived.setArchived(true);
+        when(manager.getPrescriptions(caller, 1001, true))
+                .thenReturn(List.of(active, longTerm, acute, outside, imported, archived));
+
+        assertThat(RxPatientData.getMedicationProfile(caller, 1001, false, null, "true", "internal"))
+                .containsExactly(longTerm);
+        assertThat(RxPatientData.getMedicationProfile(caller, 1001, false, "active", "acute", "internal"))
+                .containsExactly(active);
+        assertThat(RxPatientData.getMedicationProfile(caller, 1001, false, "inactive", "acute", "internal"))
+                .containsExactly(acute);
+        assertThat(RxPatientData.getMedicationProfile(caller, 1001, false, null, null, "external"))
+                .containsExactly(outside, imported);
+        assertThat(RxPatientData.getMedicationProfile(caller, 1001, false, null, "true", null))
+                .containsExactly(longTerm, imported);
+        assertThat(RxPatientData.getMedicationProfile(caller, 1001, false, null, "acute", null))
+                .containsExactly(active, acute, outside);
+    }
+
+    @Test
+    void shouldUseTheSameActiveState_forUndatedLongTermAndImportedRows() {
+        Drug row = drug(1, "Synthetic medication");
+        row.setLongTerm(true);
+        row.setEndDate(null);
+        row.setRxStatus("New");
+        assertThat(UniqueMedicationList.isActive(row)).isFalse();
+        row.setRxStatus("Active");
+        assertThat(UniqueMedicationList.isActive(row)).isTrue();
+        row.setRxStatus("Suspended");
+        assertThat(UniqueMedicationList.isActive(row)).isFalse();
+        row.setCdsCurrentness("CURRENT");
+        assertThat(UniqueMedicationList.isActive(row)).isTrue();
+        row.setArchived(true);
+        assertThat(UniqueMedicationList.isActive(row)).isFalse();
+        row.setArchived(false);
+        row.setCdsCurrentness("SUSPENDED");
+        assertThat(UniqueMedicationList.isActive(row)).isFalse();
     }
 
     @Test
@@ -832,5 +1793,242 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldReturnEmpty_whenNoPrescriptionsExist() {
         assertThat(unique()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"2,0,0,1", "2,-1,-1,1", "NaN,1,0,1", "1,Infinity,1,0", "2,1,0,0", "NaN,1,NaN,1", "1,3,2,3"})
+    void shouldKeepConflictingOrInvalidBoundsSeparate_whenRenewalTextMatches(
+            float firstMin, float firstMax, float secondMin, float secondMax) {
+        Drug first = drug(1, "Synthetic X");
+        Drug second = drug(2, "Synthetic X");
+        first.setSpecial("Synthetic X\nTake as directed");
+        second.setSpecial(first.getSpecial());
+        first.setTakeMin(firstMin);
+        first.setTakeMax(firstMax);
+        second.setTakeMin(secondMin);
+        second.setTakeMax(secondMax);
+
+        assertThat(UniqueMedicationList.currentForDisplay(List.of(first, second))).containsExactly(second, first);
+        first.setId(3);
+        assertThat(UniqueMedicationList.currentForDisplay(List.of(first, second))).containsExactly(first, second);
+    }
+
+    @Test
+    void shouldAllowCompatiblePartialDoseBounds_whenRenewalFillsAField() {
+        Drug first = drug(1, "Synthetic X");
+        Drug second = drug(2, "Synthetic X");
+        first.setTakeMax(0);
+        second.setTakeMin(-1);
+
+        assertThat(uniqueIds(first, second)).containsExactly(2);
+    }
+
+    @Test
+    void shouldKeepDistinctWeekdays_whenFrequencyCodesMatchAndOneDayIsRenewed() {
+        Drug monday = drug(1, "Synthetic X");
+        Drug thursday = drug(2, "Synthetic X");
+        Drug renewal = drug(3, "Synthetic X");
+        for (Drug row : List.of(monday, thursday, renewal)) {
+            row.setFreqCode("Q1Week");
+        }
+        monday.setSpecial("Synthetic X\n1 tab on Mondays x 4 weeks\nQty:4 Repeats:0");
+        thursday.setSpecial("Synthetic X\n1 tab on Thursdays x 4 weeks\nQty:4 Repeats:0");
+        renewal.setSpecial("Synthetic X\n1 tab on Mondays x 4 weeks\nQty:8 Repeats:1");
+
+        assertThat(uniqueIds(monday, thursday, renewal)).containsExactly(3, 2);
+        assertThat(UniqueMedicationList.currentForDisplay(List.of(renewal, monday, thursday)))
+                .containsExactly(renewal, thursday);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 3, 5})
+    void shouldKeepOneActiveRegimen_whenAnArchivedRowLacksFrequencyAndCourseLengthChanged(int archivedId) {
+        Drug renewal = drug(4, "Synthetic X");
+        renewal.setSpecial("Synthetic X\nTake 1 tablet daily for 30 days");
+        Drug archived = drug(archivedId, "Synthetic X");
+        archived.setSpecial(renewal.getSpecial());
+        archived.setArchived(true);
+        archived.setFreqCode(null);
+        Drug original = drug(2, "Synthetic X");
+        original.setSpecial("Synthetic X\nTake 1 tablet daily for 60 days");
+
+        assertThat(UniqueMedicationList.currentForDisplay(List.of(original, archived, renewal)))
+                .containsExactly(renewal);
+        assertThat(uniqueIds(renewal, original, archived)).containsExactly(4);
+    }
+
+    @Test
+    void shouldNotTransitivelyCollapseDistinctRegimens_throughBlankFrequencyRow() {
+        Drug bid = drug(3, "Synthetic X");
+        bid.setFreqCode("BID");
+        bid.setSpecial("Synthetic X\nTake 1 tab as directed\nQty:30 Repeats:0");
+
+        Drug blankFreq = drug(2, "Synthetic X");
+        blankFreq.setFreqCode(null);
+        blankFreq.setSpecial("Synthetic X\nTake 1 tab as directed\nQty:30 Repeats:0");
+
+        Drug tid = drug(1, "Synthetic X");
+        tid.setFreqCode("TID");
+        tid.setSpecial("Synthetic X\nTake 1 tab as directed\nQty:30 Repeats:0");
+
+        assertThat(uniqueIds(bid, blankFreq, tid)).containsExactly(3, 1);
+
+        // A missing frequency in the newest record cannot stand in for either known schedule.
+        blankFreq.setId(4);
+        assertThat(uniqueIds(bid, blankFreq, tid)).containsExactly(3, 1);
+        assertThat(UniqueMedicationList.currentForDisplay(List.of(blankFreq, tid, bid))).containsExactly(bid, tid);
+        tid.setId(5);
+        blankFreq.setId(6);
+        assertThat(uniqueIds(bid, blankFreq, tid)).containsExactly(5, 3);
+
+        // An ambiguous active record still takes precedence over an archived sibling.
+        tid.setArchived(true);
+        assertThat(uniqueIds(bid, blankFreq, tid)).containsExactly(6, 3);
+    }
+
+    @Test
+    void shouldCollapseLocalizedDispensingFootersAndNegativeSentinelDoses_whileRejectingNonFiniteDoses() {
+        Drug fr = freeText(1, "Synthetic X\nAppliquer BID\nQt\u00e9/Mitte:30 R\u00e9p\u00e9titions:1");
+        Drug es = freeText(2, "Synthetic X\nAppliquer BID\nCant/Mitte:60 Repite:2");
+        assertThat(uniqueIds(fr, es)).containsExactly(2);
+
+        // Negative sentinel (-1f) is treated as unspecified like 0f during backfill; NaN/-Infinity never collapse.
+        Drug negSentinel = drug(1, "Synthetic X");
+        negSentinel.setTakeMin(-1f);
+        negSentinel.setTakeMax(-1f);
+        negSentinel.setSpecial("Synthetic X\nTake 1 tab daily\nQty:30 Repeats:0");
+        Drug positive = drug(2, "Synthetic X");
+        positive.setSpecial("Synthetic X\nTake 1 tab daily\nQty:30 Repeats:0");
+        assertThat(uniqueIds(negSentinel, positive)).containsExactly(2);
+        assertThat(uniqueIds(positive, negSentinel)).containsExactly(2);
+
+        Drug nanDose = drug(3, "Synthetic X");
+        nanDose.setTakeMin(Float.NaN);
+        nanDose.setSpecial("Synthetic X\nTake 1 tab daily\nQty:30 Repeats:0");
+        Drug negInfDose = drug(4, "Synthetic X");
+        negInfDose.setTakeMin(Float.NEGATIVE_INFINITY);
+        negInfDose.setSpecial("Synthetic X\nTake 1 tab daily\nQty:30 Repeats:0");
+        assertThat(uniqueIds(positive, nanDose)).containsExactly(3, 2);
+        assertThat(uniqueIds(positive, negInfDose)).containsExactly(4, 2);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Synthetic X", "Synthetic PRN"})
+    void shouldKeepScheduledAndPrnRegimensSeparate_whenOnlyRouteIsBackfilled(String product) {
+        Drug scheduled = drug(1, product);
+        scheduled.setFreqCode("Q4H");
+        scheduled.setRoute(null);
+        scheduled.setSpecial(product + "\nTake 1 tab q4h\nQty:30 Repeats:0");
+        Drug asNeeded = drug(2, product);
+        asNeeded.setFreqCode("Q4H");
+        asNeeded.setPrn(true);
+        asNeeded.setSpecial(scheduled.getSpecial());
+
+        assertThat(uniqueIds(scheduled, asNeeded)).containsExactly(2, 1);
+        scheduled.setId(3);
+        assertThat(uniqueIds(scheduled, asNeeded)).containsExactly(3, 2);
+    }
+
+    @Test
+    void shouldRecognizeWrittenAsNeededUse_whenRenewalAlsoFillsRoute() {
+        Drug earlier = drug(1, "Synthetic X");
+        earlier.setRoute(null);
+        earlier.setSpecial("Synthetic X\nTake 1 tab daily as needed\nQty:30 Repeats:0");
+        Drug renewal = drug(2, "Synthetic X");
+        renewal.setPrn(true);
+        renewal.setSpecial(earlier.getSpecial());
+
+        assertThat(uniqueIds(earlier, renewal)).containsExactly(2);
+    }
+
+    @Test
+    void shouldCollapseDirectionalPrnBackfill_withoutCollapsingExplicitPrnFreeTextWithScheduled() {
+        // Post-upgrade PRN row backfilling each structured column collapses with pre-upgrade non-PRN row (both orders).
+        for (int field = 0; field < 5; field++) {
+            Drug earlier = drug(1, "Synthetic X");
+            earlier.setSpecial("Synthetic X\nTake 1 tab q4h prn\nQty:30 Repeats:0");
+            earlier.setPrn(false);
+            if (field == 0) earlier.setTakeMin(0f);
+            if (field == 1) earlier.setTakeMax(0f);
+            if (field == 2) earlier.setFreqCode(null);
+            if (field == 3) earlier.setRoute(null);
+            if (field == 4) earlier.setMethod(null);
+
+            Drug later = drug(2, "Synthetic X");
+            later.setSpecial("Synthetic X\nTake 1 tab q4h prn\nQty:60 Repeats:1");
+            later.setPrn(true);
+
+            assertThat(uniqueIds(earlier, later)).as("forward backfill field " + field).containsExactly(2);
+
+            // Reverse ID order exercises the same backfill with the PRN row listed second.
+            earlier.setId(4);
+            later.setId(3);
+            assertThat(uniqueIds(earlier, later)).as("reverse backfill field " + field).containsExactly(4);
+        }
+
+        // Explicit PRN free-text must NEVER collapse with a scheduled non-PRN row sharing identical written text.
+        Drug scheduled = drug(1, "Synthetic X");
+        scheduled.setSpecial("Synthetic X\nTake 1 tab q4h\nQty:30 Repeats:0");
+        scheduled.setPrn(false);
+        Drug prnFreeText = freeText(2, "Synthetic X\nTake 1 tab q4h\nQty:30 Repeats:0");
+        prnFreeText.setPrn(true);
+        assertThat(uniqueIds(scheduled, prnFreeText)).containsExactly(2, 1);
+
+        // Reverse order (scheduled newer than PRN free-text) also stays separate.
+        scheduled.setId(4);
+        prnFreeText.setId(3);
+        assertThat(uniqueIds(scheduled, prnFreeText)).containsExactly(4, 3);
+
+        // Two free-text rows differing only in PRN stay separate.
+        Drug freeNonPrn = freeText(5, "Synthetic X\nApply as directed\nQty:1 Repeats:0");
+        freeNonPrn.setPrn(false);
+        Drug freePrn = freeText(6, "Synthetic X\nApply as directed\nQty:1 Repeats:0");
+        for (Drug row : List.of(freeNonPrn, freePrn)) {
+            row.setRoute(null);
+            row.setMethod(null);
+        }
+        freePrn.setPrn(true);
+        assertThat(uniqueIds(freeNonPrn, freePrn)).containsExactly(6, 5);
+
+        // Blank writtenDirections never falls back to backfill matching; equal zero takeMax is not a backfill.
+        Drug blankSpecialA = drug(7, "Synthetic X");
+        blankSpecialA.setSpecial("   ");
+        blankSpecialA.setFreqCode("OD");
+        Drug blankSpecialB = drug(8, "Synthetic X");
+        blankSpecialB.setSpecial("");
+        blankSpecialB.setFreqCode("BID");
+        assertThat(uniqueIds(blankSpecialA, blankSpecialB)).containsExactly(8, 7);
+
+        Drug bothZeroMaxA = drug(9, "Synthetic X");
+        bothZeroMaxA.setTakeMax(0f);
+        bothZeroMaxA.setPrn(false);
+        Drug bothZeroMaxB = drug(10, "Synthetic X");
+        bothZeroMaxB.setTakeMax(0f);
+        bothZeroMaxB.setPrn(true);
+        assertThat(uniqueIds(bothZeroMaxA, bothZeroMaxB)).containsExactly(10, 9);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Synthetic X", "Synthetic X\n\nQty:30 Repeats:0", "Synthetic X 10\nQty:30 Repeats:0"})
+    void shouldKeepRecordedRegimenWhenOnlyTheGeneratedHeadingMatches(String special) {
+        Drug scheduled = drug(1, "Synthetic X");
+        scheduled.setFreqCode("BID");
+        scheduled.setSpecial(special);
+        Drug incomplete = drug(2, "Synthetic X");
+        incomplete.setTakeMin(0);
+        incomplete.setTakeMax(0);
+        incomplete.setFreqCode(null);
+        incomplete.setSpecial(special);
+
+        assertThat(UniqueMedicationList.currentForDisplay(List.of(scheduled, incomplete)))
+                .containsExactly(incomplete, scheduled);
+        scheduled.setId(3);
+        assertThat(uniqueIds(scheduled, incomplete)).containsExactly(3, 2);
+
+        // Identical structured regimens still merge without written directions.
+        incomplete.setTakeMin(1);
+        incomplete.setTakeMax(1);
+        incomplete.setFreqCode("BID");
+        assertThat(uniqueIds(scheduled, incomplete)).containsExactly(3);
     }
 }

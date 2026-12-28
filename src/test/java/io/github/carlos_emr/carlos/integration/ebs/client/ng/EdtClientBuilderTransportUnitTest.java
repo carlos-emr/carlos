@@ -274,12 +274,14 @@ class EdtClientBuilderTransportUnitTest {
     @CsvSource({"unknown-alias, Client", "absent-alias, Server", "empty-alias, Server",
             "absent-token-user, Server", "absent-token-password, Server", "absent-service-id, Server",
             "absent-conformance-key, Server", "absent-audit-id, Server",
-            "missing-properties, Client", "malformed-properties, Server",
+            "unconfigured-properties, Client", "missing-properties, Client", "malformed-properties, Server",
             "missing-store, Client", "malformed-store, Client", "wrong-password, Client", "encrypted-setting, Client"})
     void shouldReturnHcvFault_whenSigningConfigurationIsUnusable(String scenario, String faultCode) throws Exception {
         var validator = onlineValidator();
         var config = validator.getBuilder().getConfig();
-        validator.getBuilder().setClientKeystoreFilename(signingProperties(scenario, config).toUri().toString());
+        if (!scenario.equals("unconfigured-properties")) {
+            validator.getBuilder().setClientKeystoreFilename(signingProperties(scenario, config).toUri().toString());
+        }
 
         var result = validator.validate("0000000000", "ZZ");
 
@@ -365,12 +367,14 @@ class EdtClientBuilderTransportUnitTest {
 
     @ParameterizedTest
     @ValueSource(classes = {HCValidation.class, EDTDelegate.class})
-    void shouldRefuseNonHttpsEndpoints_beforeCachingThePort(Class<?> contract) {
-        for (String address : List.of("", "http://example.invalid")) {
+    void shouldRefuseInvalidEndpoints_beforeCachingThePort(Class<?> contract) {
+        for (String address : new String[]{null, "", "http://example.invalid", "https:/missing-host",
+                "https://example.invalid/private path"}) {
             var config = new EdtClientBuilderConfig();
             config.setServiceUrl(address);
             assertThatThrownBy(() -> new EdtClientBuilder(config).build(contract))
-                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("HTTPS");
+                    .isInstanceOf(WebServiceException.class)
+                    .hasMessage("Configure an absolute HTTPS URL for the Ontario service").hasNoCause();
         }
         assertThat(peer.requests).isEmpty();
     }

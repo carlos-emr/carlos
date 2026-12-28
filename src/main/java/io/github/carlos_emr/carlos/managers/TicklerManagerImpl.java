@@ -453,9 +453,9 @@ public class TicklerManagerImpl implements TicklerManager {
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
     public Integer getTicklerDemographicNoForUpdate(LoggedInInfo actor, Integer id) {
         checkPrivilege(actor, PRIVILEGE_UPDATE);
-        if (id == null || id <= 0) throw new jakarta.ws.rs.BadRequestException("Invalid tickler identifier");
+        if (id == null || id <= 0) throw new io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException("Invalid tickler identifier");
         List<Integer> patients = ticklerDao.lockPatientForUpdate(id);
-        if (patients.isEmpty()) throw new jakarta.ws.rs.NotFoundException();
+        if (patients.isEmpty()) throw new io.github.carlos_emr.carlos.webserv.rest.util.RestNotFoundException();
         if (patients.size() != 1) throw new IllegalStateException("Invalid tickler identity result");
         Integer patient = patients.getFirst();
         // A legacy tickler stored without a patient (demographic_no 0 or NULL) has no
@@ -588,10 +588,10 @@ public class TicklerManagerImpl implements TicklerManager {
     public StatusChange updateStatusIfCurrent(LoggedInInfo loggedInInfo, Integer ticklerId, String provider,
                                               Tickler.STATUS renderedStatus, Tickler.STATUS status) {
         checkPrivilege(loggedInInfo, PRIVILEGE_UPDATE);
-        if (ticklerId == null || ticklerId <= 0) throw new jakarta.ws.rs.BadRequestException("Invalid tickler identifier");
+        if (ticklerId == null || ticklerId <= 0) throw new io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException("Invalid tickler identifier");
 
         Tickler tickler = ticklerDao.findForUpdate(ticklerId);
-        if (tickler == null) throw new jakarta.ws.rs.NotFoundException();
+        if (tickler == null) throw new io.github.carlos_emr.carlos.webserv.rest.util.RestNotFoundException();
         if (isAssignedPatient(tickler.getDemographicNo())) {
             requirePatientWrite(loggedInInfo, tickler.getDemographicNo(), PRIVILEGE_UPDATE);
         }

@@ -647,7 +647,9 @@ have no CARLOS counterpart at all.
    break or weaken the new install. (`login_local_ip` — the address prefix
    treated as the clinic's own network, which follows the local PIN setting
    and is exempt from the failed-login lockout — carries when the clinic set
-   its own value. O19's stock `192.168` is not carried: CARLOS ships no
+   its own value. The importer copies this value unchanged. Before cutover,
+   [review the address ranges and convert partial prefixes to CIDR](production-integration-overrides.md#before-upgrading-to-202608).
+   O19's stock `192.168` is not carried: CARLOS ships no
    prefix, so that whole private range loses the exemption at cutover, and
    report.txt names the change in a `carlos-default` row.
    `resource_base_url`, the clinic's provider-menu link target, carries the

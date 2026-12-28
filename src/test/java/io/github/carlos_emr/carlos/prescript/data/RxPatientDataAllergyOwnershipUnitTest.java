@@ -18,7 +18,6 @@ import io.github.carlos_emr.carlos.commn.model.Allergy;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
-import java.lang.reflect.Field;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -33,7 +32,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.inOrder;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -41,12 +39,6 @@ import static org.mockito.Mockito.when;
 /**
  * Unit tests for the allergy ownership check added to {@link RxPatientData.Patient}
  * to close issue #2467 (cross-patient allergy archive/activate IDOR).
- *
- * <p>{@code Patient.allergyDao} is a {@code private static} field hydrated once
- * from {@code SpringUtils.getBean(AllergyDao.class)} at class-load time, so it
- * cannot be substituted through the normal {@link CarlosUnitTestBase#registerMock}
- * flow. This test swaps it via reflection for the duration of the test and
- * restores the original value afterward to avoid leaking state into other tests.
  *
  * @since 2026-07-06
  */
@@ -60,8 +52,6 @@ class RxPatientDataAllergyOwnershipUnitTest extends CarlosUnitTestBase {
     private static final int ALLERGY_ID = 42;
 
     private AutoCloseable mocks;
-    private Field allergyDaoField;
-    private Object originalAllergyDao;
 
     @Mock
     private AllergyDao mockAllergyDao;
@@ -75,20 +65,9 @@ class RxPatientDataAllergyOwnershipUnitTest extends CarlosUnitTestBase {
     private RxPatientData.Patient patient;
 
     @BeforeEach
-    void setUp() throws Exception {
-        // Bootstrap mock in case this is the first time RxPatientData.Patient is
-        // initialized in this JVM/fork: its <clinit> resolves AllergyDao via
-        // SpringUtils.getBean, and an unmocked failure here permanently poisons
-        // the class (NoClassDefFoundError) for every other test in the same fork.
-        registerMock(AllergyDao.class, mock(AllergyDao.class));
-
+    void setUp() {
         mocks = MockitoAnnotations.openMocks(this);
-
-        allergyDaoField = RxPatientData.Patient.class.getDeclaredField("allergyDao");
-        allergyDaoField.setAccessible(true);
-        originalAllergyDao = allergyDaoField.get(null);
-        allergyDaoField.set(null, mockAllergyDao);
-
+        registerMock(AllergyDao.class, mockAllergyDao);
         registerMock(PartialDateDao.class, mockPartialDateDao);
         registerMock(PlatformTransactionManager.class, mockTransactionManager);
 
@@ -99,7 +78,6 @@ class RxPatientDataAllergyOwnershipUnitTest extends CarlosUnitTestBase {
 
     @AfterEach
     void tearDown() throws Exception {
-        allergyDaoField.set(null, originalAllergyDao);
         if (mocks != null) {
             mocks.close();
         }

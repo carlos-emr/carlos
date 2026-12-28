@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/oneid/session/OneIdLoginPageBootstrap.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 54,
-    "lines": 16.67,
-    "instructions": 24.61,
-    "branches": 13.89,
-    "sourceBlob": "052e142b1ff3fa1af32c21ee5fb312cae735907b"
+    "executableLines": 60,
+    "lines": 83.33333333333333,
+    "instructions": 88.57142857142857,
+    "branches": 56.81818181818182,
+    "sourceBlob": "5bfcc5912332fe5ea53a363d0fb57bde29d34dc5"
   },
-  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+  "evidenceSha256": "5d4c22f24e19d618d6899e462bfa3dfc7e2e691bb36c2ceed0c2e3addb54f4c9"
 }

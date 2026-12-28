@@ -24,8 +24,10 @@ import io.github.carlos_emr.carlos.commn.model.Prescription;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.PrescriptionSignatureStampService;
 import io.github.carlos_emr.carlos.managers.RxManager;
+import io.github.carlos_emr.carlos.managers.RxSubmissionReceiptService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
+import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.test.base.IsolatedJpaTestDatabase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -55,6 +57,7 @@ import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mockConstruction;
@@ -95,6 +98,92 @@ class RxCorrectionSaveRollbackIntegrationTest extends CarlosUnitTestBase {
                 statement.execute("DROP TRIGGER IF EXISTS carlos_rx_second_insert_fault");
             }
             insertFaultInstalled = false;
+        }
+    }
+
+    @Test
+    void shouldIssueAndReopenTheRecalculatedDoseAndQuantity_whenOnlyCustomStrengthChanges() throws Exception {
+        var security = mock(SecurityInfoManager.class);
+        when(security.hasPrivilege(any(), anyString(), anyString(), isNull())).thenReturn(true);
+        when(security.hasPrivilege(any(), anyString(), anyString(), anyInt())).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
+        var receipts = mock(RxSubmissionReceiptService.class);
+        when(receipts.start(any(), anyInt(), any(), any(), any())).thenReturn(true);
+        registerMock(RxSubmissionReceiptService.class, receipts);
+        registerMock(SecurityInfoManager.class, security);
+        registerMock(UserPropertyDAO.class, mock(UserPropertyDAO.class));
+        registerMock(PartialDateDao.class, partialDates);
+        registerMock(DemographicManager.class, mock(DemographicManager.class));
+        registerMock(RxManager.class, mock(RxManager.class));
+        registerMock(DrugDao.class, drugDao);
+        registerMock(PlatformTransactionManager.class, transactions);
+
+        var info = mock(LoggedInInfo.class);
+        when(info.getLoggedInProviderNo()).thenReturn("999998");
+        var bean = new RxSessionBean();
+        bean.setDemographicNo(1001);
+        bean.setProviderNo("999998");
+        var card = new RxPrescriptionData.Prescription(0, "999998", 1001);
+        card.setRandomId(1);
+        card.setGCN_SEQNO("0");
+        card.setRxDate(java.sql.Date.valueOf("2026-01-01"));
+        card.setCustomName("Metformin 500 mg");
+        String directions = "Take 1000 mg BID x 7 days";
+        card.setSpecial(directions);
+        RxUtil.instrucParser(card);
+        assertThat(card.getTakeMax()).isEqualTo(2f);
+        assertThat(card.getQuantity()).isEqualTo("28");
+        bean.getStashList().add(card);
+        var request = new MockHttpServletRequest();
+        request.setMethod("POST");
+        RxSessionBeanResolver.register(request.getSession(), bean);
+        request.setParameter("demographicNo", "1001");
+        request.setParameter("randomId", "1");
+        request.setParameter("draftRevision", card.getDraftRevision());
+        request.setParameter("calculationAck", "0");
+        request.setParameter("customName", "Metformin 1000 mg");
+        var template = new TransactionTemplate(transactions);
+        var data = new RxPrescriptionData();
+        try (var servlet = mockStatic(ServletActionContext.class);
+             var login = mockStatic(LoggedInInfo.class);
+             var _ = mockConstruction(RxPrescriptionData.class, (mock, context) ->
+                     when(mock.saveScript(any(), any())).thenAnswer(invocation -> {
+                         var header = new Prescription();
+                         header.setProviderNo("999998");
+                         header.setDemographicId(1001);
+                         entityManager.persist(header);
+                         return header.getId().toString();
+                     }))) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+            login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
+            var signature = mock(PrescriptionSignatureStampService.class);
+            new RxWriteScript2Action(signature).saveCustomName();
+            assertThat(card.getQuantity()).isEqualTo("14");
+            request.setParameter("drugName_1", "Metformin 1000 mg");
+            request.setParameter("draftRevision_1", card.getDraftRevision());
+            request.setParameter("calculationAck_1", "1");
+            request.setParameter("instructions_1", directions);
+            request.setParameter("quantity_1", "14");
+            servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+            assertThat(new RxWriteScript2Action(signature).updateSaveAllDrugs()).isEqualTo("refresh");
+
+            template.executeWithoutResult(status -> {
+                Drug row = entityManager.createQuery("from Drug", Drug.class).getSingleResult();
+                var reopened = data.toPrescription(row, 1001);
+                assertThat(reopened.getCustomName()).isEqualTo("Metformin 1000 mg");
+                assertThat(reopened.getTakeMin()).isEqualTo(1f);
+                assertThat(reopened.getTakeMax()).isEqualTo(1f);
+                assertThat(reopened.getQuantity()).isEqualTo("14");
+                assertThat(RxUtil.trimSpecial(reopened)).isEqualTo(directions);
+                assertThat(reopened.getFullOutLine()).contains("Metformin 1000 mg", directions, "Qty:14")
+                        .doesNotContain("500 mg", "Qty:28");
+            });
+        } finally {
+            template.executeWithoutResult(status -> {
+                entityManager.createQuery("delete from Drug").executeUpdate();
+                entityManager.createQuery("delete from Prescription").executeUpdate();
+            });
         }
     }
 

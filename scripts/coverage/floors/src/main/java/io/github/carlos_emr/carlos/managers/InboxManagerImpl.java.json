@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/managers/InboxManagerImpl.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 265,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "075403139adba322a12d965256203e26e6136010"
+    "executableLines": 63,
+    "sourceBlob": "1fd7b89dcd01ebc027737f35aaabffd7398537ee"
   },
-  "evidenceSha256": "166ed592762c6b6035147e122e27d845322bc01068feabac8473f262e0410b60"
+  "evidenceSha256": "85b5d473ee3482a03b165f7e8866cc2ee37332a6639132fc1665b84b682d8068"
 }

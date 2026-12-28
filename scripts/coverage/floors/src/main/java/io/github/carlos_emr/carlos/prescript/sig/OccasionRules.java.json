@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/OccasionRules.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 174,
+    "lines": 98.85057471264368,
+    "instructions": 98.08142255498362,
+    "branches": 93.33333333333333,
+    "sourceBlob": "87c3dc88f08dfbd208b274bc19b95eadacfa4dbb"
+  },
+  "evidenceSha256": "61fe2e9e7a72b3e70e787597cdfabfa16225d44a849ea599d328a5ed1747b8aa"
+}

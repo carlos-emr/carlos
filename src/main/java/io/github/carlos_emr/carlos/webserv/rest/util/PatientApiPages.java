@@ -3,7 +3,6 @@ package io.github.carlos_emr.carlos.webserv.rest.util;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import jakarta.ws.rs.BadRequestException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -25,11 +24,11 @@ public final class PatientApiPages {
      *
      * @param offset first row requested
      * @param limit page size requested
-     * @throws BadRequestException when either value is outside the rule
+     * @throws RestBadRequestException when either value is outside the rule
      */
     public static void requireValidPage(int offset, int limit) {
         if (offset < 0 || limit < 0 || limit > io.github.carlos_emr.carlos.commn.dao.AbstractDao.MAX_LIST_RETURN_SIZE) {
-            throw new BadRequestException("Invalid page position or size");
+            throw new RestBadRequestException("Invalid page position or size");
         }
     }
     public record Page<T>(List<T> rows, int total) {

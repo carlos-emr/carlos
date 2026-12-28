@@ -27,7 +27,7 @@ import static org.mockito.Mockito.when;
 
 import java.util.Collections;
 
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.test.base.RestTestResponse;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -79,7 +79,7 @@ class BillingServiceEndpointTest extends CarlosRestTestBase {
             when(mockBillingManager.getUniqueServiceTypes(any(LoggedInInfo.class)))
                 .thenReturn(java.util.List.of(new io.github.carlos_emr.carlos.managers.model.ServiceType("MSP", "Medical Services")));
 
-            Response response = request().path("/billing/uniqueServiceTypes").get();
+            RestTestResponse response = request().path("/billing/uniqueServiceTypes").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -96,7 +96,7 @@ class BillingServiceEndpointTest extends CarlosRestTestBase {
             when(mockBillingManager.getUniqueServiceTypes(any(LoggedInInfo.class), org.mockito.ArgumentMatchers.eq("MSP")))
                 .thenReturn(java.util.List.of(new io.github.carlos_emr.carlos.managers.model.ServiceType("MSP", "Medical Services")));
 
-            Response response = request().path("/billing/uniqueServiceTypes")
+            RestTestResponse response = request().path("/billing/uniqueServiceTypes")
                 .query("type", "MSP")
                 .get();
 
@@ -119,7 +119,7 @@ class BillingServiceEndpointTest extends CarlosRestTestBase {
         void shouldReturn200_whenBillingRegionConfigured() {
             when(mockCarlosProperties.getProperty("billregion", "")).thenReturn("BC");
 
-            Response response = request().path("/billing/billingRegion").get();
+            RestTestResponse response = request().path("/billing/billingRegion").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -132,7 +132,7 @@ class BillingServiceEndpointTest extends CarlosRestTestBase {
         void shouldReturn200WithError_whenRegionNotConfigured() {
             when(mockCarlosProperties.getProperty("billregion", "")).thenReturn("");
 
-            Response response = request().path("/billing/billingRegion").get();
+            RestTestResponse response = request().path("/billing/billingRegion").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -150,7 +150,7 @@ class BillingServiceEndpointTest extends CarlosRestTestBase {
         void shouldReturn200_whenDefaultViewConfigured() {
             when(mockCarlosProperties.getProperty("default_view", "")).thenReturn("summary");
 
-            Response response = request().path("/billing/defaultView").get();
+            RestTestResponse response = request().path("/billing/defaultView").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -163,7 +163,7 @@ class BillingServiceEndpointTest extends CarlosRestTestBase {
         void shouldReturn200WithError_whenViewNotConfigured() {
             when(mockCarlosProperties.getProperty("default_view", "")).thenReturn("");
 
-            Response response = request().path("/billing/defaultView").get();
+            RestTestResponse response = request().path("/billing/defaultView").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);

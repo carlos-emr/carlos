@@ -86,17 +86,16 @@ class PatientConsentManagerUnitTest extends CarlosUnitTestBase {
                 .hasMessage("Unauthorised Access. Object[_demographic]");
         verifyNoInteractions(mockConsentDao, mockConsentTypeDao);
         var mapper = new io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.GeneralExceptionMapper();
-        try (var actual = mapper.toResponse((Exception) denied);
-             var legacy = mapper.toResponse(new RuntimeException("Unauthorised Access. Object[_demographic]"))) {
-            assertThat(actual.getStatus()).isEqualTo(legacy.getStatus()).isEqualTo(500);
-            assertThat(actual.getMediaType()).isEqualTo(legacy.getMediaType());
-            assertThat(actual.getEntity()).usingRecursiveComparison().ignoringFields("timestamp")
-                    .isEqualTo(legacy.getEntity());
-            assertThat(actual.getEntity()).extracting("timestamp").asString()
-                    .matches("[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z");
-            assertThat(legacy.getEntity()).extracting("timestamp").asString()
-                    .matches("[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z");
-        }
+        var actual = mapper.toResponse((Exception) denied);
+        var legacy = mapper.toResponse(new RuntimeException("Unauthorised Access. Object[_demographic]"));
+        assertThat(actual.getStatusCode().value()).isEqualTo(legacy.getStatusCode().value()).isEqualTo(500);
+        assertThat(actual.getHeaders().getContentType()).isEqualTo(legacy.getHeaders().getContentType());
+        assertThat(actual.getBody()).usingRecursiveComparison().ignoringFields("timestamp")
+                .isEqualTo(legacy.getBody());
+        assertThat(actual.getBody()).extracting("timestamp").asString()
+                .matches("[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z");
+        assertThat(legacy.getBody()).extracting("timestamp").asString()
+                .matches("[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z");
     }
 
     @BeforeEach

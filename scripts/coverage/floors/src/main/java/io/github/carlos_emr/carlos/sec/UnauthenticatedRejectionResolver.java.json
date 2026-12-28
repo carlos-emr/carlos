@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/sec/UnauthenticatedRejectionResolver.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 78,
     "lines": 100.0,
-    "instructions": 94.11764705882354,
-    "branches": 50.0,
-    "sourceBlob": "c00a351bae088e5b98ec72d16d3395e9de2c4006"
+    "instructions": 98.17629179331307,
+    "branches": 89.58333333333333,
+    "sourceBlob": "544093d02100136ea97e8b1352b164eb4814625a"
   },
-  "evidenceSha256": "4282b1c4b828f99b4970d69f511569fd57302c0da3d861d0587ec410e20ece3d"
+  "evidenceSha256": "be4356b69d8c063b8cae26b2c2969021b910a90218896799e7a92130902ca8e5"
 }

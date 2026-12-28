@@ -291,6 +291,77 @@ class BundledDatabaseApSqlUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @Test
+    void shouldExcludeNamedNotesAndKeepLegacyMedicationsWithoutAFrequency_inDruglistTags() throws Exception {
+        for (String name : List.of("druglist_generic", "druglist_line")) {
+            String sql = definition(name).getApSQL();
+            String filter = sql.substring(sql.indexOf("AND d.archived"), sql.indexOf("AND d.end_date"));
+            try (var connection = DriverManager.getConnection("jdbc:h2:mem:bundled_druglist_filter;MODE=MySQL");
+                 var statement = connection.createStatement();
+                 var rs = statement.executeQuery("""
+                         SELECT d.customName FROM (VALUES
+                             ('Work note', 0, 1, NULL), ('Archived', 1, 0, 'BID'),
+                             ('Legacy', 0, NULL, NULL), ('Medication', 0, 0, NULL)
+                         ) d(customName, archived, custom_note, freqcode) WHERE 1=1
+                         """ + filter + " ORDER BY d.customName")) {
+                assertThat(rs.next()).as(name).isTrue();
+                assertThat(rs.getString(1)).isEqualTo("Legacy");
+                assertThat(rs.next()).isTrue();
+                assertThat(rs.getString(1)).isEqualTo("Medication");
+                assertThat(rs.next()).isFalse();
+            }
+        }
+    }
+
+    @Test
+    void shouldQualifyPartialDosesAndCoalesceNullFrequency_inDruglistTags() throws Exception {
+        for (String name : List.of("druglist_generic", "druglist_line")) {
+            String sql = definition(name).getApSQL();
+            assertThat(sql)
+                    .as(name)
+                    .contains("COALESCE(CONCAT(' ', NULLIF(TRIM(d.freqcode), '')), '')")
+                    .contains("AND d.archived='0'");
+
+            // Execute the shipped dose expression. DISTINCT must keep a bound separate from a fixed dose.
+            int caseStart = sql.indexOf("CASE WHEN d.takemin > 0");
+            int caseEnd = sql.indexOf("ELSE '' END", caseStart) + "ELSE '' END".length();
+            String caseExpr = sql.substring(caseStart, caseEnd);
+            try (var connection = DriverManager.getConnection("jdbc:h2:mem:bundled_druglist_case;MODE=MySQL");
+                 var statement = connection.prepareStatement(
+                         "SELECT " + caseExpr + " FROM (SELECT CAST(? AS DOUBLE) AS takemin, CAST(? AS DOUBLE) AS takemax) d")) {
+                Object[][] cases = new Object[][] {
+                        {1.0, 2.0, " 1-2"},
+                        {0.5, 1.0, " 0.5-1"},
+                        {2.0, 2.0, " 2"},
+                        {2.0, 0.0, " min 2"},
+                        {2.0, -1.0, " min 2"},
+                        {2.0, null, " min 2"},
+                        {0.0, 2.0, " max 2"},
+                        {-1.0, 2.0, " max 2"},
+                        {null, 2.0, " max 2"},
+                        {2.0, 1.0, ""},
+                        {-2.0, 2.0, ""},
+                        {2.0, -2.0, ""},
+                        {0.0, 0.0, ""},
+                        {-1.0, -1.0, ""},
+                        {null, null, ""}
+                };
+                for (Object[] row : cases) {
+                    if (row[0] == null) statement.setNull(1, java.sql.Types.DOUBLE);
+                    else statement.setDouble(1, (Double) row[0]);
+                    if (row[1] == null) statement.setNull(2, java.sql.Types.DOUBLE);
+                    else statement.setDouble(2, (Double) row[1]);
+                    try (var rs = statement.executeQuery()) {
+                        assertThat(rs.next()).isTrue();
+                        assertThat(rs.getString(1).replace(".0", ""))
+                                .as("%s (%s, %s)", name, row[0], row[1])
+                                .isEqualTo(row[2]);
+                    }
+                }
+            }
+        }
+    }
+
     @ParameterizedTest(name = "{0} finds the next visit, which has no status, and no cancelled, missed, deleted or later one, nor another of its time")
     @ValueSource(strings = {"next_appt_date", "next_appt_time", "nextf_appt_date", "next_appt_provider_id",
             "next_appt_provider_name"})

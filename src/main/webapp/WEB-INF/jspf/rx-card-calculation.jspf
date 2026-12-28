@@ -1,0 +1,252 @@
+<%--
+    Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later
+    Coordinates limited-use codes, price lookups and date checks for the current rxActionPath.
+    The calculation and acknowledgement handlers live in rx-sig-card.js.
+
+    @since 2026-12-28
+--%>
+    function addLuCode(eleId,luCode){
+        const instructions = document.getElementById(eleId);
+        if (!instructions) return;
+        instructions.value += " LU Code: " + luCode;
+        // Append the annotation without recalculating a reviewed dose or dispense quantity.
+        // updateProperty queues it behind any quantity change still awaiting acknowledgement.
+        updateProperty(eleId);
+    }
+
+         function getRenalDosingInformation(divId,atcCode){
+               var panel = document.getElementById(divId);
+               if (!panel) return;
+               var requestNumber = (panel.renalDosingRequest || 0) + 1;
+               panel.renalDosingRequest = requestNumber;
+               var url = "<%= request.getContextPath() %>/${carlos:forJavaScript(rxActionPath)}/ViewRenalDosing";
+               var ran_number=Math.round(Math.random()*1000000);
+               var params = "demographicNo=<%=demoNo%>&atcCode="+encodeURIComponent(atcCode)+"&divId="+encodeURIComponent(divId)+"&rand="+ran_number;
+               CarlosAjax.request(url, {method:'get',parameters:params,onComplete:function(transport) {
+                   // A slow earlier response must not replace more recently requested guidance.
+                   if (panel.renalDosingRequest === requestNumber && document.getElementById(divId) === panel) {
+                       if (transport.status === 200 && transport.responseJSON
+                               && transport.responseJSON.renalState === 'no-guidance') {
+                           panel.innerHTML = '';
+                           return;
+                       }
+                       var renderable = false;
+                       if ((transport.status >= 200 && transport.status < 300) || transport.status === 400) {
+                           var fragment = document.createElement('template');
+                           fragment.innerHTML = transport.responseText || '';
+                           renderable = !!fragment.content.querySelector('[data-renal-dosing-panel]');
+                       }
+                       if (renderable) {
+                           panel.innerHTML = transport.responseText;
+                       } else {
+                           // Clear stale guidance, including on an initial failure, and keep a retry.
+                           panel.innerHTML = '<div data-renal-dosing-unavailable><details open><summary>${carlos:forJavaScript(msg_renalUnavailable)}</summary><h3>Dosing Information <small><button type="button" class="btn btn-link">Refresh</button></small></h3><output>N/A</output></details></div>';
+                           panel.querySelector('button').onclick = function() {
+                               getRenalDosingInformation(divId, atcCode);
+                           };
+                       }
+                   }
+               }});
+         }
+         function getLUC(divId, randomId, din) {
+             var panel = document.getElementById(divId);
+             if (!panel) return;
+             var url = ctx + "/${carlos:forJavaScript(rxActionPath)}/ViewLimitedUseCode";
+             var params = "randomId=" + randomId + "&din=" + encodeURIComponent(din);
+             CarlosAjax.updater({success: panel}, url, {
+                 method: 'get',
+                 parameters: params,
+                 onSuccess: function (response) {
+                     checkRxLookupFragment(panel, jsMsg.limitedUseLookupFailed, url, response);
+                 },
+                 onFailure: function (response) {
+                     showRxLookupError(panel, jsMsg.limitedUseLookupFailed, response.status);
+                 }
+             });
+         }
+
+         function refreshDrugPrice(randomId, quantity) {
+            var panel = document.getElementById('cost_' + randomId);
+            if (!panel) return;
+            if (/^[0-9]{8}$/.test(panel.dataset.din)) {
+                getCost(panel.id, randomId, panel.dataset.din, quantity == null ? '' : quantity);
+            } else {
+                clearDrugPrice(panel.id);
+            }
+         }
+
+         function clearDrugPrice(divId) {
+            var costElement = document.getElementById(divId);
+            if (!costElement) return null;
+            var previousRequest = costElement._priceRequest;
+            costElement._priceRequest = null;
+            if (previousRequest) previousRequest.abort();
+            costElement.textContent = '';
+            return costElement;
+         }
+
+         function getCost(divId, randomId, din, qty) {
+            var costElement = clearDrugPrice(divId);
+            if (!costElement) return;
+            var url = ctx + "/${carlos:forJavaScript(rxActionPath)}/ViewDrugPrice";
+            var params = "randomId=" + randomId + "&din=" + encodeURIComponent(din) + "&qty=" + encodeURIComponent(qty);
+            var request = CarlosAjax.updater({success: costElement}, url, {
+                method: 'get',
+                parameters: params,
+                onSuccess: function (response) {
+                    if (costElement._priceRequest !== request) {
+                        response.responseText = null;
+                        return;
+                    }
+                    checkRxLookupFragment(costElement, jsMsg.costLookupFailed, url, response);
+                },
+                onFailure: function (response) {
+                    if (costElement._priceRequest === request) {
+                        showRxLookupError(costElement, jsMsg.costLookupFailed, response.status);
+                    }
+                },
+                onComplete: function () {
+                    if (costElement._priceRequest === request) costElement._priceRequest = null;
+                }
+            });
+            costElement._priceRequest = request;
+         }
+
+         function checkRxLookupFragment(panel, message, url, response) {
+             // An expired session can return an HTTP 200 sign-in page. The updater
+             // calls onSuccess before insertion, and skips a null response body.
+             try {
+                 var expected = new URL(url, window.location.href);
+                 var actual = new URL(response.responseURL, window.location.href);
+                 if (response.responseURL && actual.origin === expected.origin && actual.pathname === expected.pathname
+                         && !/<(?:!doctype\s+html|html)\b/i.test(response.responseText || '')) return;
+             } catch (invalidUrl) { /* An unrecognizable landing cannot confirm this lookup. */ }
+             response.responseText = null;
+             showRxLookupError(panel, message);
+         }
+
+         function showRxLookupError(panel, message, status) {
+             var notice = document.createElement('span');
+             notice.setAttribute('role', 'alert');
+             notice.textContent = status > 0 ? message + ' (HTTP ' + status + ')' : message;
+             panel.replaceChildren(notice);
+         }
+
+         function validateRxDate() {
+            var x = true;
+             jQuery('input[name^="rxDate_"]:enabled').each(function(){
+                 var str1  = jQuery(this).val();
+
+                 var dt = str1.split("-");
+                 if (dt.length>3) {
+                    jQuery(this).focus();
+                     alert(jsMsg.startDateWrongFormat);
+                     x = false;
+                     return;
+                 }
+
+                 var dt1=1, mon1=0, yr1=parseInt(dt[0],10);
+                 if (isNaN(yr1) || yr1<0 || yr1>9999) {
+                    jQuery(this).focus();
+                     alert(jsMsg.startDateInvalidYear);
+                     x = false;
+                     return;
+                 }
+                 if (dt.length>1) {
+                    mon1 = parseInt(dt[1],10)-1;
+                    if (isNaN(mon1) || mon1<0 || mon1>11) {
+                        jQuery(this).focus();
+                        alert(jsMsg.startDateInvalidMonth);
+                         x = false;
+                         return;
+                    }
+                 }
+                 if (dt.length>2) {
+                    dt1 = parseInt(dt[2],10);
+                     if (isNaN(dt1) || dt1<1 || dt1>31) {
+                        jQuery(this).focus();
+                         alert(jsMsg.startDateInvalidDay);
+                         x = false;
+                         return;
+                     }
+                 }
+                 if (dt.length === 3 && !RxInputValidation.fullDateIsReal(str1)) {
+                     jQuery(this).focus();
+                     alert(RxInputValidation.format(jsMsg.dateNotOnCalendar, str1));
+                     x = false;
+                     return;
+                 }
+                 var date1 = new Date(yr1, mon1, dt1);
+                 var now  = new Date();
+
+                 if(date1 > now) {
+                    jQuery(this).focus();
+                     alert(jsMsg.startDateFuture + ' (' + str1 +')');
+                     x = false;
+                     return;
+                }
+             });
+             return x;
+         }
+
+
+
+
+    function validateWrittenDate() {
+        var x = true;
+        jQuery('input[name^="writtenDate_"]').each(function(){
+            var str1  = jQuery(this).val();
+
+            var dt = str1.split("-");
+            if (dt.length>3) {
+                jQuery(this).focus();
+                alert(jsMsg.writtenDateWrongFormat);
+                x = false;
+                return;
+            }
+
+            var dt1=1, mon1=0, yr1=parseInt(dt[0],10);
+            if (isNaN(yr1) || yr1<0 || yr1>9999) {
+                jQuery(this).focus();
+                alert(jsMsg.writtenDateInvalidYear);
+                x = false;
+                return;
+            }
+            if (dt.length>1) {
+                mon1 = parseInt(dt[1],10)-1;
+                if (isNaN(mon1) || mon1<0 || mon1>11) {
+                    jQuery(this).focus();
+                    alert(jsMsg.writtenDateInvalidMonth);
+                    x = false;
+                    return;
+                }
+            }
+            if (dt.length>2) {
+                dt1 = parseInt(dt[2],10);
+                if (isNaN(dt1) || dt1<1 || dt1>31) {
+                    jQuery(this).focus();
+                    alert(jsMsg.writtenDateInvalidDay);
+                    x = false;
+                    return;
+                }
+                // The day-range check let 2026-02-31 through; the save then stored 2026-03-03,
+                // a date the prescriber never entered (#5003). Refuse it and keep the card.
+                if (!RxInputValidation.fullDateIsReal(str1)) {
+                    jQuery(this).focus();
+                    alert(RxInputValidation.format(jsMsg.dateNotOnCalendar, str1));
+                    x = false;
+                    return;
+                }
+            }
+            var date1 = new Date(yr1, mon1, dt1);
+            var now  = new Date();
+
+            if(date1 > now) {
+                jQuery(this).focus();
+                alert(jsMsg.writtenDateFuture + ' (' + str1 +')');
+                x = false;
+                return;
+            }
+        });
+        return x;
+    }

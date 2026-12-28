@@ -131,7 +131,7 @@ jobs:
             python3 -B scripts/ci/check_service_war.py target/*.war
           '
 
-      - name: Enforce Spring MVC and Jersey in the WAR and keep Metro test-only
+      - name: Verify Spring MVC in the WAR, exclude Jersey and keep Metro test-only
         run: |
           python3 -B scripts/ci/wsdl/metro/test_compare.py
           docker exec carlos-tomcat-dev bash -euc '

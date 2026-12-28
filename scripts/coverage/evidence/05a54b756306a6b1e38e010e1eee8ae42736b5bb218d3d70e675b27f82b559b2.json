@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "8c3afb38c6448d3852ac84415a52085d2643e636",
+  "comparisonSha256": "de36462ac957f864ef28f8b5bd460c56b1211ff5691a7b00c55222e6e8c530f2",
+  "baselineCommit": "2826e48387c89240be0de2ce52d1452de045841b",
+  "baselineSourceTree": "8c3afb38c6448d3852ac84415a52085d2643e636",
+  "baselineReportSha256": "330b4eebde231fa022a9e05a472ce21b27663565be9d77e33e44135a01fc7528",
+  "baselineLane": "JDK 25 JaCoCo 0.8.16, Rx and related regression suites",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxPreviewSnapshot.java": {
+      "executableLines": 38,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 92.85714285714286,
+      "sourceBlob": "f30eb8b440fd8863e4b501557186ea8857b75527"
+    }
+  }
+}

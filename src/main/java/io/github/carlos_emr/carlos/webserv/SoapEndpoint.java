@@ -109,24 +109,29 @@ final class SoapEndpoint implements HttpRequestHandler {
         }
     }
 
-    private void metadata(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String query = request.getQueryString();
-        if (query != null) {
-            for (String parameter : query.split("&")) {
-                if (AsciiStrings.equalsIgnoreCase("wsdl", parameter) || AsciiStrings.equalsIgnoreCase("wsdl=", parameter)) {
-                    // Change only soap:address on a request-local document. The container
-                    // has already applied its trusted proxy and servlet mapping rules.
-                    var contract = readContract();
-                    var address = (Element) contract.getElementsByTagNameNS("http://schemas.xmlsoap.org/wsdl/soap/", "address").item(0);
-                    address.setAttribute("location", baseAddress(request) + ContainerRequestPath.of(request));
-                    response.setContentType("text/xml;charset=UTF-8");
-                    XmlUtils.createSecureTransformerFactory().newTransformer()
-                            .transform(new DOMSource(contract), new StreamResult(response.getOutputStream()));
-                    return;
-                }
+    static boolean requestsWsdl(String query) {
+        if (query == null) return false;
+        for (String parameter : query.split("&")) {
+            if (AsciiStrings.equalsIgnoreCase("wsdl", parameter) || AsciiStrings.equalsIgnoreCase("wsdl=", parameter)) {
+                return true;
             }
         }
-        response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+        return false;
+    }
+
+    private void metadata(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        if (!requestsWsdl(request.getQueryString())) {
+            response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+            return;
+        }
+        // Change only soap:address on a request-local document. The container
+        // has already applied its trusted proxy and servlet mapping rules.
+        var contract = readContract();
+        var address = (Element) contract.getElementsByTagNameNS("http://schemas.xmlsoap.org/wsdl/soap/", "address").item(0);
+        address.setAttribute("location", baseAddress(request) + ContainerRequestPath.of(request));
+        response.setContentType("text/xml;charset=UTF-8");
+        XmlUtils.createSecureTransformerFactory().newTransformer()
+                .transform(new DOMSource(contract), new StreamResult(response.getOutputStream()));
     }
 
     private static String baseAddress(HttpServletRequest request) {

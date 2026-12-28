@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxDraftVersion.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 9,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "273b6385994496c16a3be7c9f952cdbc9e63cae6"
+  },
+  "evidenceSha256": "fc8e31a554f9e28fc94ce6e81115a14dc3c35c548e11697a5dd39b28a3f42ad5"
+}

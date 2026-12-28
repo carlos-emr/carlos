@@ -32,8 +32,11 @@
 
 package io.github.carlos_emr.carlos.commn.dao;
 
+import java.util.Collection;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import jakarta.persistence.Query;
 
@@ -130,5 +133,30 @@ public class Hl7TextMessageDaoImpl extends AbstractDaoImpl<Hl7TextMessage> imple
         List<Hl7TextMessage> results = q.getResultList();
 
         return results;
+    }
+
+    @Override
+    public VersionSource findVersionSourceById(Integer id) {
+        if (id == null) return null;
+        // Avoid fetching Base64 bodies for ordinary sources. A conditional join keeps
+        // the type and the required CML or OLIS source in a single database read.
+        var rows = entityManager.createQuery("""
+                select m.type, payload from Hl7TextMessage m
+                left join Hl7TextMessage payload on payload.id = m.id and m.type in ('CML', 'OLIS_HL7')
+                where m.id = :id
+                """, VersionSource.class).setParameter("id", id).getResultList();
+        return rows.isEmpty() ? null : rows.getFirst();
+    }
+
+    @Override
+    public Map<Integer, String> findTypesByIds(Collection<Integer> ids) {
+        if (ids == null || ids.isEmpty()) return Map.of();
+        var types = new HashMap<Integer, String>();
+        for (Object[] row : entityManager.createQuery(
+                "select m.id, m.type from Hl7TextMessage m where m.id in :ids", Object[].class)
+                .setParameter("ids", ids).getResultList()) {
+            types.put((Integer) row[0], (String) row[1]);
+        }
+        return types;
     }
 }

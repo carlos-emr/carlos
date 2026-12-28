@@ -15,7 +15,7 @@
 #
 # CARLOS EMR Project
 # https://github.com/carlos-emr/carlos
-"""Refuse Tomcat APIs, ECJ and its adapters, AspectJ, Saxon and JAXP transformer providers.
+"""Refuse Tomcat APIs, ECJ and its adapters, AspectJ and competing XML providers.
 
 The ECJ licence restriction (#7430) applies to every jar distributed in the WAR,
 including jars outside WEB-INF/lib. Tomcat supplies its own JSP compiler.
@@ -35,14 +35,18 @@ Usage:
     check-war-container-apis.py [--rules FILE] WAR_OR_EXPLODED_WEBAPP...
 
 Exit status: 0 clean, 1 a container API or competing implementation is
-bundled (including Saxon or a JAXP transformer), or JSTL is missing.
+bundled (including the standalone Xalan serializer), JSTL is missing, or the
+application-owned transaction subset is invalid.
 2 means the input or the rules file is unusable.
 """
 
 import argparse
+from collections import Counter
+import hashlib
 import io
 import json
 import os
+from pathlib import Path
 import re
 import sys
 import zipfile
@@ -50,6 +54,8 @@ import zlib
 
 DEFAULT_RULES = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                              "fixtures", "tomcat-container-packages.json")
+TRANSACTIONS = Path(__file__).resolve().parents[1] / "third-party/tomcat-transaction"
+TRANSACTION_JAR = re.compile(r"^(jakarta[.]transaction-api|sardine-api)(-.*)?[.]jar$", re.IGNORECASE)
 COMPILER_JAR = re.compile(r"^(ecj|drools-ecj|jasperreports-jdt)(-.*)?\.jar$", re.IGNORECASE)
 COMPILER_PACKAGES = ("org/eclipse/jdt/", "org/drools/ecj/", "net/sf/jasperreports/jdt/")
 LIB = "WEB-INF/lib/"
@@ -110,21 +116,27 @@ def check_compiler(origin, entries, findings, filename=None):
 
 
 def check_xml_providers(origin, entries, findings):
-    """Refuse bundled Saxon, XML Resolver, or competing JAXP transformer registrations anywhere in the WAR."""
+    """Refuse Saxon, XML Resolver, the standalone Xalan serializer and JAXP transformer registrations."""
     has_saxon = False
     has_xmlresolver = False
+    has_serializer = False
     for entry in entries:
         name = VERSIONED.sub("", entry)
         if name.startswith("net/sf/saxon/"):
             has_saxon = True
         if name.startswith("org/xmlresolver/"):
             has_xmlresolver = True
+        # JSTL's relocated copy belongs to the separate #7607 migration.
+        if name.startswith("org/apache/xml/serializer/") and name.endswith(".class"):
+            has_serializer = True
         if name == "META-INF/services/javax.xml.transform.TransformerFactory":
             findings.append(f"{origin}: {name} overrides the JDK transformer")
     if has_saxon:
         findings.append(f"{origin}: bundles net/sf/saxon/")
     if has_xmlresolver:
         findings.append(f"{origin}: bundles org/xmlresolver/")
+    if has_serializer:
+        findings.append(f"{origin}: bundles org/apache/xml/serializer/ classes (#7635)")
 
 
 def inspect_entries(origin, entries, rules, findings, found_required):
@@ -148,10 +160,54 @@ def inspect_entries(origin, entries, rules, findings, found_required):
         findings.append(f"{origin}: bundles container package {package.rstrip('/').replace('/', '.')}")
 
 
-def jar_entries(origin, data):
+def transaction_class(name):
+    return name.endswith(".class") and VERSIONED.sub("", name).startswith("jakarta/transaction/")
+
+
+def check_transactions(origin, entries, read, findings):
+    """Only the 15 pinned sources may define transaction classes, directly in WEB-INF/classes."""
+    try:
+        sources = TRANSACTIONS / "src/main/java"
+        pinned = set()
+        for line in (TRANSACTIONS / "SHA256SUMS").read_text(encoding="ascii").splitlines():
+            if not re.fullmatch(r"[0-9a-f]{64}  jakarta/transaction/[A-Za-z]+[.]java", line):
+                raise UnusableInput("invalid Tomcat transaction source manifest")
+            digest, name = line.split()
+            if name in pinned or hashlib.sha256((sources / name).read_bytes()).hexdigest() != digest:
+                raise UnusableInput(f"duplicate or modified Tomcat transaction source: {name}")
+            pinned.add(name)
+        if len(pinned) != 15 or pinned != {f.relative_to(sources).as_posix() for f in sources.rglob("*.java")}:
+            raise UnusableInput("expected exactly the 15 pinned Tomcat transaction sources")
+
+        counts = Counter(entries)
+        expected = {name.removesuffix(".java") + ".class" for name in pinned}
+        for name in sorted(expected | {name for name in counts if transaction_class(name)}):
+            if name not in expected or counts[name] != 1:
+                findings.append(f"{origin}: unexpected transaction class count for {name}: {counts[name]}")
+            elif not read(name).startswith(b"\xca\xfe\xba\xbe"):
+                findings.append(f"{origin}: invalid class file {name}")
+        for filename in ("LICENSE", "NOTICE", "SHA256SUMS", "component.json"):
+            path = "META-INF/tomcat-transaction/" + filename
+            if counts[path] != 1 or read(path) != (TRANSACTIONS / filename).read_bytes():
+                findings.append(f"{origin}: missing, duplicate or changed {path}")
+    except (OSError, UnicodeError) as exc:
+        raise UnusableInput(f"cannot verify transaction files for {origin}: {exc}") from exc
+
+
+def jar_entries(origin, data, findings, depth=0):
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as jar:
-            return jar.namelist()
+            names = jar.namelist()
+            if TRANSACTION_JAR.fullmatch(os.path.basename(origin.rsplit("!", 1)[-1])):
+                findings.append(f"{origin}: competing transaction API jar")
+            for member in jar.infolist():
+                if transaction_class(member.filename):
+                    findings.append(f"{origin}: competing transaction class {member.filename}")
+                if member.filename.lower().endswith(".jar"):
+                    if depth >= 4:
+                        raise UnusableInput(f"excessive jar nesting in {origin}")
+                    jar_entries(f"{origin}!{member.filename}", jar.read(member), findings, depth + 1)
+            return names
     except ARCHIVE_ERRORS as exc:
         raise UnusableInput(f"{origin} is not a readable jar: {exc}") from exc
 
@@ -160,7 +216,7 @@ def read_member(war, path, name):
     try:
         return war.read(name)
     except ARCHIVE_ERRORS as exc:
-        raise UnusableInput(f"cannot read {name} from {path}: {exc}") from exc
+        raise UnusableInput(f"cannot read {getattr(name, 'filename', name)} from {path}: {exc}") from exc
 
 
 def check_war_file(path, rules):
@@ -172,13 +228,15 @@ def check_war_file(path, rules):
     with war:
         names = war.namelist()
         classes = [name[len(CLASSES):] for name in names if name.startswith(CLASSES) and not name.endswith("/")]
+        check_transactions(path, classes, lambda name: read_member(war, path, CLASSES + name), findings)
         inspect_entries(f"{path}!{CLASSES}", classes, rules, findings, found_required)
         check_compiler(f"{path}!{CLASSES}", classes, findings)
         check_xml_providers(f"{path}!{CLASSES}", classes, findings)
-        for name in names:
+        for member in war.infolist():
+            name = member.filename
             if not name.lower().endswith(".jar"):
                 continue
-            entries = jar_entries(name, read_member(war, path, name))
+            entries = jar_entries(name, read_member(war, path, member), findings)
             check_compiler(f"{path}!{name}", entries, findings, filename=name)
             check_xml_providers(f"{path}!{name}", entries, findings)
             if name.startswith(LIB) and name.endswith(".jar") and "/" not in name[len(LIB):]:
@@ -197,6 +255,7 @@ def check_exploded(path, rules):
     for root, _dirs, files in os.walk(classes_dir):
         for file in files:
             classes.append(os.path.relpath(os.path.join(root, file), classes_dir).replace(os.sep, "/"))
+    check_transactions(path, classes, lambda name: (Path(classes_dir) / name).read_bytes(), findings)
     inspect_entries(os.path.join(path, CLASSES), classes, rules, findings, found_required)
     check_compiler(os.path.join(path, CLASSES), classes, findings)
     check_xml_providers(os.path.join(path, CLASSES), classes, findings)
@@ -207,7 +266,7 @@ def check_exploded(path, rules):
             jar = os.path.join(root, name)
             try:
                 with open(jar, "rb") as handle:
-                    entries = jar_entries(jar, handle.read())
+                    entries = jar_entries(jar, handle.read(), findings)
             except OSError as exc:
                 raise UnusableInput(f"cannot read {jar}: {exc}") from exc
             check_compiler(jar, entries, findings, filename=name)
@@ -255,7 +314,8 @@ def main(argv=None):
     if status:
         print("Container APIs belong to Tomcat: give the dependency <scope>provided</scope> "
               "(see docs/container-provided-apis.md). Remove ECJ and its adapters, AspectJ, "
-              "Saxon and JAXP transformer providers.", file=sys.stderr)
+              "Saxon, XML Resolver, the standalone Xalan serializer and JAXP transformer providers. "
+              "Check third-party/tomcat-transaction/ for #7627.", file=sys.stderr)
     return status
 
 

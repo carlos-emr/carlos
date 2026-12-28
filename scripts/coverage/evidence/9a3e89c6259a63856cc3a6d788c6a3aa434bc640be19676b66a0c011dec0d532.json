@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "9d8d952ab5c3d86a62f7ec88a5d874ae943d3999",
+  "comparisonSha256": "3fa59a40d6c93b803a48235f168faefdd3a00bccbc344c542064c79ea0cda541",
+  "baselineCommit": "421494b681549eac3cd55937d65c390597ecd2aa",
+  "baselineSourceTree": "9d8d952ab5c3d86a62f7ec88a5d874ae943d3999",
+  "baselineReportSha256": "0a076eb8fc0effbca5cb65347d646ba8b45a012139d086757fa04dc49b6e0e57",
+  "baselineLane": "JDK 25 JaCoCo 0.8.16, HttpMethodGuardFilterUnitTest, RxAllergyCsrfJspRegressionTest and WebXmlSecurityConfigUnitTest (248 tests) after merging release/2026.08 into PR 7579",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/app/HttpMethodGuardFilter.java": {
+      "executableLines": 248,
+      "lines": 95.56451612903226,
+      "instructions": 98.68780754510662,
+      "branches": 80.37383177570094,
+      "sourceBlob": "748fccaf93c3e0ccf96685ec2ca261bc353067d4"
+    }
+  }
+}

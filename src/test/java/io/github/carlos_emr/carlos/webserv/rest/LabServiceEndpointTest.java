@@ -30,7 +30,7 @@ import static org.mockito.Mockito.when;
 import java.util.Collections;
 import java.util.List;
 
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.test.base.RestTestResponse;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -88,8 +88,7 @@ class LabServiceEndpointTest extends CarlosRestTestBase {
     @Test
     void shouldReturnConflict_whenTypedLaboratoryResultsCannotBeProjected() {
         when(mockLabManager.getHl7Messages(any(LoggedInInfo.class),eq(123),eq(0),eq(10))).thenReturn(List.of());
-        org.mockito.Mockito.doThrow(new jakarta.ws.rs.WebApplicationException(jakarta.ws.rs.core.Response.status(409)
-                .type("text/plain").entity("Structured projection requires review").build()))
+        org.mockito.Mockito.doThrow(io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException.text(409, "Structured projection requires review"))
                 .when(projections).requireRestSupported(123,java.util.Set.of("LaboratoryResults"));
         var response=request().path("/labs/hl7LabsByDemographicNo").query("demographicNo",123).query("offset",0).query("limit",10).get();
         assertThat(response.getStatus()).isEqualTo(409);
@@ -115,7 +114,7 @@ class LabServiceEndpointTest extends CarlosRestTestBase {
             when(mockLabManager.getHl7Messages(any(LoggedInInfo.class), eq(123), eq(0), eq(10)))
                 .thenReturn(List.of(testMsg));
 
-            Response response = request().path("/labs/hl7LabsByDemographicNo")
+            RestTestResponse response = request().path("/labs/hl7LabsByDemographicNo")
                 .query("demographicNo", 123)
                 .query("offset", 0)
                 .query("limit", 10)
@@ -130,7 +129,7 @@ class LabServiceEndpointTest extends CarlosRestTestBase {
         @org.junit.jupiter.params.provider.CsvSource({"-1,10", "0,-1", "0,5001"})
         @DisplayName("should answer 400 without reading labs for a negative or oversized page (#6038)")
         void shouldReturnBadRequest_whenPagingIsInvalid(int offset, int limit) {
-            Response response = request().path("/labs/hl7LabsByDemographicNo")
+            RestTestResponse response = request().path("/labs/hl7LabsByDemographicNo")
                 .query("demographicNo", 456)
                 .query("offset", offset)
                 .query("limit", limit)
@@ -146,7 +145,7 @@ class LabServiceEndpointTest extends CarlosRestTestBase {
             when(mockLabManager.getHl7Messages(any(LoggedInInfo.class), eq(456), eq(0), eq(10)))
                 .thenReturn(Collections.emptyList());
 
-            Response response = request().path("/labs/hl7LabsByDemographicNo")
+            RestTestResponse response = request().path("/labs/hl7LabsByDemographicNo")
                 .query("demographicNo", 456)
                 .query("offset", 0)
                 .query("limit", 10)
@@ -168,7 +167,7 @@ class LabServiceEndpointTest extends CarlosRestTestBase {
             when(mockLabManager.getHl7Messages(any(LoggedInInfo.class), eq(789), eq(0), eq(20)))
                 .thenReturn(messages);
 
-            Response response = request().path("/labs/hl7LabsByDemographicNo")
+            RestTestResponse response = request().path("/labs/hl7LabsByDemographicNo")
                 .query("demographicNo", 789)
                 .query("offset", 0)
                 .query("limit", 20)

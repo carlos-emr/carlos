@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/login/LoginResourceAction.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 50,
+    "executableLines": 52,
     "lines": 100.0,
     "instructions": 100.0,
-    "branches": 75.0,
-    "sourceBlob": "c55208c1835d2520594c582e6c6036baa9256cf4"
+    "branches": 76.92307692307692,
+    "sourceBlob": "6890701ee029db8b12a107b68cc4371aef4a894c"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "ea55bedc06586f8df59b3dfb39c1cdaf102fb90513696868b02d669a75b8bd98"
 }

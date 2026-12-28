@@ -24,7 +24,7 @@ package io.github.carlos_emr.carlos.demographic.cdsimport.service;
 
 import io.github.carlos_emr.carlos.commn.dao.CdsLegacyProjectionDao;
 import io.github.carlos_emr.carlos.commn.model.CdsLegacyProjectionException;
-import jakarta.ws.rs.WebApplicationException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException;
 import java.util.Set;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -46,7 +46,7 @@ class CdsLegacyProjectionServiceUnitTest {
                 .isInstanceOf(IllegalArgumentException.class);
         verify(records, never()).hasSourceFields(0, category);
         assertThatThrownBy(() -> service.requireRestSupported(51, category))
-                .isInstanceOf(WebApplicationException.class);
+                .isInstanceOf(RestHttpException.class);
     }
 
     @Test
@@ -76,19 +76,19 @@ class CdsLegacyProjectionServiceUnitTest {
     @Test
     void shouldReturnExplicitSafeConflict_whenRestCannotRepresentImportedCategory() {
         when(records.hasSourceFields(51,Set.of("Immunizations"))).thenReturn(true);
-        var refusal=catchThrowableOfType(()->service.requireRestSupported(51,Set.of("Immunizations")),WebApplicationException.class);
-        assertThat(refusal.getResponse().getStatus()).isEqualTo(409);
-        assertThat(refusal.getResponse().getHeaderString("Cache-Control")).isEqualTo("no-store");
-        assertThat(refusal.getResponse().getEntity().toString()).contains("cannot represent", "clinical source view").doesNotContain("51");
+        var refusal=catchThrowableOfType(()->service.requireRestSupported(51,Set.of("Immunizations")),RestHttpException.class);
+        assertThat(refusal.getStatus()).isEqualTo(409);
+        assertThat(refusal.getResponse().getHeaders().getFirst("Cache-Control")).isEqualTo("no-store");
+        assertThat(refusal.getResponse().getBody().toString()).contains("cannot represent", "clinical source view").doesNotContain("51");
     }
     @Test
     void shouldExplainAnUnavailableRetainedMedicationProjection_toDetailedRestClients() {
         when(records.hasSourceFields(51, Set.of("MedicationsAndTreatments")))
                 .thenThrow(new io.github.carlos_emr.carlos.commn.model.CdsLegacyProjectionException());
-        var refusal = catchThrowableOfType(() -> service.hasMedicationSourceFields(51), WebApplicationException.class);
-        assertThat(refusal.getResponse().getStatus()).isEqualTo(409);
-        assertThat(refusal.getResponse().getHeaderString("Cache-Control")).isEqualTo("no-store");
-        assertThat(refusal.getResponse().getEntity().toString()).contains("cannot represent", "clinical source view").doesNotContain("51");
+        var refusal = catchThrowableOfType(() -> service.hasMedicationSourceFields(51), RestHttpException.class);
+        assertThat(refusal.getStatus()).isEqualTo(409);
+        assertThat(refusal.getResponse().getHeaders().getFirst("Cache-Control")).isEqualTo("no-store");
+        assertThat(refusal.getResponse().getBody().toString()).contains("cannot represent", "clinical source view").doesNotContain("51");
     }
 
 }

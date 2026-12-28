@@ -34,7 +34,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.DiagnosisTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.DxQuickList;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.IssueTo1;
-import jakarta.ws.rs.core.Response;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -178,9 +179,9 @@ class DiseaseRegistryServiceUnitTest extends CarlosUnitTestBase {
         DiagnosisTo1 dx = new DiagnosisTo1();
         dx.setCodingSystem("icd9");
         dx.setCode("250");
-        Response response = service.findLikeIssues(dx);
+        ResponseEntity<?> response = service.findLikeIssues(dx);
 
-        assertThat(response.getStatus()).isEqualTo(Response.Status.OK.getStatusCode());
+        assertThat(response.getStatusCode().value()).isEqualTo(HttpStatus.OK.value());
         verify(mockIssueDao).findIssueByTypeAndCode("icd9", "250");
     }
 
@@ -207,9 +208,9 @@ class DiseaseRegistryServiceUnitTest extends CarlosUnitTestBase {
         IssueTo1 issue = new IssueTo1();
         issue.setType("icd9");
         issue.setCode("250");
-        Response response = service.addToDiseaseRegistry(123, issue);
+        ResponseEntity<?> response = service.addToDiseaseRegistry(123, issue);
 
-        assertThat(response.getStatus()).isEqualTo(Response.Status.OK.getStatusCode());
+        assertThat(response.getStatusCode().value()).isEqualTo(HttpStatus.OK.value());
         verify(mockDxresearchDao).persist(any(Dxresearch.class));
     }
 
@@ -238,9 +239,9 @@ class DiseaseRegistryServiceUnitTest extends CarlosUnitTestBase {
         IssueTo1 issue = new IssueTo1();
         issue.setType("icd9");
         issue.setCode("250");
-        Response response = service.addToDiseaseRegistry(123, issue);
+        ResponseEntity<?> response = service.addToDiseaseRegistry(123, issue);
 
-        assertThat(response.getStatus()).isEqualTo(Response.Status.OK.getStatusCode());
+        assertThat(response.getStatusCode().value()).isEqualTo(HttpStatus.OK.value());
         verify(mockDxresearchDao, never()).persist(any());
     }
 
@@ -251,7 +252,7 @@ class DiseaseRegistryServiceUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(), anyString(), anyString(), any())).thenReturn(false);
 
         assertThatThrownBy(() -> service.addToDiseaseRegistry(123, new IssueTo1()))
-            .isInstanceOf(jakarta.ws.rs.ForbiddenException.class)
+            .isInstanceOf(io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException.class)
             .hasMessage("Patient module access denied");
 
         verify(mockDxresearchDao, never()).activeEntryExists(anyInt(), anyString(), anyString());
@@ -265,9 +266,9 @@ class DiseaseRegistryServiceUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(), eq(DX_REGISTRY), eq("r"), any())).thenReturn(true);
         when(mockDxresearchDao.getByDemographicNo(123)).thenReturn(Collections.<Dxresearch>emptyList());
 
-        Response response = service.getDiseaseRegistry(123);
+        ResponseEntity<?> response = service.getDiseaseRegistry(123);
 
-        assertThat(response.getStatus()).isEqualTo(Response.Status.OK.getStatusCode());
+        assertThat(response.getStatusCode().value()).isEqualTo(HttpStatus.OK.value());
         verify(mockDxresearchDao).getByDemographicNo(123);
     }
 
@@ -278,7 +279,7 @@ class DiseaseRegistryServiceUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(), anyString(), anyString(), any())).thenReturn(false);
 
         assertThatThrownBy(() -> service.getDiseaseRegistry(123))
-            .isInstanceOf(jakarta.ws.rs.ForbiddenException.class)
+            .isInstanceOf(io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException.class)
             .hasMessage("Patient module access denied");
 
         verify(mockDxresearchDao, never()).getByDemographicNo(anyInt());

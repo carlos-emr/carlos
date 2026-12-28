@@ -49,6 +49,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.security.KeyStore;
@@ -465,6 +467,7 @@ public class OneIdProfileConfigService {
         cfg.setUpdatedBySecurityNo(actorSecurityNo);
         cfg.setUpdatedAt(now);
         configDao.merge(cfg);
+        invalidateLocalCachesAfterCommit();
 
         String ref = auditService.recordInTransaction(
                 deploymentId, "ONEID_KEY_WITHDRAWN", "SUCCESS", "KEY_WITHDRAWN",
@@ -583,6 +586,7 @@ public class OneIdProfileConfigService {
         } else {
             configDao.merge(cfg);
         }
+        invalidateLocalCachesAfterCommit();
 
         Map<String, String> changes = draftChanges(
                 previousDraftJson, cfg.getDraftProfileJson(), currentDraftSecrets, mergedDraftSecrets);
@@ -882,6 +886,7 @@ public class OneIdProfileConfigService {
         cfg.setUpdatedBySecurityNo(actorSecurityNo);
         cfg.setUpdatedAt(now);
         configDao.merge(cfg);
+        invalidateLocalCachesAfterCommit();
 
         strictAuditWriter.writeStrict(
                 actorProviderNo != null ? actorProviderNo : "",
@@ -991,6 +996,7 @@ public class OneIdProfileConfigService {
         cfg.setUpdatedBySecurityNo(actorSecurityNo);
         cfg.setUpdatedAt(now);
         configDao.merge(cfg);
+        invalidateLocalCachesAfterCommit();
 
         strictAuditWriter.writeStrict(
                 actorProviderNo != null ? actorProviderNo : "",
@@ -1040,6 +1046,25 @@ public class OneIdProfileConfigService {
             }
         });
         return changes;
+    }
+
+    // Evict only once readers on other connections can see the new profile.
+    private void invalidateLocalCachesAfterCommit() {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            invalidateLocalCaches();
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                invalidateLocalCaches();
+            }
+        });
+    }
+
+    private void invalidateLocalCaches() {
+        keystoreAccess.invalidateCachedMaterials();
+        io.github.carlos_emr.carlos.integration.oneid.session.OneIdLoginPageBootstrap.invalidateCache();
     }
 
     private static String valueText(JsonNode value) {

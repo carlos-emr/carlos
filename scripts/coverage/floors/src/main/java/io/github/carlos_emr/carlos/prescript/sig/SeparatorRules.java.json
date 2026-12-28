@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/SeparatorRules.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 237,
+    "lines": 99.57805907172995,
+    "instructions": 99.35572940635066,
+    "branches": 95.34412955465586,
+    "sourceBlob": "f49b863dde6474e52bf2072fa22be3f7ad367d65"
+  },
+  "evidenceSha256": "a67e96f22fa0a2c89cd16acbc44664b56dfea46faae00c8aae08c43cefe31076"
+}

@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "efa723d4d6ebf70096728398cc85d7ca8b395e0b",
+  "comparisonSha256": "e904d43da08950d782635afe5c949990a068d7715da0c45151d072c7902b494d",
+  "baselineCommit": "b477ad381ba88d27daf3dfc71b1ada3b497f6317",
+  "baselineSourceTree": "efa723d4d6ebf70096728398cc85d7ca8b395e0b",
+  "baselineReportSha256": "76d50e37a1e415c531c0b9f7cf4870b730524314bdf9ff50b05fa05bb48c4d6c",
+  "baselineLane": "JDK 25 JaCoCo 0.8.16, focused SMART, H2, MariaDB and CML parser tests for PR 7579",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/integration/smart/service/SmartAdminService.java": {
+      "executableLines": 354,
+      "lines": 95.19774011299435,
+      "instructions": 93.32559489262914,
+      "branches": 87.94326241134752,
+      "sourceBlob": "6da890dcfaf553343001d5748387c6772893cdba"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/CMLHandler.java": {
+      "executableLines": 271,
+      "lines": 75.27675276752767,
+      "instructions": 86.02225312934631,
+      "branches": 77.47747747747748,
+      "sourceBlob": "abef3871246ddafe26f0f66035a614f77619c9c4"
+    }
+  }
+}
