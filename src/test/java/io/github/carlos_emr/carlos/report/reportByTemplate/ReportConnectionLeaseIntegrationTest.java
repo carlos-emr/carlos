@@ -139,6 +139,32 @@ class ReportConnectionLeaseIntegrationTest {
     }
 
     @Test
+    void shouldInitializeEachReportLikeClinicalSessions_whenSetupIsConfigured() throws Exception {
+        try (var pool = pool(Map.of("db_report_max_active", "1"))) {
+            pool.setConnectionInitSqls(java.util.List.of("SET @carlos_report_marker = 41",
+                    "SET @carlos_report_marker = @carlos_report_marker + 1"));
+            pool.setDefaultTransactionIsolation(Connection.TRANSACTION_READ_COMMITTED);
+            for (int session = 0; session < 3; session++) {
+                try (var connection = session == 0 ? pool.getConnection()
+                            : pool.openReportConnection(System.nanoTime() + TimeUnit.SECONDS.toNanos(10));
+                     var statement = connection.createStatement();
+                     var rows = statement.executeQuery("SELECT @carlos_report_marker")) {
+                    assertTrue(rows.next());
+                    assertEquals(42, rows.getInt(1));
+                    assertEquals(Connection.TRANSACTION_READ_COMMITTED, connection.getTransactionIsolation());
+                    if (session != 0) {
+                        assertThrows(IllegalStateException.class, pool::enableCdsMetadataGuard);
+                        assertThrows(IllegalStateException.class, () -> pool.installCdsAdmissionState(
+                                new io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionState("test")));
+                    }
+                }
+            }
+            pool.enableCdsMetadataGuard();
+            assertEquals(0, pool.getReportMetrics().active());
+        }
+    }
+
+    @Test
     void shouldCommitClinicalWorkAndRejectOverflow_whileReportSlotsAreFull() throws Exception {
         try (var pool = pool(Map.of("db_max_active", "1", "db_report_max_active", "1"));
              var workers = Executors.newVirtualThreadPerTaskExecutor()) {

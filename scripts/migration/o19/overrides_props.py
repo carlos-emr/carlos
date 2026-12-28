@@ -197,6 +197,7 @@ KEYS = {
     "db_type": {"d": "deploy-owned"},
     "db_name": {"d": "deploy-owned"},
     "db_max_active": {"d": "deploy-owned"},
+    "db_report_max_active": {"d": "deploy-owned"},
     "db_max_idle": {"d": "deploy-owned"},
     "db_max_wait": {"d": "deploy-owned"},
     "db_validationQuery": {"d": "deploy-owned"},

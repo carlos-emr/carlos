@@ -136,7 +136,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
     private final AtomicReference<PrintWriter> logWriter = new AtomicReference<>();
 
     private void requireUninitialized(String setting) {
-        if (frozenSettings != null || closed) {
+        if (frozenSettings != null || reports != null || closed) {
             throw new IllegalStateException(setting + " requires an uninitialized pool");
         }
     }
@@ -281,7 +281,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
 
     public synchronized void setReportMaxActive(int limit) {
         requireUninitialized("Report connection limit");
-        if (reports != null || limit < 1 || limit > 64) throw new IllegalArgumentException("Invalid report capacity");
+        if (limit < 1 || limit > 64) throw new IllegalArgumentException("Invalid report capacity");
         reportMaxActive = limit;
     }
 
@@ -306,12 +306,17 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
         return reports().open(deadlineNanos);
     }
 
-    private Connection newReportSession() throws SQLException {
+    private Connection newReportSession(java.util.function.BooleanSupplier cancelled) throws SQLException {
         var factory = createConnectionFactory();
         Connection raw = factory instanceof CarlosDriverConnectionFactory driverFactory
                 ? driverFactory.createConnection(5000) : factory.createConnection();
         try {
+            if (cancelled.getAsBoolean()) throw new java.sql.SQLTimeoutException("Report login cancelled");
+            CarlosHikariPoolBridge.initializeSession(raw, getConnectionInitSqls(), cancelled);
+            if (cancelled.getAsBoolean()) throw new java.sql.SQLTimeoutException("Report setup cancelled");
             if (!raw.getAutoCommit()) raw.setAutoCommit(true);
+            int isolation = getDefaultTransactionIsolation();
+            if (isolation >= 0 && raw.getTransactionIsolation() != isolation) raw.setTransactionIsolation(isolation);
             var state = cdsAdmissionState.get();
             return state != null || cdsMetadataGuardReady
                     ? io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionGuard.wrap(raw, state)
@@ -722,7 +727,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
         if (closed) {
             throw new IllegalStateException("DataSource is closed");
         }
-        if (getNumActive() != 0 || !outstanding.isEmpty()) {
+        if (getNumActive() != 0 || !outstanding.isEmpty() || getReportMetrics().active() != 0) {
             throw new IllegalStateException("CDS metadata guard initialization requires a drained connection pool");
         }
         cdsMetadataGuardReady = true;
@@ -737,7 +742,7 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
         if (cdsAdmissionState.get() != null) {
             throw new IllegalStateException("CDS admission is already initialized");
         }
-        if (getNumActive() != 0 || !outstanding.isEmpty()) {
+        if (getNumActive() != 0 || !outstanding.isEmpty() || getReportMetrics().active() != 0) {
             throw new IllegalStateException("CDS admission initialization requires a drained connection pool");
         }
         cdsAdmissionState.set(state);

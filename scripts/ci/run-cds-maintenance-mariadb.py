@@ -77,6 +77,7 @@ def run_tier(repository, output, classes, args):
         'utility/CarlosDataSource.java',
         'utility/CarlosDriverConnectionFactory.java',
         'utility/CarlosHikariPoolBridge.java',
+        'utility/ReportConnectionGate.java',
         'utility/CdsJdbcConnectionTimeouts.java',
         'utility/MariaDbCompatibilityDriver.java',
         'utility/MariaDbJdbcCompatibility.java',

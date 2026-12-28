@@ -661,6 +661,22 @@ final class CarlosHikariPoolBridge {
         };
     }
 
+    /** Apply the same operator-defined session settings to clinical and report connections. */
+    @SuppressWarnings("java:S6912") // JDBC executeBatch() rejects result-producing init SQLs (e.g. SELECT 1); session setup runs once per physical connection.
+    @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(
+            value = {"SQL_NONCONSTANT_STRING_PASSED_TO_EXECUTE", "SQL_INJECTION_JDBC"},
+            justification = "Only the fixed session setup list captured at datasource initialization is executed here.")
+    static void initializeSession(Connection connection, List<String> initSqls,
+            java.util.function.BooleanSupplier cancelled) throws SQLException {
+        if (initSqls.isEmpty()) return;
+        try (Statement statement = connection.createStatement()) {
+            for (String sql : initSqls) {
+                if (cancelled.getAsBoolean()) throw new java.sql.SQLTimeoutException("Connection setup cancelled");
+                statement.execute(sql); // nosemgrep: hibernate-sqli -- static operator/CLI connectionInitSqls
+            }
+        }
+    }
+
     /**
      * Minimal {@link DataSource} adapter over a {@link CarlosConnectionFactory} that executes
      * any configured {@code connectionInitSqls} on newly opened physical connections
@@ -684,10 +700,6 @@ final class CarlosHikariPoolBridge {
         }
 
         @Override
-        @SuppressWarnings("java:S6912") // JDBC executeBatch() rejects result-producing init SQLs (e.g. SELECT 1); physical connection init runs at most once per maxLifetime.
-        @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(
-                value = {"SQL_NONCONSTANT_STRING_PASSED_TO_EXECUTE", "SQL_INJECTION_JDBC"},
-                justification = "Only the fixed session setup list captured at pool startup is executed here.")
         public Connection getConnection() throws SQLException {
             // Hikari has one connection adder. A borrower timeout cannot interrupt its handshake.
             // Bound physical opens even when Hikari rounds its login timeout up to whole seconds.
@@ -696,21 +708,17 @@ final class CarlosHikariPoolBridge {
                     ? (int) Math.min(checkoutMillis, TimeUnit.SECONDS.toMillis(seconds)) : checkoutMillis;
             Connection connection = returnPolicy.guard(factory instanceof CarlosDriverConnectionFactory driver
                     ? driver.createConnection(limitMillis) : factory.createConnection());
-            if (!initSqls.isEmpty()) {
-                try (Statement statement = connection.createStatement()) {
-                    for (String sql : initSqls) {
-                        statement.execute(sql); // nosemgrep: hibernate-sqli -- static operator/CLI connectionInitSqls configured at pool creation
+            try {
+                initializeSession(connection, initSqls, () -> false);
+            } catch (SQLException | RuntimeException | Error failure) {
+                try {
+                    connection.close();
+                } catch (SQLException | RuntimeException closeFailure) {
+                    if (failure != closeFailure) {
+                        failure.addSuppressed(closeFailure);
                     }
-                } catch (SQLException | RuntimeException | Error failure) {
-                    try {
-                        connection.close();
-                    } catch (SQLException | RuntimeException closeFailure) {
-                        if (failure != closeFailure) {
-                            failure.addSuppressed(closeFailure);
-                        }
-                    }
-                    throw failure;
                 }
+                throw failure;
             }
             return connection;
         }

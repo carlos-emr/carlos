@@ -20,7 +20,12 @@ import java.util.concurrent.atomic.LongAdder;
  * Slots cover login, streaming, delayed abort and physical close, even after the caller leaves.
  */
 public final class ReportConnectionGate {
-    private final CarlosConnectionFactory factory;
+    @FunctionalInterface
+    interface SessionFactory {
+        Connection create(java.util.function.BooleanSupplier cancelled) throws SQLException;
+    }
+
+    private final SessionFactory factory;
     private final int limit;
     private final ArrayDeque<Object> waiting = new ArrayDeque<>();
     private final Set<CompletableFuture<Lease>> connecting = new HashSet<>();
@@ -31,7 +36,7 @@ public final class ReportConnectionGate {
     private final LongAdder discarded = new LongAdder();
     private boolean closed;
 
-    ReportConnectionGate(int limit, CarlosConnectionFactory factory) {
+    ReportConnectionGate(int limit, SessionFactory factory) {
         if (limit < 1 || limit > 64) throw new IllegalArgumentException("Invalid report connection limit (1-64)");
         this.limit = limit;
         this.factory = factory;
@@ -44,8 +49,7 @@ public final class ReportConnectionGate {
                 aborted.sum(), discarded.sum());
     }
 
-    private SQLTimeoutException timeout() {
-        timedOut.increment();
+    private static SQLTimeoutException timeout() {
         return new SQLTimeoutException("Report acquisition deadline exceeded");
     }
 
@@ -85,15 +89,23 @@ public final class ReportConnectionGate {
                 failed(login, failure);
                 throw failure;
             }
-            return login.get(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
+            Lease lease = login.get(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
+            if (deadline - System.nanoTime() <= 0) throw new TimeoutException();
+            lease.handedOff = true;
+            return lease;
+        } catch (SQLTimeoutException e) {
+            timedOut.increment();
+            throw e;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             abandon(login);
             throw new SQLException("Interrupted acquiring report connection", e);
         } catch (TimeoutException e) {
+            timedOut.increment();
             abandon(login);
             throw timeout();
         } catch (ExecutionException e) {
+            if (e.getCause() instanceof SQLTimeoutException) timedOut.increment();
             throw CarlosConnectionCheckout.unwrapExecutionFailure(e.getCause(), "Report connection failed");
         }
     }
@@ -115,7 +127,7 @@ public final class ReportConnectionGate {
                 failed(login, login.isDone() ? new SQLException("Report cancelled") : timeout());
                 return;
             }
-            Lease lease = new Lease(factory.createConnection(), deadline);
+            Lease lease = new Lease(factory.create(() -> login.isDone() || deadline - System.nanoTime() <= 0), deadline);
             synchronized (this) {
                 connecting.remove(login);
                 leases.add(lease);
@@ -143,6 +155,7 @@ public final class ReportConnectionGate {
     private final class Lease extends ForwardingConnection {
         private final Connection physical;
         private final long deadline;
+        private volatile boolean handedOff;
         private boolean retired;
         private boolean cancelled;
 
@@ -159,7 +172,7 @@ public final class ReportConnectionGate {
             if (retired || cancelled) return;
             cancelled = true;
             aborted.increment();
-            if (deadline - System.nanoTime() <= 0) timedOut.increment();
+            if (handedOff && deadline - System.nanoTime() <= 0) timedOut.increment();
             // The deadline already dispatches on a virtual thread. Keep ownership until abort finishes.
             physical.abort(Runnable::run);
         }
