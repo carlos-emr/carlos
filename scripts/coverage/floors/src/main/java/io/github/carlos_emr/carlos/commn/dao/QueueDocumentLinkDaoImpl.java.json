@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/QueueDocumentLinkDaoImpl.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 60,
+    "executableLines": 12,
     "lines": 100.0,
-    "instructions": 86.66666666666667,
-    "branches": 50.0,
-    "sourceBlob": "a0aadabfd031a624f3d7ad5b36339d0d7f9f8bad"
+    "instructions": 92.98245614035088,
+    "branches": 62.5,
+    "sourceBlob": "c951c9adefa04fff15604778a3332cec0dcd1b8b"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "596581c74944e0a8eda006bd34af26ffe0d6db9f60d1db8da413546137d69b89"
 }

@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/Hl7textResultsData.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 417,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "4765baf3a78f5e122868ad1575de1f3f97bdb2f7"
+    "sourceBlob": "97c4a167b1ec148ec11cbf3ff70f622e278fab35"
   },
-  "evidenceSha256": "a06fbb3ef0e414bfec51fb20d0d333d6c00539967f61be4b00c6333ae19697ce"
+  "evidenceSha256": "596581c74944e0a8eda006bd34af26ffe0d6db9f60d1db8da413546137d69b89"
 }

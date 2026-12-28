@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/LabServiceDateCache.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 16,
+    "lines": 93.75,
+    "instructions": 93.33333333333333,
+    "branches": 62.5,
+    "sourceBlob": "48f48d29fda893222e9854b400119f1bbb36d52f"
+  },
+  "evidenceSha256": "596581c74944e0a8eda006bd34af26ffe0d6db9f60d1db8da413546137d69b89"
+}
