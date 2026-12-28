@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "a9f3b6269f051dbf51ee4fd1c1f6a470cc318374",
+  "comparisonSha256": "d19a267d4bdbc3ee34a3161502b4a43d792ae36d2ddd8b92ec769d9bb3ce5a02",
+  "baselineCommit": "c8280fecfd2c73eebffb77e7a9dbd3ac2ca05c71",
+  "baselineSourceTree": "a9f3b6269f051dbf51ee4fd1c1f6a470cc318374",
+  "baselineReportSha256": "b7f1976a146458e6633fc22d01b0eaa3d709a3177b8363d8445ffe31d1f377fa",
+  "baselineLane": "JDK 25 JaCoCo 0.8.16, Rx authorization, allergy read, chart membership and discontinuation regression tests for PR 7579",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/carlosrx/CarlosRxAllergyWrite.java": {
+      "executableLines": 47,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "5bfbe3c98a39e766339d9b1f465f0feccffeeee3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/data/EctProgram.java": {
+      "executableLines": 38,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "852e4660929bab9d56a109f91e65b657f2536959"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxDeleteRx2Action.java": {
+      "executableLines": 212,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "c264c8e79a74a337db00a62cbed7507eefc04339"
+    }
+  }
+}

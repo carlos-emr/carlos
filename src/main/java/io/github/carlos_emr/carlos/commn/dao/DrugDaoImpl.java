@@ -42,10 +42,10 @@ import jakarta.persistence.Query;
 import jakarta.persistence.TypedQuery;
 
 import org.apache.commons.lang3.StringUtils;
-import io.github.carlos_emr.carlos.commn.NativeSql;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.commn.model.DrugReason;
 import io.github.carlos_emr.carlos.commn.model.PartialDate;
+import io.github.carlos_emr.carlos.prescript.data.UniqueMedicationList;
 import io.github.carlos_emr.carlos.prescript.dto.DrugListItemDTO;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -113,6 +113,14 @@ public class DrugDaoImpl extends AbstractDaoImpl<Drug> implements DrugDao {
 
     private static final Set<String> FIND_BY_PARAMETER_ALLOWED_COLUMNS =
             Set.of("customName", "regional_identifier", "BN");
+
+    // Match MedicationTimeline.isVoidedOrSuperseded before grouping suggestions or selecting
+    // the latest dose. Other archived courses, including renewals, remain valid examples.
+    private static final String REUSABLE_ORDER =
+            " and (d.rxStatus is null or lower(trim(d.rxStatus)) <> 'nullified')"
+            + " and (d.archived = false or d.archivedReason is null or d.archivedReason not in (:excludedReasons))";
+    private static final List<String> EXCLUDED_REASONS = List.of(Drug.DELETED, "enteredInError",
+            "cds:Nullified", Drug.PRESCRIBING_ERROR, Drug.ARCHIVED_REASON_LT_ENABLED, Drug.ARCHIVED_REASON_LT_DISABLED);
 
     public DrugDaoImpl() {
         super(Drug.class);
@@ -371,39 +379,8 @@ public class DrugDaoImpl extends AbstractDaoImpl<Drug> implements DrugDao {
     // /////
     @Override
     public List<Drug> getUniquePrescriptions(String demographic_no) {
-
-        List<Drug> rs = findByDemographicIdOrderByPosition(Integer.valueOf(demographic_no), false);
-
-        List<Drug> rt = new ArrayList<Drug>();
-        for (Drug drug : rs) {
-            // Drug prescriptDrug = new PrescriptDrug();
-
-            boolean b = true;
-            for (int i = 0; i < rt.size(); i++) {
-                Drug p2 = rt.get(i);
-                if (p2.getGcnSeqNo() != null && p2.getGcnSeqNo().equals(drug.getGcnSeqNo())) {
-
-                    if (! "0".equals(p2.getGcnSeqNo())) { // not custom - safe GCN
-
-                        b = false;
-                    } else {// custom
-
-                        if (p2.getCustomName() != null && drug.getCustomName() != null) {
-
-                            if (p2.getCustomName().equals(drug.getCustomName())) { // same custom
-
-                                b = false;
-                            }
-                        }
-                    }
-                }
-            }
-            if (b) {
-                rt.add(drug);
-            }
-        }
-
-        return rt;
+        return UniqueMedicationList.legacyProfile(
+                findByDemographicIdOrderByPosition(Integer.valueOf(demographic_no), false));
     }
 
     @Override
@@ -627,8 +604,6 @@ public class DrugDaoImpl extends AbstractDaoImpl<Drug> implements DrugDao {
      * @param value     Value of the column to be queried
      * @return Returns the drugs found
      */
-    @NativeSql("drugs")
-    @SuppressWarnings("unchecked")
     @Override
     public List<Object[]> findByParameter(String parameter, String value, int patient, String provider) {
         if (patient <= 0 || provider == null || provider.isBlank() || value == null || value.isBlank()) {
@@ -637,12 +612,14 @@ public class DrugDaoImpl extends AbstractDaoImpl<Drug> implements DrugDao {
         if (!FIND_BY_PARAMETER_ALLOWED_COLUMNS.contains(parameter)) {
             throw new IllegalArgumentException("Unsupported parameter: " + parameter);
         }
-        String sql = "select special, special_instruction from drugs where demographic_no = :patient "
-                + "and provider_no = :provider and ((:field = 'BN' and BN = :value) "
-                + "or (:field = 'customName' and customName = :value) "
-                + "or (:field = 'regional_identifier' and regional_identifier = :value)) "
-                + "and special is not null group by special, special_instruction order by max(drugid) desc";
-        Query query = entityManager.createNativeQuery(sql);
+        String hql = "select d.special, d.special_instruction from Drug d where d.demographicId = :patient "
+                + "and d.providerNo = :provider and ((:field = 'BN' and d.brandName = :value) "
+                + "or (:field = 'customName' and d.customName = :value) "
+                + "or (:field = 'regional_identifier' and d.regionalIdentifier = :value)) "
+                + "and d.special is not null" + REUSABLE_ORDER
+                + " group by d.special, d.special_instruction order by max(d.id) desc";
+        TypedQuery<Object[]> query = entityManager.createQuery(hql, Object[].class);
+        query.setParameter("excludedReasons", EXCLUDED_REASONS);
         query.setParameter("field", parameter);
         query.setParameter("value", value);
         query.setParameter("patient", patient);
@@ -655,15 +632,10 @@ public class DrugDaoImpl extends AbstractDaoImpl<Drug> implements DrugDao {
     @Override
     public List<Drug> findByRegionBrandDemographicAndProvider(String regionalIdentifier, String brandName,
                                                               int demographicNo, String providerNo) {
-        // HQL/JPQL must order by the entity PROPERTY (Drug.id, mapped to column
-        // "drugid"), not the raw column name. Hibernate 7's stricter HQL parser
-        // rejects the bare "drugid" path with SemanticException "Could not interpret
-        // path expression 'drugid'", which propagated up through
-        // RxUtil.setSpecialQuantityRepeat and blanked the Rx staging pane whenever a
-        // clinician picked a drug. (Contrast the native-SQL query above, where the
-        // raw column name "drugid" is correct.)
         Query query = createQuery("d",
-                "d.regionalIdentifier = :ri and d.brandName = :bn and d.demographicId = :dn and d.providerNo = :pn order by d.id desc");
+                "d.regionalIdentifier = :ri and d.brandName = :bn and d.demographicId = :dn and d.providerNo = :pn"
+                        + REUSABLE_ORDER + " order by d.id desc");
+        query.setParameter("excludedReasons", EXCLUDED_REASONS);
         query.setParameter("ri", regionalIdentifier);
         query.setParameter("bn", brandName);
         query.setParameter("dn", demographicNo);
@@ -682,9 +654,9 @@ public class DrugDaoImpl extends AbstractDaoImpl<Drug> implements DrugDao {
     @Override
     public Drug findByBrandNameDemographicAndProvider(String brandName, int demographicNo, String providerNo) {
         Query query = createQuery("d",
-                "d.brandName = :bn AND d.demographicId = :dn AND d.providerNo = :pn order by d.id desc"); // most recent
-        // is the
-        // first.);
+                "d.brandName = :bn AND d.demographicId = :dn AND d.providerNo = :pn"
+                        + REUSABLE_ORDER + " order by d.id desc");
+        query.setParameter("excludedReasons", EXCLUDED_REASONS);
         query.setParameter("bn", brandName);
         query.setParameter("dn", demographicNo);
         query.setParameter("pn", providerNo);
@@ -704,9 +676,9 @@ public class DrugDaoImpl extends AbstractDaoImpl<Drug> implements DrugDao {
     @Override
     public Drug findByCustomNameDemographicIdAndProviderNo(String customName, int demographicNo, String providerNo) {
         Query query = createQuery("d",
-                "d.customName = :cn AND d.demographicId = :dn AND d.providerNo = :pn order by d.id desc"); // most
-        // recent is
-        // the first.
+                "d.customName = :cn AND d.demographicId = :dn AND d.providerNo = :pn"
+                        + REUSABLE_ORDER + " order by d.id desc");
+        query.setParameter("excludedReasons", EXCLUDED_REASONS);
         query.setParameter("cn", customName);
         query.setParameter("dn", demographicNo);
         query.setParameter("pn", providerNo);

@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "2a3ed724c1ed4eeddac044ded3ca7b16a6703ebd",
+  "comparisonSha256": "916686a3e3284b338a16a2b13572824199dd0542c82313281fbafb09d4d52429",
+  "baselineCommit": "888fbac365bb15213c2d58db767b0e3691bb75bb",
+  "baselineSourceTree": "2a3ed724c1ed4eeddac044ded3ca7b16a6703ebd",
+  "baselineTestSourceTree": "a825ef66e1f252c7b4ff60ce803c0ff58463a1aa",
+  "baselineReportSha256": "75c44a4099e435607c6d4f0e04aac55154fc9d4b9bec1464bf5358a7be690be1",
+  "baselineTestReportsSha256": "6da5cd7985d5703efcca7738320b9ba0fc820a99951bc2558c3c91d9c62cb421",
+  "baselineTestCounts": {
+    "tests": 64,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineLane": "PR #7545 focused JDK 25 lab date cache, display and source tests with JaCoCo. Changed lines against the release coverage base. Higher existing floors retained.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/LabServiceDateCache.java": {
+      "executableLines": 17,
+      "lines": 94.11764705882354,
+      "instructions": 93.75,
+      "branches": 62.5,
+      "sourceBlob": "85af5c3d44bff4d329c8a98298d28aa765719746"
+    }
+  }
+}

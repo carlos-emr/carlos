@@ -24,7 +24,7 @@
  * WHAT IT DRIVES, in the order a third-party integrator meets it:
  *   1. Unauthenticated probes. /ws/oauth/initiate, /authorize and /token answer
  *      OAuth protocol errors (400), not 404, and /initiate refuses an unregistered
- *      consumer (401 invalid_consumer). /ws/services refuses a call without
+ *      consumer (401 invalid_signature). /ws/services refuses a call without
  *      credentials and one with an unknown access token (401), and returns no
  *      patient data either way.
  *   2. The OAuth 1.0a handshake. A signed /initiate with an out-of-band callback
@@ -283,8 +283,8 @@ async function main(state = {}, cancellation) {
     },
   }));
   await expectStatus(r, 401, 'signed POST /ws/oauth/initiate from an unregistered consumer');
-  assert((await r.text()).includes('invalid_consumer'),
-    '/ws/oauth/initiate did not name an unregistered consumer as invalid_consumer');
+  assert((await r.text()).trim() === 'invalid_signature',
+    '/ws/oauth/initiate did not return the common invalid_signature reason');
 
   const anonymousProbes = [
     { route: '/ws/services/oauth/info', label: 'anonymous GET /ws/services/oauth/info' },

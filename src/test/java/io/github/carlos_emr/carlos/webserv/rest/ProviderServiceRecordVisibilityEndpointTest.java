@@ -35,7 +35,7 @@ import static org.mockito.Mockito.when;
 import java.util.Date;
 import java.util.List;
 
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.test.base.RestTestResponse;
 
 import com.fasterxml.jackson.databind.JsonNode;
 
@@ -168,7 +168,7 @@ class ProviderServiceRecordVisibilityEndpointTest extends CarlosRestTestBase {
     }
 
     private JsonNode get(String path) {
-        Response response = request().path(path).get();
+        RestTestResponse response = request().path(path).get();
         assertThat(response.getStatus()).as("GET %s", path).isEqualTo(200);
         return responseJson(response);
     }
@@ -186,7 +186,7 @@ class ProviderServiceRecordVisibilityEndpointTest extends CarlosRestTestBase {
         assertWholeRecord(content.get(0), SELF);
         assertWholeRecord(content.get(1), OTHER);
         // The deprecated transfer list answers XML only.
-        try (Response response = request().path("/providerService/providers").replaceHeader("Accept", "application/xml").get()) {
+        try (RestTestResponse response = request().path("/providerService/providers").replaceHeader("Accept", "application/xml").get()) {
             assertThat(response.getStatus()).isEqualTo(200);
             String xml = response.readEntity(String.class);
             for (String providerNo : List.of(SELF, OTHER)) {
@@ -259,7 +259,7 @@ class ProviderServiceRecordVisibilityEndpointTest extends CarlosRestTestBase {
         when(mockProviderManager.search(any(LoggedInInfo.class), any(), anyBoolean(), anyInt(), anyInt()))
                 .thenReturn(List.of(provider(OTHER)));
 
-        Response response = request().path("/providerService/providers/search").type("application/json")
+        RestTestResponse response = request().path("/providerService/providers/search").type("application/json")
                 .post("{\"active\": true}");
 
         assertThat(response.getStatus()).isEqualTo(200);
@@ -268,7 +268,7 @@ class ProviderServiceRecordVisibilityEndpointTest extends CarlosRestTestBase {
 
     @Test
     void shouldRefuseTheProviderNumberSuggestion_forNonAdministrator() {
-        Response response = request().path("/providerService/suggestProviderNo").get();
+        RestTestResponse response = request().path("/providerService/suggestProviderNo").get();
 
         assertThat(response.getStatus()).isEqualTo(403);
         verifyNoInteractions(mockProviderManager);
@@ -276,7 +276,7 @@ class ProviderServiceRecordVisibilityEndpointTest extends CarlosRestTestBase {
 
     @Test
     void shouldRefuseTheTeamList_withoutTheAppointmentRight() {
-        Response response = request().path("/providerService/getActiveTeams").get();
+        RestTestResponse response = request().path("/providerService/getActiveTeams").get();
 
         assertThat(response.getStatus()).isEqualTo(403);
         verifyNoInteractions(mockProviderManager);

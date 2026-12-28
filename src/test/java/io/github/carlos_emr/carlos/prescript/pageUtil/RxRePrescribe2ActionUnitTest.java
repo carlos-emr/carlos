@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.commn.dao.DrugDao;
+import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.commn.model.DigitalSignature;
@@ -1147,6 +1149,31 @@ class RxRePrescribe2ActionUnitTest extends CarlosWebTestBase {
     }
 
     @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"reprint, true", "reprint2, true", "reprint2, false"})
+    void shouldOnlyAuditARead_whenViewingVoidedCarlosRxHistory(String method, boolean voided) throws Exception {
+        request.setAttribute(io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter.class.getName(), Boolean.TRUE);
+        request.setParameter("demographicNo", "1");
+        request.setParameter("scriptNo", "12");
+        request.setParameter("method", method);
+        action.setDrugList("12");
+        var first = org.mockito.Mockito.spy(new RxPrescriptionData.Prescription(5, "999998", 1));
+        var second = org.mockito.Mockito.spy(new RxPrescriptionData.Prescription(6, "999998", 1));
+        org.mockito.Mockito.doReturn(voided).when(first).isVoidedOrSuperseded();
+        org.mockito.Mockito.doReturn(true).when(second).Print(mockLoggedInInfo);
+        try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class,
+                (mock, context) -> when(mock.getPrescriptionsByScriptNo(12, 1)).thenReturn(java.util.List.of(first, second)));
+             var audit = mockStatic(LogAction.class)) {
+            action.execute();
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(RxReprintWorkspace.find(request.getSession(), 1).bean().getStash()).containsExactly(first, second);
+            verify(first, never()).Print(any());
+            verify(second, org.mockito.Mockito.times(voided ? 0 : 1)).Print(mockLoggedInInfo);
+            audit.verify(() -> LogAction.addLog("999998", voided ? LogConst.READ : LogConst.REPRINT,
+                    LogConst.CON_PRESCRIPTION, "12", "127.0.0.1", "1", "drugIds=5,6"));
+        }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {"reprint", "reprint2"})
     @DisplayName("should preserve both saved lines when the same drug has different instructions")
     void shouldPreserveDuplicateSavedDrugs_whenReprinting(String method) throws Exception {
@@ -1175,6 +1202,98 @@ class RxRePrescribe2ActionUnitTest extends CarlosWebTestBase {
             verify(second).Print(mockLoggedInInfo);
             verify(mockSecurityInfoManager).hasPrivilege(mockLoggedInInfo, "_rx", "w", 1);
         }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "saveReRxDrugIdToStash, enteredInError",
+            "represcribe2, deleted",
+            "represcribeMultiple, prescribingError",
+            "represcribe, cds:Nullified",
+            "represcribeMultiple, Nullified",
+            "represcribeMultiple, " + Drug.ARCHIVED_REASON_LT_ENABLED
+    })
+    void shouldRefuseVoidedOrdersBeforeStagingAnyRenewal(String method, String correction) throws Exception {
+        request.setParameter("demographicNo", "1");
+        request.setParameter("drugId", "6");
+        request.setParameter("drugIds", "5,6");
+        action.setDrugList("5,6");
+        Drug valid = renewalSource(5);
+        Drug voided = renewalSource(6);
+        if ("Nullified".equals(correction)) {
+            voided.setRxStatus(correction);
+        } else {
+            voided.setArchived(true);
+            voided.setArchivedReason(correction);
+        }
+        var drugs = mock(DrugDao.class);
+        replaceSpringUtilsBean(DrugDao.class, drugs);
+        when(drugs.find(6)).thenReturn(voided);
+        when(drugs.findSelectedForPatient(1, java.util.List.of(5, 6))).thenReturn(java.util.List.of(valid, voided));
+        String result = switch (method) {
+            case "saveReRxDrugIdToStash" -> action.saveReRxDrugIdToStash();
+            case "represcribe2" -> action.represcribe2();
+            case "represcribe" -> action.represcribe();
+            default -> action.represcribeMultiple();
+        };
+        assertThat(result).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getHeader("X-Carlos-Rx-Review")).isEqualTo("voided-order");
+        var bean = RxSessionBeanResolver.find(request.getSession(), 1);
+        assertThat(bean.getStashSize()).isZero();
+        assertThat(bean.getReRxDrugIdList()).isEmpty();
+    }
+
+    @Test
+    void shouldRefuseTheLongTermBatch_whenAnOrderWasCorrectedAfterListing() throws Exception {
+        request.setParameter("demographicNo", "1");
+        request.setParameter("demoNo", "1");
+        var listed = renewalSource(6);
+        listed.setLongTerm(true);
+        var manager = mock(io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager.class);
+        when(manager.getCurrentPrescriptions(1)).thenReturn(java.util.List.of(listed));
+        replaceSpringUtilsBean(io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager.class, manager);
+        var corrected = renewalSource(6);
+        corrected.setArchived(true);
+        corrected.setArchivedReason("enteredInError");
+        var drugs = mock(DrugDao.class);
+        when(drugs.findSelectedForPatient(1, java.util.List.of(6))).thenReturn(java.util.List.of(corrected));
+        replaceSpringUtilsBean(DrugDao.class, drugs);
+
+        assertThat(action.repcbAllLongTerm()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getHeader("X-Carlos-Rx-Review")).isEqualTo("voided-order");
+        assertThat(RxSessionBeanResolver.find(request.getSession(), 1).getStashSize()).isZero();
+    }
+
+    @Test
+    void shouldAllowRenewalOfExpiredAndDiscontinuedCourses() throws Exception {
+        request.setParameter("demographicNo", "1");
+        request.setParameter("drugIds", "5,6");
+        Drug expired = renewalSource(5);
+        expired.setEndDate(java.sql.Date.valueOf("2001-01-01"));
+        Drug stopped = renewalSource(6);
+        stopped.setArchived(true);
+        stopped.setArchivedReason(Drug.DOSE_CHANGE);
+        stopped.setArchivedDate(java.sql.Date.valueOf("2001-01-01"));
+        var drugs = mock(DrugDao.class);
+        replaceSpringUtilsBean(DrugDao.class, drugs);
+        when(drugs.findSelectedForPatient(1, java.util.List.of(5, 6))).thenReturn(java.util.List.of(expired, stopped));
+
+        assertThat(action.represcribeMultiple()).isEqualTo("represcribe");
+        assertThat(RxSessionBeanResolver.find(request.getSession(), 1).getReRxDrugIdList()).containsExactly("5", "6");
+    }
+
+    private static Drug renewalSource(int id) {
+        Drug drug = new Drug();
+        drug.setId(id);
+        drug.setDemographicId(1);
+        drug.setProviderNo("999998");
+        drug.setBrandName("Synthetic product " + id);
+        drug.setSpecial("Take one daily");
+        drug.setQuantity("30");
+        drug.setRepeat(0);
+        return drug;
     }
 
     @Test
@@ -1281,15 +1400,21 @@ class RxRePrescribe2ActionUnitTest extends CarlosWebTestBase {
 
         io.github.carlos_emr.carlos.commn.model.Drug longTerm = new io.github.carlos_emr.carlos.commn.model.Drug();
         longTerm.setId(42);
+        longTerm.setDemographicId(1);
         longTerm.setLongTerm(true);
         source.setLongTerm(true);
         var stopped = new io.github.carlos_emr.carlos.commn.model.Drug();
         stopped.setId(43);
+        stopped.setDemographicId(1);
         stopped.setLongTerm(true);
         stopped.setRxStatus("Suspended");
         io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager caseManagementManager =
                 mock(io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager.class);
-        when(caseManagementManager.getCurrentPrescriptions(1)).thenReturn(java.util.List.of(stopped, longTerm));
+        var linked = new io.github.carlos_emr.carlos.commn.model.Drug();
+        linked.setId(44);
+        linked.setDemographicId(2);
+        linked.setLongTerm(true);
+        when(caseManagementManager.getCurrentPrescriptions(1)).thenReturn(java.util.List.of(stopped, linked, longTerm));
         replaceSpringUtilsBean(io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager.class, caseManagementManager);
 
         try (var _ = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class, (mock, context) -> {

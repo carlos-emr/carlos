@@ -30,7 +30,13 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -43,6 +49,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Repository
 @Transactional
 public class CaseManagementIssueNotesDaoImpl implements CaseManagementIssueNotesDao {
+
+    private static final int BATCH_SIZE = 500;
 
     @PersistenceContext(unitName = "entityManagerFactory")
     protected EntityManager entityManager = null;
@@ -57,6 +65,34 @@ public class CaseManagementIssueNotesDaoImpl implements CaseManagementIssueNotes
         @SuppressWarnings("unchecked")
         List<CaseManagementIssue> results = query.getResultList();
         return (results);
+    }
+
+    @Override
+    public Map<Integer, List<CaseManagementIssue>> getNoteIssuesByNoteIds(Collection<Integer> noteIds) {
+        if (noteIds == null || noteIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        List<Long> distinctIds = noteIds.stream().filter(Objects::nonNull).distinct().map(Integer::longValue).toList();
+        if (distinctIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Map<Integer, List<CaseManagementIssue>> byNoteId = new HashMap<>();
+        for (int offset = 0; offset < distinctIds.size(); offset += BATCH_SIZE) {
+            List<Long> chunk = distinctIds.subList(offset, Math.min(distinctIds.size(), offset + BATCH_SIZE));
+            List<Object[]> rows = entityManager.createQuery(
+                            "select n.id, i from CaseManagementNote n join n.issues i left join fetch i.issue where n.id in (:ids)",
+                            Object[].class)
+                    .setParameter("ids", chunk)
+                    .getResultList();
+            for (Object[] row : rows) {
+                Long noteId = (Long) row[0];
+                if (noteId != null) {
+                    byNoteId.computeIfAbsent(noteId.intValue(), ignored -> new ArrayList<>())
+                            .add((CaseManagementIssue) row[1]);
+                }
+            }
+        }
+        return byNoteId;
     }
 
     @Override

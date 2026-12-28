@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EbsSoapClient.java",
   "kind": "floor",
   "floor": {
-    "lines": 95.05703422053232,
-    "instructions": 94.15760869565217,
-    "branches": 77.92207792207792,
-    "executableLines": 263,
-    "sourceBlob": "3e71a2392e62072d6ad02132d54d9b87a3f27542"
+    "executableLines": 269,
+    "lines": 95.16728624535315,
+    "instructions": 94.22431161853594,
+    "branches": 78.48101265822785,
+    "sourceBlob": "f56d88ce93546541f4b4c9338765e0864bc165a5"
   },
-  "evidenceSha256": "28c8250ed7f462ad065b72dec126b61a4016f054a86ad771bfc7142547acfda3"
+  "evidenceSha256": "e66b29b598d6ae6176af988d20ce74ea030b51890eb2cb241af4190cad37135d"
 }

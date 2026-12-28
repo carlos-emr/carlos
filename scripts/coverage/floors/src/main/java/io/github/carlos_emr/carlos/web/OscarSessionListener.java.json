@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/web/OscarSessionListener.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 61,
-    "lines": 90.1639344262295,
-    "instructions": 91.30434782608695,
+    "executableLines": 62,
+    "lines": 90.3225806451613,
+    "instructions": 91.42857142857143,
     "branches": 100.0,
-    "sourceBlob": "331297c45a1ceb61a8c4321424848f241a37a692"
+    "sourceBlob": "9ed331455ad81ed9b1051b692f3114092dd7ac83"
   },
-  "evidenceSha256": "0572adccbd2976f327e6cdc0d96d67de17bdbcbb98ab590428dfdd525257f1fe"
+  "evidenceSha256": "ea55bedc06586f8df59b3dfb39c1cdaf102fb90513696868b02d669a75b8bd98"
 }

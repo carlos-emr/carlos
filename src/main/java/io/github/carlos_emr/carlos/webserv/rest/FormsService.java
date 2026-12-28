@@ -41,14 +41,6 @@ import java.util.Map;
 import java.util.ResourceBundle;
 import java.util.Set;
 
-import jakarta.ws.rs.Consumes;
-import jakarta.ws.rs.GET;
-import jakarta.ws.rs.Path;
-import jakarta.ws.rs.PathParam;
-import jakarta.ws.rs.Produces;
-import jakarta.ws.rs.QueryParam;
-import jakarta.ws.rs.core.MediaType;
-
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.AppDefinitionDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
@@ -76,16 +68,21 @@ import io.github.carlos_emr.carlos.webserv.rest.to.model.FormTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.MenuTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.SummaryItemTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.SummaryTo1;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 
 /**
  * Service for interacting with forms (eforms and sql table forms in oscar)
  */
-@Path("/forms")
 @Component("formsService")
-@Consumes(MediaType.APPLICATION_JSON)
+@RequestMapping(value = "/forms", consumes = MediaType.APPLICATION_JSON_VALUE)
 public class FormsService extends AbstractServiceImpl {
     Logger logger = MiscUtils.getLogger();
 
@@ -148,11 +145,10 @@ public class FormsService extends AbstractServiceImpl {
     }
 
 
-    @GET
-    @Path("/{demographicNo}/all")
-    @Produces("application/json")
-    public FormListTo1 getFormsForHeading(@PathParam("demographicNo") Integer demographicNo, @QueryParam("heading") String heading) {
-        if (demographicNo == null || demographicNo <= 0) throw new jakarta.ws.rs.BadRequestException("Invalid patient");
+    @GetMapping(value = "/{demographicNo}/all", produces = MediaType.APPLICATION_JSON_VALUE)
+    public FormListTo1 getFormsForHeading(@PathVariable("demographicNo") Integer demographicNo,
+            @RequestParam(value = "heading", required = false) String heading) {
+        if (demographicNo == null || demographicNo <= 0) throw new RestBadRequestException("Invalid patient");
         requireRead(SECOBJ_EFORM, demographicNo.toString());
         FormListTo1 formListTo1 = new FormListTo1();
         if ("Completed".equals(heading)) {
@@ -186,9 +182,7 @@ public class FormsService extends AbstractServiceImpl {
         return formListTo1;
     }
 
-    @GET
-    @Path("/allEForms")
-    @Produces("application/json")
+    @GetMapping(value = "/allEForms", produces = MediaType.APPLICATION_JSON_VALUE)
     public AbstractSearchResponse<EFormTo1> getAllEFormNames() {
         requireRead(SECOBJ_EFORM);
         AbstractSearchResponse<EFormTo1> response = new AbstractSearchResponse<EFormTo1>();
@@ -198,9 +192,7 @@ public class FormsService extends AbstractServiceImpl {
 
     }
 
-    @GET
-    @Path("/allEncounterForms")
-    @Produces("application/json")
+    @GetMapping(value = "/allEncounterForms", produces = MediaType.APPLICATION_JSON_VALUE)
     public AbstractSearchResponse<EncounterFormTo1> getAllFormNames() {
         requireRead(SECOBJ_FORMS);
         AbstractSearchResponse<EncounterFormTo1> response = new AbstractSearchResponse<EncounterFormTo1>();
@@ -210,9 +202,7 @@ public class FormsService extends AbstractServiceImpl {
 
     }
 
-    @GET
-    @Path("/selectedEncounterForms")
-    @Produces("application/json")
+    @GetMapping(value = "/selectedEncounterForms", produces = MediaType.APPLICATION_JSON_VALUE)
     public AbstractSearchResponse<EncounterFormTo1> getSelectedFormNames() {
         requireRead(SECOBJ_FORMS);
         AbstractSearchResponse<EncounterFormTo1> response = new AbstractSearchResponse<EncounterFormTo1>();
@@ -223,12 +213,10 @@ public class FormsService extends AbstractServiceImpl {
     }
 
 
-    @GET
-    @Path("/{demographicNo}/completedEncounterForms")
-    @Produces("application/json")
-    public FormListTo1 getCompletedFormNames(@PathParam("demographicNo") Integer demographicNo) {
+    @GetMapping(value = "/{demographicNo}/completedEncounterForms", produces = MediaType.APPLICATION_JSON_VALUE)
+    public FormListTo1 getCompletedFormNames(@PathVariable("demographicNo") Integer demographicNo) {
         // Authorization and lookup must use the same patient identity, including for paths like /01/.
-        if (demographicNo == null || demographicNo <= 0) throw new jakarta.ws.rs.BadRequestException("Invalid patient");
+        if (demographicNo == null || demographicNo <= 0) throw new RestBadRequestException("Invalid patient");
         String patientId = demographicNo.toString();
         requireRead(SECOBJ_FORMS, patientId);
         FormListTo1 formListTo1 = new FormListTo1();
@@ -261,9 +249,7 @@ public class FormsService extends AbstractServiceImpl {
         return securityInfoManager.hasPrivilegeReadOnly(getLoggedInInfo(), SECOBJ_FORMS, SecurityInfoManager.READ, demographicNo.toString());
     }
 
-    @GET
-    @Path("/groupNames")
-    @Produces("application/json")
+    @GetMapping(value = "/groupNames", produces = MediaType.APPLICATION_JSON_VALUE)
     public AbstractSearchResponse<String> getGroupNames() {
         requireRead(SECOBJ_EFORM);
         AbstractSearchResponse<String> response = new AbstractSearchResponse<String>();
@@ -274,9 +260,7 @@ public class FormsService extends AbstractServiceImpl {
 
     }
 
-    @GET
-    @Path("/getFavouriteFormGroup")
-    @Produces("application/json")
+    @GetMapping(value = "/getFavouriteFormGroup", produces = MediaType.APPLICATION_JSON_VALUE)
     public SummaryTo1 getFavouriteFormGroups() {
         requireRead(SECOBJ_EFORM);
         UserPropertyDAO userPropertyDao = (UserPropertyDAO) SpringUtils.getBean(UserPropertyDAO.class);
@@ -294,9 +278,7 @@ public class FormsService extends AbstractServiceImpl {
     }
 
 
-    @GET
-    @Path("/getFormGroups")
-    @Produces("application/json")
+    @GetMapping(value = "/getFormGroups", produces = MediaType.APPLICATION_JSON_VALUE)
     public List<SummaryTo1> getGroupsWithForms() {
         requireRead(SECOBJ_EFORM);
         int count = 0;
@@ -319,15 +301,13 @@ public class FormsService extends AbstractServiceImpl {
         return summaryList;
     }
 
-    @GET
-    @Path("/{demographicNo}/formOptions")
-    @Produces("application/json")
-    public MenuTo1 getFormOptions(@PathParam("demographicNo") String demographicNo) {
+    @GetMapping(value = "/{demographicNo}/formOptions", produces = MediaType.APPLICATION_JSON_VALUE)
+    public MenuTo1 getFormOptions(@PathVariable("demographicNo") String demographicNo) {
         // Generic forms-panel menu spanning both eForms and encounter forms; allow read on either
         // of this service's two security objects, failing closed when the caller holds neither.
         LoggedInInfo loggedInInfo = getLoggedInInfo();
         demographicNo = io.github.carlos_emr.carlos.utility.PatientRecordAccess.canonicalizePositiveDemographicNo(demographicNo);
-        if (demographicNo == null) throw new jakarta.ws.rs.BadRequestException("Invalid patient");
+        if (demographicNo == null) throw new RestBadRequestException("Invalid patient");
         io.github.carlos_emr.carlos.webserv.rest.util.PatientApiAccess.requireChart(
                 loggedInInfo, securityInfoManager, Integer.valueOf(demographicNo));
         if (!securityInfoManager.hasPrivilege(loggedInInfo, SECOBJ_EFORM, "r", demographicNo)

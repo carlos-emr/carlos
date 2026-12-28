@@ -172,8 +172,8 @@ class RxWebServiceUnitTest {
                 var failure=org.junit.jupiter.api.Assertions.assertThrows(
                         io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter.ConflictingInstructionsException.class,()->service.represcribe(2));
                 var response=new io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.IllegalArgumentExceptionMapper().toResponse(failure);
-                assertThat(response.getStatus()).isEqualTo(409);
-                assertThat(response.getHeaderString("X-Carlos-Rx-Review")).isEqualTo("dispensing");
+                assertThat(response.getStatusCode().value()).isEqualTo(409);
+                assertThat(response.getHeaders().getFirst("X-Carlos-Rx-Review")).isEqualTo("dispensing");
             } else {
                 // A renewal issued just before midnight has one start and written date.
                 var midnight = java.time.LocalDate.of(2026, 12, 2).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant();
@@ -794,7 +794,7 @@ class RxWebServiceUnitTest {
         })).isInstanceOf(java.io.IOException.class).hasMessage("Prescription PDF could not be generated");
     }
 
-    private jakarta.ws.rs.core.StreamingOutput prescriptionPdf(String text) {
+    private io.github.carlos_emr.carlos.webserv.rest.util.RestStreamingOutput prescriptionPdf(String text) {
         service.prescriptionManager = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.managers.PrescriptionManager.class);
         var script = new Prescription();
         script.setDemographicId(1);
@@ -1250,10 +1250,10 @@ class RxWebServiceUnitTest {
         @Test
         void shouldRefuseLegacyHistory_beforeLookingUpDrugsWithRetainedSourceFields() {
             service.rxManager = org.mockito.Mockito.mock(RxManager.class);
-            org.mockito.Mockito.doThrow(new jakarta.ws.rs.WebApplicationException(409)).when(service.legacyProjection)
+            org.mockito.Mockito.doThrow(new io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException(409)).when(service.legacyProjection)
                     .requireRestSupported(1, java.util.Set.of("MedicationsAndTreatments"));
             assertThatThrownBy(() -> service.history(6, 1)).isInstanceOfSatisfying(
-                    jakarta.ws.rs.WebApplicationException.class, ex -> assertThat(ex.getResponse().getStatus()).isEqualTo(409));
+                    io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException.class, ex -> assertThat(ex.getStatus()).isEqualTo(409));
             org.mockito.Mockito.verifyNoInteractions(service.rxManager);
             org.mockito.Mockito.verify(service.legacyProjection).requireRestSupported(1, java.util.Set.of("MedicationsAndTreatments"));
             assertThatThrownBy(() -> service.history(6, 6)).isInstanceOf(AccessDeniedException.class);

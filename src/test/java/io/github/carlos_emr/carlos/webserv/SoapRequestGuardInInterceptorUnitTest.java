@@ -165,6 +165,43 @@ class SoapRequestGuardInInterceptorUnitTest {
     }
 
     @Test
+    void shouldEnforcePerEndpointBodyCapsAndDefaultReceiveTimeout_forSoapServices() throws Exception {
+        assertThat(SoapRequestGuardInInterceptor.bodyLimitForService("LoginService"))
+                .isEqualTo(SoapRequestGuardInInterceptor.LOGIN_MAX_INBOUND_BODY_BYTES);
+        assertThat(SoapRequestGuardInInterceptor.bodyLimitForService("LabUploadService"))
+                .isEqualTo(SoapRequestGuardInInterceptor.MAX_INBOUND_BODY_BYTES);
+        assertThat(SoapRequestGuardInInterceptor.bodyLimitForService("DocumentService"))
+                .isEqualTo(SoapRequestGuardInInterceptor.DEFAULT_MAX_INBOUND_BODY_BYTES);
+        assertThat(SoapRequestGuardInInterceptor.bodyLimitForService(null))
+                .isEqualTo(SoapRequestGuardInInterceptor.DEFAULT_MAX_INBOUND_BODY_BYTES);
+
+        var defaultGuard = new SoapRequestGuardInInterceptor();
+        var loginReq = new MockHttpServletRequest("POST", "/carlos/ws/LoginService");
+        loginReq.setServletPath("/ws/LoginService");
+        loginReq.addHeader("Content-Length", String.valueOf(SoapRequestGuardInInterceptor.LOGIN_MAX_INBOUND_BODY_BYTES + 1));
+        assertThatThrownBy(() -> defaultGuard.open(new SoapRequestContext(loginReq, new MockHttpServletResponse())))
+                .isInstanceOfSatisfying(SoapRequestRejection.class, r -> assertThat(r.getStatusCode()).isEqualTo(413));
+
+        var docReq = new MockHttpServletRequest("POST", "/carlos/ws/DocumentService");
+        docReq.setServletPath("/ws/DocumentService");
+        docReq.addHeader("Content-Length", String.valueOf(SoapRequestGuardInInterceptor.DEFAULT_MAX_INBOUND_BODY_BYTES + 1));
+        assertThatThrownBy(() -> defaultGuard.open(new SoapRequestContext(docReq, new MockHttpServletResponse())))
+                .isInstanceOfSatisfying(SoapRequestRejection.class, r -> assertThat(r.getStatusCode()).isEqualTo(413));
+
+        var clock = new AtomicLong();
+        var timed = new SoapRequestGuardInInterceptor(SoapRequestGuardInInterceptor.MAX_INBOUND_BODY_BYTES, clock::get);
+        var scheduleReq = new MockHttpServletRequest("POST", "/carlos/ws/ScheduleService");
+        scheduleReq.setServletPath("/ws/ScheduleService");
+        scheduleReq.setContent(new byte[10]);
+        var stream = timed.open(new SoapRequestContext(scheduleReq, new MockHttpServletResponse()));
+        clock.set(SoapRequestGuardInInterceptor.DEFAULT_RECEIVE_TIMEOUT.toNanos() - 1);
+        assertThat(stream.read()).isZero();
+        clock.incrementAndGet();
+        assertThatThrownBy(stream::read).isInstanceOfSatisfying(SoapRequestRejection.class,
+                rejection -> assertThat(rejection.getStatusCode()).isEqualTo(408));
+    }
+
+    @Test
     void shouldPreserveEndOfStreamAtLimit_afterEmptyReadsAndSkips() throws Exception {
         var input = chunked(4);
         var bytes = new byte[4];

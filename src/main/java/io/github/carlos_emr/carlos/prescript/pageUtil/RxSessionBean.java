@@ -568,46 +568,59 @@ public class RxSessionBean implements java.io.Serializable {
         return regionalIdentifierCodes;
     }
 
-    public RxDrugData.Interaction[] getInteractions() {
-        RxDrugData.Interaction[] interactions = null;
-        long start = System.currentTimeMillis();
-        long start2 = 0;
-        long end2 = 0;
-        try {
-            start2 = System.currentTimeMillis();
-            RxPrescriptionData rxData = new RxPrescriptionData();
-
-            RxInteractionData rxInteract = RxInteractionData.getInstance();
-            Vector atcCodes = rxData.getCurrentATCCodesByPatient(this.getDemographicNo());
-
-            RxPrescriptionData.Prescription rx;
-            for (int i = 0; i < this.getStashSize(); i++) {
-                rx = this.getStashItem(i);
-                if (rx.isValidAtcCode()) {
-                    atcCodes.add(rx.getAtcCode());
-                }
-            }
-            // Counts only: the patient's ATC codes and interactions describe their medications.
-            logger.debug("Interaction check over {} ATC code(s)", atcCodes == null ? 0 : atcCodes.size());
-            if (atcCodes != null && atcCodes.size() > 1) {
-                try {
-                    interactions = rxInteract.getInteractions(atcCodes);
-                    logger.debug("interactions {}", interactions.length);
-                    Arrays.sort(interactions);
-                } catch (Exception e) {
-                    logger.error("Error", e);
-                }
-            }
-
-            end2 = System.currentTimeMillis() - start2;
-        } catch (Exception _) {
-            // Preserve the legacy unavailable-result fallback if interaction lookup cannot start.
+    /** A partial check can still identify interactions among the medicines with ATC codes. */
+    public record InteractionCheck(List<RxDrugData.Interaction> warnings, boolean incomplete) {
+        public InteractionCheck {
+            warnings = List.copyOf(warnings);
         }
-        long end = System.currentTimeMillis() - start;
+    }
 
+    /** Legacy callers receive null when an incomplete check has no confirmed warnings. */
+    public RxDrugData.Interaction[] getInteractions() {
+        InteractionCheck check = checkInteractions();
+        return check.incomplete() && check.warnings().isEmpty()
+                ? null : check.warnings().toArray(RxDrugData.Interaction[]::new);
+    }
 
-        logger.debug("took " + end + "milliseconds vs " + end2);
-        return interactions;
+    /** Check active and staged medicines together, keeping uncoded medicines in the pair count. */
+    public InteractionCheck checkInteractions() {
+        try {
+            var current = new RxPrescriptionData().getActivePrescriptionsByPatient(getDemographicNo());
+            Set<String> atcCodes = new LinkedHashSet<>();
+            int medications = 0;
+            boolean missingCode = false;
+            for (var prescriptions : List.of(current, getStash())) {
+                for (var rx : prescriptions) {
+                    if (rx.isCustomNote()) {
+                        continue;
+                    }
+                    medications++;
+                    String code = rx.getAtcCode();
+                    if (code == null || code.isBlank()) {
+                        missingCode = true;
+                    } else {
+                        atcCodes.add(code.trim());
+                    }
+                }
+            }
+            if (atcCodes.size() < 2) {
+                return new InteractionCheck(List.of(), medications > 1 && missingCode);
+            }
+
+            RxDrugData.Interaction[] result = RxInteractionData.getInstance().getInteractions(new Vector<>(atcCodes));
+            if (result == null) {
+                return new InteractionCheck(List.of(), true);
+            }
+            // As on the staged cards, Holbrook N/n rows describe pairs with no effect.
+            // Keep ungraded warnings and leave the shared cache entry untouched.
+            var warnings = Arrays.stream(result)
+                    .filter(row -> !"N".equalsIgnoreCase(Objects.toString(row.effect, "").trim()))
+                    .sorted().toList();
+            return new InteractionCheck(warnings, missingCode);
+        } catch (Exception failure) {
+            logger.warn("Drug interaction check failed ({})", failure.getClass().getSimpleName());
+            return new InteractionCheck(List.of(), true);
+        }
     }
 
     @Override

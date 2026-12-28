@@ -34,6 +34,7 @@ import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferencePersister;
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleViewRoute;
+import io.github.carlos_emr.carlos.carlosrx.RxPageResolver;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -83,6 +84,8 @@ public final class ProviderPropertyAction {
      * form, so on any other post the checkbox-backed and list-backed preferences are left as stored.
      */
     public static final String FULL_FORM_PARAMETER = "fullPreferenceForm";
+
+    private static final String SHOWN_SUFFIX = "_shown";
 
     /** The ChartSpace layout choice the Preferences page was drawn with, posted beside the select. */
     static final String CHARTSPACE_LAYOUT_SHOWN = "chartspace_layout_shown";
@@ -188,6 +191,9 @@ public final class ProviderPropertyAction {
         }
 
         // Prescription preferences (rx_page_size and rx_default_quantity can be cleared, so use saveAllowEmpty)
+        if (changedHere(request, RxPageResolver.PROPERTY, RxPageResolver.PROPERTY + SHOWN_SUFFIX)) {
+            saveTrueFalseIfPresent(request, propertyDAO, providerNo, RxPageResolver.PROPERTY);
+        }
         saveAllowEmpty(request, propertyDAO, providerNo, UserProperty.RX_PAGE_SIZE, FULL_FORM_ONLY_FIELD);
         saveCheckbox(request, propertyDAO, providerNo, UserProperty.RX_SHOW_PATIENT_DOB, "rx_show_patient_dob");
         saveAllowEmpty(request, propertyDAO, providerNo, UserProperty.RX_DEFAULT_QUANTITY, "rx_default_quantity");
@@ -390,10 +396,10 @@ public final class ProviderPropertyAction {
      * Request parameter carrying the Schedule Workspace choice the page showed: the provider's own
      * {@code "true"} or {@code "false"}, or {@link #CLINIC_DEFAULT_CHOICE}.
      */
-    static final String SCHEDULE_WORKSPACE_SHOWN_PARAMETER = UserProperty.SCHEDULE_WORKSPACE_ENABLED + "_shown";
+    static final String SCHEDULE_WORKSPACE_SHOWN_PARAMETER = UserProperty.SCHEDULE_WORKSPACE_ENABLED + SHOWN_SUFFIX;
 
     /** Request parameter carrying the risky-move confirmation the page showed. */
-    static final String SCHEDULE_CONFIRM_RISKY_DRAG_SHOWN_PARAMETER = UserProperty.SCHEDULE_CONFIRM_RISKY_DRAG + "_shown";
+    static final String SCHEDULE_CONFIRM_RISKY_DRAG_SHOWN_PARAMETER = UserProperty.SCHEDULE_CONFIRM_RISKY_DRAG + SHOWN_SUFFIX;
 
     /** The Schedule Workspace choice of a provider who follows the clinic. */
     static final String CLINIC_DEFAULT_CHOICE = "clinicDefault";

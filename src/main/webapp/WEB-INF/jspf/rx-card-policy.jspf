@@ -1,0 +1,16 @@
+<%--
+    Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later
+    A restored card skips parsing to preserve its reviewed dose and quantity.
+    Restore the outstanding messages through the same display used after a calculation.
+--%>
+<%
+    List<String> cardWarnings = rx.getPolicyViolations();
+    if (cardWarnings != null && !cardWarnings.isEmpty()) {
+%>
+    {
+        const row = '<carlos:encode value='<%= Long.toString(rx.getRandomId()) %>' context="javaScriptBlock"/>';
+        const card = document.getElementById('set_' + row);
+        card._rxPolicy = ['<carlos:encode value='<%= String.join(" ", cardWarnings) %>' context="javaScriptBlock"/>'];
+        showRxCalculationState(card, row);
+    }
+<% } %>

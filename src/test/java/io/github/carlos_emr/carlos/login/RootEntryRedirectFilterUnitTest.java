@@ -174,7 +174,7 @@ class RootEntryRedirectFilterUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/closenreload", "/errorpage", "/failure", "/loginfailed", "/logoutPage", "/securityError"})
+    @ValueSource(strings = {"/closenreload", "/errorpage", "/failure", "/loginfailed", "/securityError"})
     @DisplayName("should not enforce method guard for Struts-owned public utility pages")
     void shouldNotEnforceMethodGuard_forStrutsOwnedPublicUtilityPages(String publicPath) throws Exception {
         when(request.getContextPath()).thenReturn("/carlos");
@@ -185,6 +185,36 @@ class RootEntryRedirectFilterUnitTest {
 
         verify(chain).doFilter(request, response);
         verify(response, never()).sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        verify(dispatcher, never()).forward(request, response);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"GET", "HEAD"})
+    @DisplayName("should pass logout page view methods through to Struts")
+    void shouldPassLogoutPageViewMethods_throughToStruts(String method) throws Exception {
+        when(request.getContextPath()).thenReturn("/carlos");
+        when(request.getRequestURI()).thenReturn("/carlos/logoutPage");
+        when(request.getMethod()).thenReturn(method);
+
+        filter.doFilter(request, response, chain);
+
+        verify(chain).doFilter(request, response);
+        verify(response, never()).sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        verify(dispatcher, never()).forward(request, response);
+    }
+
+    @Test
+    @DisplayName("should reject logout page non view methods before CSRF")
+    void shouldRejectLogoutPageNonViewMethods_beforeCsrf() throws Exception {
+        when(request.getContextPath()).thenReturn("/carlos");
+        when(request.getRequestURI()).thenReturn("/carlos/logoutPage");
+        when(request.getMethod()).thenReturn("POST");
+
+        filter.doFilter(request, response, chain);
+
+        verify(response).setHeader("Allow", "GET, HEAD");
+        verify(response).sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        verify(chain, never()).doFilter(request, response);
         verify(dispatcher, never()).forward(request, response);
     }
 

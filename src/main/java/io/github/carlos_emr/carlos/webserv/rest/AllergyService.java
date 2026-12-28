@@ -33,25 +33,22 @@ import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsTemporalRead
 
 import java.util.List;
 
-import jakarta.ws.rs.Consumes;
-import jakarta.ws.rs.GET;
-import jakarta.ws.rs.Path;
-import jakarta.ws.rs.Produces;
-import jakarta.ws.rs.QueryParam;
-import jakarta.ws.rs.core.MediaType;
-
 import io.github.carlos_emr.carlos.commn.model.Allergy;
 import io.github.carlos_emr.carlos.managers.AllergyManager;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.AllergyConverter;
 import io.github.carlos_emr.carlos.webserv.rest.to.AllergyResponse;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.AllergyTo1;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 
-@Path("/allergies")
 @Component("allergyService")
-@Consumes(MediaType.APPLICATION_JSON)
+@RequestMapping(value = "/allergies", consumes = MediaType.APPLICATION_JSON_VALUE)
 public class AllergyService extends AbstractServiceImpl {
 
     @Autowired
@@ -68,22 +65,20 @@ public class AllergyService extends AbstractServiceImpl {
         this.legacyProjection = java.util.Objects.requireNonNull(service);
     }
 
-    @GET
-    @Path("/active")
-    @Produces("application/json")
-    public AllergyResponse getCurrentAllergies(@QueryParam("demographicNo") Integer demographicNo) {
+    @GetMapping(value = "/active", produces = MediaType.APPLICATION_JSON_VALUE)
+    public AllergyResponse getCurrentAllergies(
+            @RequestParam(value = "demographicNo", required = false) Integer demographicNo) {
         return active(demographicNo, false);
     }
 
-    @GET
-    @Path("/active/precision")
-    @Produces(MediaType.APPLICATION_JSON)
-    public AllergyResponse getCurrentAllergiesWithPrecision(@QueryParam("demographicNo") Integer demographicNo) {
+    @GetMapping(value = "/active/precision", produces = MediaType.APPLICATION_JSON_VALUE)
+    public AllergyResponse getCurrentAllergiesWithPrecision(
+            @RequestParam(value = "demographicNo", required = false) Integer demographicNo) {
         return active(demographicNo, true);
     }
 
     private AllergyResponse active(Integer demographicNo, boolean precisionAware) {
-        if (demographicNo == null || demographicNo < 1) throw new jakarta.ws.rs.BadRequestException("demographicNo is required");
+        if (demographicNo == null || demographicNo < 1) throw new RestBadRequestException("demographicNo is required");
         List<Allergy> allergies = allergyManager.getActiveAllergies(getLoggedInInfo(), demographicNo);
         legacyProjection.requireRestSupported(demographicNo, java.util.Set.of("AllergiesAndAdverseReactions"));
         List<AllergyTo1> allergiesT = new AllergyConverter(dates, precisionAware)

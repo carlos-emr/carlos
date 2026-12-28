@@ -25,13 +25,19 @@ package io.github.carlos_emr.carlos.webserv.rest.conversion.summary;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import io.github.carlos_emr.carlos.carlosrx.RxPageResolver;
+import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
+import io.github.carlos_emr.carlos.commn.model.Allergy;
+import io.github.carlos_emr.carlos.commn.model.UserProperty;
+import io.github.carlos_emr.carlos.managers.AllergyManager;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService;
 import io.github.carlos_emr.carlos.commn.model.CdsLegacyProjectionException;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsMedicationCompatibilityException;
 import io.github.carlos_emr.carlos.managers.PrescriptionManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import jakarta.ws.rs.WebApplicationException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException;
 import java.sql.Date;
 import java.util.List;
 import java.util.Set;
@@ -41,6 +47,33 @@ import org.springframework.context.annotation.AnnotationConfigApplicationContext
 
 @Tag("unit")
 class RxSummaryUnitTest {
+    @Test
+    void shouldOpenTheSamePatientsAllergies_inTheSelectedModule() {
+        var user = mock(LoggedInInfo.class);
+        when(user.getLoggedInProviderNo()).thenReturn("999998");
+        var dao = mock(UserPropertyDAO.class);
+        var choice = new UserProperty();
+        when(dao.getProp("999998", RxPageResolver.PROPERTY)).thenReturn(choice);
+        var manager = mock(AllergyManager.class);
+        var allergy = mock(Allergy.class);
+        when(allergy.getId()).thenReturn(7);
+        when(manager.getActiveAllergies(user, 11)).thenReturn(List.of(allergy));
+
+        try (var context = new AnnotationConfigApplicationContext(); var spring = mockStatic(SpringUtils.class)) {
+            spring.when(() -> SpringUtils.getBean(UserPropertyDAO.class)).thenReturn(dao);
+            context.registerBean(AllergyManager.class, () -> manager);
+            context.registerBean(AllergiesSummary.class);
+            context.refresh();
+            var summary = context.getBean(AllergiesSummary.class);
+            assertThat(summary.getSummary(user, 11, "allergies").getSummaryItem().getFirst().getAction())
+                    .isEqualTo("../rx/showAllergy?demographicNo=11");
+            choice.setValue("true");
+            assertThat(summary.getSummary(user, 11, "allergies").getSummaryItem().getFirst().getAction())
+                    .isEqualTo("../carlosrx/allergies?demographicNo=11");
+        }
+    }
+
+
     @Test void shouldRefuseCurrentImportedNullEndDate_andNeverReturnAPartialStartAnchor() {
         var manager=mock(PrescriptionManager.class);
         var projection=mock(CdsLegacyProjectionService.class);
@@ -48,12 +81,12 @@ class RxSummaryUnitTest {
         drug.setRxDate(Date.valueOf("2024-01-01"));drug.setStartDateUnknown(true);drug.setEndDate(null);
         var user=new LoggedInInfo();when(manager.getUniqueDrugsByPatient(user,11)).thenReturn(List.of(drug));
         var summary=new RxSummary(manager,projection);
-        assertThatThrownBy(() -> summary.getSummary(user,11,"meds")).isInstanceOfSatisfying(WebApplicationException.class,failure -> {
-            assertThat(failure.getResponse().getStatus()).isEqualTo(409);
-            assertThat(failure.getResponse().getEntity().toString())
+        assertThatThrownBy(() -> summary.getSummary(user,11,"meds")).isInstanceOfSatisfying(RestHttpException.class,failure -> {
+            assertThat(failure.getStatus()).isEqualTo(409);
+            assertThat(failure.getResponse().getBody().toString())
                     .contains(CdsMedicationCompatibilityException.CODE,"/demographic/cdsSourceFields?demographicNo=11&category=MedicationsAndTreatments")
                     .doesNotContain("2024-01-01");
-            assertThat(failure.getResponse().getHeaderString("Cache-Control")).isEqualTo("no-store");
+            assertThat(failure.getResponse().getHeaders().getFirst("Cache-Control")).isEqualTo("no-store");
         });
     }
 
@@ -62,7 +95,7 @@ class RxSummaryUnitTest {
         doThrow(new CdsLegacyProjectionException()).when(projection).requireSupported(11,Set.of("MedicationsAndTreatments"));
         var summary=new RxSummary(manager,projection);
         assertThatThrownBy(() -> summary.getSummary(new LoggedInInfo(),11,"meds"))
-                .isInstanceOfSatisfying(WebApplicationException.class,failure -> assertThat(failure.getResponse().getStatus()).isEqualTo(409));
+                .isInstanceOfSatisfying(RestHttpException.class,failure -> assertThat(failure.getStatus()).isEqualTo(409));
         verifyNoInteractions(manager);
     }
 

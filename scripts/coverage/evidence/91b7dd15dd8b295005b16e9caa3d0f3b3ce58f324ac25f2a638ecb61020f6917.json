@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "4507c407fdff7381dc17f83726cd3a8a258c619f",
+  "comparisonSha256": "92f9f2bb69583d932661e213d69f5a9fa5529dc14ed10f2c284c929dd32363b5",
+  "baselineCommit": "b00bb2058f04a4ef358b377877ca8afb84551268",
+  "baselineSourceTree": "4507c407fdff7381dc17f83726cd3a8a258c619f",
+  "baselineReportSha256": "bd62c194a7de7986c9db0b426bf8e5b64299b96979525de9ecc673c154454e6f",
+  "baselineLane": "JDK 25 JaCoCo 0.8.16, Rx and related regression suites",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/carlosrx/RxProfileUpdate.java": {
+      "executableLines": 11,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "376db4bdf2e8e0993851f16a92c6c8933e84a7bb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/web/RxHideCpp2Action.java": {
+      "executableLines": 39,
+      "lines": 92.3076923076923,
+      "instructions": 93.93939393939394,
+      "branches": 78.57142857142857,
+      "sourceBlob": "50e620bb60c7f2cc3249062c9db39674876c53f6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/web/RxReorder2Action.java": {
+      "executableLines": 52,
+      "lines": 94.23076923076923,
+      "instructions": 95.49180327868852,
+      "branches": 79.16666666666667,
+      "sourceBlob": "8ebbcfdf64c21189277248fcdd14438de736cb07"
+    }
+  }
+}

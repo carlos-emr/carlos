@@ -181,7 +181,8 @@ public final class RxUseFavorite2Action extends ActionSupport {
                 rx.setRandomId(RxStashIds.acceptOrNext(bean, randomId, RxStashIds.DEFAULT_BOUND));
 
                 // The page draws the card, or says that the prescription is already staged.
-                request.setAttribute("listRxDrugs", RxWriteScript2Action.stageNewCard(request, loggedInInfo, bean, rx));
+                var cards = RxWriteScript2Action.stageNewCard(request, loggedInInfo, bean, rx);
+                RxWriteScript2Action.setRenderedCards(request, bean, cards);
                 request.setAttribute("BoxNoFillFirstLoad", "true");
             }
         } catch (Exception e) {

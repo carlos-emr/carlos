@@ -109,6 +109,35 @@ public class DocumentResultsDaoIntegrationTest extends CarlosTestBase {
         return doc.getDocumentNo();
     }
 
+    @org.junit.jupiter.api.Test
+    void shouldReadOnlyAccessMetadataForLiveInboxDocuments() {
+        int live = routeDocument("Test", "Live");
+        int deleted = routeDocument("Test", "Deleted");
+        var stored = entityManager.find(Document.class, live);
+        stored.setProgramId(4);
+        stored.setRestrictToProgram(true);
+        stored.setDocxml("<test/>");
+        entityManager.find(Document.class, deleted).setStatus('D');
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(documentResultsDao.findInboxAccess(List.of(live, deleted)))
+                .containsExactly(new DocumentResultsDao.InboxDocument(live, 4, true));
+        assertThat(documentResultsDao.findInboxAccess(List.of())).isEmpty();
+    }
+
+    @org.junit.jupiter.api.Test
+    void shouldMatchDirectDelivery_whenProviderAndDocumentFiltersOverlap() {
+        int one = routeDocument("Test", "First");
+        int two = routeDocument("Test", "Second");
+        assertThat(documentResultsDao.findSentToProvider(List.of(one, one, two), " " + PROVIDER_NO))
+                .containsExactlyInAnyOrder(one, two);
+        assertThat(documentResultsDao.findSentToProvider(List.of(two), PROVIDER_NO)).containsExactly(two);
+        assertThat(documentResultsDao.findSentToProvider(List.of(one), "other")).isEmpty();
+        assertThat(documentResultsDao.findSentToProvider(List.of(), PROVIDER_NO)).isEmpty();
+        assertThat(documentResultsDao.findSentToProvider(List.of(one), null)).isEmpty();
+        assertThat(documentResultsDao.findSentToProvider(List.of(one), "  ")).isEmpty();
+    }
+
     /** Runs the named builder for the test provider, for any patient, over New routing rows. */
     private List<LabResultData> build(String builder) {
         return switch (builder) {

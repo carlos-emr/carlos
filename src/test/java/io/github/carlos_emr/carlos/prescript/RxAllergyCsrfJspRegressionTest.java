@@ -121,10 +121,31 @@ class RxAllergyCsrfJspRegressionTest {
                 .doesNotContain("intArchived == 0");
         assertThat(jsp.substring(actionLink, modifyLink))
                 .as("the amendment dialogue (Modify) must be offered for active rows only")
-                .contains("if (intArchived == 0) {");
+                .containsSubsequence("if (intArchived == 0) {", "if (allergy.getTypeCode() == null)",
+                        "carlosrx.allergyTypeMissing", "else {");
+        assertThat(jsp.substring(modifyLink, jsp.indexOf("</a>", modifyLink)))
+                .contains("data-params=", "SafeEncode.forUriComponent(allergy.getDescription())");
+        assertThat(jsp).contains("this.dataset.params");
         assertThat(jsp)
                 .as("an inactive row must not label the amendment dialogue Reactivate")
                 .doesNotContain("intArchived == 0 ? \"Modify\" : labelAction");
+    }
+
+    @Test
+    @DisplayName("Modify should keep the classification editable when an imported allergy has a blank DrugRef ID")
+    void shouldOfferExistingClassification_whenModifySendsAnEmptyDrugrefId() throws IOException {
+        String list = Files.readString(SHOW_ALLERGIES_JSP, StandardCharsets.UTF_8);
+        assertThat(list).contains("data-params=\"ID=<%= SafeEncode.forUriComponent(allergy.getDrugrefId()) %>");
+
+        String form = normalizeWhitespace(readAddReactionJsp());
+        assertThat(form).containsSubsequence(
+                "nonDrug = a.isNonDrug();",
+                "if (atc == null && (drugrefId == null || drugrefId.isBlank()",
+                "<select name=\"nonDrug\"",
+                "if (editing && nonDrug == null && (\"0\".equals(type) || \"8\".equals(type)))",
+                "<option value=\"unchanged\">", "else {", "<option value=\"\">",
+                "<option value=\"on\"", "nonDrug.booleanValue() == true",
+                "<option value=\"off\"", "nonDrug.booleanValue() == false", "</select>");
     }
 
     @Test
@@ -176,9 +197,13 @@ class RxAllergyCsrfJspRegressionTest {
     void shouldReportFailedDialogueRequests_whenAllergyPageAjaxFails() throws IOException {
         String jsp = normalizeWhitespace(Files.readString(SHOW_ALLERGIES_JSP, StandardCharsets.UTF_8));
         int ajax = indexOfRequired(jsp, "$.ajax({ url: path,");
-        int errorHandler = indexOfRequired(jsp, "error: function (xhr) { reportAllergyRequestFailure(path,");
-
-        assertThat(errorHandler).as("the dialogue request needs an error handler").isGreaterThan(ajax);
+        String request = jsp.substring(ajax, indexOfRequired(jsp, "function reportAllergyRequestFailure("));
+        int errorHandler = indexOfRequired(request, "error: function (xhr) {");
+        String onError = request.substring(errorHandler);
+        assertThat(onError).as("only the current search should clear results and report its failure").containsSubsequence(
+                "if (isSearch && searchId !== latestAllergySearch) return;",
+                "if (isSearch) { $(target).empty(); }",
+                "reportAllergyRequestFailure(path, xhr ? xhr.status : 0);");
         assertThat(jsp).contains("if (found.length === 0) { reportAllergyRequestFailure(path, 200); return false; }");
     }
 

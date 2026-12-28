@@ -8,7 +8,7 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosRestTestBase;
-import jakarta.ws.rs.client.Entity;
+import io.github.carlos_emr.carlos.test.base.RestTestEntity;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -54,7 +54,7 @@ class OceanServiceEndpointTest extends CarlosRestTestBase {
 
     @Test
     void shouldDenyMutation_whenAdminWritePrivilegeIsMissing() {
-        try (var response = request().path("/ocean/saveSettings").post(Entity.json("{\"settings\":\"changed\"}"))) {
+        try (var response = request().path("/ocean/saveSettings").post(RestTestEntity.json("{\"settings\":\"changed\"}"))) {
             assertThat(response.getStatus()).isEqualTo(403);
         }
         verify(security).hasPrivilege(mockLoggedInInfo, "_admin", "w", null);
@@ -67,7 +67,7 @@ class OceanServiceEndpointTest extends CarlosRestTestBase {
         OceanSetting setting = new OceanSetting();
         setting.setSettings("new opaque value");
         when(dao.saveSettings("new opaque value", "1001")).thenReturn(setting);
-        try (var response = request().path("/ocean/saveSettings").post(Entity.json("{\"settings\":\"new opaque value\"}"))) {
+        try (var response = request().path("/ocean/saveSettings").post(RestTestEntity.json("{\"settings\":\"new opaque value\"}"))) {
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(responseJson(response).path("settings").asText()).isEqualTo("new opaque value");
         }
@@ -78,7 +78,7 @@ class OceanServiceEndpointTest extends CarlosRestTestBase {
     void shouldClearSettings_whenAdminExplicitlySendsNull() {
         allowWrite();
         when(dao.saveSettings(null, "1001")).thenReturn(new OceanSetting());
-        try (var response = request().path("/ocean/saveSettings").post(Entity.json("{\"settings\":null}"))) {
+        try (var response = request().path("/ocean/saveSettings").post(RestTestEntity.json("{\"settings\":null}"))) {
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(responseJson(response).path("settings").isNull()).isTrue();
         }
@@ -88,7 +88,7 @@ class OceanServiceEndpointTest extends CarlosRestTestBase {
     @Test
     void shouldRejectMissingRequest_insteadOfClearingSettings() {
         allowWrite();
-        try (var response = request().path("/ocean/saveSettings").post(Entity.json("null"))) {
+        try (var response = request().path("/ocean/saveSettings").post(RestTestEntity.json("null"))) {
             assertThat(response.getStatus()).isEqualTo(400);
         }
         verifyNoInteractions(dao);

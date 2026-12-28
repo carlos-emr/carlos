@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "19d4fc033ed692e7aed0b2ff66883df6863c09b0",
+  "comparisonSha256": "a5697860ff2e5c24e15d3a38348fd5ff44a3cef22ca2044c1fd551ea34d9d060",
+  "baselineCommit": "8256420488194a3275f6a71c703011bbacb7ee17",
+  "baselineSourceTree": "19d4fc033ed692e7aed0b2ff66883df6863c09b0",
+  "baselineReportSha256": "871968327445ce4a68deb26f11963ccb7cb0a812c6610f4a55d2c9559c9be522",
+  "baselineLane": "PR 7604 focused Rx interaction, drug data, JSP and diagnostic tests on JDK 25 with JaCoCo 0.8.16",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxDrugData.java": {
+      "executableLines": 384,
+      "lines": 45.572916666666664,
+      "instructions": 48.05194805194805,
+      "branches": 53.521126760563384,
+      "sourceBlob": "8c43c50bee8ebde0ee9b184f95ba9184fe9bbe11"
+    }
+  }
+}

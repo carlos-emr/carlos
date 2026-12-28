@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "67f891b77e3586796dcb9e488bb320c07d2068f3",
+  "comparisonSha256": "4f00e6e9ad0862b8473f9f7c7430e062ccfff288bccec4864705b23ff8ad0745",
+  "baselineCommit": "d7729772655f8d8320fccf4ae4b6e7549b8bf2bd",
+  "baselineSourceTree": "67f891b77e3586796dcb9e488bb320c07d2068f3",
+  "baselineReportSha256": "b0ca0f03c22d186d506d5358f10176cb064b8061fbadd829776024eb7e610bf6",
+  "baselineLane": "PR 7604 functional regression tests on Temurin 25 with JaCoCo 0.8.16, retaining higher floors",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/login/LoginResourceBean.java": {
+      "executableLines": 76,
+      "lines": 97.36842105263158,
+      "instructions": 97.76119402985074,
+      "branches": 100.0,
+      "sourceBlob": "2a82f842b7277e72c3ac374a053ed954d08e1ec2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxSearchAllergy2Action.java": {
+      "executableLines": 113,
+      "lines": 95.57522123893806,
+      "instructions": 95.95141700404858,
+      "branches": 94.82758620689656,
+      "sourceBlob": "e6c4674f1b8c9ca8ba737384ec7aa729f651b593"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxSearchDrug2Action.java": {
+      "executableLines": 172,
+      "lines": 85.46511627906976,
+      "instructions": 88.62629246676514,
+      "branches": 86.76470588235294,
+      "sourceBlob": "9cb4a44da534a9baba4df19ba384a9d25243d27c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxSessionBean.java": {
+      "executableLines": 248,
+      "lines": 22.983870967741936,
+      "instructions": 23.369565217391305,
+      "branches": 17.857142857142858,
+      "sourceBlob": "86df8f402c60fd6e3a5ba4c30f29631c24ee8c6e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxDrugRef.java": {
+      "executableLines": 266,
+      "lines": 53.38345864661654,
+      "instructions": 55.63025210084034,
+      "branches": 73.0,
+      "sourceBlob": "3298970b60e14d16fe238041efccfb7ada1ea86f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/SimpleXmlRpcClient.java": {
+      "executableLines": 184,
+      "lines": 86.95652173913044,
+      "instructions": 80.52691867124857,
+      "branches": 75.70093457943925,
+      "sourceBlob": "5f4ae7be7f472120d59766dcb16b44408eac965d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapServlet.java": {
+      "executableLines": 285,
+      "lines": 96.84210526315789,
+      "instructions": 97.40802675585284,
+      "branches": 95.94594594594595,
+      "sourceBlob": "1942dd23f03f3fd4a254b2e6e6840a01726f9b54"
+    }
+  }
+}

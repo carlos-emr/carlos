@@ -14,7 +14,7 @@ import io.github.carlos_emr.carlos.managers.ScheduleManager.AppointmentUpdateAct
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.AppointmentTransfer;
-import jakarta.ws.rs.ForbiddenException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException;
 import jakarta.xml.ws.soap.SOAPFaultException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -84,7 +84,7 @@ class ScheduleWsValidationUnitTest {
         var edit = new AppointmentTransfer();
         edit.setId(42);
         when(schedule.updateAppointment(eq(caller), eq(42), isNull(), eq(AppointmentUpdateAction.UPDATE), any()))
-                .thenThrow(new ForbiddenException("private manager detail"));
+                .thenThrow(new RestForbiddenException("private manager detail"));
 
         assertThatThrownBy(() -> service.updateAppointment(edit)).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_appointment)").hasNoCause();

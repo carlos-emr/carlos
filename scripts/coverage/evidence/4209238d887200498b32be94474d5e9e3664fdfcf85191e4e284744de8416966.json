@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "7fe19d248be3d532e06e0c4ffff11b9d28c10899",
+  "comparisonSha256": "6b854b4040cfb9edfb27f72a8781cbda78f5ecef74524ac164c476a6198d2903",
+  "baselineCommit": "e1ab63da2e195e535f5ac7052484ef79a71ddc5b",
+  "baselineSourceTree": "7fe19d248be3d532e06e0c4ffff11b9d28c10899",
+  "baselineReportSha256": "c8b63305bd22100b71406ac3a410282b7d449c4b895cce01e2aba43e414b34ee",
+  "baselineLane": "JDK 25 JaCoCo 0.8.16, CustomInterfaceTagUnitTest with installed and absent billing scripts after release #7632",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/utility/CustomInterfaceTag.java": {
+      "executableLines": 149,
+      "lines": 30.87248322147651,
+      "instructions": 30.084033613445378,
+      "branches": 17.307692307692307,
+      "sourceBlob": "c77d1a6fca92319e34030b0fd60c12a85efbb46c"
+    }
+  }
+}

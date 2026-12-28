@@ -78,7 +78,7 @@ public class SmartJwtAssertionVerifier {
     static final int MAX_JWKS_KEYS = 32;
     static final int MAX_JWKS_BYTES = 256 * 1024;
     private static final int MIN_RSA_BITS = 2048;
-
+    private static final int MAX_RSA_BITS = 8192;
     /**
      * Constructs the verifier with inline and SSRF-hardened remote HTTPS JWKS support and a
      * rollback-safe {@code REQUIRES_NEW} replay-protection service.
@@ -308,7 +308,8 @@ public class SmartJwtAssertionVerifier {
             return new ECDSAVerifier(ecKey.toPublicJWK());
         }
         if (JWSAlgorithm.RS384.equals(alg) && jwk instanceof RSAKey rsaKey) {
-            if (rsaKey.size() < MIN_RSA_BITS) {
+            int bits = rsaKey.size();
+            if (bits < MIN_RSA_BITS || bits > MAX_RSA_BITS) {
                 return null;
             }
             return new RSASSAVerifier(rsaKey.toPublicJWK());

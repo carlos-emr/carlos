@@ -25,6 +25,11 @@ package io.github.carlos_emr.carlos.utility;
 import io.github.carlos_emr.CarlosProperties;
 import jakarta.servlet.ServletContext;
 import java.net.MalformedURLException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.core.io.FileSystemResourceLoader;
+import org.springframework.mock.web.MockServletContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -42,6 +47,25 @@ import static org.mockito.Mockito.when;
 @DisplayName("CustomInterfaceTag")
 @Tag("unit")
 class CustomInterfaceTagUnitTest {
+
+    @Test
+    void shouldLoadBillingScriptOnly_whenTheThemeProvidesIt(@TempDir Path webapp) throws Exception {
+        var context = new MockServletContext(webapp.toUri().toString(), new FileSystemResourceLoader());
+        context.setContextPath("/carlos");
+        var page = new MockPageContext(context);
+        var tag = new CustomInterfaceTag();
+        tag.setPageContext(page);
+        tag.setName("default");
+        tag.setSection("billing");
+
+        tag.doStartTag();
+        assertThat(page.getContentAsString()).isEmpty();
+
+        Path theme = Files.createDirectories(webapp.resolve("js/custom/default"));
+        Files.createFile(theme.resolve("billing.js"));
+        tag.doStartTag();
+        assertThat(page.getContentAsString()).containsOnlyOnce("src=\"/carlos/js/custom/default/billing.js?");
+    }
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})

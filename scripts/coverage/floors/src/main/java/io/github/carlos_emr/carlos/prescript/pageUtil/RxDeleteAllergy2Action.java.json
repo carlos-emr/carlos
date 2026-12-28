@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxDeleteAllergy2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 41,
+    "executableLines": 44,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "7194f32034ee1b6fc6bfb6a3147067a2b2d933d5"
+    "sourceBlob": "dc3152b4e937bdcea1c860fcb6d07c03aa1958a9"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "a684669381b0df6efa176fa386a9754a81371de9f6a9602f830931627ef8729e"
 }

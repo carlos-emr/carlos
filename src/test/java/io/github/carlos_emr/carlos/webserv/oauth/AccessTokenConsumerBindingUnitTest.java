@@ -8,7 +8,6 @@ import io.github.carlos_emr.carlos.login.AppOAuth1Config;
 import io.github.carlos_emr.carlos.login.OscarOAuthDataProvider;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.webserv.oauth.util.OAuth1ParamParser;
-import jakarta.ws.rs.core.Response;
 import org.apache.logging.log4j.Level;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -19,6 +18,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -79,10 +79,9 @@ class AccessTokenConsumerBindingUnitTest {
         when(provider.getRequestToken(REQUEST_TOKEN)).thenReturn(rt);
         when(provider.createAccessToken(rt)).thenReturn(new AccessToken(client, "issued token", "issued&secret", 3600, 0));
 
-        try (Response response = endpoint.exchange()) {
-            assertThat(response.getStatus()).isEqualTo(200);
-            assertThat(response.getEntity()).isEqualTo("oauth_token=issued+token&oauth_token_secret=issued%26secret");
-        }
+        ResponseEntity<String> response = endpoint.exchange();
+        assertThat(response.getStatusCode().value()).isEqualTo(200);
+        assertThat(response.getBody()).isEqualTo("oauth_token=issued+token&oauth_token_secret=issued%26secret");
         ArgumentCaptor<AppOAuth1Config> config = ArgumentCaptor.forClass(AppOAuth1Config.class);
         verify(verifier).verifySignature(any(), config.capture(), eq(OAuth1Leg.ACCESS_TOKEN));
         assertThat(config.getValue().getConsumerKey()).isEqualTo(CONSUMER);
@@ -192,9 +191,8 @@ class AccessTokenConsumerBindingUnitTest {
         when(provider.getRequestToken(REQUEST_TOKEN)).thenReturn(rt);
         when(provider.createAccessToken(rt)).thenReturn(new AccessToken(client, "issued", "secret", 3600, 0));
 
-        try (Response response = endpoint.exchange()) {
-            assertThat(response.getStatus()).isEqualTo(200);
-        }
+        ResponseEntity<String> response = endpoint.exchange();
+        assertThat(response.getStatusCode().value()).isEqualTo(200);
     }
 
     @Test
@@ -264,10 +262,9 @@ class AccessTokenConsumerBindingUnitTest {
     }
 
     private void assertRefused() {
-        try (Response response = endpoint.exchange()) {
-            assertThat(response.getStatus()).isEqualTo(401);
-            assertThat(response.getEntity()).isEqualTo(AccessTokenResource.REFUSED);
-            assertThat(AccessTokenResource.REFUSED).isEqualTo("token_request_rejected");
-        }
+        ResponseEntity<String> response = endpoint.exchange();
+        assertThat(response.getStatusCode().value()).isEqualTo(401);
+        assertThat(response.getBody()).isEqualTo(AccessTokenResource.REFUSED);
+        assertThat(AccessTokenResource.REFUSED).isEqualTo("token_request_rejected");
     }
 }

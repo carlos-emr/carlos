@@ -327,8 +327,7 @@ class Batch3bCharacterizationTest extends CarlosUnitTestBase {
             HRMDocumentToDemographic newLink = new HRMDocumentToDemographic();
             newLink.setDemographicNo(888);
             newLink.setHrmDocumentId(100);
-            when(toDemoDao.findByHrmDocumentId(200)).thenReturn(List.of(oldLink));
-            when(toDemoDao.findByHrmDocumentId(100)).thenReturn(List.of(newLink));
+            when(toDemoDao.findByHrmDocumentIds(any())).thenReturn(List.of(oldLink, newLink));
 
             when(secMgr.isAllowedAccessToPatientRecord(any(), eq(888))).thenReturn(true);
             when(secMgr.hasPrivilegeReadOnly(any(), eq("_demographic"), eq("r"), eq("888"))).thenReturn(true);
@@ -353,10 +352,7 @@ class Batch3bCharacterizationTest extends CarlosUnitTestBase {
             newDoc.setReportDate(new Date());
             newDoc.setTimeReceived(new Date());
 
-            when(docDao.find(200)).thenReturn(oldDoc);
-            when(docDao.findById(200)).thenReturn(List.of(oldDoc));
-            when(docDao.find(100)).thenReturn(newDoc);
-            when(docDao.findById(100)).thenReturn(List.of(newDoc));
+            when(docDao.findByIds(any())).thenReturn(List.of(oldDoc, newDoc));
 
             Demographic demo = new Demographic();
             demo.setDemographicNo(888);
@@ -377,6 +373,9 @@ class Batch3bCharacterizationTest extends CarlosUnitTestBase {
                 assertThat(results).hasSize(1);
                 LabResultData winner = results.iterator().next();
                 assertThat(winner.segmentID).isEqualTo("100");
+                assertThat(winner.isMatchedToPatient()).isTrue();
+                assertThat(winner.getLabPatientId()).isEqualTo("888");
+                verify(demoMgr).getDemographic(any(), eq(Integer.valueOf(888)));
                 assertThat(winner.accessionNumber).isNull();
                 assertThat(winner.finalRes).isTrue();
                 assertThat(winner.cancelledReport).isFalse();
@@ -423,11 +422,11 @@ class Batch3bCharacterizationTest extends CarlosUnitTestBase {
             allowedLink.setDemographicNo(888);
             allowedLink.setHrmDocumentId(20);
 
-            when(toDemoDao.findByHrmDocumentId(10)).thenReturn(List.of(lockedLink));
-            when(toDemoDao.findByHrmDocumentId(20)).thenReturn(List.of(allowedLink));
+            when(toDemoDao.findByHrmDocumentIds(any())).thenReturn(List.of(lockedLink, allowedLink));
 
             when(secMgr.isAllowedAccessToPatientRecord(any(), eq(777))).thenReturn(false);
             when(secMgr.isAllowedAccessToPatientRecord(any(), eq(888))).thenReturn(true);
+            when(secMgr.hasPrivilegeReadOnly(any(), eq("_demographic"), eq("r"), org.mockito.ArgumentMatchers.isNull())).thenReturn(true);
             when(secMgr.hasPrivilegeReadOnly(any(), eq("_demographic"), eq("r"), eq("888"))).thenReturn(true);
 
             HRMDocument doc20 = new HRMDocument() {
@@ -439,8 +438,7 @@ class Batch3bCharacterizationTest extends CarlosUnitTestBase {
             doc20.setReportFile("inbox-1.xml");
             doc20.setReportDate(new Date());
             doc20.setTimeReceived(new Date());
-            when(docDao.find(20)).thenReturn(doc20);
-            when(docDao.findById(20)).thenReturn(List.of(doc20));
+            when(docDao.findByIds(eq(List.of(20)))).thenReturn(List.of(doc20));
 
             Demographic nullHinDemo = new Demographic();
             nullHinDemo.setDemographicNo(888);
@@ -448,7 +446,7 @@ class Batch3bCharacterizationTest extends CarlosUnitTestBase {
             nullHinDemo.setLastName("FAKE-NoHin");
             nullHinDemo.setSex("F");
             nullHinDemo.setHin(null);
-            when(demoMgr.getDemographic(any(), eq(Integer.valueOf(888)))).thenReturn(nullHinDemo);
+            when(demoMgr.getDemographics(any(), eq(List.of(Integer.valueOf(888))))).thenReturn(List.of(nullHinDemo));
 
             CarlosProperties mockProps = mockDocumentDirProperties(docDir);
 
@@ -466,6 +464,7 @@ class Batch3bCharacterizationTest extends CarlosUnitTestBase {
                 assertThat(row.healthNumber).isNull();
                 assertThat(row.cancelledReport).isFalse();
                 verify(demoMgr, never()).getDemographic(any(), eq(Integer.valueOf(777)));
+                verify(demoMgr).getDemographics(any(), eq(List.of(Integer.valueOf(888))));
             }
         }
 
@@ -582,7 +581,7 @@ class Batch3bCharacterizationTest extends CarlosUnitTestBase {
             route.setHrmDocumentId(31);
             when(toProvDao.findForInbox(anyString(), any(), any(), any(), any(), anyInt(), anyInt(),
                     anyBoolean(), any(), any(), any(), any())).thenReturn(List.of(route));
-            when(toDemoDao.findByHrmDocumentId(31)).thenReturn(Collections.emptyList());
+            when(toDemoDao.findByHrmDocumentIds(any())).thenReturn(Collections.emptyList());
 
             HRMDocument doc31 = new HRMDocument() {
                 @Override
@@ -593,8 +592,7 @@ class Batch3bCharacterizationTest extends CarlosUnitTestBase {
             doc31.setReportFile("cancelled.xml");
             doc31.setReportDate(new Date());
             doc31.setTimeReceived(new Date());
-            when(docDao.find(31)).thenReturn(doc31);
-            when(docDao.findById(31)).thenReturn(List.of(doc31));
+            when(docDao.findByIds(any())).thenReturn(List.of(doc31));
 
             CarlosProperties mockProps = mockDocumentDirProperties(docDir);
 
@@ -683,7 +681,7 @@ class Batch3bCharacterizationTest extends CarlosUnitTestBase {
             link.setDemographicNo(500);
             link.setHrmDocumentId(60);
             when(toDemoDao.findByDemographicNo("500")).thenReturn(List.of(link));
-            when(toDemoDao.findByHrmDocumentId(60)).thenReturn(List.of(link));
+            when(toDemoDao.findByHrmDocumentIds(any())).thenReturn(List.of(link));
 
             HRMDocument doc60 = new HRMDocument() {
                 @Override
@@ -693,10 +691,9 @@ class Batch3bCharacterizationTest extends CarlosUnitTestBase {
             };
             doc60.setReportFile("util-1.xml");
             doc60.setHrmCategoryId(9999);
-            when(docDao.find(60)).thenReturn(doc60);
-            when(docDao.findById(60)).thenReturn(List.of(doc60));
+            when(docDao.findByIds(any())).thenReturn(List.of(doc60));
             // Referenced category was deleted
-            when(catDao.find(9999)).thenReturn(null);
+            when(catDao.findByIds(any())).thenReturn(List.of());
 
             CarlosProperties mockProps = mockDocumentDirProperties(docDir);
             when(mockProps.isOntarioBillingRegion()).thenReturn(true);

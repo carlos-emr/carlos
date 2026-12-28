@@ -34,9 +34,10 @@ package io.github.carlos_emr.carlos.prescript.pageUtil;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.Hashtable;
+
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeMap;
 import java.util.Vector;
 
@@ -47,7 +48,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
+
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.CarlosProperties;
@@ -94,8 +95,7 @@ public final class RxSearchAllergy2Action extends ActionSupport {
         ///Search a drug like another one
         RxDrugRef drugRef = new RxDrugRef();
 
-        java.util.Vector vec = new java.util.Vector();
-        java.util.Vector catVec = new java.util.Vector();
+        Vector<String> catVec = new Vector<>();
 
         /**
          * <input type="checkbox" name="type4" /> Drug Classes   9 |  4 | ther_class
@@ -132,107 +132,89 @@ public final class RxSearchAllergy2Action extends ActionSupport {
 
         }
 
-        boolean itemsFound = true;
+        boolean rightOnly = Boolean.parseBoolean(CarlosProperties.getInstance()
+                .getProperty("allergies.search_right_wildcard_only", "false"));
+        Vector<?> rows = drugRef.list_search_element_select_categories(getSearchString(), catVec, rightOnly);
+        if (rows == null) {
+            return searchUnavailable();
+        }
+        if (rows.isEmpty()) {
+            return SUCCESS;
+        }
 
-        String wildcardRightOnly = CarlosProperties.getInstance().getProperty("allergies.search_right_wildcard_only", "false");
-        
-        vec = drugRef.list_search_element_select_categories(this.getSearchString(), catVec, Boolean.valueOf(wildcardRightOnly));
-
-        //  'id':'0','category':'','name'
-        Allergy[] arr = new Allergy[vec == null ? 0 : vec.size()];
-
-        String includeClassesStr = CarlosProperties.getInstance().getProperty("allergies.include_ahfs_class_in_results", "true");
-        boolean includeClasses = Boolean.valueOf(includeClassesStr);
-
-        boolean flatResults = Boolean.valueOf(CarlosProperties.getInstance().getProperty("allergies.flat_results", "false"));
-        TreeMap<String, Allergy> flatList = new TreeMap<String, Allergy>();
-
-        //we want to categorize the search results.
-        Map<String, List<Allergy>> allergyResults = new HashMap<String, List<Allergy>>();
-        allergyResults.put("8", new ArrayList<Allergy>());
-        allergyResults.put("10", new ArrayList<Allergy>());
-        allergyResults.put("11", new ArrayList<Allergy>());
-        allergyResults.put("12", new ArrayList<Allergy>());
-        allergyResults.put("13", new ArrayList<Allergy>());
-        allergyResults.put("14", new ArrayList<Allergy>());
-
-        Map<Integer, Allergy> classResults = new HashMap<Integer, Allergy>();
-
-        Vector classVec = new Vector();
-        for (int i = 0; vec != null && i < vec.size(); i++){
-            java.util.Hashtable hash = (java.util.Hashtable) vec.get(i);
-            if (!hash.get("name").equals("None found")) {
-                arr[i] = new Allergy();
-
-                arr[i].setTypeCode(Integer.parseInt(String.valueOf(hash.get("category"))));
-                arr[i].setDrugrefId(String.valueOf(hash.get("id")));
-                arr[i].setDescription(((String) hash.get("name")));
-
-                if (arr[i].getTypeCode() == 13) {
-                    classVec.add("" + arr[i].getDrugrefId());
-                }
-
-                allergyResults.get(String.valueOf(hash.get("category"))).add(arr[i]);
-                if (flatList.get(arr[i].getDescription()) == null) {
-                    flatList.put(arr[i].getDescription(), arr[i]);
-                }
-            } else {
-                MiscUtils.getLogger().debug("IM FLAGGING IT AS NOT FOUND");
-                itemsFound = false;
-                arr = null;
+        Allergy[] matches = new Allergy[rows.size()];
+        Map<String, Allergy> flat = new TreeMap<>();
+        Map<String, List<Allergy>> byCategory = new HashMap<>();
+        for (String category : List.of("8", "10", "11", "12", "13", "14")) {
+            byCategory.put(category, new ArrayList<>());
+        }
+        Vector<String> brandIds = new Vector<>();
+        for (int i = 0; i < rows.size(); i++) {
+            if (!(rows.get(i) instanceof Map<?, ?> fields) || !(fields.get("name") instanceof String name)
+                    || name.isBlank()) {
+                return searchUnavailable();
             }
-
-        }
-
-        Hashtable returnHash = new Hashtable();
-
-        if (itemsFound && includeClasses) {
-
-            if (classVec.size() > 0) {
-                Vector classVec2 = drugRef.list_drug_class(classVec);
-
-
-                Hashtable hash;
-                String compString = null;
-                Vector strVec = null;
-
-                if (classVec2 != null) {
-                    for (int j = 0; j < classVec2.size(); j++) {
-
-                        MiscUtils.getLogger().debug("LOOPING");
-                        hash = (java.util.Hashtable) classVec2.get(j);
-                        //'id_drug'     'id_class'      'name'
-                        String idDrug = String.valueOf(hash.get("id_drug"));
-                        String idClass = String.valueOf(hash.get("id_class"));
-                        String name = String.valueOf(hash.get("name"));
-                        String[] strArr = new String[2];
-                        strArr[0] = idClass;
-                        strArr[1] = name;
-                        MiscUtils.getLogger().debug(j + " idDrug " + idDrug + " idClass " + idClass + " name " + name);
-                        if (returnHash.containsKey(idDrug)) {
-                            strVec = (Vector) returnHash.get(idDrug);
-                            strVec.add(strArr);
-                            returnHash.put(idDrug, strVec);
-                        } else {
-                            strVec = new Vector();
-                            strVec.add(strArr);
-                            returnHash.put(idDrug, strVec);
-                        }
-                    }
-                }
+            String id = Objects.toString(fields.get("id"), "");
+            if (rows.size() == 1 && "0".equals(id) && "None found".equals(name)) {
+                return SUCCESS;
             }
-            MiscUtils.getLogger().debug("Sending this many vector of this size back " + returnHash.values().size());
-
+            String category = Objects.toString(fields.get("category"), "");
+            if (!byCategory.containsKey(category) || id.isBlank() || "0".equals(id)) {
+                return searchUnavailable();
+            }
+            Allergy match = new Allergy();
+            match.setTypeCode(Integer.parseInt(category));
+            match.setDrugrefId(id);
+            match.setDescription(name);
+            matches[i] = match;
+            byCategory.get(category).add(match);
+            flat.putIfAbsent(name, match);
+            if (match.getTypeCode() == RxDrugRef.CAT_BRAND) {
+                brandIds.add(id);
+            }
         }
 
-        if (arr != null && arr.length > 0) {
-            request.setAttribute("allergyResults", allergyResults);
-            request.setAttribute("allergies", arr);
-            request.setAttribute("drugClasses", returnHash);
-            request.setAttribute("flatMap", flatList);
-        }
-
+        boolean includeClasses = Boolean.parseBoolean(CarlosProperties.getInstance()
+                .getProperty("allergies.include_ahfs_class_in_results", "true"));
+        request.setAttribute("allergyResults", byCategory);
+        request.setAttribute("allergies", matches);
+        request.setAttribute("flatMap", flat);
+        request.setAttribute("drugClasses", includeClasses && !brandIds.isEmpty()
+                ? loadClasses(drugRef, brandIds) : Map.of());
         return SUCCESS;
+    }
+
+    private String searchUnavailable() {
+        // AJAX uses the status. Standalone forms render the localized chooser page.
+        response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+        request.setAttribute("allergySearchUnavailable", Boolean.TRUE);
+        return SUCCESS;
+    }
+
+    private Map<String, List<String[]>> loadClasses(RxDrugRef drugRef, Vector<String> brandIds) {
+        Map<String, List<String[]>> classes = new HashMap<>();
+        Vector<?> rows = drugRef.list_drug_class(brandIds);
+        if (rows == null) {
+            request.setAttribute("allergyClassesUnavailable", Boolean.TRUE);
+            return classes;
+        }
+        // On a failed query DrugRef can send a pharmaceutical-form placeholder.
+        // A successful query with no classes returns an empty vector.
+        for (Object row : rows) {
+            if (!(row instanceof Map<?, ?> fields) || !(fields.get("name") instanceof String name)
+                    || name.isBlank()) {
+                request.setAttribute("allergyClassesUnavailable", Boolean.TRUE);
+                continue;
+            }
+            String id = Objects.toString(fields.get("id_drug"), "");
+            String classId = Objects.toString(fields.get("id_class"), "");
+            if (id.isBlank() || classId.isBlank()) {
+                request.setAttribute("allergyClassesUnavailable", Boolean.TRUE);
+                continue;
+            }
+            classes.computeIfAbsent(id, key -> new ArrayList<>()).add(new String[]{classId, name});
+        }
+        return classes;
     }
 
     private String searchString = null;

@@ -28,7 +28,7 @@ class CheckServiceWarTest(unittest.TestCase):
         war_path = Path(directory) / "carlos.war"
         archive = check_service_war.ROOT / "archive/config/MCEDT-WSDL-SNAPSHOT"
         with ZipFile(war_path, "w") as war:
-            war.writestr("WEB-INF/lib/mvc-jersey.jar", _jar_bytes(*(check_service_war.REQUIRED - {omit})))
+            war.writestr("WEB-INF/lib/spring-webmvc.jar", _jar_bytes(*(check_service_war.REQUIRED - {omit})))
             for name, entries in (extra_jars or {}).items():
                 war.writestr(f"WEB-INF/lib/{name}", _jar_bytes(*entries))
             for cls in (extra_classes or ()):
@@ -40,7 +40,7 @@ class CheckServiceWarTest(unittest.TestCase):
                         war.writestr(entry, snapshot.read_bytes())
         return war_path
 
-    def test_accepts_war_with_mvc_jersey_and_ontario_contracts(self):
+    def test_accepts_war_with_spring_mvc_and_ontario_contracts(self):
         with tempfile.TemporaryDirectory() as directory:
             check_service_war.check(self._build_war(directory))
 
@@ -57,7 +57,13 @@ class CheckServiceWarTest(unittest.TestCase):
              "retired service classes"),
             ({}, ("com/sun/xml/ws/transport/http/HttpAdapter.class",), "retired service classes"),
             ({"ha-api-3.1.13.jar": ("org/example/Empty.class",)}, (), "Retired service library"),
+            ({"jersey-server-3.1.12.jar": ("org/example/Empty.class",)}, (), "Retired service library"),
+            ({"javax.ws.rs-api-2.1.1.jar": ("org/example/Empty.class",)}, (), "Retired service library"),
+            ({"repackaged.jar": ("META-INF/versions/25/javax/ws/rs/Path.class",)}, (), "retired service classes"),
+            ({}, ("jakarta/ws/rs/Path.class",), "retired service classes"),
             ({"repackaged.jar": ("org/glassfish/ha/store/api/BackingStoreException.class",)}, (),
+             "retired service classes"),
+            ({"repackaged.jar": ("org/glassfish/jersey/servlet/ServletContainer.class",)}, (),
              "retired service classes"),
             ({"repackaged.jar": ("META-INF/versions/25/org/glassfish/ha/store/api/BackingStore.class",)}, (),
              "retired service classes"),

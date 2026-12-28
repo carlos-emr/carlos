@@ -68,6 +68,8 @@ import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
@@ -260,9 +262,7 @@ class HrmRoutingAndDisplayUnitTest {
         linkSingleton.setHrmDocumentId(103);
         linkSingleton.setDemographicNo(4242);
         when(toDemoDao.findByDemographicNo("4242")).thenReturn(List.of(linkOlder, linkNewer, linkSingleton));
-        when(toDemoDao.findByHrmDocumentId(101)).thenReturn(List.of(linkOlder));
-        when(toDemoDao.findByHrmDocumentId(102)).thenReturn(List.of(linkNewer));
-        when(toDemoDao.findByHrmDocumentId(103)).thenReturn(List.of(linkSingleton));
+        when(toDemoDao.findByHrmDocumentIds(any())).thenReturn(List.of(linkOlder, linkNewer, linkSingleton));
 
         HRMDocument docOlder = new HRMDocument();
         docOlder.setId(101);
@@ -279,9 +279,7 @@ class HrmRoutingAndDisplayUnitTest {
         docSingleton.setReportFile("single.xml");
         docSingleton.setReportDate(new GregorianCalendar(2026, Calendar.OCTOBER, 15).getTime());
         docSingleton.setTimeReceived(new GregorianCalendar(2026, Calendar.OCTOBER, 15, 9, 0).getTime());
-        when(docDao.find(101)).thenReturn(docOlder);
-        when(docDao.find(102)).thenReturn(docNewer);
-        when(docDao.find(103)).thenReturn(docSingleton);
+        when(docDao.findByIds(any())).thenReturn(List.of(docOlder, docNewer, docSingleton));
 
         HRMReport repOlder = mock(HRMReport.class);
         when(repOlder.getSendingFacilityId()).thenReturn("FAC-1");
@@ -341,8 +339,9 @@ class HrmRoutingAndDisplayUnitTest {
         }
     }
 
-    @Test
-    void shouldPopulatePatientBindingFlagsAndPreserveNullAccession_inHrmResultsData() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldPreserveLinkedAndUnassignedReports_whenReadIsGeneralOrPatientSpecific(boolean generalRead) {
         SecurityInfoManager sec = mock(SecurityInfoManager.class);
         DemographicManager demoMgr = mock(DemographicManager.class);
         HRMDocumentToProviderDao toProvDao = mock(HRMDocumentToProviderDao.class);
@@ -370,8 +369,7 @@ class HrmRoutingAndDisplayUnitTest {
         HRMDocumentToDemographic link = new HRMDocumentToDemographic();
         link.setHrmDocumentId(201);
         link.setDemographicNo(4242);
-        when(toDemoDao.findByHrmDocumentId(201)).thenReturn(List.of(link));
-        when(toDemoDao.findByHrmDocumentId(202)).thenReturn(List.of());
+        when(toDemoDao.findByHrmDocumentIds(any())).thenReturn(List.of(link));
 
         HRMDocument matchedDoc = new HRMDocument();
         matchedDoc.setId(201);
@@ -381,8 +379,7 @@ class HrmRoutingAndDisplayUnitTest {
         unmatchedDoc.setId(202);
         unmatchedDoc.setReportFile("unmatched.xml");
         unmatchedDoc.setTimeReceived(new Date());
-        when(docDao.find(201)).thenReturn(matchedDoc);
-        when(docDao.find(202)).thenReturn(unmatchedDoc);
+        when(docDao.findByIds(any())).thenReturn(List.of(matchedDoc, unmatchedDoc));
 
         Demographic patient = new Demographic();
         patient.setDemographicNo(4242);
@@ -390,7 +387,13 @@ class HrmRoutingAndDisplayUnitTest {
         patient.setLastName("FAKE-Patient");
         patient.setSex("F");
         patient.setHin("1234567890");
-        when(demoMgr.getDemographic(info, 4242)).thenReturn(patient);
+        when(sec.hasPrivilegeReadOnly(info, "_demographic", SecurityInfoManager.READ, null)).thenReturn(generalRead);
+        if (generalRead) {
+            when(demoMgr.getDemographics(info, List.of(4242))).thenReturn(List.of(patient));
+        } else {
+            when(demoMgr.getDemographic(info, Integer.valueOf(4242))).thenReturn(patient);
+            when(demoMgr.getDemographics(any(), any())).thenThrow(new SecurityException("missing required sec object (_demographic)"));
+        }
 
         HRMReport matchedReport = mock(HRMReport.class);
         when(matchedReport.getResultStatus()).thenReturn("S");
@@ -420,6 +423,13 @@ class HrmRoutingAndDisplayUnitTest {
                     .filter(r -> "201".equals(r.segmentID))
                     .findFirst()
                     .orElseThrow();
+            if (generalRead) {
+                verify(demoMgr).getDemographics(info, List.of(4242));
+                verify(demoMgr, never()).getDemographic(any(), any(Integer.class));
+            } else {
+                verify(demoMgr).getDemographic(info, Integer.valueOf(4242));
+                verify(demoMgr, never()).getDemographics(any(), any());
+            }
             assertThat(matchedRow.isMatchedToPatient()).isTrue();
             assertThat(matchedRow.getLabPatientId()).isEqualTo("4242");
             assertThat(matchedRow.accessionNumber).isNull();

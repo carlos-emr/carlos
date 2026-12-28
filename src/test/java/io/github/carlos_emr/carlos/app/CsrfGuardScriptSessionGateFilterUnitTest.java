@@ -174,6 +174,39 @@ class CsrfGuardScriptSessionGateFilterUnitTest {
         filter.doFilter(request, response, chain);
 
         verify(chain).doFilter(request, response);
+        assertThat(response.getHeader("Cross-Origin-Resource-Policy")).isEqualTo("same-origin");
         assertThat(response.getContentAsString()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should pass to CSRFGuard when Sec-Fetch-Site is same-origin")
+    void shouldPassToCsrfGuard_whenSecFetchSiteIsSameOrigin() throws Exception {
+        MockHttpSession session = new MockHttpSession();
+        session.setAttribute("user", "999998");
+        request.setSession(session);
+        request.addHeader("Sec-Fetch-Site", "same-origin");
+
+        filter.doFilter(request, response, chain);
+
+        verify(chain).doFilter(request, response);
+        assertThat(response.getHeader("Cross-Origin-Resource-Policy")).isEqualTo("same-origin");
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"same-site", "cross-site", "none", ""})
+    @DisplayName("should return inert script when Sec-Fetch-Site is not same-origin even with authenticated session")
+    void shouldAnswerInertScript_whenSecFetchSiteIsNotSameOrigin(String fetchSite) throws Exception {
+        MockHttpSession session = new MockHttpSession();
+        session.setAttribute("user", "999998");
+        request.setSession(session);
+        request.addHeader("Sec-Fetch-Site", fetchSite);
+
+        filter.doFilter(request, response, chain);
+
+        verifyNoInteractions(chain);
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getHeader("Cross-Origin-Resource-Policy")).isEqualTo("same-origin");
+        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(response.getContentAsString()).isEqualTo(CsrfGuardScriptSessionGateFilter.NO_SESSION_SCRIPT);
     }
 }
