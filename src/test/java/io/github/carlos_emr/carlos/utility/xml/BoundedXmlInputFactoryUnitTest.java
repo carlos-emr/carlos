@@ -38,6 +38,7 @@ class BoundedXmlInputFactoryUnitTest {
     @Test
     void shouldCountSingleBulkAndSkippedCharacters_beforeNormalization() throws Exception {
         try (var reader = new BoundedXmlReader(new StringReader("a\r\n😃bc"), document(6))) {
+            assertThat(reader.read(new char[0])).isZero();
             assertThat(reader.read()).isEqualTo('a');
             assertThat(reader.skip(2)).isEqualTo(2);
             assertThat(reader.read(new char[8])).isEqualTo(3);
@@ -181,11 +182,12 @@ class BoundedXmlInputFactoryUnitTest {
 
     @Test
     void shouldIgnoreQuotesOutsideTags_andCheckNormalizedAttributeValues() throws Exception {
-        String xml = "<?pi a='12345'?><!-- <r a='12345'/> --><r a='&amp;&#x1F603;\r\n'>"
+        String xml = "<?pi a='12345'?><!-- <r a='12345'/> --><r a='&amp;&#x1F603;\r\n' b='a\rbc'>"
                 + "<![CDATA[<r a='12345'/>]]><child a='1234'/></r>";
         try (var reader = BoundedXmlInputFactory.createReader(new StringReader(xml), document(xml.length()))) {
             reader.nextTag();
             assertThat(reader.getAttributeValue(0)).isEqualTo("&😃 ");
+            assertThat(reader.getAttributeValue(1)).isEqualTo("a bc");
             while (reader.hasNext()) reader.next();
         }
     }
