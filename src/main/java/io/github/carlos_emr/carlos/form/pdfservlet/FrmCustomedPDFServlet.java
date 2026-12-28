@@ -386,6 +386,17 @@ public class FrmCustomedPDFServlet extends HttpServlet {
             // Half Letter renders a fresh PDF, unlike browser printing of the displayed page.
             // Never put a later signature on the earlier preview, even if it was unsigned.
             if (!isFax && "/carlosrx/createcustomedpdf".equals(req.getServletPath())) {
+                // An order can be voided without invalidating the stored signature. Recheck
+                // the whole script before placing the signature or QR on a Half Letter PDF.
+                var lines = new RxPrescriptionData().getPrescriptionsByScriptNo(
+                        prescription.getId(), prescription.getDemographicId());
+                if (lines.isEmpty() || lines.stream().anyMatch(RxPrescriptionData.Prescription::isVoidedOrSuperseded)) {
+                    res.setStatus(HttpServletResponse.SC_CONFLICT);
+                    res.setContentType("text/plain;charset=UTF-8");
+                    res.getWriter().println(LocaleUtils.getMessage(req.getLocale(),
+                            lines.isEmpty() ? "SearchDrug.js.previewUnavailable" : "carlosrx.print.voidedOrder"));
+                    return null;
+                }
                 Integer signatureId = prescription.getDigitalSignatureId();
                 String expected = signatureId == null ? "" : signatureId.toString();
                 if (!expected.equals(req.getParameter("previewSignatureId"))) {

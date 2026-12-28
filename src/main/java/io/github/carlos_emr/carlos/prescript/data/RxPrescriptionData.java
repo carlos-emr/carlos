@@ -594,6 +594,11 @@ public class RxPrescriptionData {
         if (!rx.isReprinted()) prescription.setNumPrints(1);
         else prescription.setNumPrints(rx.getReprintCount() + 1);
 
+        // A saved script can contain lines entered by another provider. The script header
+        // owns the signature and attribution for both the reprint and its print history.
+        if (rx.getProviderNo() != null && !rx.getProviderNo().isBlank()) {
+            prescription.providerNo = rx.getProviderNo();
+        }
         prescription.scriptEnteredDate = rx.getDatePrescribed();
         prescription.setPrintDate(rx.getDatePrinted());
         prescription.setDatesReprinted(rx.getDatesReprinted());

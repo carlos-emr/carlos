@@ -319,6 +319,9 @@
             provider = new RxProviderData().getProvider(bean.getProviderNo());
         }
 
+        // Keep the history visible without issuing a signed, scannable prescription.
+        boolean hasVoidedOrder = java.util.Arrays.stream(bean.getStash()).anyMatch(line -> line.isVoidedOrSuperseded());
+
         // Saved rows are ordered by profile position. Match the fax header even for past dates.
         for (int idx = 0; idx < bean.getStashSize(); ++idx) {
             Date candidate = bean.getStashItem(idx).getRxDate();
@@ -463,6 +466,9 @@
         <input type="hidden" name="previewCommentHash" value=""/>
                     <table id="pwTable">
                         <thead>
+                            <% if (hasVoidedOrder) { %>
+                            <tr><th colspan="2" id="voidedOrder" role="alert"><fmt:message key="carlosrx.print.voidedOrder"/></th></tr>
+                            <% } %>
                             <tr>
                                 <th colspan="2">
                                     <span style="float:right"><%= RxUtil.DateToString(rxDate, "MMMM d, yyyy", request.getLocale()) %></span>
@@ -696,6 +702,7 @@
                         </tr>
                         </tbody>
                         <tfoot>
+                        <% if (!hasVoidedOrder) { %>
                         <tr>
                             <td><fmt:message key="RxPreview.msgSignature"/>:</td>
                             <td style="border-bottom: 2px solid;">
@@ -733,6 +740,7 @@
                             </td>
                         </tr>
 
+                        <% } %>
                         <tr>
                             <td>
                                 <%-- Topaz signature pad support removed - HTML5 signature capture is now standard --%>
@@ -799,7 +807,7 @@
                         <% } %>
                         <tr style="page-break-inside: avoid;">
                             <td colspan="2">
-                                <% if (lastDrug && PrescriptionQrCodeUIBean.isPrescriptionQrCodeEnabledForProvider(providerNo)) {
+                                <% if (lastDrug && !hasVoidedOrder && PrescriptionQrCodeUIBean.isPrescriptionQrCodeEnabledForProvider(providerNo)) {
                                     String scriptId = SafeEncode.forUriComponent(bean.getStashItem(0).getScript_no());
                                 %>
                                 <img id="prescriptionQr" hidden data-url="<%=request.getContextPath()%>/contentRenderingServlet/prescription_qr_code_<%=scriptId%>.png?source=prescriptionQrCode&amp;prescriptionId=<%=scriptId%>"

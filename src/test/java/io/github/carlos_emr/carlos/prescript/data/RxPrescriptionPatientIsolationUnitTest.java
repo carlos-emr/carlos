@@ -72,6 +72,8 @@ class RxPrescriptionPatientIsolationUnitTest extends CarlosUnitTestBase {
         drug.setBrandName("Stored medication");
         Prescription script = new Prescription();
         script.setDemographicId(scriptPatient);
+        drug.setProviderNo("line-provider");
+        script.setProviderNo("script-prescriber");
         script.setDigitalSignatureId(91);
         // Even inconsistent results must be checked before toPrescription overwrites demographicNo.
         registerMock(DemographicDao.class, mock(DemographicDao.class));
@@ -91,6 +93,7 @@ class RxPrescriptionPatientIsolationUnitTest extends CarlosUnitTestBase {
                 assertThat(result.getDrugId()).isEqualTo(55);
                 assertThat(result.getBrandName()).isEqualTo("Stored medication");
                 assertThat(result.getDigitalSignatureId()).isEqualTo(91);
+                assertThat(result.getProviderNo()).isEqualTo("script-prescriber");
             }
         }
         verify(dao).findDrugsAndPrescriptionsByScriptNumber(77, 1001);

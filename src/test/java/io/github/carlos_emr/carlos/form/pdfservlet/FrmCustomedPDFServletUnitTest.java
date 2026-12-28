@@ -648,6 +648,31 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         });
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"missing", "enteredInError", Drug.DELETED, Drug.PRESCRIBING_ERROR, "cds:Nullified"})
+    void shouldRefuseHalfLetterPrint_whenAnOrderHasBeenVoidedSincePreview(String change) throws Exception {
+        stubStoredSignature();
+        var request = createPreviewRequest();
+        request.setServletPath("/carlosrx/createcustomedpdf");
+        request.setParameter("previewSignatureId", String.valueOf(SIGNATURE_ID));
+        var record = prescriptionDao.find(SCRIPT_ID);
+        if ("missing".equals(change)) {
+            stubRecordDrugs(record);
+        } else {
+            Drug corrected = drugRow(6, SECOND_DRUG_LINE);
+            corrected.setArchived(true);
+            corrected.setArchivedReason(change);
+            stubRecordDrugs(record, drugRow(5, RECORD_DRUG_LINE), corrected);
+        }
+        var response = new MockHttpServletResponse();
+        serviceWithQrCode(request, response, qrCodes -> {
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
+            assertThat(response.getContentType()).startsWith("text/plain");
+            assertThat(new String(response.getContentAsByteArray(), java.nio.charset.StandardCharsets.UTF_8)).doesNotContain(RECORD_DRUG_LINE, SECOND_DRUG_LINE);
+            qrCodes.verifyNoInteractions();
+        });
+    }
+
     @Test
     void shouldReportPrintFailure_whenRequestedQrCodeCannotBeGenerated() throws Exception {
         stubStoredSignature();

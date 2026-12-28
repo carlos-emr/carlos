@@ -1069,11 +1069,11 @@
                                 SpringUtils.getBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
                         io.github.carlos_emr.carlos.utility.LoggedInInfo faxLoggedInInfo =
                                 io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request);
-                        canWriteScript = faxSecurityManager.hasPrivilege(faxLoggedInInfo,
+                        canWriteScript = !hasVoidedOrder && faxSecurityManager.hasPrivilege(faxLoggedInInfo,
                                         "_rx", "w", String.valueOf(faxTarget.getDemographicId()))
                                 && faxSecurityManager.hasPrivilege(faxLoggedInInfo,
                                         "_demographic", "r", String.valueOf(faxTarget.getDemographicId()));
-                        canFaxScript = canWriteScript && !hasVoidedOrder && faxSecurityManager.hasPrivilege(faxLoggedInInfo, "_fax", "w", null);
+                        canFaxScript = canWriteScript && faxSecurityManager.hasPrivilege(faxLoggedInInfo, "_fax", "w", null);
                         faxTargetSigned = faxTarget.getDigitalSignatureId() != null;
                     }
                 }
@@ -1120,7 +1120,7 @@
             var notesConflict = false;
             var faxScriptNo = "<carlos:encode value='<%= scriptIdForFax %>' context="javaScriptBlock"/>";
             // Ordinary Print and Paste also needs these, even when Rx faxing is disabled.
-            var hasPreview = <%= previewAvailable ? "true" : "false" %>;
+            var hasPreview = <%= previewAvailable && !hasVoidedOrder ? "true" : "false" %>;
             var isReprint = <%= "true".equals(reprint) ? "true" : "false" %>;
             var faxSubmissionPending = false;
             var faxSubmissionUncertain = false;
@@ -1324,6 +1324,14 @@
                     return;
                 }
                 if (!doc || !matchesFaxPreview(doc.getElementById('preview2Form'))) return;
+                // The iframe loads a fresh snapshot. A line may have been voided since
+                // the parent loaded, even when the script and signature ids still match.
+                if (doc.getElementById('voidedOrder')) {
+                    hasPreview = false;
+                    document.getElementById('rxPreviewLoading').hidden = true;
+                    updateSignatureAssociationControls();
+                    return;
+                }
                 const image = doc.getElementById('signature');
                 const id = refreshImage.confirmedId;
                 const notice = document.getElementById('rxPreviewLoading');
@@ -1653,6 +1661,7 @@ function setDigitalSignatureToRx(digitalSignatureId, scriptId) {
                     <% } %>
                 </fieldset>
                 <% } %>
+                <% if (hasVoidedOrder) { %><p role="alert" class="warning-note"><fmt:message key="carlosrx.print.voidedOrder"/></p><% } %>
                 <button type="button" id="printButton" class="primary" disabled>
                     <% if (reprintEntry != null) { %><fmt:message key="SearchDrug.Reprint"/>
                     <% } else { %><fmt:message key="ViewScript.msgPrint"/><% } %>
@@ -1660,7 +1669,7 @@ function setDigitalSignatureToRx(digitalSignatureId, scriptId) {
                 <output id="printNotice" hidden><fmt:message key="carlosrx.print.dialogOpened"/></output>
                 <p id="paperOverflow" role="alert" hidden><fmt:message key="carlosrx.print.paperOverflow"/></p>
                 <p id="qrUnavailable" role="alert" hidden><fmt:message key="carlosrx.print.qrUnavailable"/></p>
-                <output id="rxPreviewLoading" <%= previewAvailable ? "" : "hidden" %>><fmt:message key="oscarRx.previewLoading"/></output>
+                <output id="rxPreviewLoading" <%= previewAvailable && !hasVoidedOrder ? "" : "hidden" %>><fmt:message key="oscarRx.previewLoading"/></output>
                 <p id="faxCancelledBeforeSend" role="alert" hidden><fmt:message key="ViewScript.faxCancelledBeforeSend"/></p>
                 <p id="faxPreviewChanged" role="alert" hidden><fmt:message key="ViewScript.msgFaxPreviewChanged"/></p>
                 <% if (props.isRxFaxEnabled()) { %>
@@ -1670,9 +1679,8 @@ function setDigitalSignatureToRx(digitalSignatureId, scriptId) {
                         <carlos:encode value='<%= prefPharmacy %>' context="html"/> <carlos:encode value='<%= pharmacy.getFax() %>' context="html"/>
                     <% } %>
                 </button>
-                <% if (previewAvailable) { %>
-                    <% if (hasVoidedOrder) { %><p role="alert" class="warning-note"><fmt:message key="carlosrx.print.voidedFax"/></p>
-                    <% } else if (!canFaxScript) { %><p class="warning-note"><fmt:message key="carlosrx.print.noRights"/></p>
+                <% if (previewAvailable && !hasVoidedOrder) { %>
+                    <% if (!canFaxScript) { %><p class="warning-note"><fmt:message key="carlosrx.print.noRights"/></p>
                     <% } else if (!hasFaxSenderAccount) { %><p class="warning-note"><fmt:message key="carlosrx.print.noSender"/></p>
                     <% } else if (pharmacy == null) { %><p class="warning-note"><fmt:message key="carlosrx.print.noPharmacy"/></p>
                     <% } else if (!hasPharmacyFax) { %><p class="warning-note"><fmt:message key="ViewScript.msgFaxWarning"/></p>
