@@ -2,6 +2,7 @@
 /* Copyright (c) 2026 CARLOS Contributors */
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
@@ -68,8 +69,7 @@ class LabServiceDateSourceUnitTest extends io.github.carlos_emr.carlos.test.unit
         mds.segmentID = "1";
         labs.add(mds);
 
-        MessageHandler handler = mock(MessageHandler.class);
-        when(handler.getServiceDate()).thenReturn("2026-09-01");
+        LocalDate start = LocalDate.of(2026, 9, 1);
         when(messages.findByIds(anyList())).thenAnswer(call -> {
             List<Integer> ids = call.getArgument(0);
             assertThat(ids).hasSizeBetween(1, 16);
@@ -81,20 +81,27 @@ class LabServiceDateSourceUnitTest extends io.github.carlos_emr.carlos.test.unit
         });
         try (var factory = mockStatic(Factory.class)) {
             factory.when(Factory::readCacheableMapping).thenReturn(new byte[]{1});
-            factory.when(() -> Factory.getHandler(any(Hl7TextMessage.class))).thenReturn(handler);
+            factory.when(() -> Factory.getHandler(any(Hl7TextMessage.class))).thenAnswer(call -> {
+                Hl7TextMessage message = call.getArgument(0);
+                MessageHandler handler = mock(MessageHandler.class);
+                String date = start.plusDays(message.getId() - 1L).toString();
+                when(handler.getServiceDate()).thenReturn(date);
+                return handler;
+            });
             var dates = LabServiceDateCache.forDisplay(labs, lab -> { throw new AssertionError(); });
-            Date expected = LabServiceDateCache.parseServiceDate("2026-09-01");
-            assertThat(dates.apply(labs.getFirst())).isEqualTo(expected);
+            for (int index = 0; index < 32; index++) {
+                assertThat(dates.apply(labs.get(index))).isEqualTo(java.sql.Date.valueOf(start.plusDays(index)));
+            }
             dates.apply(labs.getFirst()).setTime(0L);
-            assertThat(dates.apply(labs.getFirst())).isEqualTo(expected);
+            assertThat(dates.apply(labs.getFirst())).isEqualTo(java.sql.Date.valueOf(start));
             assertThat(dates.apply(mds)).isNull();
             assertThat(dates.apply(labs.get(32))).isNull();
             verify(messages, times(3)).findByIds(anyList());
-            verify(handler, times(32)).getServiceDate();
             clearInvocations(messages);
             LabServiceDateCache.forDisplay(labs, lab -> { throw new AssertionError(); });
             verify(messages).findByIds(List.of(33));
             verifyNoMoreInteractions(messages);
+            factory.verify(() -> Factory.getHandler(any(Hl7TextMessage.class)), times(32));
             factory.verify(Factory::readCacheableMapping, times(2));
             factory.verify(() -> Factory.getHandler(anyString()), never());
         }

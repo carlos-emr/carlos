@@ -18,6 +18,7 @@ import io.github.carlos_emr.carlos.commn.model.Property;
 import io.github.carlos_emr.carlos.prevention.PreventionDS;
 import io.github.carlos_emr.carlos.prevention.PreventionData;
 import io.github.carlos_emr.carlos.prevention.PreventionDisplayConfig;
+import io.github.carlos_emr.carlos.prevention.PreventionItem;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import java.sql.Date;
 import java.util.Arrays;
@@ -85,12 +86,13 @@ class PreventionManagerBatchWarningsUnitTest extends CarlosUnitTestBase {
         when(recent.getSnomedId()).thenReturn("123");
         when(recent.isNever()).thenReturn(true);
         Prevention older = record(11, 7, "Inf", "2020-01-01");
+        Prevention exact = record(14, 8, "Inf", "2024-05-06");
         Prevention imported = record(13, 8, "Inf", "2023-01-01");
         when(imported.isCdsImported()).thenReturn(true);
         when(histories.findActiveByDemoIds(List.of(7, 8, 9))).thenReturn(
-                Map.of(7, List.of(recent, older), 8, List.of(imported), 9, List.of()));
+                Map.of(7, List.of(recent, older), 8, List.of(exact, imported), 9, List.of()));
         when(dates.findFormatsByTableFieldAndIds(PartialDate.PREVENTION, PartialDate.PREVENTION_PREVENTIONDATE,
-                List.of(12, 11, 13))).thenReturn(Map.of(13, PartialDate.YEARONLY));
+                List.of(12, 11, 14, 13))).thenReturn(Map.of(13, PartialDate.YEARONLY));
         Property hidden = new Property();
         hidden.setValue("[hidden]");
         when(properties.findByName("hide_prevention_stop_signs")).thenReturn(List.of(hidden));
@@ -98,6 +100,10 @@ class PreventionManagerBatchWarningsUnitTest extends CarlosUnitTestBase {
             io.github.carlos_emr.carlos.prevention.Prevention history = call.getArgument(0);
             history.addWarning("hidden", "suppressed");
             if (history.isDateReviewRequired("Inf")) {
+                var items = history.getPreventionData("Inf");
+                assertThat(items.size()).isEqualTo(2);
+                assertThat(((PreventionItem) items.get(0)).requiresDateReview()).isTrue();
+                assertThat(((PreventionItem) items.get(1)).getDatePreformed()).isEqualTo(Date.valueOf("2024-05-06"));
                 history.addWarning("Inf", "Review");
             } else if (history.getNumberOfPreventionType("Inf") == 0) {
                 history.addWarning("Inf", "Due");
@@ -116,7 +122,7 @@ class PreventionManagerBatchWarningsUnitTest extends CarlosUnitTestBase {
                 .containsEntry(9, Optional.of("[Inf=Due]\n"));
         verify(histories).findActiveByDemoIds(List.of(7, 8, 9));
         verify(dates).findFormatsByTableFieldAndIds(PartialDate.PREVENTION, PartialDate.PREVENTION_PREVENTIONDATE,
-                List.of(12, 11, 13));
+                List.of(12, 11, 14, 13));
         verify(properties).findByName("hide_prevention_stop_signs");
         verify(rules, times(3)).getMessages(any());
         verifyNoMoreInteractions(histories, dates, properties);
