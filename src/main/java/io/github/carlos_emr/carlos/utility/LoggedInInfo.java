@@ -46,8 +46,10 @@ import io.github.carlos_emr.carlos.commn.model.Security;
  */
 public final class LoggedInInfo implements Serializable {
 
+    private static final String LOGGED_IN_INFO_ATTR_KEY = LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY";
 
-    public final String LOGGED_IN_INFO_KEY = LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY";
+    /** Retained as an instance field for callers compiled against earlier releases. */
+    public final String LOGGED_IN_INFO_KEY = LOGGED_IN_INFO_ATTR_KEY;
 
     private HttpSession session = null;
     private Provider loggedInProvider = null;
@@ -95,14 +97,14 @@ public final class LoggedInInfo implements Serializable {
     public static void setLoggedInInfoIntoSession(HttpSession session, LoggedInInfo loggedInInfo) {
 
         // nosemgrep: tainted-session-from-http-request -- loggedInInfo is an internally constructed LoggedInInfo object, not user input
-        session.setAttribute(new LoggedInInfo().LOGGED_IN_INFO_KEY, loggedInInfo);
+        session.setAttribute(LOGGED_IN_INFO_ATTR_KEY, loggedInInfo);
     }
 
     /**
      * This method should be used for browser requests / end user requests.
      */
     public static LoggedInInfo getLoggedInInfoFromSession(HttpSession session) {
-        return ((LoggedInInfo) session.getAttribute(new LoggedInInfo().LOGGED_IN_INFO_KEY));
+        return ((LoggedInInfo) session.getAttribute(LOGGED_IN_INFO_ATTR_KEY));
     }
 
     /**
@@ -135,15 +137,17 @@ public final class LoggedInInfo implements Serializable {
      * This will be stored in the requestAttributes, not the session.
      */
     public static void setLoggedInInfoIntoRequest(HttpServletRequest request, LoggedInInfo loggedInInfo) {
-        request.setAttribute(new LoggedInInfo().LOGGED_IN_INFO_KEY, loggedInInfo);
+        request.setAttribute(LOGGED_IN_INFO_ATTR_KEY, loggedInInfo);
     }
 
     /**
-     * This method should be used for www services.
-     * This will be retrieved from the requestAttributes, not the session.
+     * Returns the web service principal stored on the request, or null if absent.
+     *
+     * @throws NullPointerException if the caller supplies no request
      */
     public static LoggedInInfo getLoggedInInfoFromRequest(HttpServletRequest request) {
-        return ((LoggedInInfo) request.getAttribute(new LoggedInInfo().LOGGED_IN_INFO_KEY));
+        Objects.requireNonNull(request, "request");
+        return (LoggedInInfo) request.getAttribute(LOGGED_IN_INFO_ATTR_KEY);
     }
 
     public Provider getLoggedInProvider() {
