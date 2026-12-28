@@ -305,7 +305,7 @@
                                                             <c:forEach var="drugClass" items="${drugClasses[allergy.value.drugrefId]}">
                                                                 &nbsp;&nbsp;&nbsp;
                                                                 <button type="button" class="rx-link" style="color: orange" data-id="${carlos:forHtmlAttribute(drugClass[0])}" data-type="10" data-desc="${carlos:forHtmlAttribute(drugClass[1])}" onclick="submitAddReaction('<%= request.getContextPath() %>/carlosrx/addReaction', this.dataset.id, this.dataset.type, this.dataset.desc)">
-                                                                        <carlos:encode value="${carlos:forHtmlContent(drugClass[1])}"/>
+                                                                        <carlos:encode value="${drugClass[1]}" context="html"/>
                                                                 </button>
                                                             </c:forEach>
                                                             <br/>
@@ -333,7 +333,7 @@
                                                                         <c:forEach var="drugClass" items="${drugClasses[allergy.drugrefId]}">
                                                                             &nbsp;&nbsp;&nbsp;
                                                                             <button type="button" class="rx-link" style="color: orange" data-id="${carlos:forHtmlAttribute(drugClass[0])}" data-type="10" data-desc="${carlos:forHtmlAttribute(drugClass[1])}" onclick="submitAddReaction('<%= request.getContextPath() %>/carlosrx/addReaction', this.dataset.id, this.dataset.type, this.dataset.desc)">
-                                                                                    <carlos:encode value="${carlos:forHtmlContent(drugClass[1])}"/>
+                                                                                    <carlos:encode value="${drugClass[1]}" context="html"/>
                                                                             </button>
                                                                         </c:forEach>
                                                                         <br/>
