@@ -103,6 +103,9 @@ public class SiteDaoIntegrationTest extends CarlosTestBase {
                 .containsExactly(assignments.getFirst().getSiteId());
         assertThat(siteDao.findProviderNosSharingActiveSite("W4Ba"))
                 .containsExactlyInAnyOrder("W4Ba", "W4Bb");
+        assertThat(providerSiteDao.findLinksAtSharedActiveSites("W4Bb"))
+                .extracting(link -> link.getId().getProviderNo())
+                .containsExactlyInAnyOrder("W4Ba", "w4bb");
     }
 
     @Test

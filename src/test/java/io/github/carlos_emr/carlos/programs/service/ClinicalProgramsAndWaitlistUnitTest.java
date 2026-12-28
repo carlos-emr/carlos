@@ -164,6 +164,27 @@ class ClinicalProgramsAndWaitlistUnitTest extends CarlosUnitTestBase {
         org.mockito.Mockito.verifyNoInteractions(providerSiteDao, siteDao);
     }
 
+    @Test
+    void shouldExcludeReplacementProvider_whenCallerLostSiteSinceTheSitePickerLoaded() {
+        var formerSite = new io.github.carlos_emr.carlos.commn.model.Site();
+        formerSite.setSiteId(1);
+        var replacementLink = new ProviderSite();
+        replacementLink.setId(new ProviderSitePK("888888", 1));
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_site_access_privacy", "r", null)).thenReturn(true);
+        when(siteDao.getActiveSitesByProviderNo("999998")).thenReturn(List.of(formerSite));
+        when(providerDao.getActiveProviders()).thenReturn(List.of(new Provider("888888")));
+
+        try (MockedStatic<IsPropertiesOn> props = mockStatic(IsPropertiesOn.class)) {
+            props.when(IsPropertiesOn::isMultisitesEnable).thenReturn(true);
+            assertThat(accessService.getSelectableSites(loggedInInfo)).containsExactly(formerSite);
+            // The site list was cached before the caller was replaced in the roster.
+            when(providerSiteDao.findBySiteId(1)).thenReturn(List.of(replacementLink));
+            when(providerSiteDao.findLinksAtSharedActiveSites("999998")).thenReturn(List.of());
+            assertThat(accessService.getSelectableProviders(loggedInInfo)).isEmpty();
+            verify(providerSiteDao, never()).findBySiteId(1);
+        }
+    }
+
     @Nested
     @DisplayName("Referral creation and confidentiality")
     class ReferralCreationTests {
@@ -523,7 +544,7 @@ class ClinicalProgramsAndWaitlistUnitTest extends CarlosUnitTestBase {
             when(siteDao.getActiveSitesByProviderNo("999998")).thenReturn(List.of(siteA));
             ProviderSite callerSiteLink = new ProviderSite();
             callerSiteLink.setId(new ProviderSitePK("999998", 1));
-            when(providerSiteDao.findBySiteId(1)).thenReturn(List.of(callerSiteLink));
+            when(providerSiteDao.findLinksAtSharedActiveSites("999998")).thenReturn(List.of(callerSiteLink));
 
             Provider pCaller = new Provider();
             pCaller.setProviderNo("999998");
@@ -838,7 +859,7 @@ class ClinicalProgramsAndWaitlistUnitTest extends CarlosUnitTestBase {
             when(siteDao.getActiveSitesByProviderNo("999998")).thenReturn(List.of(site1));
             ProviderSite link = new ProviderSite();
             link.setId(new ProviderSitePK("999998", 1));
-            when(providerSiteDao.findBySiteId(1)).thenReturn(List.of(link));
+            when(providerSiteDao.findLinksAtSharedActiveSites("999998")).thenReturn(List.of(link));
 
             when(referralDao.findByDemographicNos(Set.of(510, 511)))
                     .thenReturn(List.of(childRef, confA, confB, confOtherSite));
@@ -851,7 +872,7 @@ class ClinicalProgramsAndWaitlistUnitTest extends CarlosUnitTestBase {
 
                 List<PatientProgramSummary> summaries = referralManager.getPatientProgramSummaries(loggedInInfo, 510);
                 // One lookup for the initial chart check and one for the whole referral context.
-                verify(siteDao, times(2)).getActiveSitesByProviderNo("999998");
+                verify(providerSiteDao, times(2)).findLinksAtSharedActiveSites("999998");
                 // Locked child chart (310) skipped, out-of-site conf (313) skipped, two in-site confs (311, 312) collapsed to 1
                 assertThat(summaries).hasSize(1);
                 assertThat(summaries.get(0).isMasked()).isTrue();

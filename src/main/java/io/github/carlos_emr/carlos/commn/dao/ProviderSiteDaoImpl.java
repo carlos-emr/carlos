@@ -131,6 +131,22 @@ public class ProviderSiteDaoImpl extends AbstractDaoImpl<ProviderSite> implement
 
     @Transactional(readOnly = true)
     @Override
+    public List<ProviderSite> findLinksAtSharedActiveSites(String providerNo) {
+        if (providerNo == null || providerNo.isBlank()) {
+            return List.of();
+        }
+        return entityManager.createQuery("""
+                select memberLink from ProviderSite memberLink
+                where memberLink.id.siteId in (
+                    select ownLink.id.siteId from ProviderSite ownLink, Site s
+                    where ownLink.id.providerNo = :providerNo
+                    and ownLink.id.siteId = s.siteId and s.status <> 0
+                )
+                """, ProviderSite.class).setParameter("providerNo", providerNo).getResultList();
+    }
+
+    @Transactional(readOnly = true)
+    @Override
     public List<Provider> findActiveProvidersBySharedSites(String providerNo) {
         Cache cache = cacheForRead();
         if (cache != null && providerNo != null) {
