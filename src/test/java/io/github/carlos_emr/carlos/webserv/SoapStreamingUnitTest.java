@@ -24,6 +24,7 @@ import javax.xml.namespace.QName;
 import javax.xml.stream.XMLOutputFactory;
 import javax.xml.stream.XMLStreamException;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.StringWriter;
 import java.util.Base64;
 import java.util.Map;
@@ -37,6 +38,29 @@ import static org.mockito.Mockito.when;
 @Tag("unit")
 class SoapStreamingUnitTest {
     private static final String NAMESPACE = "http://ws.oscarehr.org/";
+
+    @Test
+    void shouldBatchUtf8Writes_toTheServletStream() throws Exception {
+        var sink = new ByteArrayOutputStream() {
+            int writes;
+            @Override public void write(int value) {
+                writes++;
+                super.write(value);
+            }
+            @Override public void write(byte[] bytes, int offset, int length) {
+                writes++;
+                super.write(bytes, offset, length);
+            }
+        };
+        var writer = new SoapTextWriter(sink, "UTF-8");
+        writer.writeStartElement("fileContents");
+        String chunk = "A".repeat(8192);
+        for (int i = 0; i < 128; i++) writer.writeCharacters(chunk);
+        writer.writeEndElement();
+        writer.flush();
+        assertThat(sink.size()).isEqualTo(1_048_576 + "<fileContents></fileContents>".length());
+        assertThat(sink.writes).isLessThan(1024);
+    }
 
     @Test
     void shouldKeepInlineFileContentsWhenUsingTheLegacyJaxbProvider() throws Exception {

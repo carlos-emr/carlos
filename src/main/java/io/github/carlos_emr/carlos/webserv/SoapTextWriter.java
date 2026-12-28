@@ -8,6 +8,7 @@ import org.codehaus.stax2.util.StreamWriterDelegate;
 
 import javax.xml.stream.XMLOutputFactory;
 import javax.xml.stream.XMLStreamException;
+import java.io.BufferedOutputStream;
 import java.io.OutputStream;
 import java.nio.CharBuffer;
 import java.util.regex.Pattern;
@@ -19,7 +20,8 @@ final class SoapTextWriter extends StreamWriterDelegate {
 
     SoapTextWriter(OutputStream output, String encoding) throws XMLStreamException {
         // JDK StAX escapes characters outside the response charset as one reference per code point.
-        super(XMLOutputFactory.newDefaultFactory().createXMLStreamWriter(output, encoding));
+        // Its UTF-8 encoder writes one byte at a time. Batch those calls before the servlet filters.
+        super(XMLOutputFactory.newDefaultFactory().createXMLStreamWriter(new BufferedOutputStream(output), encoding));
     }
 
     @Override public void writeCharacters(String text) throws XMLStreamException {
