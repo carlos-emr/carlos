@@ -721,6 +721,11 @@ public class RxUtil {
 
     /** Whether the length covers the refills too: 30 tablets with 2 repeats for {@code 1 tab daily x 90 days}. */
     public static boolean coversAllFills(RxPrescriptionData.Prescription rx) {
+        // Use the parsed course only while the card still holds its original dosing fields.
+        if (rx != null && rx.getRepeat() > 0 && rx.isDirectionsParsed() && !rx.hasEditedDosingField()
+                && !rx.getPrn() && rx.isDurationSpecifiedByUser() && confirmsRefillOrder(trimSpecial(rx), rx)) {
+            return true;
+        }
         if (!hasRefillableCountedCourse(rx)) {
             return false;
         }
@@ -1071,12 +1076,33 @@ public class RxUtil {
             return unreadableDirectionsMessage(locale);
         }
         SigClarification question = parsed.saveBlocker();
+        if (question == SigClarification.DISPENSING && confirmsRefillOrder(instructions, rx)) {
+            return null;
+        }
         return question == null ? null : clarificationMessage(question, locale);
     }
 
     /** Only a single fill of a known solid can supply the missing unit in "Dispense 60". */
     private static BigDecimal singleFillCount(RxPrescriptionData.Prescription rx) {
-        if (rx == null || rx.isCustomNote() || rx.getRepeat() != 0 || StringUtils.isNotBlank(rx.getDispenseInterval())
+        return rx == null || rx.getRepeat() != 0 ? null : proposedFillCount(rx);
+    }
+
+    /** Compare the written per-fill amount, repeats and complete course with the current card together. */
+    public static boolean confirmsRefillOrder(String written, RxPrescriptionData.Prescription rx) {
+        if (rx == null || rx.getRepeat() <= 0 || rx.getPrn() || rx.hasEditedDosingField()
+                || rx.hasStructuredOverrides()) return false;
+        BigDecimal fill = proposedFillCount(rx);
+        if (fill == null) return false;
+        try {
+            return SigParser.confirmsRefillOrder(written, productContextOf(rx), fill, rx.getRepeat());
+        } catch (RuntimeException unreadable) {
+            logger.error("Refill order could not be read ({})", unreadable.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    private static BigDecimal proposedFillCount(RxPrescriptionData.Prescription rx) {
+        if (rx.isCustomNote() || StringUtils.isNotBlank(rx.getDispenseInterval())
                 || Objects.requireNonNullElse(rx.getRefillQuantity(), 0) != 0
                 || Objects.requireNonNullElse(rx.getRefillDuration(), 0) != 0) {
             return null;

@@ -76,6 +76,9 @@ public final class StagedSigNoticeFormatter {
     public static String notice(Prescription card, Locale locale) {
         Locale resolved = effectiveLocale(locale);
         NoQuantityReason reason = card.getNoQuantityReason();
+        if (reason == NoQuantityReason.DISPENSED_DIFFERS && RxUtil.confirmsRefillOrder(RxUtil.trimSpecial(card), card)) {
+            reason = null;
+        }
         if (isProductChangeNoticeActive(card, reason)) {
             return LocaleUtils.getMessage(resolved, "WriteScript.quantityNotice.productChanged");
         }
@@ -233,7 +236,10 @@ public final class StagedSigNoticeFormatter {
             localized.add(RxUtil.unreadableDirectionsMessage(resolved));
         }
         for (SigClarification clarification : clarifications) {
-            localized.add(RxUtil.clarificationMessage(clarification, resolved));
+            // Quantity and repeats can be edited after the directions were parsed.
+            if (clarification != SigClarification.DISPENSING || !RxUtil.confirmsRefillOrder(written, rx)) {
+                localized.add(RxUtil.clarificationMessage(clarification, resolved));
+            }
         }
         return localized;
     }

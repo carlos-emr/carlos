@@ -38,6 +38,7 @@ import io.github.carlos_emr.carlos.commn.dao.PrescriptionDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean;
 import io.github.carlos_emr.carlos.prescript.sig.NoQuantityReason;
+import io.github.carlos_emr.carlos.prescript.sig.SigClarification;
 import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import io.github.carlos_emr.carlos.providers.data.ProSignatureData;
@@ -1570,7 +1571,15 @@ public class RxPrescriptionData {
         }
 
         public List<String> getPolicyViolations() {
-            return stagedSig.policyViolations();
+            // Add Favorite also checks stored messages. Reconcile only the parser's dispensing
+            // question, leaving any independently recorded policy violations in force.
+            List<String> issues = stagedSig.policyViolations();
+            if (issues.size() == 1 && getClarifications().contains(SigClarification.DISPENSING)
+                    && SigClarification.DISPENSING.message().equals(issues.getFirst())
+                    && RxUtil.confirmsRefillOrder(RxUtil.trimSpecial(this), this)) {
+                return List.of();
+            }
+            return issues;
         }
 
         public void setPolicyViolations(List<String> policyViolations) {

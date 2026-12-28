@@ -840,6 +840,70 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         saveStagedQuantity(quantity);
     }
 
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "TABLET  | Take 1 tablet daily for 90 days. Dispense 30 tablets with 2 refills.",
+            "CAPSULE | Take 1 capsule twice daily for 45 days. Dispense 30 capsules, 2 repeats."})
+    void shouldCheckTheCombinedSupply_whenTheWrittenAndRecordedFillsAgree(String form, String directions)
+            throws Exception {
+        card.setDrugForm(form);
+        card.claimQuantity();
+        card.setRepeat(0);
+        StagedSigCalculator.applyDirectionsEdit(card.copyForCalculation(), card, directions, false);
+        assertThat(StagedSigNoticeFormatter.localizedPolicyViolations(card, request)).isNotEmpty();
+
+        card.setRepeat(2);
+        assertThat(card.getPolicyViolations()).isEmpty();
+        assertThat(StagedSigNoticeFormatter.localizedPolicyViolations(card, request)).isEmpty();
+        assertThat(StagedSigNoticeFormatter.notice(card, request)).isEmpty();
+        assertThat(RxUtil.coversAllFills(card)).isTrue();
+        card.setRepeat(1);
+        assertThat(card.getPolicyViolations()).isNotEmpty();
+        assertThat(StagedSigNoticeFormatter.localizedPolicyViolations(card, request)).isNotEmpty();
+        assertThat(StagedSigNoticeFormatter.notice(card, request)).isNotEmpty();
+        assertThat(StagedSigNoticeFormatter.saveBlockerMessage(directions, card, request)).isNotNull();
+        card.setRepeat(2);
+        card.setQuantity("45");
+        assertThat(StagedSigNoticeFormatter.localizedPolicyViolations(card, request)).isNotEmpty();
+        card.setQuantity("30");
+
+        request.setParameter("instructions_1", directions);
+        request.setParameter("repeats_1", "2");
+        saveStagedQuantity("30");
+        assertThat(card.getSpecial()).contains(directions, "Qty:30 Repeats:2");
+        assertThat(RxUtil.coversAllFills(card)).isTrue();
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "90 | 30 tablets with 1 refill.",
+            "90 | 30 tablets, no refills.",
+            "90 | 30 tablets with 2 refills. No refills.",
+            "60 | 30 tablets with 2 refills.",
+            "90 | 30 tablets in total."})
+    void shouldBlockContradictoryRefills_evenWithAMatchingPerFillQuantity(int days, String order)
+            throws Exception {
+        card.setDrugForm("TABLET");
+        card.setRepeat(2);
+        String directions = "Take 1 tablet daily for " + days + " days. Dispense " + order;
+        assertDirectionsSaveRefused(directions, "30");
+        assertThat(response.getContentAsString()).contains("written dispensing quantity");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "Take 1 tablet daily.",
+            "Take 1 tablet daily as needed for 90 days.",
+            "Take 1 tablet OD BID for 90 days.",
+            "Instill 1 drop OD for 90 days.",
+            "Take 1 tablet daily for 90 days. Dispense 60 tablets.",
+            "Take 1 tablet daily for 90 days. Refill 2."})
+    void shouldRequireAnUnambiguousFixedCourse_beforeAcceptingARefillOrder(String text) {
+        card.setDrugForm("TABLET");
+        card.setRepeat(2);
+        assertThat(RxUtil.confirmsRefillOrder(text + " Dispense 30 tablets with 2 refills.", card)).isFalse();
+    }
+
     @Test
     void shouldKeepUnchangedRenewalExempt_whenCarryingAnUnlabelledUnitCount() throws Exception {
         stageRecordedMedication("30", null);

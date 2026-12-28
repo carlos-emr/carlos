@@ -118,6 +118,27 @@ public final class SigParser {
         return SigAnswerComposer.compose(tokens, reading, product, form, strength, parsed.skipped(), singleFillCount);
     }
 
+    /** Whether an explicit per-fill order and the card's repeats supply the entire fixed course. */
+    public static boolean confirmsRefillOrder(String written, ProductContext product, BigDecimal quantity, int repeats) {
+        SigText text = SigText.of(written);
+        ExactAmount fill = ExactAmount.ofBounded(quantity);
+        if (repeats <= 0 || fill == null || fill.wholeValue() <= 0 || text.tooLong() || text.text().isBlank()) {
+            return false;
+        }
+        ProductStrength strength = ProductStrength.of(product);
+        SigTokens tokens = tokenize(text.text(), product, strength);
+        if (!DispenseCountParser.matchesRefillOrder(tokens, fill, repeats)) {
+            return false;
+        }
+        ProductForm form = ProductForm.of(product);
+        SigPhraseParser.Result parsed = SigPhraseParser.parseWithSkipped(tokens, form);
+        if (!parsed.skipped().isEmpty()) {
+            return false;
+        }
+        SigReading reading = SigStepComposer.compose(parsed.phrases());
+        return SigAnswerComposer.confirmsRefillOrder(tokens, reading, product, form, strength, fill, repeats);
+    }
+
     /**
      * Whether the chart must retain directions to distinguish later steps of a course.
      * Keep overlength directions distinct when they cannot be parsed within the input limit.

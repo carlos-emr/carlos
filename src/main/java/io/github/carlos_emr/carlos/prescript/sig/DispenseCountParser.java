@@ -85,7 +85,7 @@ public final class DispenseCountParser {
         boolean courseConfirmsUnit = evidence == Evidence.COUNTED_COURSE;
         List<ExactAmount> counts = new ArrayList<>();
         for (int i = 0; !tokens.isEnd(i); i++) {
-            if (!tokens.is(i, "dispense", "dispensed", "disp", "mitte", "qty", "quantity")
+            if (!isOrderLabel(tokens, i)
                     && !(courseConfirmsUnit && tokens.is(i, "#"))) {
                 continue;
             }
@@ -100,6 +100,32 @@ public final class DispenseCountParser {
             }
         }
         return counts;
+    }
+
+    private static boolean isOrderLabel(SigTokens tokens, int i) {
+        return tokens.is(i, "dispense", "dispensed", "disp", "mitte", "qty", "quantity");
+    }
+
+    /** Require one counted order with the numeric refill qualifier already recognized by isComplete. */
+    static boolean matchesRefillOrder(SigTokens tokens, ExactAmount amount, int repeats) {
+        int count = -1;
+        int refill = -1;
+        for (int i = 0; i < tokens.size(); i++) {
+            if (isOrderLabel(tokens, i)) {
+                if (count >= 0) return false;
+                count = tokens.skip(i + 1, ".", ":");
+            }
+            if (tokens.in(i, SigVocabulary.REFILLS) || tokens.is(i, "repeat")) {
+                if (refill >= 0) return false;
+                refill = i;
+            }
+        }
+        // "Dispense 30 tablets with 2 refills" or "Qty: 30 caps, 2 repeats".
+        return count >= 0 && refill == count + 4 && tokens.isNumber(count)
+                && amount.sameValue(tokens.at(count).value()) && isCounted(DoseUnit.of(tokens.at(count + 1).word()))
+                && tokens.is(count + 2, ",", "(", "with", "and") && isComplete(tokens, count + 2)
+                && tokens.isNumber(refill - 1)
+                && tokens.at(refill - 1).value().wholeValue() == repeats && endsCount(tokens, refill + 1);
     }
 
     private static boolean isCounted(DoseUnit.Written unit) {
