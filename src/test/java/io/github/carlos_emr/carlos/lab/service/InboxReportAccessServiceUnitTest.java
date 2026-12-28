@@ -31,6 +31,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -168,6 +169,45 @@ class InboxReportAccessServiceUnitTest extends CarlosUnitTestBase {
         assertThat(access.countVisible(user, List.of(pending, pending))).isEqualTo(2);
         verify(docs).findInboxAccess(List.of(60));
         verifyNoMoreInteractions(docs);
+    }
+
+    @Test
+    void shouldReleaseOwnershipBatches_whenCountingMoreThanOnePageOfPendingDocuments() throws Exception {
+        var method = InboxReportAccessService.class.getMethod("countVisible", LoggedInInfo.class, List.class);
+        var transactions = new AnnotationTransactionAttributeSource();
+        assertThat(transactions.getTransactionAttribute(method, InboxReportAccessService.class))
+                .as("The full backlog must not share a Hibernate persistence context").isNull();
+
+        var user = mock(LoggedInInfo.class);
+        when(user.getLoggedInProviderNo()).thenReturn("74");
+        var security = mock(SecurityInfoManager.class);
+        var policy = mock(SecurityInfoManager.PrivilegeSnapshot.class);
+        when(security.readOnlySnapshot(eq(user), anyCollection())).thenReturn(policy);
+        when(policy.hasPrivilegeOrThrow("_edoc", "r", null)).thenReturn(true);
+        var routes = mock(PatientLabRoutingDao.class);
+        var access = new InboxReportAccessService(security, routes, mock(HRMDocumentToDemographicDao.class));
+        var links = createAndRegisterMock(CtlDocumentDao.class);
+        var queues = createAndRegisterMock(QueueDocumentLinkDao.class);
+        var docs = createAndRegisterMock(DocumentResultsDao.class);
+        var backlog = java.util.stream.IntStream.rangeClosed(1, 501).mapToObj(id -> {
+            var route = new ProviderLabRoutingModel();
+            route.setLabType("DOC");
+            route.setLabNo(id);
+            return route;
+        }).toList();
+        var sizes = new java.util.ArrayList<Integer>();
+        when(docs.findInboxAccess(anyCollection())).thenAnswer(call -> {
+            java.util.Collection<Integer> ids = call.getArgument(0);
+            sizes.add(ids.size());
+            return ids.stream().map(id -> new InboxDocument(id, null, false)).toList();
+        });
+        assertThat(access.countVisible(user, backlog)).isEqualTo(501);
+        assertThat(sizes).containsExactly(500, 1);
+        var twoBatches = org.mockito.Mockito.times(2);
+        verify(links, twoBatches).findDemographicLinksByDocumentNos(anyCollection());
+        verify(queues, twoBatches).findQueueLinksByDocumentIds(anyCollection());
+        verify(routes, twoBatches).findDocRoutesByDocumentNos(anyCollection());
+        verifyNoMoreInteractions(links, queues, routes);
     }
 
     @Test

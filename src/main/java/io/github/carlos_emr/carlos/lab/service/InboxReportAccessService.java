@@ -112,8 +112,11 @@ public class InboxReportAccessService {
         }
     }
 
-    /** Resolve lab owners in bounded batches. Numeric identifiers can overlap across report types. */
-    @Transactional(readOnly = true)
+    /**
+     * Resolve owners in bounded batches. Numeric identifiers can overlap across report types.
+     * Keep the existing DAO transaction boundaries here. A transaction across the entire backlog
+     * would retain managed routes and links from every previous batch in the persistence context.
+     */
     public int countVisible(LoggedInInfo user, List<ProviderLabRoutingModel> pending) {
         int count = 0;
         for (int start = 0; start < pending.size(); start += 500) {
