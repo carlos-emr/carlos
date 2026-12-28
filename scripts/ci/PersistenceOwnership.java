@@ -17,7 +17,7 @@ public class PersistenceOwnership {
             "(?im)^\\s*create\\s+table\\s+(?:if\\s+not\\s+exists\\s+)?[`\"]?(\\w+)");
     private static final Pattern WRITE = Pattern.compile(
             "(?i)^(insert(?: ignore)?(?: into)?|replace(?: into)?|update(?: ignore)?|delete(?: \\w+)? from|truncate(?: table)?) "
-            + "(?:[\\w$]+\\.)*([\\w$]+|[?%])(?= |$|\\()");
+            + "(?:[\\w$]+\\.)*([\\w$]+|\\?|%(?:[0-9]+\\$)?s)(?= |$|\\(|;)");
     private static final Pattern READ = Pattern.compile("(?i)\\b(?:from|join) (?:[\\w$]+\\.)*([\\w$]+)");
     private final Map<String, String> aliases = new HashMap<>();
     private final Map<String, Table> tables = new TreeMap<>();
@@ -37,7 +37,7 @@ public class PersistenceOwnership {
 
     private static String annotationName(ClassTree type, String annotation, String fallback) {
         for (var a : type.getModifiers().getAnnotations()) {
-            if (!a.getAnnotationType().toString().matches("(?:jakarta.persistence.)?" + annotation)) continue;
+            if (!a.getAnnotationType().toString().matches("(?:jakarta\\.persistence\\.)?" + annotation)) continue;
             for (var arg : a.getArguments()) {
                 if (arg instanceof AssignmentTree pair && pair.getVariable().toString().equals("name")
                         && pair.getExpression() instanceof LiteralTree literal) return literal.getValue().toString();
@@ -50,6 +50,7 @@ public class PersistenceOwnership {
     private final class Scan extends TreeScanner<Void, String> {
         private final String path;
         private boolean jpql;
+        private String model;
         Scan(String path) { this.path = path; }
 
         @Override public Void visitClass(ClassTree type, String method) {
@@ -60,7 +61,13 @@ public class PersistenceOwnership {
                 table(physical).entities.add(entity);
                 aliases.put(entity, physical);
             }
-            return super.visitClass(type, method);
+            String enclosing = model;
+            model = type.getExtendsClause() instanceof ParameterizedTypeTree parent
+                    && parent.getType().toString().endsWith("AbstractDaoImpl") && parent.getTypeArguments().size() == 1
+                    ? parent.getTypeArguments().getFirst().toString() : null;
+            super.visitClass(type, method);
+            model = enclosing;
+            return null;
         }
 
         @Override public Void visitMethod(MethodTree method, String ignored) {
@@ -76,6 +83,24 @@ public class PersistenceOwnership {
             return null;
         }
 
+        // Resolve the recurring DAO pattern "delete from " + modelClass.getSimpleName().
+        @Override public Void visitBinary(BinaryTree expression, String method) {
+            if (expression.getKind() == Tree.Kind.PLUS && expression.getLeftOperand() instanceof LiteralTree literal
+                    && literal.getValue() instanceof String prefix
+                    && expression.getRightOperand() instanceof MethodInvocationTree call
+                    && call.getMethodSelect() instanceof MemberSelectTree select
+                    && select.getIdentifier().contentEquals("getSimpleName")) {
+                String receiver = select.getExpression().toString();
+                String entity = receiver.equals("modelClass") ? model
+                        : receiver.endsWith(".class") ? receiver.substring(0, receiver.length() - 6) : null;
+                if (entity != null) {
+                    sites.add(new Site(method, prefix + entity, true));
+                    return null;
+                }
+            }
+            return super.visitBinary(expression, method);
+        }
+
         @Override public Void visitLiteral(LiteralTree literal, String method) {
             if (literal.getValue() instanceof String text) sites.add(new Site(method, text, jpql));
             return null;
@@ -89,7 +114,7 @@ public class PersistenceOwnership {
         if (match.find()) {
             String target = match.group(2);
             String operation = match.group(1).split(" ")[0].toLowerCase(Locale.ROOT);
-            if (target.equals("?") || target.equals("%")) target = "<dynamic>";
+            if (target.equals("?") || target.startsWith("%")) target = "<dynamic>";
             String name = aliases.getOrDefault(target, target);
             if (!tables.containsKey(name.toLowerCase(Locale.ROOT)) && !target.equals("<dynamic>")) return;
             boolean bulk = site.jpql || aliases.containsKey(target) && !name.equalsIgnoreCase(target);
@@ -164,6 +189,9 @@ public class PersistenceOwnership {
         var audit = new PersistenceOwnership();
         Table data = audit.table("drugs");
         audit.aliases.put("Drug", "drugs");
+        audit.inspect(new Site("builder", "INSERT INTO %s (id) VALUES (?)", false));
+        if (!audit.table("<dynamic>").writers.equals(List.of("sql:insert:builder")))
+            throw new AssertionError("formatted insert missed");
         var initial = owners(audit.inventory());
         audit.inspect(new Site("projection", "SELECT drugid FROM drugs", false));
         audit.inspect(new Site("lock", "select drugid from drugs for update", false));
