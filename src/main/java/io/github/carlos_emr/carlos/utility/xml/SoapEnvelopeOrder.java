@@ -17,14 +17,14 @@ public final class SoapEnvelopeOrder {
         boolean seenBody = false;
         for (Node child = envelope.getFirstChild(); child != null; child = child.getNextSibling()) {
             if (!(child instanceof Element element)) {
-                if ((child.getNodeType() == Node.TEXT_NODE || child.getNodeType() == Node.CDATA_SECTION_NODE)
-                        && !child.getNodeValue().isBlank()) return false;
+                if (hasText(child)) return false;
                 continue;
             }
             String namespace = element.getNamespaceURI();
             boolean soap = SOAPConstants.URI_NS_SOAP_1_1_ENVELOPE.equals(namespace);
             if (seenBody) {
                 if (soap || namespace == null) return false;
+                continue;
             } else if (soap && "Body".equals(element.getLocalName())) {
                 seenBody = true;
             } else if (!seenHeader && soap && "Header".equals(element.getLocalName())) {
@@ -32,7 +32,16 @@ public final class SoapEnvelopeOrder {
             } else {
                 return false;
             }
+            // Character data belongs inside a header entry or payload, never beside it.
+            for (Node entry = element.getFirstChild(); entry != null; entry = entry.getNextSibling()) {
+                if (hasText(entry)) return false;
+            }
         }
         return seenBody;
+    }
+
+    private static boolean hasText(Node node) {
+        return (node.getNodeType() == Node.TEXT_NODE || node.getNodeType() == Node.CDATA_SECTION_NODE)
+                && !node.getNodeValue().trim().isEmpty();
     }
 }

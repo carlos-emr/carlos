@@ -18,6 +18,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.xml.soap.MessageFactory;
+import jakarta.xml.soap.SOAPConstants;
 import jakarta.xml.soap.SOAPException;
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.web.servlet.DispatcherServlet;
@@ -132,7 +133,14 @@ public final class SoapServlet extends HttpServlet {
             }
             try (var body = SoapRequestBody.capture(guard.open(input), spillDirectory)) {
                 try (var preflight = body.open()) {
-                    checkEnvelope(preflight, request.getCharacterEncoding());
+                    QName root = checkEnvelope(preflight, request.getCharacterEncoding());
+                    // SAAJ reports a SOAP 1.2 envelope as a generic parse error. Preserve
+                    // SOAP 1.1 version negotiation without changing HTTP 415 for other media.
+                    if ("Envelope".equals(root.getLocalPart())
+                            && !SOAPConstants.URI_NS_SOAP_1_1_ENVELOPE.equals(root.getNamespaceURI())
+                            && SoapEndpoint.accepts(soapContentType(request.getContentType()))) {
+                        throw new SoapRequestRejection(500, "VersionMismatch", "Expected a SOAP 1.1 Envelope");
+                    }
                 }
                 responseHeaders(input);
                 try (var replay = body.open()) {
@@ -211,15 +219,20 @@ public final class SoapServlet extends HttpServlet {
         }
     }
 
-    static void checkEnvelope(InputStream input, String charset) throws XMLStreamException {
+    private static QName checkEnvelope(InputStream input, String charset) throws XMLStreamException {
         var factory = BoundedXmlInputFactory.create();
         // Use the same HTTP encoding as the SOAP reader, falling back to the XML declaration or BOM.
         var reader = charset == null ? factory.createXMLStreamReader(input)
                 : factory.createXMLStreamReader(input, charset);
         try {
+            QName root = null;
             while (reader.hasNext()) {
-                if (reader.next() == XMLStreamConstants.DTD) throw new XMLStreamException("DTD disabled");
+                int event = reader.next();
+                if (event == XMLStreamConstants.DTD) throw new XMLStreamException("DTD disabled");
+                if (event == XMLStreamConstants.START_ELEMENT && root == null) root = reader.getName();
             }
+            if (root == null) throw new XMLStreamException("Missing document element");
+            return root;
         } finally {
             reader.close();
         }

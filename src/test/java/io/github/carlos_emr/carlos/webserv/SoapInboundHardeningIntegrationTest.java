@@ -154,6 +154,17 @@ class SoapInboundHardeningIntegrationTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"http://www.w3.org/2003/05/soap-envelope", "urn:unknown"})
+    void shouldReportVersionMismatch_onlyForSoap11MediaTypes(String namespace) throws Exception {
+        byte[] body = soapEnvelope("version").replace("http://schemas.xmlsoap.org/soap/envelope/", namespace)
+                .getBytes(StandardCharsets.UTF_8);
+        var response = post("text/xml", null, body);
+        assertThat(response.statusCode()).isEqualTo(500);
+        assertThat(response.body()).contains(">soap:VersionMismatch</faultcode>");
+        assertThat(post("application/soap+xml", null, body).statusCode()).isEqualTo(415);
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"text/xml", "text/xml; charset=UTF-8"})
     void shouldReadAnXmlDeclarationAfterAUtf8ByteOrderMark(String contentType) throws Exception {
         String xml = "\uFEFF<?xml version=\"1.0\" encoding=\"UTF-8\"?>" + soapEnvelope("utf8");

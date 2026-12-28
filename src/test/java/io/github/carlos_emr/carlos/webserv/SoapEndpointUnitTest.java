@@ -83,16 +83,25 @@ class SoapEndpointUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"<s:Header/><s:Header/>", "<other/>", "<s:Body/>", "text", "<![CDATA[unexpected]]>"})
-    void shouldRejectInvalidEnvelopeContentBeforeDispatch(String beforeBody) throws Exception {
+    @ValueSource(strings = {
+            "<s:Header/><s:Header/><s:Body><ws:login/></s:Body>",
+            "<other/><s:Body><ws:login/></s:Body>",
+            "<s:Body/><s:Body><ws:login/></s:Body>",
+            "text<s:Body><ws:login/></s:Body>",
+            "<![CDATA[unexpected]]><s:Body><ws:login/></s:Body>",
+            "<s:Header>text</s:Header><s:Body><ws:login/></s:Body>",
+            "<s:Body>text<ws:login/></s:Body>",
+            "<s:Body><ws:login/><![CDATA[unexpected]]></s:Body>"
+    })
+    void shouldRejectInvalidEnvelopeContentBeforeDispatch(String content) throws Exception {
         var login = mock(LoginWs.class);
         var endpoint = new SoapEndpoint("LoginService", LoginWs.class, login, null);
         var request = new MockHttpServletRequest("POST", "/ws/LoginService");
         request.setContentType("text/xml");
         request.setContent("""
                 <s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" xmlns:ws="http://ws.oscarehr.org/">
-                    %s<s:Body><ws:login/></s:Body>
-                </s:Envelope>""".formatted(beforeBody).getBytes(StandardCharsets.UTF_8));
+                    %s
+                </s:Envelope>""".formatted(content).getBytes(StandardCharsets.UTF_8));
         var response = new MockHttpServletResponse();
         SoapRequestContext.bind(new SoapRequestContext(request, response)).call(() -> {
             endpoint.handleRequest(request, response);

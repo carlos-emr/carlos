@@ -49,6 +49,10 @@ final class SoapEndpoint implements HttpRequestHandler {
 
     Set<String> operations() { return binding.operations(); }
 
+    static boolean accepts(String contentType) {
+        return contentType == null || contentType.equals("text/xml") || contentType.startsWith("text/xml;");
+    }
+
     private Element readContract() throws Exception {
         var parser = XmlUtils.createSecureDocumentBuilderFactory();
         parser.setNamespaceAware(true);
@@ -63,14 +67,13 @@ final class SoapEndpoint implements HttpRequestHandler {
                 return;
             }
             String contentType = request.getHeader("Content-Type");
-            // Preserve the SOAP 1.1 default for legacy clients that omit this header.
-            if (contentType == null) contentType = "text/xml";
-            if (!(contentType.equals("text/xml") || contentType.startsWith("text/xml;"))) {
+            if (!accepts(contentType)) {
                 response.setStatus(HttpServletResponse.SC_UNSUPPORTED_MEDIA_TYPE);
                 return;
             }
             var headers = new MimeHeaders();
-            headers.setHeader("Content-Type", contentType);
+            // Preserve the SOAP 1.1 default for legacy clients that omit this header.
+            headers.setHeader("Content-Type", contentType == null ? "text/xml" : contentType);
             // SAAJ fails to recognize XML declarations after a redundant byte-order mark.
             // Preflight and byte limits saw the original bytes. Generic UTF-16 needs its BOM.
             var mark = ByteOrderMark.UTF_8;
