@@ -575,7 +575,8 @@ public class InboxViewModelAssembler {
         }
         try {
             return logDao.hasRead(providerNo, contentTypeOf(data), segmentId) ? "" : "*";
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException failure) {
+            logger.warn("Unable to read inbox item status, omitting the unread marker ({})", failure.getClass().getSimpleName());
             return "";
         }
     }
@@ -698,7 +699,8 @@ public class InboxViewModelAssembler {
     private static int safeCount(IntSupplierWithException supplier, int fallback) {
         try {
             return supplier.getAsInt();
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException failure) {
+            logger.warn("Unable to read an inbox count, using the display default ({})", failure.getClass().getSimpleName());
             return fallback;
         }
     }
@@ -706,7 +708,8 @@ public class InboxViewModelAssembler {
     private static boolean safeBoolean(BooleanSupplierWithException supplier) {
         try {
             return supplier.getAsBoolean();
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException failure) {
+            logger.warn("Unable to read an inbox flag, using the display default ({})", failure.getClass().getSimpleName());
             return false;
         }
     }
