@@ -1760,13 +1760,10 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             note.setReporter_caisi_role("0");
             note.setReporter_program_team("0");
         }
-        if (appointmentNo != null && appointmentNo.length() > 0) {
-            try {
-                note.setAppointmentNo(Integer.parseInt(appointmentNo));
-            } catch (NumberFormatException e) {
-                logger.debug("no appt no");
-            }
-        }
+        // The CPP panel supplies the open chart's visit, which can differ from the note's original visit.
+        // Only a new note may use it. Never infer a missing CPP visit from another tab's session.
+        note.setAppointmentNo(resolveNoteAppointmentNo(note, appointmentNo, null,
+                id -> SpringUtils.getBean(OscarAppointmentDao.class).find(id)));
         // update note issues
         String sessionFrmName = ChartProgramContext.formKey(request, demo);
         CaseManagementEntryFormBean sessionFrm = (CaseManagementEntryFormBean) session.getAttribute(sessionFrmName); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- FP (CWE-501): read of own-session form bean keyed by validated demographic scope
