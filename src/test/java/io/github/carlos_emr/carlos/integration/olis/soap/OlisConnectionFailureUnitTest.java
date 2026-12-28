@@ -149,7 +149,7 @@ class OlisConnectionFailureUnitTest {
         try (OlisDecryptedSoapCredentials credentials = OlisHttpsStandIn.credentials(
                 "https://olis.fake.invalid/olis", client, client, authority)) {
             assertFailure(catchThrowableOfType(OlisTransportException.class,
-                    () -> new MetroOlisSoapClient(Clock.systemUTC()).send(QUERY, credentials)),
+                    () -> new OlisSoapClient(Clock.systemUTC()).send(QUERY, credentials)),
                     "HOST_UNKNOWN", "DNS_RESOLUTION_FAILED");
         }
     }

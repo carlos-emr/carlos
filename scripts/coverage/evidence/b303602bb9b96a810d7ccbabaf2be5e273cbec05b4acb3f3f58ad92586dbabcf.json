@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "4a5fa4af08f2873fcf54184e7cd8eb4680377ac3",
+  "comparisonSha256": "af57b2282cd6ec3cd843abab2104da5b9011ed7fa5fdf702de81681dc38ad9a0",
+  "baselineCommit": "c8e94efa8baa0f04f100cf34efe5d5aed62fec52",
+  "baselineSourceTree": "4a5fa4af08f2873fcf54184e7cd8eb4680377ac3",
+  "baselineReportSha256": "9d70b1d79975398d4418e77257b12bc37175ea865fa002054ee77e22112f80fe",
+  "baselineLane": "JDK 25.0.3 and JaCoCo 0.8.16. LabUploadWsRegressionTest and OlisPostMergeReviewFixesUnitTest.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/enumerator/LabType.java": {
+      "executableLines": 23,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "9b094021d625385b744f82e6a65114e159f419b7"
+    }
+  }
+}

@@ -114,7 +114,10 @@ Latest Rourke implementation with same structure as 2017:
 - `check.png`, `cross.png` - Checkbox graphics
 
 ### `/dataFiles/` - Mental Health Form Data
-Contains structured data files loaded by mental health assessment forms. These text files provide dropdown options and standardized responses.
+Mental health forms load dropdown options and standardized responses from
+`src/main/resources/oscar/form/dataFiles/`. Put one option per line without
+a heading, numbering or blank lines. Preserve the order of existing options.
+`EctFileUtil.loadData` reads only the first 50 lines of each file.
 
 #### `/mhAssessment/` - Assessment Form Data
 - `MedPhyIssues.txt` - Medical/physical issues checklist
@@ -134,9 +137,6 @@ Contains structured data files loaded by mental health assessment forms. These t
 - `MedPhyIssues.txt` - Medical issues for referral
 - `PsychiatricSymptoms.txt` - Psychiatric symptoms for referral
 - `PsychosocialIssues.txt` - Psychosocial factors for referral
-
-#### `README.txt`
-Original documentation file for the dataFiles directory.
 
 ## How It Works
 

@@ -39,7 +39,7 @@ SITE_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-site-h
 ONEID_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-oneid-http.conf"
 SMART_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-smart-http.conf"
 
-SOAP_SERVLET = "io.github.carlos_emr.carlos.webserv.MetroSoapServlet"
+SOAP_SERVLET = "io.github.carlos_emr.carlos.webserv.SoapServlet"
 CREDENTIAL_ZONE = "zone=carlos_wsauth "
 SOAP_DATA_ZONE = "zone=carlos_wssoap "
 CREDENTIAL_PATHS = ("/carlos/ws/LoginService", "/carlos/ws/oauth/initiate",

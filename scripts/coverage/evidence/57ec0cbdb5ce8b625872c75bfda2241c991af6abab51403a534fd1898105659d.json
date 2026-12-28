@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "9cd9dcad9b3071935546c71a4b8233fd273d4658",
+  "comparisonSha256": "6b8232f6f3d1e8a3c677220592ae6aeb1573c10aa6f8e87fb7955be0c1de0e1c",
+  "baselineCommit": "87c24607f748792d4fd595987ea8c762fef8e89a",
+  "baselineSourceTree": "9cd9dcad9b3071935546c71a4b8233fd273d4658",
+  "baselineReportSha256": "5a7a8ac19d1b88dccc6bfde67cf59c04cdfc35c2c62749f31f50834262f8c6cb",
+  "baselineLane": "JDK 25.0.3 with JaCoCo 0.8.16. Maven Surefire SOAP endpoints, published contracts, XML profiles and transport tests (783 tests, no failures or skips). Changed-line coverage against the release baseline. Full release union runs separately.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapEndpoint.java": {
+      "lines": 100.0,
+      "instructions": 98.50299401197604,
+      "branches": 92.10526315789474,
+      "executableLines": 67,
+      "sourceBlob": "33886474d9bb97a88e0e7e743b056e30f164be74"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapOperations.java": {
+      "lines": 98.48484848484848,
+      "instructions": 97.97724399494311,
+      "branches": 91.74311926605505,
+      "executableLines": 132,
+      "sourceBlob": "e1a6789c61e56a5cba0117fd8c4f63b97a4f62be"
+    }
+  }
+}
