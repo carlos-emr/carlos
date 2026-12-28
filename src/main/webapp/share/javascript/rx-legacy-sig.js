@@ -207,22 +207,25 @@ var RxLegacySig = (function () {
         return true;
     }
 
-    // A saved "5 mg" can correspond to a structured dose of one tablet. If the amount or
-    // dropdown changes, render the new number and its administration unit as a single edit.
-    function redrawDoseDetails(unitSelect, details, unitChanged) {
+    // The stored amount can be in a different unit from the written dose, e.g. 5 mL for 1 tsp.
+    // Render a changed amount and its administration unit together or leave both for review.
+    function redrawDoseDetails(unitSelect, details, unitChanged, manualEdit = false) {
         const resolved = resolveAdministrationUnit(unitSelect);
-        if (!resolved.ok) return null;
         const match = /^([ \t]*)([^ \t]+)/.exec(details);
-        const written = match?.[2] || '';
-        const selected = unitSelect?.options?.[unitSelect.selectedIndex]?.text || '';
-        if (!unitChanged) {
-            if (comparableDispensingUnit(written) === comparableDispensingUnit(resolved.unit)) return details;
-            if (!isKnownStrengthUnit(selected) && !isKnownStrengthUnit(written)) return details;
-            // Only substitute an old strength when the server confirmed the structured count.
-            if (!isKnownStrengthUnit(written) || resolved.unit !== unitSelect?.dataset?.administrationUnit) return null;
+        if (!resolved.ok || !resolved.unit || !match) return null;
+        const written = comparableDispensingUnit(match[2]);
+        const target = comparableDispensingUnit(resolved.unit);
+        if (written === target) return details;
+        // The server metadata describes the stored directions, never a newly authored unit.
+        if (manualEdit) return null;
+        const confirmed = target === comparableDispensingUnit(unitSelect?.dataset?.administrationUnit);
+        if (written === 'tsp' || written === 'tbsp') {
+            if (!confirmed || target !== 'ml') return null;
+        } else {
+            if (!unitChanged && !(confirmed && isKnownStrengthUnit(match[2]))) return null;
+            const editable = /^(?:Tabs|Caps|mL|Squirts|Sprays|gm|mg|µg|Drops|Patch|Puffs|Supp|Units|Inhalations)$/i;
+            if (!editable.test(match[2])) return null;
         }
-        const editable = /^(?:Tabs|Caps|mL|Squirts|Sprays|gm|mg|µg|Drops|Patch|Puffs|Supp|Units|Inhalations)$/i;
-        if (!match || !resolved.unit || !editable.test(written)) return null;
         return (match[1] || ' ') + resolved.unit + details.slice(match[0].length);
     }
 

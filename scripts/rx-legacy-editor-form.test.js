@@ -2440,4 +2440,68 @@ test('partial redraw keeps converted tablet amounts and dose units together', ()
   }
 });
 
+test('editing a converted spoon dose prints the mL used by the quantity preview', () => {
+  for (const [written, recorded] of [['tsp', '5'], ['teaspoonful', '5'], ['tbsp', '15'], ['tablespoon', '15']]) {
+    const quantity = String(Number(recorded) * 7);
+    const {frm, context, select, submissions} = legacyEditorForRedraw(
+      `Test Drug\nTake 1 ${written} PO OD for 7 Days with food\nQty:${quantity} Repeats:0`);
+    frm.unit = select('mL');
+    frm.unit.dataset.administrationUnit = 'mL';
+    frm.take.value = frm.takeMin.value = frm.takeMax.value = recorded;
+    frm.quantity.value = quantity;
+    frm.autoQty.checked = true;
+    frm._rxWrittenPrescription = context.writtenPrescription();
+    context.CarlosAjax = stubPreviewServer({frm, administrationUnit: 'mL', async: true});
+
+    frm.take.value = frm.takeMin.value = frm.takeMax.value = '2';
+    context.calcQty();
+    context.CarlosAjax.pending[0].deliver();
+    context.submitForm('updateAndPrint');
+    assert.deepEqual(submissions, ['Test Drug\nTake 2 mL PO OD for 7 Days with food\nQty:14 Repeats:0'], written);
+  }
+});
+
+test('amount edits preserve equivalent units and require confirmation for unsupported conversions', () => {
+  const {select} = legacyEditorForRedraw('');
+  for (const [selected, written, admin, expected] of [
+    ['mL', 'cc', 'mL', 'cc'], ['Tabs', 'tablets', 'Tabs', 'tablets'], ['µg', 'mcg', '', 'mcg'],
+    ['gm', 'grams', 'gm', 'grams'], ['µg', 'mg', 'Tabs', null], ['mg', 'mg', '', null],
+    ['mg/5 mL', 'mg', 'mL', 'mL'], ['mg/5 mL', 'tsp', 'mL', 'mL'],
+    ['mL', 'tsp', '', null], ['mL', 'tbsp', 'Tabs', null], ['Tabs', 'tsp', 'Tabs', null],
+    ['mL', 'drops', 'mL', null], ['mL', 'spoonful', 'mL', null], ['mL', 'tea spoon', 'mL', null],
+  ]) {
+    const unit = select(selected);
+    unit.dataset = {strengthUnit: selected, administrationUnit: admin, userSelected: String(selected === 'µg')};
+    assert.equal(RxLegacySig.redrawDoseDetails(unit, ' ' + written + ' PO OD', false),
+      expected === null ? null : ' ' + expected + ' PO OD', `${written} to ${selected} (${admin})`);
+  }
+});
+
+test('a manually changed dose unit needs reconciliation before an amount edit can be printed', () => {
+  const original = 'Test Drug\nTake 1 mL PO OD for 7 Days\nQty:7 Repeats:0';
+  const {frm, context, select, submissions} = legacyEditorForRedraw(original);
+  frm.unit = select('mL');
+  frm.unit.dataset.administrationUnit = 'mL';
+  frm.quantity.dataset.dispensingSites = '1';
+  frm._rxWrittenPrescription = context.writtenPrescription();
+  const authored = original.replace('1 mL', '1 tsp');
+  frm.special.value = authored;
+  context.recordManualPrescriptionText(frm.special);
+  // Updating the duration rewrites the line but cannot confirm its manually edited dose unit.
+  frm.cmbDuration.value = '8';
+  context.calcQty();
+  const revised = authored.replace('7 Days', '8 Days');
+  assert.equal(frm.special.value, revised);
+  frm.take.value = frm.takeMin.value = frm.takeMax.value = '2';
+  context.calcQty();
+  context.submitForm('updateAndPrint');
+  assert.equal(frm.special.value, revised);
+  assert.deepEqual(submissions, []);
+
+  frm.special.value = revised.replace('1 tsp', '2 mL');
+  context.recordManualPrescriptionText(frm.special);
+  context.submitForm('updateAndPrint');
+  assert.deepEqual(submissions, [frm.special.value]);
+});
+
 

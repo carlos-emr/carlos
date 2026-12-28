@@ -88,7 +88,7 @@
         <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/rx/styles.css">
         <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/Oscar.js"></script>
         <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/carlos-ajax.js"></script>
-        <script type="text/javascript" src="${pageContext.request.contextPath}/share/javascript/rx-legacy-sig.js" integrity="sha384-WntmsdEBdHTRqt0rlnXPy2z4ykT19AW3FEPCn+K0DJaxaSlvZBsreFzU+DLBPlSb"></script>
+        <script type="text/javascript" src="${pageContext.request.contextPath}/share/javascript/rx-legacy-sig.js" integrity="sha384-NiwFdTkBhy5mrN2x/eX79jpsE+2jxj6fWD+KiSEFbTyxgrnyu/JdnyyBa8Msxavi"></script>
         <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
 
 <%-- Rx state is per patient (#3875): expose this request's bean where the page's EL expects it. --%>
@@ -566,7 +566,9 @@
                 let doseDetails = body.slice(doseEnd, durationStart);
                 const doseChanged = changed('takeMin') || changed('takeMax') || changed('unit');
                 if (doseChanged) {
-                    doseDetails = RxLegacySig.redrawDoseDetails(frm.unit, doseDetails, changed('unit'));
+                    // An intervening duration or footer edit can change the text without confirming a manual dose.
+                    doseDetails = RxLegacySig.redrawDoseDetails(frm.unit, doseDetails, changed('unit'),
+                        Boolean(frm._rxManuallyEditedFields));
                     if (doseDetails === null || !(Number(current.takeMin) > 0 && Number(current.takeMax) > 0)) {
                         return cannotRedraw("${carlos:forJavaScript(rxMsgManual)}");
                     }
