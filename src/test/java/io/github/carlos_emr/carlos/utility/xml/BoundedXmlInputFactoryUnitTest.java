@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.io.StringReader;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import javax.xml.stream.XMLInputFactory;
 import javax.xml.stream.XMLStreamException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -17,6 +18,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 
 @Tag("unit")
 @Tag("security")
@@ -99,6 +102,21 @@ class BoundedXmlInputFactoryUnitTest {
                 }
             }).isExactlyInstanceOf(XMLStreamException.class);
             assertThat(input.closed).isTrue();
+        }
+    }
+
+    @Test
+    void shouldFailClosed_whenARequiredPropertyIsIgnoredAndCleanupFails() {
+        var input = new ByteArrayInputStream("<r/>".getBytes(StandardCharsets.UTF_8)) {
+            @Override public void close() throws IOException { throw new IOException("close failed"); }
+        };
+        XMLInputFactory ignoring = mock(XMLInputFactory.class);
+        try (var factories = mockStatic(XMLInputFactory.class)) {
+            factories.when(XMLInputFactory::newDefaultFactory).thenReturn(ignoring);
+            assertThatThrownBy(() -> BoundedXmlInputFactory.createReader(input, null))
+                    .isInstanceOf(IllegalStateException.class).hasMessageContaining("jdk.xml.dtd.support")
+                    .satisfies(failure -> assertThat(failure.getSuppressed())
+                            .singleElement().isInstanceOf(IOException.class));
         }
     }
 
