@@ -456,6 +456,11 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
      * @return String the name assigned to the flowsheet (may be auto-generated)
      */
     public String addFlowsheet(MeasurementFlowSheet m) {
+        return addFlowsheet(m, null);
+    }
+
+    /** Publish a newly created unscoped sheet with its identity so deletion works before a reload. */
+    public String addFlowsheet(MeasurementFlowSheet m, Integer createdId) {
         synchronized (loadLock) {
             FlowsheetSnapshot snap = new FlowsheetSnapshot(currentSnapshot());
             if (m.getName() == null || m.getName().equals("")) {
@@ -463,7 +468,15 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
                 m.setName("U" + (snap.flowsheets.size() + 1));
             }
 
+            if (createdId != null && snap.flowsheets.containsKey(m.getName())) {
+                // A concurrent reload can already have installed the new row, an upload
+                // or a clinic override. Keep the definition selected by the full load.
+                return m.getName();
+            }
             registerDefinition(snap, m, null);
+            if (createdId != null) {
+                snap.customDefinitions.put(m.getName(), new CustomDefinition(createdId, false));
+            }
             snapshotRef.set(snap);
             return m.getName();
         }

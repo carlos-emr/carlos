@@ -706,6 +706,11 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
         existingNames.put("U1", "Existing 1");
         existingNames.put("U3", "Existing 3");
         when(config.getFlowsheetDisplayNames()).thenReturn(existingNames);
+        org.mockito.Mockito.doAnswer(call -> {
+            FlowSheetUserCreated saved = call.getArgument(0);
+            org.springframework.test.util.ReflectionTestUtils.setField(saved, "id", 42);
+            return null;
+        }).when(mockFlowSheetUserCreatedDao).persist(any(FlowSheetUserCreated.class));
 
         try (var templates = org.mockito.Mockito.mockStatic(
                 io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.class);
@@ -719,7 +724,8 @@ class FlowSheetCustom2ActionTest extends CarlosWebTestBase {
             assertThat(result).isEqualTo(ActionSupport.SUCCESS);
             assertThat(mockRequest.getAttribute("flowsheet")).isEqualTo("U4");
             verify(mockFlowSheetUserCreatedDao).persist(any(FlowSheetUserCreated.class));
-            verify(config).addFlowsheet(any(io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet.class));
+            verify(config).addFlowsheet(any(io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet.class),
+                    eq(42));
             assertThat(constructed.constructed()).hasSize(1);
             verify(constructed.constructed().get(0)).setName("U4");
         }

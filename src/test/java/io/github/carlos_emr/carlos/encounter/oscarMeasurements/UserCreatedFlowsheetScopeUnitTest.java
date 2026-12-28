@@ -597,6 +597,34 @@ class UserCreatedFlowsheetScopeUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldEvictANewlyRegisteredSheet_whenDeletedBeforeTheFirstSuccessfulRefresh() {
+        var previous = MeasurementTemplateFlowSheetConfig.INSTANCE.getAndSet(configuration);
+        try {
+            configuration.loadFlowsheets();
+            var row = add("U2", null, null, null);
+            var sheet = new MeasurementFlowSheet();
+            sheet.setName(row.getName());
+            sheet.setDisplayName(row.getDisplayName());
+            sheet.parseDxTriggers(DIABETES);
+            configuration.addFlowsheet(sheet, row.getId());
+            assertThat(configuration.getFlowsheetsFromDxCodes(List.of(DIABETES))).contains("U2");
+
+            rows.remove(row);
+            configuration.evictDeletedCustomFlowsheet(row.getId());
+            when(settings.findAll()).thenThrow(new org.springframework.dao.QueryTimeoutException("FAKE timeout"));
+            assertThatThrownBy(configuration::reloadFlowsheets)
+                    .isInstanceOf(org.springframework.dao.QueryTimeoutException.class);
+
+            var current = MeasurementTemplateFlowSheetConfig.getInstance();
+            assertThat(current.getFlowSheet("U2", PROVIDER, PATIENT)).isNull();
+            assertThat(current.getFlowsheetDisplayNames()).doesNotContainKey("U2");
+            assertThat(current.getFlowsheetsFromDxCodes(List.of(DIABETES))).containsExactly("builtin");
+        } finally {
+            MeasurementTemplateFlowSheetConfig.INSTANCE.set(previous);
+        }
+    }
+
+    @Test
     void shouldNeverOfferADeletedClinicSheet_whenBothReloadAttemptsFail() {
         var previous = MeasurementTemplateFlowSheetConfig.INSTANCE.getAndSet(configuration);
         try {
@@ -694,6 +722,9 @@ class UserCreatedFlowsheetScopeUnitTest extends CarlosUnitTestBase {
         replacement.setName("builtin");
         replacement.setUniversal(true);
         configuration.addFlowsheet(replacement);
+        configuration.addFlowsheet(program, 17);
+        configuration.evictDeletedCustomFlowsheet(17);
+        assertThat(configuration.getFlowSheet("builtin")).isSameAs(replacement);
         assertThat(configuration.getUniveralFlowsheets()).containsExactly("builtin");
         assertThat(configuration.getFlowsheetForProgramId("31")).isNull();
     }
