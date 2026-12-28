@@ -354,7 +354,9 @@ class SmartAuthorizationDaoMariaDbIntegrationTest {
                 .isInstanceOf(SmartProtocolException.class)
                 .hasMessage("Refresh grant was concurrently revoked");
         assertThat(stored(code).getStatus()).isEqualTo(SmartAuthorization.STATUS_REVOKED);
-        assertThatThrownBy(() -> service.authenticateBearerToken((String) token.get("access_token"), "corr-twice"))
+        String accessToken = (String) token.get("access_token");
+        assertThat(accessToken).isNotBlank();
+        assertThatThrownBy(() -> service.authenticateBearerToken(accessToken, "corr-twice"))
                 .isInstanceOf(SmartProtocolException.class);
     }
 
@@ -368,9 +370,13 @@ class SmartAuthorizationDaoMariaDbIntegrationTest {
         assertThatThrownBy(() -> refresh(refreshToken, null))
                 .isInstanceOf(SmartProtocolException.class)
                 .hasMessage("Refresh token reuse detected; family revoked");
-        assertThatThrownBy(() -> service.authenticateBearerToken((String) renewed.get("access_token"), "corr-twice"))
+        String renewedAccess = (String) renewed.get("access_token");
+        String renewedRefresh = (String) renewed.get("refresh_token");
+        assertThat(renewedAccess).isNotBlank();
+        assertThat(renewedRefresh).isNotBlank();
+        assertThatThrownBy(() -> service.authenticateBearerToken(renewedAccess, "corr-twice"))
                 .isInstanceOf(SmartProtocolException.class);
-        assertThatThrownBy(() -> refresh((String) renewed.get("refresh_token"), null))
+        assertThatThrownBy(() -> refresh(renewedRefresh, null))
                 .isInstanceOf(SmartProtocolException.class);
     }
 
