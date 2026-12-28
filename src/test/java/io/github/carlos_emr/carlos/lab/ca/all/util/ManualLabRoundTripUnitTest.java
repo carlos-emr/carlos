@@ -109,7 +109,7 @@ class ManualLabRoundTripUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldDistinguishCmlBreakCommandsFromEscapedTextAcrossNoteRepetitions() throws Exception {
+    void shouldDistinguishCmlBreakCommands_fromEscapedTextAcrossNoteRepetitions() throws Exception {
         Lab source = lab("CML", labTest("Potassium", "6.9", "mmol/L", "A", "First\\.br\\line"));
         String message = CMLLabHL7Generator.generate(source)
                 .replace("\nORC|", "\nNTE|1|L|Patient\\.br\\note\nORC|")
