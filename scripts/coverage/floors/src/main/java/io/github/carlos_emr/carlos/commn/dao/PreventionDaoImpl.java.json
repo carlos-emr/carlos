@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/PreventionDaoImpl.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 93,
     "lines": 88.88888888888889,
     "instructions": 75.5813953488372,
     "branches": 100.0,
-    "sourceBlob": "8cc579522257e6eacffc8af80b9191893c77f547"
+    "executableLines": 32,
+    "sourceBlob": "b61197e76ca5cfd45cab460016b30c15630830ce"
   },
-  "evidenceSha256": "7ab2295f0933eae426272258060315faba1cc92780398032b4d6a3ed5ecf415d"
+  "evidenceSha256": "2b3354bb8be77f4b4bdb48d5db70501278de3dda7474e40f016597a37abca1f4"
 }

@@ -46,6 +46,19 @@ public interface EncounterFormDao extends AbstractDao<EncounterForm> {
 
     HistoryRow findNewestPatientHistory(String table, String demographicNo);
 
+    /**
+     * Returns the single form row resolved by the {@code formId=latest} shortcut
+     * ({@code ORDER BY formEdited IS NULL, formEdited DESC, ID DESC LIMIT 1}),
+     * excluding the legacy XML {@code form} table.
+     *
+     * @param table         String registered physical encounter form table name
+     * @param demographicNo String patient demographic number
+     * @return HistoryRow latest edited row or {@code null} when the patient has none
+     * @throws UnknownEncounterFormTableException if the table is invalid or unregistered
+     * @throws IllegalArgumentException if the table is the legacy XML {@code form} table
+     */
+    HistoryRow findShortcutLatestPatientHistory(String table, String demographicNo);
+
     String findLatestPatientFormId(String table, String demographicNo, String legacyFormName, boolean byEdited);
 
     /** Raw column values retain SQL NULL and whitespace for uneditable form history. */

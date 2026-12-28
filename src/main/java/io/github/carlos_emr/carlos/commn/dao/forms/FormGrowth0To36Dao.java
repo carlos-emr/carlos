@@ -21,6 +21,9 @@ import org.w3c.dom.Document;
 @Repository
 public class FormGrowth0To36Dao extends AbstractDaoImpl<FormGrowth0To36> {
     private static final String PATIENT_PARAMETER = "patient";
+    private static final String PATIENT_VERSIONS = "SELECT new io.github.carlos_emr.carlos.commn.dao.forms.FormGrowth0To36Dao$Version"
+            + "(f.id, f.demographicNo, f.formCreated, f.formEdited) FROM FormGrowth0To36 f"
+            + " WHERE f.demographicNo = :patient";
 
     /** Binds inherited persistence operations to the Growth entity. */
     public FormGrowth0To36Dao() {
@@ -54,10 +57,15 @@ public class FormGrowth0To36Dao extends AbstractDaoImpl<FormGrowth0To36> {
     /** Returns this patient's version metadata in descending ID order. */
     @Transactional(readOnly = true)
     public List<Version> findHistory(int patient) {
-        return entityManager.createQuery("SELECT new io.github.carlos_emr.carlos.commn.dao.forms.FormGrowth0To36Dao$Version"
-                + "(f.id, f.demographicNo, f.formCreated, f.formEdited) FROM FormGrowth0To36 f"
-                + " WHERE f.demographicNo = :patient ORDER BY f.id DESC", Version.class)
+        return entityManager.createQuery(PATIENT_VERSIONS + " ORDER BY f.id DESC", Version.class)
                 .setParameter(PATIENT_PARAMETER, patient).getResultList();
+    }
+
+    /** Returns the patient's latest edit, breaking ties by highest ID, or null for an empty history. */
+    @Transactional(readOnly = true)
+    public Version findLatestEdited(int patient) {
+        return entityManager.createQuery(PATIENT_VERSIONS + " ORDER BY f.formEdited DESC NULLS LAST, f.id DESC", Version.class)
+                .setParameter(PATIENT_PARAMETER, patient).setMaxResults(1).getSingleResultOrNull();
     }
 
     /** Returns the highest ID and latest edit per calendar day, ordered from oldest day to newest. */

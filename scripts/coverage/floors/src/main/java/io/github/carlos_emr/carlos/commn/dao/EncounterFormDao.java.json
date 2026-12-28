@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/EncounterFormDao.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 2,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 2,
-    "sourceBlob": "17cf65dc979917775e34f42a7c59782479623afb"
+    "sourceBlob": "03b8aa762672c2c6552d51a5af656c1bf5f560db"
   },
-  "evidenceSha256": "18e92d9f79d17e575e000f4b50cf72542b8adac70c060b9742a37a690da76cef"
+  "evidenceSha256": "d378e4d35f5a096a76f825d9f75b0ca33905d6fd07568ede51f39f4f237ca7dc"
 }

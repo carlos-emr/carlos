@@ -32,9 +32,16 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 
+import java.util.Collection;
+import java.util.Collections;
 import java.util.Date;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import jakarta.persistence.NoResultException;
 import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 
 import org.apache.commons.lang3.math.NumberUtils;
 import io.github.carlos_emr.carlos.commn.model.PartialDate;
@@ -187,12 +194,44 @@ public class PartialDateDaoImpl extends AbstractDaoImpl<PartialDate> implements 
         if (partialDate != null) persist(partialDate);
     }
 
+    private static final int BATCH_SIZE = 500;
+
     @Override
     public String getFormat(Integer tableName, Integer tableId, Integer fieldName) {
         PartialDate partialDate = getPartialDate(tableName, tableId, fieldName);
         if (partialDate != null) return partialDate.getFormat();
 
         return null;
+    }
+
+    @Override
+    public Map<Integer, String> findFormatsByTableFieldAndIds(Integer tableName, Integer fieldName, Collection<Integer> tableIds) {
+        if (tableName == null || fieldName == null || tableIds == null || tableIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        List<Integer> distinctIds = tableIds.stream().filter(Objects::nonNull).distinct().sorted().toList();
+        if (distinctIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Map<Integer, String> formats = new HashMap<>();
+        for (int offset = 0; offset < distinctIds.size(); offset += BATCH_SIZE) {
+            List<Integer> chunk = distinctIds.subList(offset, Math.min(distinctIds.size(), offset + BATCH_SIZE));
+            TypedQuery<Object[]> query = entityManager.createQuery(
+                    "select x.tableId, x.format from PartialDate x"
+                            + " where x.tableName = :tableName and x.fieldName = :fieldName and x.tableId in (:tableIds)"
+                            + " order by x.id desc",
+                    Object[].class);
+            query.setParameter("tableName", tableName);
+            query.setParameter("fieldName", fieldName);
+            query.setParameter("tableIds", chunk);
+            for (Object[] row : query.getResultList()) {
+                Integer tableId = (Integer) row[0];
+                if (tableId != null && !formats.containsKey(tableId)) {
+                    formats.put(tableId, (String) row[1]);
+                }
+            }
+        }
+        return formats;
     }
 
     @Override

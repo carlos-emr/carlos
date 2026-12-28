@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "536f998e723783b239006f3d4ee5bd9b174eecbc",
+  "comparisonSha256": "2f221e436873021861161c0d4f150d218988deeefe4667ef4bdea2733fd9af12",
+  "baselineCommit": "a061dde6bd60f3eb738274d31df1a7e5b8e04871",
+  "baselineSourceTree": "536f998e723783b239006f3d4ee5bd9b174eecbc",
+  "baselineTestSourceTree": "7d448aacd3d65a617a18ed33a27cc8f142b40328",
+  "baselineReportSha256": "3b92457cee3210603b28670919571ff61fa0ec5a991307f04c4689ea7341bfe4",
+  "baselineTestCounts": {
+    "tests": 73,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "8cbdfb8a7e9a3d6c4693bfe229c4c0e314c8748793f0f74ceba2458749c42c27",
+  "baselineLane": "PR #7545 focused JDK 25 preloader, rendered day and week schedule, patient isolation, routing and navigation tests with JaCoCo. Changed lines against the release coverage base. Higher existing floors retained.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/schedule/service/LegacyScheduleDayPreloader.java": {
+      "executableLines": 308,
+      "lines": 97.40259740259741,
+      "instructions": 98.21215733015495,
+      "branches": 80.95238095238095,
+      "sourceBlob": "417b709020be0f28016ba03d5e7c74e278bb015e"
+    }
+  }
+}

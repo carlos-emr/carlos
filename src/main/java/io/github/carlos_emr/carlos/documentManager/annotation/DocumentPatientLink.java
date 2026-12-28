@@ -21,26 +21,32 @@
  */
 package io.github.carlos_emr.carlos.documentManager.annotation;
 
+import com.google.common.base.Suppliers;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import io.github.carlos_emr.carlos.documentManager.EDoc;
+import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
+import io.github.carlos_emr.carlos.commn.dao.DocumentResultsDao.InboxDocument;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
-import io.github.carlos_emr.carlos.commn.model.QueueDocumentLink;
-import io.github.carlos_emr.carlos.commn.model.Queue;
-import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.commn.model.CtlDocument;
 import io.github.carlos_emr.carlos.commn.model.Document;
+import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
+import io.github.carlos_emr.carlos.commn.model.Queue;
+import io.github.carlos_emr.carlos.commn.model.QueueDocumentLink;
+import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager.PrivilegeSnapshot;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
-import org.apache.commons.lang3.StringUtils;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.function.IntPredicate;
+import java.util.function.Supplier;
+import org.apache.commons.lang3.StringUtils;
 
 /**
  * Resolves the patient a document is filed against, if any.
@@ -105,23 +111,76 @@ public final class DocumentPatientLink {
         if (info == null || document == null || document.getId() == null || document.getId() <= 0) {
             throw new AccessDenied("Document access denied");
         }
-        Set<Integer> checkedPatients = new HashSet<>();
+        return requireStoredAccess(links, routes, queues,
+                patient -> security.isAllowedAccessToPatientRecord(info, patient),
+                queue -> security.hasPrivilegeReadOnlyOrThrow(info, "_queue." + queue, SecurityInfoManager.READ, null),
+                () -> isWithinReadersPrograms(info, document));
+    }
+
+    /** One page of the provider inbox. A direct delivery still needs the stored source checks. */
+    public static final class InboxPolicy {
+        private final PrivilegeSnapshot privileges;
+        private final Supplier<List<ProgramProvider>> domain;
+
+        public InboxPolicy(LoggedInInfo info, PrivilegeSnapshot privileges) {
+            this.privileges = privileges;
+            this.domain = Suppliers.memoize(() -> programDomain(info));
+        }
+
+        private boolean canReadQueue(int queue) {
+            return privileges.hasPrivilegeOrThrow("_queue." + queue, SecurityInfoManager.READ, null);
+        }
+
+        private boolean canReadPatient(int patient) {
+            return patient > 0 && privileges.isAllowedAccessToPatientRecord(patient)
+                    && privileges.hasPrivilegeOrThrow("_edoc", SecurityInfoManager.READ, Integer.toString(patient));
+        }
+
+        /** A named, readable active queue can deliver a document. The shared default alone cannot. */
+        public boolean canRead(InboxDocument document, List<CtlDocument> links, List<PatientLabRouting> routes,
+                               List<QueueDocumentLink> queues, boolean delivered, Integer displayedPatient) {
+            if (!privileges.hasPrivilegeOrThrow("_edoc", SecurityInfoManager.READ, null)) return false;
+            if (!delivered && queues.stream().noneMatch(link -> "A".equals(link.getStatus())
+                    && link.getQueueId() != Queue.DEFAULT_QUEUE_ID && canReadQueue(link.getQueueId()))) {
+                return false;
+            }
+            try {
+                var patients = requireStoredAccess(links, routes, queues,
+                        this::canReadPatient, this::canReadQueue,
+                        () -> isWithinReadersPrograms(document.programId(), document.restrictToProgram(), domain));
+                return displayedPatient == null || displayedPatient == -1
+                        || patients.contains(displayedPatient) || canReadPatient(displayedPatient);
+            } catch (AccessDenied denied) {
+                // Only a deliberate denial hides a row. Policy and storage errors must propagate.
+                return false;
+            }
+        }
+    }
+
+    private static Set<Integer> requireStoredAccess(List<CtlDocument> links, List<PatientLabRouting> routes,
+            List<QueueDocumentLink> queues, IntPredicate canReadPatient, IntPredicate canReadQueue,
+            BooleanSupplier withinProgram) {
+        Set<Integer> patients = new HashSet<>();
         for (CtlDocument link : links) {
-            requirePatientAccess(info, link.getId().getModuleId(), security, checkedPatients);
+            requirePatientAccess(link.getId().getModuleId(), canReadPatient, patients);
         }
         for (PatientLabRouting route : routes) {
-            requirePatientAccess(info, route.getDemographicNo(), security, checkedPatients);
+            requirePatientAccess(route.getDemographicNo(), canReadPatient, patients);
         }
-        requireProgramAccess(info, document);
-        requireQueueAccess(queues, queue ->
-                security.hasPrivilegeReadOnlyOrThrow(info, "_queue." + queue, SecurityInfoManager.READ, null));
-        return checkedPatients;
+        if (!withinProgram.getAsBoolean()) {
+            throw new AccessDenied("Document program access denied");
+        }
+        requireQueueAccess(queues, canReadQueue);
+        return patients;
     }
 
     private static void requirePatientAccess(LoggedInInfo info, Integer patient, SecurityInfoManager security,
                                               Set<Integer> checkedPatients) {
-        if (patient != null && patient > 0 && checkedPatients.add(patient)
-                && !security.isAllowedAccessToPatientRecord(info, patient)) {
+        requirePatientAccess(patient, id -> security.isAllowedAccessToPatientRecord(info, id), checkedPatients);
+    }
+
+    private static void requirePatientAccess(Integer patient, IntPredicate allowed, Set<Integer> checkedPatients) {
+        if (patient != null && patient > 0 && checkedPatients.add(patient) && !allowed.test(patient)) {
             throw new AccessDenied("Unauthorized access to patient record");
         }
     }
@@ -149,9 +208,17 @@ public final class DocumentPatientLink {
 
     /** Whether the document's own program restriction, if it has one, admits the reader. */
     public static boolean isWithinReadersPrograms(LoggedInInfo info, Document document) {
-        Integer program = document.getProgramId();
-        if (!Boolean.TRUE.equals(document.isRestrictToProgram()) || program == null || program == -1) return true;
-        var domain = SpringUtils.getBean(ProgramManager2.class).getProgramDomain(info, info.getLoggedInProviderNo());
+        return isWithinReadersPrograms(document.getProgramId(), document.isRestrictToProgram(), () -> programDomain(info));
+    }
+
+    private static List<ProgramProvider> programDomain(LoggedInInfo info) {
+        return SpringUtils.getBean(ProgramManager2.class).getProgramDomain(info, info.getLoggedInProviderNo());
+    }
+
+    private static boolean isWithinReadersPrograms(Integer program, Boolean restricted,
+                                                  Supplier<List<ProgramProvider>> programs) {
+        if (!Boolean.TRUE.equals(restricted) || program == null || program == -1) return true;
+        var domain = programs.get();
         return domain != null && domain.stream().anyMatch(link -> link.getProgramId() != null
                 && program.longValue() == link.getProgramId().longValue());
     }
