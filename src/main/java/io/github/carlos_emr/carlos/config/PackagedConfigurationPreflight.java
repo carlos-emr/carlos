@@ -316,7 +316,8 @@ public final class PackagedConfigurationPreflight {
         int uid = ((Number) attrs.get("uid")).intValue();
         int mode = ((Number) attrs.get("mode")).intValue();
         boolean symlink = Boolean.TRUE.equals(attrs.get("isSymbolicLink"));
-        if (uid != 0 || (!symlink && (mode & 0_022) != 0)) {
+        // POSIX mode bits 022 (S_IWGRP | S_IWOTH = 0x12)
+        if (uid != 0 || (!symlink && (mode & 0x12) != 0)) {
             throw new IOException("Packaged configuration path is not root-controlled: " + safe(path.toString()));
         }
         return symlink;
