@@ -100,7 +100,8 @@ class FlowSheetEditorJspRegressionTest {
         assertThat(Files.readString(HEALTH_TRACKER_PAGE))
                 .containsSubsequence("mType.getEntryType(measure)", "!entry.unavailable() || !hidden.isEmpty()",
                         "continue;", "if (entry.unavailable())", "encounter.healthtracker.entryUnavailable",
-                        "entry-controls", "if (!entry.unavailable())", "add-box", "history-strip");
+                        "entry-controls", "fieldName + \"_definition\"", "mtypeBean.getId()",
+                        "if (!entry.unavailable())", "add-box", "history-strip");
     }
 
     @Test

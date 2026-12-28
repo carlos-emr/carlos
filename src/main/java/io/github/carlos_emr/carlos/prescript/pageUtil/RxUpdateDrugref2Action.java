@@ -67,8 +67,8 @@ public class RxUpdateDrugref2Action extends ActionSupport {
 
     /**
      * Short TTL for successful {@code verify()} metadata probes fired by {@code TopLinks2.jspf}
-     * on every Rx page load. Short enough that outages or rebuilds surface within a minute while
-     * collapsing repeated clinic-wide 3-RPC health checks.
+     * on every Rx page load. The header rechecks a cache hit once after this interval so
+     * a cached success cannot mask an existing outage until the page is reloaded.
      */
     private static final long VERIFY_CACHE_TTL_NANOS = TimeUnit.SECONDS.toNanos(60);
 
@@ -276,6 +276,7 @@ public class RxUpdateDrugref2Action extends ActionSupport {
         boolean bypassCache = "1".equals(freshParam) || "true".equals(freshParam) || "TRUE".equals(freshParam);
         VerifyCacheEntry cached = bypassCache ? beginRefresh() : VERIFY_CACHE.get();
         if (cached.payload() != null && verifyTimeNanos() - cached.expiresAtNanos() < 0L) {
+            response.setHeader("X-DrugRef-Verify-Cache", "HIT");
             writeJson(cached.payload());
             return NONE;
         }

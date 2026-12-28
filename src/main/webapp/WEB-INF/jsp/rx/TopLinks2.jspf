@@ -52,6 +52,7 @@ function newWindow(url) {
 }
 
 function getDrugRefStatus() {
+	const check = ++drugRefStatusChecks;
 	const data = "method=verify";
 	const url = "${carlos:forJavaScript(ctx)}" + "/rx/updateDrugrefDB";
 
@@ -67,11 +68,15 @@ function getDrugRefStatus() {
 		},
 		body: data
 	})
-		.then(response => {
-            if (!response.ok) throw new Error('DrugRef status request failed');
-            return response.json();
-        })
-		.then(json => {
+		.then(async response => {
+			if (!response.ok) throw new Error('DrugRef status request failed');
+			const json = await response.json();
+			if (check !== drugRefStatusChecks) return;
+			// Wait one full cache TTL from this page's response to stagger calls.
+			// A second hit is newer than the original and must not start a poll.
+			if (check === 1 && response.headers.get('X-DrugRef-Verify-Cache') === 'HIT') {
+				setTimeout(recheckDrugRefWhenVisible, 60000);
+			}
 			// !json.lastUpdate, not === 'updating'. RxUpdateDrugref2Action.verify()
 			// answers HTTP 200 with lastUpdate null when the DrugRef lookup itself
 			// failed, so the old test never matched a real outage: it fell through
@@ -97,9 +102,20 @@ function getDrugRefStatus() {
 			}
 		})
 		.catch(error => {
-			setDrugRefHeaderWarning(msgDrugrefUnavailableContact);
+			if (check === drugRefStatusChecks) setDrugRefHeaderWarning(msgDrugrefUnavailableContact);
 		});
+}
+
+let drugRefStatusChecks = 0;
+
+function recheckDrugRefWhenVisible() {
+    if (drugRefStatusChecks !== 1) return;
+    if (document.hidden) {
+        document.addEventListener('visibilitychange', recheckDrugRefWhenVisible, { once: true });
+        return;
     }
+    return getDrugRefStatus();
+}
 
 function setDrugRefHeaderWarning(message) {
     const alert = document.getElementById('drugrefHeaderAlert');

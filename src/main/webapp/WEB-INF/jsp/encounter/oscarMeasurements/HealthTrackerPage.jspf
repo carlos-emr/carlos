@@ -708,6 +708,8 @@
                             <% } else { %>
                             <security:oscarSec roleName="<%=roleName$%>" objectName="_flowsheet" rights="w">
                             <div class="col-lg-7 d-flex justify-content-end gap-2 DoNotPrint entry-controls">
+                                <input type="hidden" name="<carlos:encode value='<%= fieldName + "_definition" %>' context="htmlAttribute"/>"
+                                       value="<carlos:encode value='<%= String.valueOf(mtypeBean.getId()) %>' context="htmlAttribute"/>">
                                 <label class="visually-hidden" for="<%= encField %>_date">Observation date for <carlos:encode
                                         value='<%= displayName %>' context="html"/></label>
                                 <input type="date" class="form-control form-control-sm" style="width:auto"

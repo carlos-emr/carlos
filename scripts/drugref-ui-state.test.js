@@ -115,26 +115,98 @@ for (const timestamp of ['2026-09-09', 'not-a-timestamp']) {
   });
 }
 
-for (const outage of ['transport', 'updating', 'unavailable']) {
-  test(`prescription header retains its metadata nodes across ${outage} and recovery`, async () => {
-    const source = fs.readFileSync(path.join(root, 'rx/TopLinks2.jspf'), 'utf8');
-    const script = source.slice(source.indexOf('function getDrugRefStatus()'), source.indexOf('document.addEventListener("DOMContentLoaded"'));
-    const nodes = Object.fromEntries(['drugrefHeaderAlert', 'drugrefHeaderMetadata', 'dbDateTime', 'drugDatabaseVersion', 'drugDatabase'].map(id => [id, { textContent: '', hidden: false }]));
-    const context = vm.createContext({
-      Intl, Date, msgDrugrefUpdating: 'updating', msgDrugrefUnavailable: 'unavailable', msgDrugrefUnavailableContact: 'contact',
-      document: { querySelector() { return null; }, getElementById(id) {
+function prescriptionHeader() {
+  const source = fs.readFileSync(path.join(root, 'rx/TopLinks2.jspf'), 'utf8');
+  const script = source.slice(source.indexOf('function getDrugRefStatus()'), source.indexOf('document.addEventListener("DOMContentLoaded"'));
+  const nodes = Object.fromEntries(['drugrefHeaderAlert', 'drugrefHeaderMetadata', 'dbDateTime', 'drugDatabaseVersion', 'drugDatabase'].map(id => [id, { textContent: '', hidden: false }]));
+  const timers = [];
+  const context = vm.createContext({
+    Intl, Date, msgDrugrefUpdating: 'updating', msgDrugrefUnavailable: 'unavailable', msgDrugrefUnavailableContact: 'contact',
+    document: Object.assign(new EventTarget(), {
+      hidden: false,
+      querySelector() { return null; },
+      getElementById(id) {
         assert.ok(nodes[id], `must not replace metadata parent ${id}`);
         return nodes[id];
-      } },
-      fetch: async () => {
-        if (outage === 'transport') throw new Error('offline');
-        return { ok: true, json: async () => ({ lastUpdate: outage === 'updating' ? 'updating' : null }) };
       },
-    });
-    vm.runInContext(script, context);
+    }),
+    setTimeout(fn, delay) { timers.push({ fn, delay }); },
+  });
+  vm.runInContext(script, context);
+  return { context, nodes, timers };
+}
+
+function verifyResponse(lastUpdate, cached = false) {
+  const headers = new Map(cached ? [['X-DrugRef-Verify-Cache', 'HIT']] : []);
+  return { ok: true, headers, json: async () => ({ lastUpdate, version: 'fixture', drugDatabase: 'DPD' }) };
+}
+
+test('a cached prescription header exposes a masked outage after one ordinary verify', async () => {
+  const { context, nodes, timers } = prescriptionHeader();
+  const requests = [];
+  context.fetch = async (url, options) => {
+    requests.push(options.body);
+    return requests.length === 1 ? verifyResponse('2026-09-12', true) : verifyResponse(null);
+  };
+  await context.getDrugRefStatus();
+  assert.equal(nodes.drugrefHeaderAlert.hidden, true);
+  assert.deepEqual(timers.map(timer => timer.delay), [60000]);
+  await timers.shift().fn();
+  assert.deepEqual(requests, ['method=verify', 'method=verify']);
+  assert.equal(nodes.drugrefHeaderAlert.hidden, false);
+  assert.equal(nodes.drugrefHeaderAlert.textContent, 'unavailable');
+  assert.equal(nodes.drugrefHeaderMetadata.hidden, true);
+  assert.equal(timers.length, 0);
+});
+
+test('a hidden prescription page defers its check until visible and a second hit stops there', async () => {
+  const { context, timers } = prescriptionHeader();
+  let calls = 0;
+  context.fetch = async () => {
+    calls++;
+    return verifyResponse('2026-09-12', true);
+  };
+  await context.getDrugRefStatus();
+  context.document.hidden = true;
+  await timers.shift().fn();
+  assert.equal(calls, 1);
+  context.document.hidden = false;
+  context.document.dispatchEvent(new Event('visibilitychange'));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(calls, 2);
+  assert.equal(timers.length, 0);
+});
+
+test('a live prescription verify schedules no follow-up', async () => {
+  const { context, timers } = prescriptionHeader();
+  context.fetch = async () => verifyResponse('2026-09-12');
+  await context.getDrugRefStatus();
+  assert.equal(timers.length, 0);
+});
+
+test('a late cache hit cannot clear a newer prescription warning or schedule another verify', async () => {
+  const { context, nodes, timers } = prescriptionHeader();
+  let complete;
+  context.fetch = () => new Promise(resolve => { complete = resolve; });
+  const initial = context.getDrugRefStatus();
+  context.fetch = async () => verifyResponse(null);
+  await context.getDrugRefStatus();
+  complete(verifyResponse('2026-09-12', true));
+  await initial;
+  assert.equal(nodes.drugrefHeaderAlert.textContent, 'unavailable');
+  assert.equal(timers.length, 0);
+});
+
+for (const outage of ['transport', 'updating', 'unavailable']) {
+  test(`prescription header retains its metadata nodes across ${outage} and recovery`, async () => {
+    const { context, nodes } = prescriptionHeader();
+    context.fetch = async () => {
+      if (outage === 'transport') throw new Error('offline');
+      return verifyResponse(outage === 'updating' ? 'updating' : null);
+    };
     await context.getDrugRefStatus();
     assert.equal(nodes.drugrefHeaderMetadata.hidden, true);
-    context.fetch = async () => ({ ok: true, json: async () => ({ lastUpdate: '2026-09-12', version: 'fixture', drugDatabase: 'DPD' }) });
+    context.fetch = async () => verifyResponse('2026-09-12');
     await context.getDrugRefStatus();
     assert.equal(nodes.drugrefHeaderAlert.hidden, true);
     assert.equal(nodes.drugrefHeaderMetadata.hidden, false);

@@ -101,14 +101,20 @@ public class HealthTrackerSubmissionService {
                                                 String defaultDateObserved) {
 
         String providerNo = actor.getLoggedInProviderNo();
-        List<HealthTrackerEntry> entries = parser.parse(flowSheet, parameters, defaultDateObserved);
+        var rows = parser.parseRows(flowSheet, parameters, defaultDateObserved);
 
         List<HealthTrackerEntry> accepted = new ArrayList<>();
         List<String> rejected = new ArrayList<>();
         List<ValidationFailure> failures = new ArrayList<>();
         int persistedCount = 0;
 
-        for (HealthTrackerEntry entry : entries) {
+        for (var row : rows) {
+            if (row.rejection() != null) {
+                rejected.add(row.rejection());
+                failures.add(new ValidationFailure("oscarEncounter.healthTracker.definitionChanged", List.of()));
+                continue;
+            }
+            HealthTrackerEntry entry = row.entry();
             EntryOutcome outcome = persister.persist(entry, demographicNo, providerNo, appointmentNo);
             if (outcome.valid()) {
                 // Only a row that was actually written earns a note. A duplicate is

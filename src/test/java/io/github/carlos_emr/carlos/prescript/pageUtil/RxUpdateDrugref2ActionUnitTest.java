@@ -671,13 +671,16 @@ class RxUpdateDrugref2ActionUnitTest extends CarlosUnitTestBase {
         };
         mockRequest.setParameter("method", "verify");
         probe.execute();
+        assertThat(mockResponse.getHeader("X-DrugRef-Verify-Cache")).isNull();
         now.set(java.util.concurrent.TimeUnit.SECONDS.toNanos(60) - 1);
-        probe.response = new MockHttpServletResponse();
+        probe.response = mockResponse = new MockHttpServletResponse();
         probe.execute();
+        assertThat(mockResponse.getHeader("X-DrugRef-Verify-Cache")).isEqualTo("HIT");
         verify(client).verify();
         now.incrementAndGet();
         probe.response = mockResponse = new MockHttpServletResponse();
         probe.execute();
+        assertThat(mockResponse.getHeader("X-DrugRef-Verify-Cache")).isNull();
         assertThat(mockResponse.getContentAsString()).contains("\"lastUpdate\":null");
         probe.response = mockResponse = new MockHttpServletResponse();
         probe.execute();
