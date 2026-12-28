@@ -1,15 +1,9 @@
 #!/usr/bin/env node
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
-// rx-profile-reorder: the drug profile's up and down arrows (ListDrugs.jsp; moveDrugUp/moveDrugDown in
-// SearchDrug3.jsp), which post rx/reorderDrug method=update to swap the position of two of the patient's drugs and
-// then refresh the profile. rx-favorites-choose-drug checks only that rx/reorderDrug refuses GET; no check pressed
-// the arrows. The profile lists drugs highest position first.
+// The configured Rx module posts reorderDrug method=update to swap two drugs and refresh the profile.
 // User path: Schedule ▸ Search ▸ Master Record ▸ Prescriptions ▸ the drug profile's arrows.
-//   1. the profile lists the three drugs highest position first; the top row offers only Down, the middle row both
-//      arrows, the bottom row only Up;
-//   2. Down on the top drug swaps its position with the drug below it, in the database and in the profile order,
-//      and leaves the third drug's position alone;
-//   3. Up on the same drug swaps them back, and the original order holds after a reload.
+// The three drugs start in descending position order. Sorting hides the arrows until Current reloads the list.
+// Down and Up swap the same two drugs. Check both sortable lists before and after the profile refresh.
 // Fixtures: the owned FAKE- patient and three marker-named current custom drugs inserted for it with positions 1, 2
 // and 3, and two Other Medications notes. Cleanup verifies that the drugs, notes and issue are removed.
 const h = require('./lib/playwright-harness');
@@ -65,13 +59,15 @@ async function workflow(s) {
   const expected = (lowAt, middleAt, highAt) => JSON.stringify([[low, String(lowAt)], [middle, String(middleAt)], [high, String(highAt)]]);
 
   // The Master Record's Prescriptions link, by the URL it opens (an onclick on older pages, a .patient-nav href since #4468).
-  const rx = await s.popup(s.master, masterRecordLink(s.master, '/rx/choosePatient').first(),
-    'rx-module');
+  const entry = masterRecordLink(s.master, '/rx/choosePatient').or(masterRecordLink(s.master, '/carlosrx/prescribe'));
+  const rx = await s.popup(s.master, entry.first(), 'rx-module');
   h.assert(new URL(rx.url()).searchParams.get('demographicNo') === patient, 'The Rx module opened for another patient');
+  const carlosRx = new URL(rx.url()).pathname.includes('/carlosrx/');
   await rx.locator('#searchString').waitFor({ state: 'visible' });
   await rx.waitForLoadState('networkidle');
-  const down = id => rx.locator(`img[onclick^="moveDrugDown(${id},"]`);
-  const up = id => rx.locator(`img[onclick^="moveDrugUp(${id},"]`);
+  if (carlosRx) await rx.locator('#rxColumns').check();
+  const down = id => rx.locator(carlosRx ? `button[onclick^="moveDrug('down',${id},"]` : `img[onclick^="moveDrugDown(${id},"]`);
+  const up = id => rx.locator(carlosRx ? `button[onclick^="moveDrug('up',${id},"]` : `img[onclick^="moveDrugUp(${id},"]`);
 
   /** The profile's drug order, top first, once it lists the owned drugs in that order. */
   async function expectOrder(ids, label) {
@@ -102,12 +98,15 @@ async function workflow(s) {
       await prescription.click();
       await expectOrder(ids, 'After sorting prescriptions');
       h.assert(await arrows([high, middle, low]) === '01 11 10', 'Sorting moved the reorder controls to different drugs');
+      h.assert(await profile.locator('.rx-reorder :is(img, button):visible').count() === 0,
+        'Manual reordering was offered in a sorted profile');
     }
   }
 
   /** Presses an arrow and waits for its swap to be answered. */
   async function press(arrow, what) {
-    const [response] = await Promise.all([answered(rx, isPost('/rx/reorderDrug'), `${what} (rx/reorderDrug)`), arrow.click()]);
+    const path = carlosRx ? '/carlosrx/reorderDrug' : '/rx/reorderDrug';
+    const [response] = await Promise.all([answered(rx, isPost(path), `${what} (${path})`), arrow.click()]);
     h.assert(response.status() === 200, `${what} answered HTTP ${response.status()}`);
   }
 
@@ -118,7 +117,12 @@ async function workflow(s) {
     h.assert(await arrows([high, middle, low]) === '01 11 10', `The rows offer the arrows ${await arrows([high, middle, low])}`);
   });
 
-  await s.step('Other Medications and prescriptions sort independently', checkRxSorting);
+  await s.step(`${carlosRx ? 'CARLOS Rx' : 'Legacy Rx'} sorts both lists independently and Current restores manual order`, async () => {
+    await checkRxSorting();
+    await rx.locator('#selected_default').click();
+    await down(high).waitFor({ state: 'visible' });
+    await expectOrder([high, middle, low], 'After refreshing the current profile');
+  });
 
   await s.step('Down on the top drug swaps it with the drug below it and leaves the third alone', async () => {
     await press(down(high), 'Down on the top drug');
@@ -135,7 +139,6 @@ async function workflow(s) {
     await expectOrder([high, middle, low], 'After Up');
     await checkRxSorting();
     await rx.reload({ waitUntil: 'domcontentloaded' });
-    await rx.waitForLoadState('networkidle', { timeout: 20000 }).catch(() => {});
     await rx.locator(`#prescrip_${high}`).waitFor({ state: 'visible', timeout: 20000 });
     await expectOrder([high, middle, low], 'After a reload');
   });
