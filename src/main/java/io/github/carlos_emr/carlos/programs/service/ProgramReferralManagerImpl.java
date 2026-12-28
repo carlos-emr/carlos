@@ -763,7 +763,7 @@ public class ProgramReferralManagerImpl implements ProgramReferralManager {
             if (prog == null) {
                 continue;
             }
-            if (!accessService.isProgramWithinClinicalSiteScope(loggedInInfo, prog)) {
+            if (!accessContext.allowsProgramSite(prog.getSiteId())) {
                 continue;
             }
             boolean masked = prog.isConfidential() && !staffProgramIds.contains(prog.getId());

@@ -334,12 +334,13 @@ public class ClinicalProgramManagerImpl implements ClinicalProgramManager {
             return Collections.emptyMap();
         }
         Set<Integer> staffProgramIds = getActiveStaffProgramIds(loggedInInfo);
+        var siteScope = accessService.clinicalSiteScope(loggedInInfo);
         List<Integer> allowedIds = new ArrayList<>(programs.size());
         for (ClinicalProgram program : programs) {
             if (program == null || program.getId() == null) {
                 continue;
             }
-            if (!accessService.isProgramWithinClinicalSiteScope(loggedInInfo, program)) {
+            if (!siteScope.allows(program.getSiteId())) {
                 continue;
             }
             if (program.isConfidential() && !staffProgramIds.contains(program.getId())) {

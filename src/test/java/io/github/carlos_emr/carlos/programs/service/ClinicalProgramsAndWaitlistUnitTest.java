@@ -86,6 +86,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -842,6 +843,8 @@ class ClinicalProgramsAndWaitlistUnitTest extends CarlosUnitTestBase {
                 props.when(IsPropertiesOn::isMultisitesEnable).thenReturn(true);
 
                 List<PatientProgramSummary> summaries = referralManager.getPatientProgramSummaries(loggedInInfo, 510);
+                // One lookup for the initial chart check and one for the whole referral context.
+                verify(siteDao, times(2)).getActiveSitesByProviderNo("999998");
                 // Locked child chart (310) skipped, out-of-site conf (313) skipped, two in-site confs (311, 312) collapsed to 1
                 assertThat(summaries).hasSize(1);
                 assertThat(summaries.get(0).isMasked()).isTrue();
@@ -851,6 +854,31 @@ class ClinicalProgramsAndWaitlistUnitTest extends CarlosUnitTestBase {
                 when(referralDao.findByDemographicNos(Set.of(510, 511))).thenReturn(List.of(confOtherSite));
                 when(programDao.findByIds(Set.of(34))).thenReturn(List.of(confProgOther));
                 assertThat(referralManager.getPatientProgramSummaries(loggedInInfo, 510)).isEmpty();
+            }
+        }
+
+        @Test
+        void shouldResolveSiteAccessOnce_whenCountingEnrollmentsForSeveralPrograms() {
+            var manager = new ClinicalProgramManagerImpl(programDao, staffDao, referralDao, siteDao, accessService);
+            var site = new io.github.carlos_emr.carlos.commn.model.Site();
+            site.setSiteId(1);
+            var local = activeProgram(11, "Local", true, false);
+            local.setSiteId(1);
+            var remote = activeProgram(12, "Remote", true, false);
+            remote.setSiteId(2);
+            var shared = activeProgram(13, "Shared", true, false);
+            shared.setSiteId(null);
+            var ids = List.of(11, 12, 13);
+            when(programDao.findByIds(ids)).thenReturn(List.of(local, remote, shared));
+            when(securityInfoManager.hasPrivilege(loggedInInfo, "_site_access_privacy", "r", null)).thenReturn(true);
+            when(siteDao.getActiveSitesByProviderNo("999998")).thenReturn(List.of(site));
+            when(referralDao.countEnrolledByProgramIds(List.of(11, 13))).thenReturn(java.util.Map.of(11, 2L, 13, 3L));
+
+            try (MockedStatic<IsPropertiesOn> props = mockStatic(IsPropertiesOn.class)) {
+                props.when(IsPropertiesOn::isMultisitesEnable).thenReturn(true);
+                assertThat(manager.getEnrolledCounts(loggedInInfo, ids)).containsExactlyInAnyOrderEntriesOf(
+                        java.util.Map.of(11, 2L, 13, 3L));
+                verify(siteDao).getActiveSitesByProviderNo("999998");
             }
         }
 
