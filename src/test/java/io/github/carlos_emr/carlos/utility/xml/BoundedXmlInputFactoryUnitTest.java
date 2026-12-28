@@ -83,17 +83,15 @@ class BoundedXmlInputFactoryUnitTest {
     void shouldRejectConflictingDeclarationsBeforeReturningAReader_unlessHttpSpecifiesTheEncoding(
             String physical, String declared) throws Exception {
         var encoding = Charset.forName(physical);
-        for (String version : new String[]{"1.0", "1.1"}) {
-            String xml = "<?xml version='" + version + "' encoding='" + declared + "'?><r>é</r>";
-            for (String mark : new String[]{"", "\ufeff"}) {
-                byte[] bytes = (mark + xml).getBytes(encoding);
-                var input = split(bytes);
-                assertThatThrownBy(() -> BoundedXmlInputFactory.createReader(input, null))
-                        .isExactlyInstanceOf(XMLStreamException.class);
-                try (var reader = BoundedXmlInputFactory.createReader(split(bytes), physical)) {
-                    reader.nextTag();
-                    assertThat(reader.getElementText()).isEqualTo("é");
-                }
+        String xml = "<?xml version='1.0' encoding='" + declared + "'?><r>é</r>";
+        for (String mark : new String[]{"", "\ufeff"}) {
+            byte[] bytes = (mark + xml).getBytes(encoding);
+            var input = split(bytes);
+            assertThatThrownBy(() -> BoundedXmlInputFactory.createReader(input, null))
+                    .isExactlyInstanceOf(XMLStreamException.class);
+            try (var reader = BoundedXmlInputFactory.createReader(split(bytes), physical)) {
+                reader.nextTag();
+                assertThat(reader.getElementText()).isEqualTo("é");
             }
         }
     }
@@ -103,7 +101,7 @@ class BoundedXmlInputFactoryUnitTest {
     void shouldPreserveDetectedByteOrder_whenDeclarationOmitsIt(String physical, String declared) throws Exception {
         var encoding = Charset.forName(physical);
         for (String attribute : new String[]{"", " encoding='" + declared + "'"}) {
-            String xml = "<?xml version='1.1'" + attribute + "?><r encoding='UTF8'>é</r>";
+            String xml = "<?xml version='1.0'" + attribute + "?><r encoding='UTF8'>é</r>";
             try (var reader = BoundedXmlInputFactory.createReader(
                     new ByteArrayInputStream(xml.getBytes(encoding)), null, document(xml.length()))) {
                 reader.nextTag();
@@ -137,11 +135,9 @@ class BoundedXmlInputFactoryUnitTest {
         }
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"1.0", "1.1"})
-    void shouldChargeLongDeclarationsOnlyToTheDocumentBudget_withOrWithoutHttpCharset(String version)
-            throws Exception {
-        String xml = "<?xml version='" + version + "' " + " ".repeat(65_536) + "encoding='UTF-8'?>"
+    @Test
+    void shouldChargeLongDeclarationsOnlyToTheDocumentBudget_withOrWithoutHttpCharset() throws Exception {
+        String xml = "<?xml version='1.0' " + " ".repeat(65_536) + "encoding='UTF-8'?>"
                 + "<r>é</r>";
         byte[] bytes = xml.getBytes(StandardCharsets.UTF_8);
         for (String charset : new String[]{null, "UTF-8"}) {
@@ -160,11 +156,11 @@ class BoundedXmlInputFactoryUnitTest {
     }
 
     @Test
-    void shouldHonorTheDeclaredEncoding_whenJavaSwitchesToXml11() throws Exception {
+    void shouldHonorTheDeclaredEncoding_whenTheDeclarationIsLong() throws Exception {
         String padding = " ".repeat(65_536);
         for (String declaration : new String[]{"encoding='ISO-8859-1'",
                 padding + "encoding \t=\n\"ISO-8859-1\" standalone='yes'"}) {
-            String xml = "<?xml version='1.1' " + declaration + "?><r>é</r>";
+            String xml = "<?xml version='1.0' " + declaration + "?><r>é</r>";
             var input = split(xml.getBytes(StandardCharsets.ISO_8859_1));
             try (var reader = BoundedXmlInputFactory.createReader(input, null, document(xml.length()))) {
                 reader.nextTag();
@@ -175,8 +171,8 @@ class BoundedXmlInputFactoryUnitTest {
     }
 
     @Test
-    void shouldDefaultToUtf8_whenXml11SpecifiesOnlyStandalone() throws Exception {
-        String xml = "<?xml version='1.1' standalone='no'?><r>é</r>";
+    void shouldDefaultToUtf8_whenOnlyStandaloneIsDeclared() throws Exception {
+        String xml = "<?xml version='1.0' standalone='no'?><r>é</r>";
         try (var reader = BoundedXmlInputFactory.createReader(split(xml.getBytes(StandardCharsets.UTF_8)), null)) {
             reader.nextTag();
             assertThat(reader.getElementText()).isEqualTo("é");
@@ -223,9 +219,9 @@ class BoundedXmlInputFactoryUnitTest {
     void shouldReportMalformedInput_andReleaseSourceEvenOnCreationFailure() {
         for (byte[] bytes : new byte[][]{
                 new byte[0],
-                "<?xml version='1.1' encoding='windows-1252'?><r>𝄞</r>".getBytes(StandardCharsets.UTF_8),
+                "<?xml version='1.0' encoding='windows-1252'?><r>𝄞</r>".getBytes(StandardCharsets.UTF_8),
                 "<?xml version='1.0' encoding='unknown'?><r/>".getBytes(StandardCharsets.UTF_8),
-                ("<?xml version='1.1' encoding='" + "x".repeat(512) + "'?><r/>").getBytes(StandardCharsets.UTF_8),
+                ("<?xml version='1.0' encoding='" + "x".repeat(512) + "'?><r/>").getBytes(StandardCharsets.UTF_8),
                 "<?xml version='1.0' encoding='UTF-16'?><r/>".getBytes(StandardCharsets.UTF_8),
                 "<!DOCTYPE r><r/>".getBytes(StandardCharsets.UTF_8),
                 {'<', 'r', '>', (byte) 0xc3, '<', '/', 'r', '>'}}) {
@@ -235,6 +231,23 @@ class BoundedXmlInputFactoryUnitTest {
             };
             assertThatThrownBy(() -> readDocument(input)).isExactlyInstanceOf(XMLStreamException.class);
             assertThat(input.closed).isTrue();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"<r/>", "<r><![CDATA[a[0]]]></r>", "<r><![CDATA[]]]><?]]><z q='%s'/></r>"})
+    void shouldRefuseXml11_beforeReadingItsContent(String body) throws Exception {
+        String content = body.formatted("x".repeat(1_000_000));
+        for (String charset : new String[]{null, "UTF-8"}) {
+            var input = split(("<?xml version='1.1' encoding='UTF-8'?>" + content).getBytes(StandardCharsets.UTF_8));
+            assertThatThrownBy(() -> BoundedXmlInputFactory.createReader(input, charset))
+                    .isExactlyInstanceOf(XMLStreamException.class).hasMessage("Unsupported XML version");
+            assertThat(content.length() - input.available()).isLessThan(16_384);
+        }
+        // The same text is ordinary XML 1.0.
+        try (var reader = BoundedXmlInputFactory.createReader(new StringReader("<r><![CDATA[a[0]]]></r>"))) {
+            reader.nextTag();
+            assertThat(reader.getElementText()).isEqualTo("a[0]");
         }
     }
 

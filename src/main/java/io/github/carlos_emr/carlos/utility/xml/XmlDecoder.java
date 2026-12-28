@@ -12,7 +12,6 @@ import java.io.InputStreamReader;
 import java.io.Reader;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
-import java.util.regex.Pattern;
 import javax.xml.stream.XMLStreamException;
 
 /**
@@ -108,12 +107,6 @@ final class XmlDecoder {
      * counter without saving or replaying a potentially very long declaration.
      */
     static final class DeclarationReader extends Reader {
-        // Java 25 switches scanners for XML 1.1 and can lose the encoding at START_DOCUMENT.
-        // Retain only the declaration's non-whitespace tokens. Even with version and
-        // standalone, a registered charset name (40 characters, RFC 2978) fits easily.
-        private static final int TOKEN_BUFFER = 256;
-        private static final Pattern ENCODING = Pattern.compile("encoding=['\"]([^'\"]++)['\"]");
-        private StringBuilder tokens = new StringBuilder();
         private final InputStream input;
         private final Charset bootstrap;
         private final Integer signature;
@@ -154,8 +147,8 @@ final class XmlDecoder {
 
         void selectEncoding(String declared) throws XMLStreamException {
             try {
-                Charset encoding = declared == null ? declarationCharset() : xmlCharset(declared);
-                tokens = null;
+                Charset encoding = declared != null ? xmlCharset(declared)
+                        : signature == null ? StandardCharsets.UTF_8 : bootstrap;
                 if (signature != null) {
                     if (!bootstrap.equals(resolveByteOrder(encoding, signature))) {
                         throw new XMLStreamException("Inconsistent XML encoding");
@@ -177,23 +170,8 @@ final class XmlDecoder {
             return Charset.forName(name);
         }
 
-        // Only consult the captured tokens once StAX has validated the declaration.
-        private Charset declarationCharset() throws XMLStreamException {
-            var match = ENCODING.matcher(tokens);
-            if (match.find()) return xmlCharset(match.group(1));
-            if (tokens.length() == TOKEN_BUFFER) throw new XMLStreamException("Unsupported XML encoding");
-            return signature == null ? StandardCharsets.UTF_8 : bootstrap;
-        }
-
         @Override public int read(char[] chars, int offset, int length) throws IOException {
-            int count = decoder.read(chars, offset, length);
-            if (tokens != null) {
-                for (int i = offset; i < offset + count && tokens.length() < TOKEN_BUFFER; i++) {
-                    if (chars[i] > ' ') tokens.append(chars[i]);
-                    if (chars[i] == '>') break;
-                }
-            }
-            return count;
+            return decoder.read(chars, offset, length);
         }
 
         @Override public void close() throws IOException {

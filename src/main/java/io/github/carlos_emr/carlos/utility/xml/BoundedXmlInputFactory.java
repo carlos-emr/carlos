@@ -66,6 +66,9 @@ public final class BoundedXmlInputFactory {
         var source = new BoundedXmlReader(input, limits);
         try {
             var reader = create(limits).createXMLStreamReader(source);
+            // JDK-8343885: in XML 1.1, Java misses the end of CDATA after "]]]>". It then misreads the
+            // text, and BoundedXmlReader no longer sees which markup Java is parsing.
+            if ("1.1".equals(reader.getVersion())) throw new XMLStreamException("Unsupported XML version");
             var handle = new BoundedXmlStreamReader(reader, limits, source);
             if (input instanceof XmlDecoder.DeclarationReader declaration) {
                 finishDeclaration(declaration, handle);

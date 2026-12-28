@@ -194,6 +194,15 @@ class PublishedSoapWireIntegrationTest {
                 </soap:Envelope>""".getBytes(StandardCharsets.UTF_16BE));
     }
 
+    @Test
+    void shouldRejectXml11_beforeDispatchingAWellFormedEnvelope() throws Exception {
+        assertRejectedBeforeDispatch("""
+                <?xml version="1.1" encoding="UTF-8"?>
+                <soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
+                  <soap:Body><ws:login xmlns:ws="http://ws.oscarehr.org/"/></soap:Body>
+                </soap:Envelope>""".getBytes(StandardCharsets.UTF_8));
+    }
+
     private static void assertRejectedBeforeDispatch(byte[] body) throws Exception {
         var request = new MockHttpServletRequest("POST", "/ws/LoginService");
         request.setServletPath("/ws/LoginService");
