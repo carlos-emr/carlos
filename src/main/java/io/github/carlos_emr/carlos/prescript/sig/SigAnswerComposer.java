@@ -197,6 +197,7 @@ final class SigAnswerComposer {
             case REVERSED_RANGE, RIGHT_EYE_OR_DAILY, SITE_OF_AN_ORAL_PRODUCT, SITES_DIFFER, TOTAL_DIFFERS,
                     CONFLICTING_FREQUENCIES, SCHEDULES_DIFFER, TIMES_DIFFER, SAME_TIME_TWICE, SAME_DAY_TWICE,
                     IMPLAUSIBLE_RATE, IMPLAUSIBLE_COUNT, COURSE_TOO_LONG, COURSE_TOO_SHORT, LENGTHS_DIFFER, OVER_MAXIMUM,
+                    DOSE_OVER_MAXIMUM,
                     UNIT_OF_ANOTHER_FORM, UNITS_DIFFER, STRENGTH_CONTRADICTS_COUNT, ACTIVITY_MASS_MISMATCH,
                     DISPENSED_DIFFERS -> 2;
             case ALTERNATIVE_DOSE, ALTERNATIVE_SCHEDULE, TWO_DOSES, TWO_AMOUNTS, PACKAGE_SIZE, TWO_SCHEDULES,
@@ -225,9 +226,12 @@ final class SigAnswerComposer {
         // "1 drop OU PO", "2 drops AD PO", "1 spray each nostril PO", or wrong organ (e.g. nostril on eye/ear drops)
         boolean byMouth = reading.routes().contains("PO");
         Site.Organ organ = dose.site().organ();
-        boolean wrongEyeForm = unit == DoseUnit.DROP && !form.canBeForEye()
-                || unit == DoseUnit.APPLICATION && form.excludesEyeAndEar();
-        boolean wrongOrgan = organ == Site.Organ.EYE && (wrongEyeForm
+        // An ear can be the location of a patch. Only local administration units target the organ.
+        boolean targeted = unit == DoseUnit.DROP || unit == DoseUnit.SPRAY
+                || unit == DoseUnit.PUFF || unit == DoseUnit.APPLICATION;
+        boolean wrongOrgan = targeted && (organ == Site.Organ.EYE || organ == Site.Organ.EAR)
+                && form.excludesEyeAndEar()
+                || organ == Site.Organ.EYE && (unit == DoseUnit.DROP && !form.canBeForEye()
                 || form.is(ProductForm.Trait.EAR) && !form.is(ProductForm.Trait.EYE))
                 || organ == Site.Organ.EAR && form.is(ProductForm.Trait.EYE) && !form.is(ProductForm.Trait.EAR)
                 || organ == Site.Organ.NOSTRIL && (form.is(ProductForm.Trait.EYE) || form.is(ProductForm.Trait.EAR));
@@ -285,15 +289,12 @@ final class SigAnswerComposer {
                 || !countsTheDoses(count)) {
             return false;
         }
-        boolean limited = reading.asNeeded()
+        // A completed PRN course has already been capped. Any remaining conflict must be reviewed.
+        boolean limited = !total.complete() && reading.asNeeded()
                 && doubts.stream().anyMatch(doubt -> doubt.why() == SigDoubt.OVER_MAXIMUM);
         if (!doubts.stream().allMatch(doubt -> doubt.why().allowsDispensed()
                 || limited && doubt.why() == SigDoubt.OVER_MAXIMUM)) {
             return false;
-        }
-        if (limited && total.complete()) {
-            // "every 4 hours as needed, max 4 tabs a day x 5 days, disp 20"
-            return matchesCalculatedCount(count.amount());
         }
         return total.complete() ? !total.amount().isAbove(count.amount())
                 : count.amount().isAbove(total.amount());

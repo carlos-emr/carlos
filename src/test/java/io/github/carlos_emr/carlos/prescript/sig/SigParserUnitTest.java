@@ -117,6 +117,10 @@ class SigParserUnitTest {
     @Test
     void shouldRetainLaterDoses_whenComparingWrittenCourses() {
         assertThat(SigParser.hasMultipleDosingSteps(null)).isFalse();
+        assertThat(SigParser.hasMultipleDosingSteps("1 tab on Mondays x 4 weeks")).isFalse();
+        assertThat(SigParser.needsWrittenRegimen("1 tab on Mondays x 4 weeks")).isTrue();
+        assertThat(SigParser.needsWrittenRegimen("1 tab daily x 4 weeks")).isFalse();
+        assertThat(SigParser.needsWrittenRegimen("1 tab daily then 2 daily")).isTrue();
         assertThat(SigParser.hasMultipleDosingSteps("1 tab daily for 5 days then stop")).isFalse();
         assertThat(SigParser.hasMultipleDosingSteps("1 tab daily for 5 days then half a tab daily")).isTrue();
         assertThat(SigParser.hasMultipleDosingSteps("1 tab daily followed by half a tab daily")).isTrue();
@@ -274,6 +278,11 @@ class SigParserUnitTest {
     @ParameterizedTest
     @ValueSource(strings = {
         "Tobramycin in each eye 1 drop BID x 7 days",
+        "Tobramycin in each eye - instill 1 drop BID x 7 days",
+        "Tobramycin in each eye. 1 drop BID x 7 days",
+        "Tobramycin for both eyes 1 drop BID x 7 days",
+        "tobramycine pour chaque œil 1 goutte matin et soir pendant 1 semaine",
+        "tobramycine dans chaque œil — 1 goutte matin et soir pendant 1 semaine",
         "tobramycine dans l'œil gauche et l'œil droit 1 goutte matin et soir pendant 1 semaine",
         "tobramycine dans l'œil gauche et le droit 1 goutte matin et soir pendant 1 semaine",
         "tobramycine dans l'œil gauche et dans le droit 1 goutte matin et soir pendant 1 semaine",
@@ -415,6 +424,22 @@ class SigParserUnitTest {
         }
     }
 
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "1 spray OU BID x 7 days              | NASAL SPRAY",
+        "1 puff into both eyes BID x 7 days   | INHALER",
+        "1 drop each ear BID x 7 days         | ORAL SOLUTION",
+        "1 spray in each ear BID x 7 days     | NASAL SPRAY"
+    })
+    void shouldWithholdTheSiteMultiplier_whenTheProductExcludesEyesAndEars(String text, String form) {
+        ParsedSig answer = SigParser.parse(text, ProductContext.ofForm(form));
+
+        assertThat(answer.suggestedQuantityText()).isEmpty();
+        assertThat(answer.suggestionSites()).isZero();
+        assertThat(answer.route()).isEmpty();
+        assertThat(answer.noQuantityReason()).isEqualTo(NoQuantityReason.SITES_UNCLEAR);
+    }
+
     /** Questions the prescriber has to answer. For eye products contradictions and two-reading directions block saving. */
     @ParameterizedTest(name = "{0} -> {1}, saving blocked: {2}")
     @CsvSource(delimiter = '|', value = {
@@ -504,6 +529,35 @@ class SigParserUnitTest {
         assertThat(answer.frequencyCode()).isEqualTo("OD");
         assertThat(answer.duration()).isEqualTo("7");
         assertThat(answer.saveBlocker()).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "Take 2 tablets daily as needed for 10 days, max 1 tablet per day. Dispense 20 tablets",
+        "Take 2 tablets daily as needed, max 1 tablet daily. Dispense 20 tablets",
+        "Take 2 tabs q6h PRN x 5 days max 500 mg/day. Dispense 40 tablets",
+        "Take 1-2 tablets every 5 hours as needed for 5 days, max 9 tablets per 24 hours",
+        "Take 1-2 tablets every 7 hours as needed for 7 days, max 7 tablets per 24 hours",
+        "Take 1-2 tablets every 7 hours PRN for 7 days max 7 tablets daily, dispense 48 tablets"
+    })
+    void shouldWithholdAnUnachievablePrnTotal_evenWithAnExplicitDispenseCount(String text) {
+        ProductContext product = new ProductContext("TABLET", "500 mg", "", "", false, "");
+        ParsedSig answer = SigParser.parse(text, product);
+
+        assertThat(answer.suggestedQuantityText()).isEmpty();
+        assertThat(answer.noQuantityReason()).isEqualTo(NoQuantityReason.OVER_MAXIMUM);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "Take 1-2 tablets q5h PRN for 5 days max 8 tablets daily              | 40",
+        "Take 2 tablets q5h PRN for 5 days max 9 tablets daily                | 40",
+        "Take 1-2 tablets q5h PRN for 1 day max 9 tablets daily               | 9",
+        "Take 1 tablet q4h PRN for 10 days max 4 tabs/day. Dispense 40 tabs   | 40",
+        "Take 1-2 tabs q4-6h prn severe pain, max 8/24 hrs Disp: 20 tabs      | 20"
+    })
+    void shouldKeepAchievablePrnTotals_whenTheMaximumAllowsTheDose(String text, int expected) {
+        assertThat(tablets(text).suggestedQuantity()).isEqualTo(expected);
     }
 
     @Test

@@ -234,11 +234,11 @@ public final class UniqueMedicationList {
             String written = writtenDirections(drug);
             String freq = text(drug.getFreqCode());
             String directions = RxUtil.renewalDirections(drug);
-            // Parsed fields describe only the first step of a taper. Compare later steps
-            // without letting the pharmacy note or repeat count split identical courses.
+            // The saved frequency can omit specific weekdays as well as later steps of a taper.
+            // Compare those directions without letting pharmacy notes or repeats split renewals.
             String freeText = written;
             if (!drug.isCustomInstructions() && freq != null) {
-                freeText = RxUtil.hasMultipleDosingSteps(directions) ? directions : null;
+                freeText = RxUtil.needsWrittenRegimen(directions) ? directions : null;
             }
             return new Entry(
                     values(gcn(drug), text(drug.getBrandName()), text(drug.getCustomName()),
@@ -251,6 +251,11 @@ public final class UniqueMedicationList {
         }
 
         private boolean sameRegimen(Entry other) {
+            // A missing bound can be filled only if the resulting range is possible in both rows.
+            float minimum = Math.max(takeMin, other.takeMin);
+            if (!allowsMinimum(minimum) || !other.allowsMinimum(minimum)) {
+                return false;
+            }
             if (Float.compare(takeMin, other.takeMin) == 0
                     && Float.compare(takeMax, other.takeMax) == 0
                     && java.util.Objects.equals(freqCode, other.freqCode)
@@ -272,6 +277,11 @@ public final class UniqueMedicationList {
                     && compatibleText(method, other.method);
         }
 
+        private boolean allowsMinimum(float minimum) {
+            return Float.isFinite(takeMin) && Float.isFinite(takeMax)
+                    && (isUnspecifiedDose(takeMax) || minimum <= takeMax);
+        }
+
         private boolean compatiblePrn(Entry other) {
             if (prn == other.prn) {
                 return true;
@@ -290,7 +300,7 @@ public final class UniqueMedicationList {
         }
 
         private static boolean isUnspecifiedDose(float value) {
-            return Float.isFinite(value) && value <= 0f;
+            return value <= 0f;
         }
 
         private static boolean compatibleDose(float first, float second) {

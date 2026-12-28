@@ -72,6 +72,37 @@ class RxUtilQuantityTextUnitTest {
         assertThat(RxUtil.matchesDispensingQuantity(written, recorded, false)).isEqualTo(matches);
     }
 
+    @Test
+    void shouldCountRefillsOnce_whenWholeWeeksExactlyCoverANamedWeekdayCourse() {
+        var rx = new RxPrescriptionData.Prescription(0, "999998", 1001);
+        rx.setRxDate(java.sql.Date.valueOf("2026-11-02"));
+        rx.setBrandName("Synthetic X");
+        rx.setDrugForm("TABLET");
+        rx.setSpecial("Take 1 tablet on Mondays for 12 weeks");
+        rx.setTakeMin(1f);
+        rx.setTakeMax(1f);
+        rx.setFrequencyCode("Q1Week");
+        rx.setQuantity("4");
+        rx.setDuration("12");
+        rx.setDurationUnit("W");
+        rx.setDurationSpecifiedByUser(true);
+        rx.setRepeat(2);
+
+        assertThat(RxUtil.coversAllFills(rx)).isTrue();
+        rx.calcEndDate();
+        assertThat(rx.getEndDate()).isEqualTo(java.sql.Date.valueOf("2027-01-25"));
+        rx.setQuantity("12");
+        assertThat(RxUtil.coversAllFills(rx)).isFalse();
+        rx.setFrequencyCode("OD");
+        assertThat(RxUtil.coversAllFills(rx)).isFalse();
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"1e999 mL", "1e-999 mL"})
+    void shouldRejectOutOfBoundsAmounts_whenReadingAHistoricalDispensingFooter(String text) {
+        assertThat(RxUtil.matchesDispensingQuantity(text, "")).isFalse();
+    }
+
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {"Qty:", "Qty:   ", "Qty: Repeats:0", "Take as directed\nQty:\nRepeats:0"})
     void shouldRequireAValueForAnExplicitQuantityLabel_beforeIssue(String special) {

@@ -211,7 +211,7 @@ final class NoteRules {
         if (scan.isInName()) {
             site = togetherBeforeDose(scan, site);
         }
-        if (!local && !eyeDoseAfterName(scan, site)) {
+        if (!local && !eyeDoseAfterName(scan, i, site)) {
             return NOT_MINE;
         }
         scan.add(site.phrase());
@@ -245,20 +245,32 @@ final class NoteRules {
      * {@code Tobramycin in both eyes 1 drop}: before a dose the product name is still a note.
      * Only attach the site to an adjacent eye dose, without crossing an indication or condition.
      */
-    private static boolean eyeDoseAfterName(SigPhraseScan scan, PhraseMatch<Site> site) {
+    private static boolean eyeDoseAfterName(SigPhraseScan scan, int from, PhraseMatch<Site> site) {
         if (site.phrase().organ() != Site.Organ.EYE) {
             return false;
         }
         SigTokens tokens = scan.tokens;
-        int at = tokens.skip(site.next(), ",", ":");
+        int at = tokens.skip(site.next(), ",", ":", "-");
+        boolean separate = tokens.endsSentence(at);
+        if (separate) {
+            at++;
+        }
         int amount = tokens.is(at, "instill", "instil", "apply", "use", "put", "place", "administer") ? at + 1 : at;
         PhraseMatch<Dose> dose = scan.doses.dose(amount);
         if (dose == null || dose.phrase().unit() != DoseUnit.DROP && dose.phrase().unit() != DoseUnit.APPLICATION) {
             return false;
         }
+        if (separate) {
+            // A site written alongside the dose in the next sentence takes precedence.
+            for (int k = dose.next(); k < tokens.sentenceEnd(at); k++) {
+                if (scan.sites.site(k) != null) {
+                    return false;
+                }
+            }
+        }
         for (int k = scan.noteStart(); k < site.next() - 1; k++) {
             if (tokens.is(k, "between", "dry", "except", "sauf") || tokens.in(k, CONDITION_WORDS)
-                    || tokens.is(k, "for") && !tokens.is(k + 1, "use")
+                    || k < from && tokens.is(k, "for") && !tokens.is(k + 1, "use")
                     || ComplaintWords.isComplaintInName(tokens.at(k).word())) {
                 return false;
             }

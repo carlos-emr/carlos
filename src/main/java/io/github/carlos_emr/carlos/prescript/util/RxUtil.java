@@ -715,17 +715,28 @@ public class RxUtil {
         if (!hasRefillableCountedCourse(rx)) {
             return false;
         }
-        ExactAmount oneFillQty = ExactAmount.parse(rx.getQuantity());
-        String coveredDays = wholeDurationUnits(rx, "D");
-        if (oneFillQty.numerator().signum() <= 0 || coveredDays == null || new BigDecimal(coveredDays).signum() <= 0) {
+        String quantity = rx.getQuantity();
+        DispenseQuantity parsed = parseDispenseQuantity(quantity);
+        if (parsed.unit() != null || parsed.amount() == null || parsed.amount().signum() <= 0) {
             return false;
         }
         ParsedSig directions = readStoredDirections(rx);
+        if (directions.calendarDependent()) {
+            // A named weekday cannot be reduced to an average daily rate. Only compare
+            // whole, verified cycles of the saved schedule with the written course.
+            String weeks = wholeDurationUnits(quantity, parsed, rx, "W", directions);
+            return weeks != null && new BigDecimal(weeks).multiply(BigDecimal.valueOf(7L * (1L + rx.getRepeat())))
+                    .compareTo(courseDays(rx)) == 0;
+        }
+        String coveredDays = wholeDurationUnits(quantity, parsed, rx, "D", directions);
+        if (coveredDays == null || new BigDecimal(coveredDays).signum() <= 0) {
+            return false;
+        }
         int sites = directions.suggestionSites();
         if (sites == 0) {
             return false;
         }
-        return fillsCoverCourseRange(rx, directions, sites, oneFillQty);
+        return fillsCoverCourseRange(rx, directions, sites, ExactAmount.parse(quantity));
     }
 
     private static boolean hasRefillableCountedCourse(RxPrescriptionData.Prescription rx) {
@@ -933,8 +944,17 @@ public class RxUtil {
 
     /** Whether the first recorded dose and frequency omit further steps of the written regimen. */
     public static boolean hasMultipleDosingSteps(String directions) {
+        return checkRegimen(directions, SigParser::hasMultipleDosingSteps);
+    }
+
+    /** Whether the chart must compare directions as well as the structured dose and frequency. */
+    public static boolean needsWrittenRegimen(String directions) {
+        return checkRegimen(directions, SigParser::needsWrittenRegimen);
+    }
+
+    private static boolean checkRegimen(String directions, java.util.function.Predicate<String> needsText) {
         try {
-            return SigParser.hasMultipleDosingSteps(directions);
+            return needsText.test(directions);
         } catch (RuntimeException unreadable) {
             // A failed parse must not hide distinct written courses on the chart.
             logger.error("Dosing steps could not be read ({})", unreadable.getClass().getSimpleName());
@@ -1704,7 +1724,8 @@ public class RxUtil {
             try {
                 BigDecimal decimal = new BigDecimal(number.replace(",", ""));
                 return new FooterQuantity(new ExactAmount(decimal, BigDecimal.ONE), unit);
-            } catch (NumberFormatException _) {
+            } catch (IllegalArgumentException _) {
+                // A malformed decimal or an out-of-bounds amount cannot confirm a dispensing field.
                 return null;
             }
         }

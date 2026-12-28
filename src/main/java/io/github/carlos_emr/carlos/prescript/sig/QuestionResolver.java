@@ -79,7 +79,7 @@ final class QuestionResolver {
             return SigClarification.OD;
         }
         boolean total = has(SigDoubt.DISPENSED_DIFFERS) && reading.hasCountOf(DoseUnit.DROP);
-        boolean most = has(SigDoubt.OVER_MAXIMUM)
+        boolean most = (has(SigDoubt.OVER_MAXIMUM) || has(SigDoubt.DOSE_OVER_MAXIMUM))
                 && reading.maxima().stream().anyMatch(maximum -> maximum.unit() == DoseUnit.DROP);
         if (total || most) {
             // "1 drop OU BID x 7 days (30 drops total)", "1 drop OU QID x 7 days, maximum 2 drops daily"

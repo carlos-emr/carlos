@@ -184,7 +184,7 @@ final class MaximumDoseValidator {
         }
         if (maximum.unit() != DoseUnit.DOSE
                 && isLessThanOneDose(query.spans(), maximum, query.ingredient(), query.bareAsUnits())) {
-            return SigDoubt.OVER_MAXIMUM;
+            return SigDoubt.DOSE_OVER_MAXIMUM;
         }
         SigDoubt overDoubt = maximum.days() == 0 && (query.singleStep() || maximum.unit() == DoseUnit.UNSTATED)
                 ? SigDoubt.MAXIMUM_NOT_COMPARABLE : SigDoubt.OVER_MAXIMUM;
@@ -637,7 +637,7 @@ final class MaximumDoseValidator {
                     continue;
                 }
                 if (one.isAbove(limit)) {
-                    return SigDoubt.OVER_MAXIMUM;
+                    return SigDoubt.DOSE_OVER_MAXIMUM;
                 }
                 all.add(new LocatedDose(span, timed, one));
             }
@@ -662,7 +662,7 @@ final class MaximumDoseValidator {
                     group.add(cand);
                     sum = sum.plus(cand.amount());
                     if (sum.isAbove(limit)) {
-                        return SigDoubt.OVER_MAXIMUM;
+                        return SigDoubt.DOSE_OVER_MAXIMUM;
                     }
                 }
             }
@@ -820,6 +820,13 @@ final class MaximumDoseValidator {
         }
         Schedule schedule = dose.schedule();
         ExactAmount length = step.course().days();
+        // With a ranged dose, meeting a cap may need one more administration than can
+        // recur in every window. A separate count for each day would restart the interval.
+        if (schedule != null && schedule.isHourly() && !resolved.isFixed()
+                && schedule.days() > 1 && schedule.times() > schedule.days()
+                && caps.stream().anyMatch(cap -> cap.requiresPartialInterval(schedule, length, resolved.max()))) {
+            return null;
+        }
         if (caps.size() == 1 && (schedule == null || schedule.days() == 1
                 || schedule.isHourly() && schedule.times() > schedule.days())) {
             return acrossCourse(length, schedule, resolved.max(), caps.getFirst());
@@ -836,6 +843,13 @@ final class MaximumDoseValidator {
 
     /** Keep the number of whole administrations behind a limit, even for a ranged dose. */
     private record PeriodCap(int days, ExactAmount amount, ExactAmount doses) {
+
+        /** At q5h, four full intervals fit per day. A fifth dose can fit once, not every day. */
+        boolean requiresPartialInterval(Schedule schedule, ExactAmount course, ExactAmount dose) {
+            long whole = (long) schedule.times() * days / schedule.days();
+            ExactAmount full = dose.times(ExactAmount.of(whole));
+            return course.isAbove(ExactAmount.of(days)) && amount.isAbove(full) && full.plus(dose).isAbove(amount);
+        }
 
         /**
          * Spread the allowed doses over treatment days, filling the largest doses first.
@@ -1109,7 +1123,13 @@ final class MaximumDoseValidator {
 
     private static SigDoubt combineVerdicts(List<SigDoubt> verdicts) {
         List<SigDoubt> distinct = verdicts.stream().distinct().toList();
-        return distinct.size() == 1 ? distinct.getFirst() : SigDoubt.MAXIMUM_NOT_COMPARABLE;
+        if (distinct.size() == 1) {
+            return distinct.getFirst();
+        }
+        // All interpretations exceed the limit. Do not assume that reducing the frequency
+        // will suffice if even one interpretation rules out the individual dose.
+        return distinct.stream().allMatch(d -> d == SigDoubt.DOSE_OVER_MAXIMUM || d == SigDoubt.OVER_MAXIMUM)
+                ? SigDoubt.DOSE_OVER_MAXIMUM : SigDoubt.MAXIMUM_NOT_COMPARABLE;
     }
 
     private static int placesOf(SigReading.TimedDose dose) {

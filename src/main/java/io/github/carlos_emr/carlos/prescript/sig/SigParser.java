@@ -112,13 +112,30 @@ public final class SigParser {
      * @return boolean whether the first step alone is insufficient
      */
     public static boolean hasMultipleDosingSteps(String written) {
+        return needsWrittenRegimen(written, false);
+    }
+
+    /**
+     * Whether structured fields omit later steps or calendar restrictions needed to
+     * distinguish active prescriptions, such as a Monday and a Thursday dose.
+     *
+     * @param written String directions without the product heading and dispensing footer
+     * @return boolean whether the chart must compare the written regimen
+     */
+    public static boolean needsWrittenRegimen(String written) {
+        return needsWrittenRegimen(written, true);
+    }
+
+    private static boolean needsWrittenRegimen(String written, boolean includeCalendar) {
         SigText text = SigText.of(written);
         if (text.tooLong() || text.text().isBlank()) {
             return text.tooLong();
         }
         ProductContext product = ProductContext.EMPTY;
         SigTokens tokens = tokenize(text.text(), product, ProductStrength.of(product));
-        return SigStepComposer.compose(SigPhraseParser.parse(tokens, ProductForm.of(product))).steps().size() > 1;
+        SigReading reading = SigStepComposer.compose(SigPhraseParser.parse(tokens, ProductForm.of(product)));
+        return reading.steps().size() > 1
+                || includeCalendar && reading.steps().stream().anyMatch(SigReading.Step::calendarDependent);
     }
 
     /** Shared tokenization pipeline used by {@link #parse}, {@link #lengthCoveredBy}, and {@link SigDispense}. */

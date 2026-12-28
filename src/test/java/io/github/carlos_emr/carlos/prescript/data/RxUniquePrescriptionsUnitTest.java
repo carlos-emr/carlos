@@ -859,6 +859,51 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         assertThat(unique()).isEmpty();
     }
 
+    @ParameterizedTest
+    @CsvSource({"2,0,0,1", "2,-1,-1,1", "NaN,1,0,1", "1,Infinity,1,0", "2,1,0,0", "NaN,1,NaN,1"})
+    void shouldKeepConflictingOrInvalidBoundsSeparate_whenRenewalTextMatches(
+            float firstMin, float firstMax, float secondMin, float secondMax) {
+        Drug first = drug(1, "Synthetic X");
+        Drug second = drug(2, "Synthetic X");
+        first.setSpecial("Synthetic X\nTake as directed");
+        second.setSpecial(first.getSpecial());
+        first.setTakeMin(firstMin);
+        first.setTakeMax(firstMax);
+        second.setTakeMin(secondMin);
+        second.setTakeMax(secondMax);
+
+        assertThat(UniqueMedicationList.currentForDisplay(List.of(first, second))).containsExactly(second, first);
+        first.setId(3);
+        assertThat(UniqueMedicationList.currentForDisplay(List.of(first, second))).containsExactly(first, second);
+    }
+
+    @Test
+    void shouldAllowCompatiblePartialDoseBounds_whenRenewalFillsAField() {
+        Drug first = drug(1, "Synthetic X");
+        Drug second = drug(2, "Synthetic X");
+        first.setTakeMax(0);
+        second.setTakeMin(-1);
+
+        assertThat(uniqueIds(first, second)).containsExactly(2);
+    }
+
+    @Test
+    void shouldKeepDistinctWeekdays_whenFrequencyCodesMatchAndOneDayIsRenewed() {
+        Drug monday = drug(1, "Synthetic X");
+        Drug thursday = drug(2, "Synthetic X");
+        Drug renewal = drug(3, "Synthetic X");
+        for (Drug row : List.of(monday, thursday, renewal)) {
+            row.setFreqCode("Q1Week");
+        }
+        monday.setSpecial("Synthetic X\n1 tab on Mondays x 4 weeks\nQty:4 Repeats:0");
+        thursday.setSpecial("Synthetic X\n1 tab on Thursdays x 4 weeks\nQty:4 Repeats:0");
+        renewal.setSpecial("Synthetic X\n1 tab on Mondays x 4 weeks\nQty:8 Repeats:1");
+
+        assertThat(uniqueIds(monday, thursday, renewal)).containsExactly(3, 2);
+        assertThat(UniqueMedicationList.currentForDisplay(List.of(renewal, monday, thursday)))
+                .containsExactly(renewal, thursday);
+    }
+
     @Test
     void shouldNotTransitivelyCollapseDistinctRegimens_throughBlankFrequencyRow() {
         Drug bid = drug(3, "Synthetic X");

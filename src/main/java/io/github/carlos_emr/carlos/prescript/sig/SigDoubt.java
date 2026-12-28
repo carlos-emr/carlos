@@ -143,6 +143,8 @@ enum SigDoubt {
     // ---- the written maximum
     /** The schedule comes to more than the written maximum. */
     OVER_MAXIMUM(NoQuantityReason.OVER_MAXIMUM),
+    /** Even a single administration violates the written limit. A pharmacy count cannot resolve it. */
+    DOSE_OVER_MAXIMUM(NoQuantityReason.OVER_MAXIMUM),
     /** The written maximum has no period, or a unit that cannot be compared with the dose. */
     MAXIMUM_NOT_COMPARABLE(NoQuantityReason.MAXIMUM_UNCLEAR, Effect.ALLOW_DISPENSED),
 
