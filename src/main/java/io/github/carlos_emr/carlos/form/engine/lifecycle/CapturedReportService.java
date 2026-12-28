@@ -103,7 +103,7 @@ public class CapturedReportService {
         shown.behaviour().operations().keySet().forEach(name -> unavailable.put(name, messages.engine(language, "operation.failed")));
         try {
             byte[] pdf = renderer.render(new ReportRequest(shown, command.report(), command.selection(), record.answers(), context,
-                    kept, unavailable, Map.of(), Set.of(), Set.of(), language));
+                    kept, unavailable, Map.of(), Set.of(), Set.of(), language, null, true));
             requireInstalled(plan, command.source(), generation);
             return pdf;
         } catch (ReportRefused refused) {
@@ -113,7 +113,10 @@ public class CapturedReportService {
 
     /** The plan itself owns the verified artwork. A reload must not replace either it or the source grant during the print. */
     private void requireInstalled(FormPlan plan, String source, String generation) throws FormRefusal {
+        // A failed reload retains the previous generation and the same plan objects.
         if (catalog.release(plan.manifest()).orElse(null) != plan || !catalog.grantedSources(plan.manifest()).contains(source)
+                || catalog.problems().stream().anyMatch(problem -> problem.formId() == null
+                        && (problem.label() == null || source.equals(problem.label())))
                 || !Objects.equals(generation, catalog.generation())) {
             throw new FormRefusal(Code.UNAVAILABLE, "The selected form package is no longer available");
         }
@@ -123,7 +126,10 @@ public class CapturedReportService {
     private List<FormAccess.Chart> readers(LoggedInInfo user, int patient) throws FormRefusal {
         var effective = access.chart(user, patient);
         var account = user.getLoggedInSecurity();
-        if (account == null || user.getLoggedInProviderNo().equals(account.getProviderNo())) return List.of(effective);
+        if (account == null) return List.of(effective);
+        Editors.account(user);
+        if (account.getProviderNo() == null || account.getProviderNo().isBlank()) throw denied();
+        if (user.getLoggedInProviderNo().equals(account.getProviderNo())) return List.of(effective);
         var provider = providers.getProvider(account.getProviderNo());
         if (provider == null || !Objects.equals(provider.getProviderNo(), account.getProviderNo()) || !"1".equals(provider.getStatus())) throw denied();
         var operator = new LoggedInInfo();

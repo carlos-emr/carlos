@@ -190,11 +190,12 @@ class CdsExportChartAdoptionUnitTest {
                 "formRourke2017", "print", "all", null));
         var refused = legacy.withRendering(ReportRendering.refused("FORM_RELEASE_UNAVAILABLE"));
         var json = CdsExportChartCheckpointReader.JSON;
+        assertThat(json.valueToTree(legacy).has("rendering")).isFalse();
         var fingerprints = new java.util.HashSet<String>();
+        var other = capture(5, "2".repeat(64)).capture();
         for (var revision : List.of(legacy, first, changed, refused)) {
             assertThat(revision.digest()).isNull();
             var table = new CdsExportCapturedTableDto(Set.of("ID", "demographic_no"), 1, "e".repeat(64), List.of(), List.of(), revision);
-            var other = capture(5, "2".repeat(64)).capture();
             var receipt = new CdsExportNativeCaptureDto(2, other.runId(), 1, 5, other.cohortSha256(), other.readStartedAt(),
                     other.readCompletedAt(), Map.of(revision.table(), table), 2, 12, other.values(), other.index());
             assertThat(json.readValue(json.writeValueAsBytes(table), CdsExportCapturedTableDto.class)).isEqualTo(table);

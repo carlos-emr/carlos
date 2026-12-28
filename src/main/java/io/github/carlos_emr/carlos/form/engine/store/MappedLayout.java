@@ -201,7 +201,22 @@ record MappedLayout(HistorySource source, Storage storage, Scope record, Map<Str
     }
 
     static MappedLayout resolve(FormPlan plan, HistorySource source, LiveTableLoader tables) throws StorageMismatch {
-        return new Resolver(plan, source, tables).resolve();
+        return new Resolver(plan, source, tables).resolve(false);
+    }
+
+    static MappedLayout resolveCaptured(FormPlan plan, HistorySource source, LiveTableLoader tables) throws StorageMismatch {
+        return new Resolver(plan, source, tables).resolve(true);
+    }
+
+    /** Recovery copies of the original ID are outside the export. Exclude them before resolving fields
+     * so a package cannot interpret an absent recovery value as a captured SQL null. */
+    private static LiveTable withoutImportedNumber(LiveTable table, String id) {
+        String copy = IMPORTED_NUMBER + id;
+        var column = table.columns().values().stream().filter(c -> copy.equalsIgnoreCase(c.name())).findFirst();
+        if (column.isEmpty() || !column.get().nullable() || column.get().generated()) return table;
+        var columns = new LinkedHashMap<>(table.columns());
+        columns.remove(column.get().name());
+        return new LiveTable(table.name(), table.transactional(), columns);
     }
 
     /** Entries of the package about columns without a question that apply to this source. */
@@ -250,12 +265,13 @@ record MappedLayout(HistorySource source, Storage storage, Scope record, Map<Str
             this.tables = tables;
         }
 
-        MappedLayout resolve() throws StorageMismatch {
+        MappedLayout resolve(boolean captured) throws StorageMismatch {
             tables.load(source.relations().values().stream().map(Relation::table).toList());
             var columns = storage.record();
             Relation granted = source.relations().get("record");
             requireGranted(columns, granted, source.key());
             LiveTable table = table(granted.table());
+            if (captured) table = withoutImportedNumber(table, columns.id());
             Scope record = scope(table, granted);
             if (!record.owner().automatic()) throw new StorageMismatch(Reason.COLUMN_TYPE, "Column " + columns.id() + " does not number its rows");
             for (var child : storage.children().entrySet()) {

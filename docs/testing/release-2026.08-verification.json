@@ -5496,6 +5496,11 @@
           "check": "java-cds-transfer-export",
           "cases": [
             {
+              "name": "shouldRebuildGuidesFromTheSameSnapshotAsTheSummary_whenAStoppedExportIsResumed",
+              "container": "",
+              "check": "java-cds-transfer-export"
+            },
+            {
               "name": "shouldAdoptOnlyUnchangedCharts_whenAStoppedExportIsResumed",
               "container": "",
               "check": "java-cds-transfer-export"
@@ -9156,6 +9161,10 @@
         "io.github.carlos_emr.carlos.form.engine.store.SourceInventoryIntegrationTest": {
           "check": "java-native-form-store-on",
           "cases": [
+            {
+              "name": "shouldVerifyWithoutInstallingOrUpdating_whenReadingForReports",
+              "container": ""
+            },
             {
               "name": "shouldApplyOnlySources_ofThisProvince",
               "container": ""
@@ -13280,7 +13289,8 @@
         "CdsExportGroupCaptureUnitTest": 2,
         "CdsExportRetainedMergedChartRecordsUnitTest": 2,
         "CdsExportMergedChartMariaDbIntegrationTest": 3,
-        "CdsExportChartAdoptionUnitTest": 10,
+        "CdsExportChartAdoptionUnitTest": 11,
+        "CdsExportResumeMariaDbIntegrationTest": 2,
         "CdsExportDataSummaryMariaDbIntegrationTest": 7
       },
       "minimumCases": 2364,

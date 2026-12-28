@@ -68,6 +68,7 @@ class CapturedRecordReaderUnitTest {
     }
 
     private static final class Visit {
+        final Map<String, LiveTable> metadata = new HashMap<>();
         final FormPlan plan;
         final HistorySource source;
         final CapturedRecordReader reader;
@@ -91,7 +92,6 @@ class CapturedRecordReaderUnitTest {
                 root.put("p4_immunization", "FAKE second");
             }
             source = new HistorySource(table, "FAKE", Set.of(), "carlos", relations, true, null, HistorySource.Listing.LISTED, HistorySource.Write.NONE, 0);
-            var metadata = new HashMap<String, LiveTable>();
             metadata.put(table, table(table, root));
             children.forEach((name, rows) -> metadata.put(name, table(name, rows.getFirst())));
             reader = new CapturedRecordReader(new LiveTableLoader(mock(FormPersistence.class)) {
@@ -168,6 +168,19 @@ class CapturedRecordReaderUnitTest {
         assertThat(record.manifest()).isNull();
         assertThat(record.answers().values()).containsEntry("c_pName", Answer.BLANK).containsEntry("p4_immunization", Answer.NULL)
                 .containsEntry("c_birthDate", new Answer(Answer.State.UNREPRESENTED, "0000-00-00"));
+    }
+
+    @Test
+    void shouldIgnoreOnlyTheImportersNullableRecoveryId_whenResolvingCapturedColumns() throws Exception {
+        var visit = new Visit(SampleRourke.plan(directory, "2017"));
+        String table = visit.source.key();
+        var columns = new HashMap<>(visit.metadata.get(table).columns());
+        for (String name : List.of("import_archived_id", "import_archived_other")) {
+            columns.put(name, new LiveTable.Column(name, "int", false, true, null, false, false, null, 0, 0, 0, 0));
+            visit.metadata.put(table, new LiveTable(table, true, columns));
+            if (name.equals("import_archived_id")) assertThat(visit.read().ref().id()).isEqualTo(42);
+            else assertThatThrownBy(visit::read).isInstanceOf(StorageMismatch.class);
+        }
     }
 
     @Test

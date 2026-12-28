@@ -157,7 +157,7 @@ class CdsExportResumeMariaDbIntegrationTest {
         settings.setProperty("db_name", url.substring(slash + 1));
         settings.setProperty("db_username", jdbc.getProperty("jdbcUser"));
         settings.setProperty("db_password", jdbc.getProperty("jdbcPassword"));
-        settings.setProperty("billregion", "ON");
+        settings.setProperty("billregion", jdbc.getProperty("billregion", "ON"));
         settings.setProperty("carlos.forms.root", base.resolve("forms").toString());
         settings.setProperty("cds.export.enabled", "true");
         settings.setProperty("cds.export.worker.enabled", "false");
@@ -255,6 +255,9 @@ class CdsExportResumeMariaDbIntegrationTest {
         var facade = context.getBean(CdsExportService.class);
         try (var spring = springBridge()) {
             var generation = new SampleGeneration(base.resolve("forms"), 1);
+            if ("BC".equals(context.getEnvironment().getProperty("billregion"))) {
+                sql.update("update demographic set city='Vancouver',province='BC',postal='V6B1A1' where demographic_no=?", chart);
+            }
             install(generation, "2017");
             String digest = install(generation, "2020");
             generation.use();
@@ -305,7 +308,8 @@ class CdsExportResumeMariaDbIntegrationTest {
     }
 
     private void seedGuides(int chart, String digest) {
-        sql.update("insert into secObjPrivilege(roleUserGroup,objectName,privilege,priority) values(?,'_form','|r|',10)", PROVIDER);
+        sql.update("insert into secObjPrivilege(roleUserGroup,objectName,privilege,priority)"
+                + " values(?,'_eChart','|r|',10),(?,'_form','|r|',10)", PROVIDER, PROVIDER);
         sql.update("insert into formRourke2017(ID,demographic_no,provider_no,formCreated,formEdited,c_pName,c_birthDate)"
                 + " values(?,?,?,'2024-01-01',now(),'Saved Seventeen','2023-09-08')", chart, chart, PROVIDER);
         sql.update("insert into form_boolean_value(form_name,form_id,field_name,value) values('formRourke2017',?,'p1_birthRemarksr1',1)", chart);
@@ -320,7 +324,9 @@ class CdsExportResumeMariaDbIntegrationTest {
 
     private void assertGuides(long epoch, int chart, String expected, String excluded) throws Exception {
         var guides = new ArrayList<String>();
-        var result = kept(epoch, guides).charts().get(chart);
+        var charts = kept(epoch, guides).charts();
+        assertThat(charts).containsOnlyKeys(chart);
+        var result = charts.get(chart);
         assertThat(result.xml()).contains("Rourke Baby Record 2017", "Rourke Baby Record 2020").doesNotContain("could not be produced");
         assertThat(result.attachments()).hasSize(5); // one document, two summaries, two guide PDFs
         assertThat(guides).hasSize(2).allSatisfy(text -> assertThat(text)

@@ -37,6 +37,7 @@ import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportIdentityDt
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDataSummaryPlanner.Group;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDataSummaryPlanner.Row;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDataSummaryRegistry.Kind;
+import io.github.carlos_emr.carlos.demographic.cdsexport.support.CdsExportSourceReadLock;
 import io.github.carlos_emr.carlos.demographic.cdsexport.validator.CdsExportXmlValidator;
 import io.github.carlos_emr.carlos.documentManager.htmlpdf.service.HtmlPdfTestServices;
 import java.io.ByteArrayInputStream;
@@ -326,10 +327,7 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
      * table, which pins it for that read.
      */
     private void stableLegacy(Runnable work) {
-        try (var held =
-                io.github.carlos_emr.carlos.demographic.cdsexport.support.CdsExportSourceReadLock
-                        .guard(
-                                source::openUnpooledCdsMaintenanceConnection)) {
+        try (var held = CdsExportSourceReadLock.guard(source::openUnpooledCdsMaintenanceConnection)) {
             work.run();
         } catch (java.sql.SQLException failed) {
             throw new IllegalStateException("OWNED_SOURCE_SNAPSHOT_LOCK_FAILED", failed);
@@ -374,8 +372,15 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
         var plan = new TreeMap<String, CdsExportNativeCaptureReader.Table>();
         var revisions = new TreeMap<String, ReportRevision>();
         var validator = new CdsExportSourceSchemaValidator();
-        for (var reader : readers.values()) {
-            String digest = validator.verify(reader.table(), reader.schema(), reader.columns());
+        for (var entry : readers.entrySet()) {
+            var reader = entry.getValue();
+            var schema = reader.schema();
+            // Like native capture, use the complete regional projection for the locked table.
+            if (CdsExportSourceReadLock.TABLE.equals(reader.table()) && reader instanceof CdsExportDataSummarySourceReader summary) {
+                reader = summary.forColumns(schema.columns().stream().map(c -> c.name()).collect(java.util.stream.Collectors.toSet()));
+                entry.setValue(reader);
+            }
+            String digest = validator.verify(reader.table(), schema, reader.columns());
             assertThat(validator.acceptedSha256(reader.table(), reader.columns())).contains(digest);
             long rows = reader.count(chart);
             // Capture the report choice under the same read lock as the row. A missing pin

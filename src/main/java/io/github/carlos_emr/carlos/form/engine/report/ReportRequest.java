@@ -40,10 +40,17 @@ import java.util.Set;
  *        of one
  * @param correctedFrom release at capture for an explicitly corrected copy, null for all ordinary output
  * @param suggested those of them with a remark that says so. They need no mark where that can be read
+ * @param referenceOnlyOnOverflow show just the reference to the complete answer on the continuation page, without repeating its first lines
  */
 public record ReportRequest(FormPlan plan, String report, String selection, Answers answers, EvaluationContext context,
                             List<Kept> undisplayed, Map<String, String> unavailable, Map<Cell, String> remarks,
-                            Set<String> unsaved, Set<String> suggested, String language, String correctedFrom) {
+                            Set<String> unsaved, Set<String> suggested, String language, String correctedFrom, boolean referenceOnlyOnOverflow) {
+    public ReportRequest(FormPlan plan, String report, String selection, Answers answers, EvaluationContext context,
+                         List<Kept> undisplayed, Map<String, String> unavailable, Map<Cell, String> remarks,
+                         Set<String> unsaved, Set<String> suggested, String language, String correctedFrom) {
+        this(plan, report, selection, answers, context, undisplayed, unavailable, remarks, unsaved, suggested, language, correctedFrom, false);
+    }
+
     public ReportRequest(FormPlan plan, String report, String selection, Answers answers, EvaluationContext context,
                          List<Kept> undisplayed, Map<String, String> unavailable, Map<Cell, String> remarks,
                          Set<String> unsaved, Set<String> suggested, String language) {

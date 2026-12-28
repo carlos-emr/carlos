@@ -33,6 +33,8 @@ import io.github.carlos_emr.carlos.form.engine.availability.FormAccess;
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
 import io.github.carlos_emr.carlos.form.engine.compiler.SampleRourke;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.status.HandlerProblem;
+import io.github.carlos_emr.carlos.form.engine.status.HandlerState;
 import io.github.carlos_emr.carlos.form.engine.report.ReportRenderer;
 import io.github.carlos_emr.carlos.form.engine.store.Answers;
 import io.github.carlos_emr.carlos.form.engine.store.CapturedRecord;
@@ -124,6 +126,15 @@ class CapturedReportServiceUnitTest {
         when(catalog.generation()).thenReturn("before");
         when(renderer.render(any())).thenAnswer(_ -> {
             when(catalog.generation()).thenReturn("after");
+            return new byte[] {1};
+        });
+        refused(FormRefusal.Code.UNAVAILABLE);
+    }
+
+    @Test
+    void shouldDiscardOutput_whenAFailedReloadKeepsThePreviousPlan() throws Exception {
+        when(renderer.render(any())).thenAnswer(_ -> {
+            when(catalog.problems()).thenReturn(List.of(HandlerProblem.of(HandlerState.UNREADABLE, null, null, "FAKE")));
             return new byte[] {1};
         });
         refused(FormRefusal.Code.UNAVAILABLE);

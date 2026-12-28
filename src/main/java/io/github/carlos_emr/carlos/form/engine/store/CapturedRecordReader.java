@@ -22,11 +22,13 @@ package io.github.carlos_emr.carlos.form.engine.store;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.Storage;
 import io.github.carlos_emr.carlos.form.engine.store.MappedLayout.Scope;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.springframework.stereotype.Component;
 
 /** Interprets a complete capture of a mapped record and its flag and cell relations. Only schema metadata is read live. */
@@ -42,7 +44,7 @@ public class CapturedRecordReader {
     public StoredRecord read(FormPlan plan, HistorySource source, int patient, int id, CapturedRecord capture) throws StorageMismatch {
         if (plan.storage().backend() != Storage.Backend.MAPPED || !source.key().equals(plan.storage().source())) throw mismatch();
         var names = source.relations().values().stream().map(HistorySource.Relation::table).toList();
-        var layout = tables.withFreshTables(names, () -> MappedLayout.resolve(plan, source, tables));
+        var layout = tables.withFreshTables(names, () -> MappedLayout.resolveCaptured(plan, source, tables));
         if (!layout.record().table().name().equals(capture.table()) || !layout.unavailable().isEmpty() || !layout.lost().isEmpty()
                 || !layout.unstored().isEmpty() || !layout.groups().isEmpty() || !layout.lists().isEmpty()) throw mismatch();
 
@@ -54,12 +56,12 @@ public class CapturedRecordReader {
             var child = entry.getValue();
             String table = child.table().name();
             if (child.undeclared() || !remaining.remove(table)) throw mismatch();
-            var rows = new java.util.ArrayList<Map<String, String>>();
+            var rows = new ArrayList<Map<String, String>>();
             var indexed = new HashMap<List<String>, List<Map<String, String>>>();
             for (var supplied : capture.children().get(table)) {
                 var row = checked(child.scope(), supplied, patient, id);
                 var key = child.keyOf(row);
-                if (key.stream().anyMatch(java.util.Objects::isNull) || indexed.putIfAbsent(key, List.of(row)) != null) throw mismatch();
+                if (key.stream().anyMatch(Objects::isNull) || indexed.putIfAbsent(key, List.of(row)) != null) throw mismatch();
                 rows.add(row);
             }
             children.put(entry.getKey(), rows);

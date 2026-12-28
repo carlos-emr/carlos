@@ -36,8 +36,8 @@ public record CdsExportCapturedTableDto(
         @JsonInclude(JsonInclude.Include.NON_NULL) ReportRevision reportRevision) {
     /**
      * Only the latest revision produces a printed guide. Capture its identity together with the
-     * optional immutable release pin. An absent revision means a pre-provenance capture, whereas
-     * an explicitly unpinned legacy revision has a known identity and no package fields.
+     * optional immutable release pin. An absent revision means a pre-provenance capture. A legacy
+     * visit has no ledger digest, even when an approved package is selected to print it.
      */
     public record ReportRevision(
             int patient, String table, int record, String form, String edition, String digest,
