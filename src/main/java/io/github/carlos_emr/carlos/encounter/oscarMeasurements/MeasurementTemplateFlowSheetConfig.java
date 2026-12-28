@@ -64,10 +64,7 @@ import io.github.carlos_emr.carlos.utility.xml.tree.XmlDocument;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlFormat;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlTreeParser;
-import jakarta.persistence.PersistenceException;
 import org.springframework.beans.factory.InitializingBean;
-import org.springframework.dao.DataAccessException;
-import org.springframework.transaction.TransactionException;
 
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypeBeanHandler;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypesBean;
@@ -649,6 +646,31 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
         });
     }
 
+    /**
+     * Keep bad data local to its definition. A temporary database outage instead
+     * invalidates the whole load so readers keep the previous registry until retry.
+     */
+    private static void rethrowTransientImportFailure(Exception failure) {
+        if (!(failure instanceof RuntimeException runtime)) {
+            return;
+        }
+        var seen = new java.util.HashSet<Throwable>();
+        for (Throwable cause = failure; cause != null && seen.add(cause); cause = cause.getCause()) {
+            if (cause instanceof org.springframework.dao.TransientDataAccessException
+                    || cause instanceof org.springframework.dao.RecoverableDataAccessException
+                    || cause instanceof org.springframework.dao.DataAccessResourceFailureException
+                    || cause instanceof org.springframework.transaction.CannotCreateTransactionException
+                    || cause instanceof org.springframework.transaction.TransactionTimedOutException
+                    || cause instanceof jakarta.persistence.QueryTimeoutException
+                    || cause instanceof jakarta.persistence.LockTimeoutException
+                    || cause instanceof org.hibernate.exception.JDBCConnectionException
+                    || cause instanceof java.sql.SQLTransientException
+                    || cause instanceof java.sql.SQLRecoverableException) {
+                throw runtime;
+            }
+        }
+    }
+
     private void loadFiles(FlowsheetSnapshot built, Map<String, Flowsheet> settings) {
         if (flowSheets == null) {
             return;
@@ -658,9 +680,8 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
                 MeasurementFlowSheet sheet = parseFlowsheet(stream);
                 registerDefinition(built, sheet, settings.get(sheet.getName()));
                 built.flowsheetFiles.put(sheet.getName(), file);
-            } catch (DataAccessException | PersistenceException | TransactionException failure) {
-                throw failure;
             } catch (Exception e) {
+                rethrowTransientImportFailure(e);
                 log.error("Unable to load a flowsheet file", e);
             }
         }
@@ -681,9 +702,8 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
                     built.register(name, sheet);
                     addTriggers(built, sheet.getDxTriggers(), name);
                 }
-            } catch (DataAccessException | PersistenceException | TransactionException failure) {
-                throw failure;
             } catch (Exception e) {
+                rethrowTransientImportFailure(e);
                 log.error("Unable to load the custom flowsheet record {}", row.getId(), e);
             }
         }
@@ -1075,11 +1095,8 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
 
             parseVisibilityAndColours(root, d);
 
-        } catch (DataAccessException | PersistenceException | TransactionException failure) {
-            // A failed import says nothing about the XML. Let the registry retain
-            // its previous snapshot and retry the complete load.
-            throw failure;
         } catch (Exception e) {
+            rethrowTransientImportFailure(e);
             MiscUtils.getLogger().error("Error", e);
         }
 

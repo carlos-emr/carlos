@@ -396,6 +396,27 @@ class UserCreatedFlowsheetScopeUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldStillLoadOtherSheets_whenOneDefinitionViolatesAStorageConstraint() throws Exception {
+        var invalid = Files.writeString(files.resolve("invalid.xml"), "<flowsheet name='invalid'>"
+                + "<measurement type='ARAD' typeDisplayName=''/></flowsheet>");
+        configuration.setFlowSheets(List.of(invalid.toFile(), builtIn.toFile()));
+        importMeasurementTypes.close();
+        importMeasurementTypes = mockConstruction(ImportMeasurementTypes.class, (importer, context) ->
+                doAnswer(call -> {
+                    XmlElement root = call.getArgument(0);
+                    if ("invalid".equals(root.getAttributeValue("name"))) {
+                        throw new org.springframework.dao.DataIntegrityViolationException("FAKE blank display name");
+                    }
+                    return null;
+                }).when(importer).importMeasurements(any(XmlElement.class)));
+
+        configuration.loadFlowsheets();
+
+        assertThat(configuration.getFlowSheet("invalid")).isNull();
+        assertThat(configuration.getFlowSheet("builtin").getMeasurementList()).containsExactly("WT", "BP");
+    }
+
+    @Test
     void shouldServeTheLastSnapshotAndBackOff_whenTheRetryAlsoFails() {
         var previous = MeasurementTemplateFlowSheetConfig.INSTANCE.getAndSet(configuration);
         try {
