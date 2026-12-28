@@ -2,10 +2,8 @@
  * SPDX-FileCopyrightText: 2026 CARLOS Contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
-package io.github.carlos_emr.carlos.webserv.rest;
+package io.github.carlos_emr.carlos.webserv.rest.util;
 
-import io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException;
-import io.github.carlos_emr.carlos.webserv.rest.util.RestNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.io.InputStream;
@@ -18,6 +16,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.converter.FormHttpMessageConverter;
 import org.springframework.http.server.ServletServerHttpRequest;
 import org.springframework.util.MultiValueMap;
+import org.springframework.util.StringUtils;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -25,6 +24,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ValueConstants;
 import org.springframework.web.bind.support.WebDataBinderFactory;
 import org.springframework.web.context.request.NativeWebRequest;
+import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.method.support.ModelAndViewContainer;
 import org.springframework.web.servlet.HandlerMapping;
@@ -34,7 +34,7 @@ import org.springframework.web.servlet.HandlerMapping;
  * numeric conversion would strip embedded whitespace and accept hexadecimal identifiers,
  * potentially selecting a different record before the resource method is invoked.
  */
-final class RestScalarArgumentResolver implements HandlerMethodArgumentResolver {
+public final class RestScalarArgumentResolver implements HandlerMethodArgumentResolver {
     private static final Set<Class<?>> NUMERIC = Set.of(Integer.class, int.class, Long.class, long.class);
     private static final String FORM_FIELDS = RestScalarArgumentResolver.class.getName() + ".formFields";
     @SuppressWarnings("unchecked")
@@ -60,7 +60,7 @@ final class RestScalarArgumentResolver implements HandlerMethodArgumentResolver 
         PathVariable path = parameter.getParameterAnnotation(PathVariable.class);
         if (path != null) {
             Map<?, ?> variables = (Map<?, ?>) webRequest.getAttribute(
-                    HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE, NativeWebRequest.SCOPE_REQUEST);
+                    HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE, RequestAttributes.SCOPE_REQUEST);
             String value = (String) variables.get(name(path.value(), path.name(), parameter));
             return number(type.isPrimitive() && value.trim().isEmpty() ? "0" : value, type, false);
         }
@@ -93,11 +93,20 @@ final class RestScalarArgumentResolver implements HandlerMethodArgumentResolver 
         return number(value, type, form);
     }
 
-    static String name(String value, String name, MethodParameter parameter) {
+    /** Shares Jersey's parameter name selection with the list argument resolver. */
+    public static String name(String value, String name, MethodParameter parameter) {
         if (!value.isEmpty()) {
             return value;
         }
         return name.isEmpty() ? java.util.Objects.toString(parameter.getParameterName(), "") : name;
+    }
+
+    /** Matching and form binding both distinguish an absent content type from a supplied one. */
+    @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(
+            value = "SERVLET_CONTENT_TYPE",
+            justification = "Checks only for absence when matching @Consumes and binding forms. Never echoes the value.")
+    public static boolean missingContentType(HttpServletRequest request) {
+        return !StringUtils.hasLength(request.getContentType());
     }
 
     private static Number number(String value, Class<?> type, boolean form) {
@@ -119,7 +128,7 @@ final class RestScalarArgumentResolver implements HandlerMethodArgumentResolver 
     private String formValue(HttpServletRequest request, String name) throws IOException {
         // Jersey matched requests without Content-Type but refused @FormParam binding
         // before invoking the resource. Use the surface's normal exception mapper.
-        if (RestApplication.missingContentType(request)) {
+        if (missingContentType(request)) {
             throw new IllegalStateException("Form parameters require a Content-Type");
         }
         @SuppressWarnings("unchecked")

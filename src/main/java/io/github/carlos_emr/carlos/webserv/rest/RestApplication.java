@@ -9,6 +9,7 @@ import io.github.carlos_emr.carlos.webserv.rest.util.DrugXmlContextResolver;
 import io.github.carlos_emr.carlos.webserv.rest.util.RestExceptionMapper;
 import io.github.carlos_emr.carlos.webserv.rest.util.RestHandlerExceptionResolver;
 import io.github.carlos_emr.carlos.webserv.rest.util.RestResponseFilter;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestScalarArgumentResolver;
 import io.github.carlos_emr.carlos.webserv.rest.util.RestStreamingHttpMessageConverter;
 import io.github.carlos_emr.carlos.webserv.rest.util.SessionFormMapReader;
 import jakarta.servlet.ServletException;
@@ -315,13 +316,6 @@ public record RestApplication(List<?> resources, List<?> providers, List<RestReq
         }
     }
 
-    @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(
-            value = "SERVLET_CONTENT_TYPE",
-            justification = "Checks only for absence when matching @Consumes and binding forms. Never echoes the value.")
-    static boolean missingContentType(HttpServletRequest request) {
-        return !StringUtils.hasLength(request.getContentType());
-    }
-
     /**
      * HandlerMapping restricted strictly to this surface's registered resource beans, matching
      * JAX-RS {@code @Consumes} semantics (absent Content-Type matches any consumes; present
@@ -388,7 +382,7 @@ public record RestApplication(List<?> resources, List<?> providers, List<RestReq
 
         @Override
         protected RequestMappingInfo getMatchingMapping(RequestMappingInfo info, HttpServletRequest request) {
-            if (missingContentType(request) && !info.getConsumesCondition().isEmpty()) {
+            if (RestScalarArgumentResolver.missingContentType(request) && !info.getConsumesCondition().isEmpty()) {
                 return info.mutate().consumes(new String[0]).build().getMatchingCondition(request);
             }
             return super.getMatchingMapping(info, request);
@@ -397,7 +391,7 @@ public record RestApplication(List<?> resources, List<?> providers, List<RestReq
         @Override
         protected HandlerMethod handleNoMatch(Set<RequestMappingInfo> infos, String lookupPath,
                                               HttpServletRequest request) throws ServletException {
-            if (missingContentType(request)) {
+            if (RestScalarArgumentResolver.missingContentType(request)) {
                 Set<RequestMappingInfo> withoutConsumes = infos.stream()
                         .map(info -> info.getConsumesCondition().isEmpty()
                                 ? info
