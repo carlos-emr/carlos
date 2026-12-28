@@ -316,7 +316,7 @@ class UserCreatedFlowsheetScopeUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldKeepProgramTrigger_whenReimportingExportWithEmptyDiagnoses() throws Exception {
-        Files.writeString(builtIn, "<flowsheet name='builtin' display_name='Program' program_triggers='31'/>");
+        Files.writeString(builtIn, "<flowsheet name='builtin' display_name='Program' program_triggers='31,32'/>");
         configuration.loadFlowsheets();
         assertThat(configuration.getFlowsheetsFromPrograms(List.of("31"))).containsExactly("builtin");
         var upload = new Flowsheet();
@@ -329,6 +329,8 @@ class UserCreatedFlowsheetScopeUnitTest extends CarlosUnitTestBase {
 
         assertThat(configuration.getFlowSheet("builtin").isUploadedDefinition()).isTrue();
         assertThat(configuration.getFlowsheetsFromPrograms(List.of("31"))).containsExactly("builtin");
+        assertThat(configuration.getFlowsheetsFromPrograms(List.of("32"))).containsExactly("builtin");
+        assertThat(configuration.getFlowsheetsFromPrograms(List.of("3132"))).isEmpty();
         assertThat(configuration.getFlowsheetsFromDxCodes(List.of(""))).isEmpty();
     }
 

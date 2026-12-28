@@ -391,18 +391,7 @@ public class MeasurementFlowSheet {
      *         or an empty string if no triggers are configured
      */
     public String getDxTriggersString() {
-        StringBuilder sb = new StringBuilder();
-        boolean firstElement = true;
-        if (dxTriggers != null) {
-            for (String s : dxTriggers) {
-                if (!firstElement) {
-                    sb.append(",");
-                }
-                sb.append(s);
-                firstElement = false;
-            }
-        }
-        return sb.toString();
+        return dxTriggers == null ? "" : String.join(",", dxTriggers);
     }
 
     /**
@@ -446,17 +435,7 @@ public class MeasurementFlowSheet {
      * @return String comma-delimited program identifiers, or an empty string if none configured
      */
     public String getProgramTriggersString() {
-        StringBuilder sb = new StringBuilder();
-        boolean firstElement = true;
-        if (programTriggers != null) {
-            for (String s : programTriggers) {
-                if (!firstElement) {
-                    sb.append(",");
-                }
-                sb.append(s);
-            }
-        }
-        return sb.toString();
+        return programTriggers == null ? "" : String.join(",", programTriggers);
     }
 
     /**
