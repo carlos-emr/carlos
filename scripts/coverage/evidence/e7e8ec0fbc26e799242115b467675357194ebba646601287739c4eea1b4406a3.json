@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "a6f50c0cb11c8c4f0a6304c04331a631f80e007c",
+  "comparisonSha256": "9f7ca93c230df634aa4e20a673a04a57abc66921b636b0b2946e2fb3b6184f4f",
+  "baselineCommit": "c5a89ac28b4207d15be34ccac15789d831a9f9a2",
+  "baselineSourceTree": "a6f50c0cb11c8c4f0a6304c04331a631f80e007c",
+  "baselineReportSha256": "78ce4853e2f645ebee4443e6c76dc521ecb96c2200967eb2454e00456018ef54",
+  "baselineLane": "Java 25, service audit, logging, REST surface dispatch, binding, parity, published routes and Rx endpoint tests after moving the resolver into rest.util. All 555 passed with zero failures, errors or skips. The 310 recorded audit entries matched exactly.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RestApplication.java": {
+      "executableLines": 249,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 96.92307692307692,
+      "sourceBlob": "7e6d6d9500c83f7350941627e9f09aa5de90e1ca"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/RestScalarArgumentResolver.java": {
+      "executableLines": 55,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ffcaef6337dcc5c4dd8d326a428353574afeedca"
+    }
+  }
+}
