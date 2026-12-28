@@ -904,16 +904,24 @@ def raise_walk_error(err):
     raise err
 
 
-def ensure_subdir(base_fd, rel_parts):
+def ensure_subdir(base_fd, rel_parts, prefix=()):
     cur_fd = os.dup(base_fd)
     try:
-        for part in rel_parts:
+        for depth, part in enumerate(rel_parts, 1):
             if not part or part == "." or part == ".." or "/" in part:
                 raise RuntimeError(f"unsafe document-skeleton component: {part!r}")
             try:
                 next_fd = os.open(part, dir_flags, dir_fd=cur_fd)
             except FileNotFoundError:
-                os.mkdir(part, 0o2750, dir_fd=cur_fd)
+                try:
+                    os.mkdir(part, 0o2750, dir_fd=cur_fd)
+                except PermissionError as denied:
+                    missing = os.path.join(doc_parent, "carlos", *prefix, *rel_parts[:depth])
+                    raise SystemExit(
+                        f"carlos-emr: cannot create {missing!r} as carlos. Have the administrator "
+                        "provide this directory for carlos:carlos with mode 2750 and rerun "
+                        "dpkg --configure carlos-emr."
+                    ) from denied
                 next_fd = os.open(part, dir_flags, dir_fd=cur_fd)
                 os.fchmod(next_fd, 0o2750)
             os.close(cur_fd)
@@ -928,9 +936,11 @@ try:
     # Match tmpfiles on upgrades too. The backup account needs group traversal
     # and new documents must inherit the service group.
     root_info = os.fstat(root_fd)
-    if root_info.st_gid != os.getegid():
-        os.fchown(root_fd, -1, os.getegid())
-    os.fchmod(root_fd, 0o2750)
+    # A site can manage the directory itself and delegate access to carlos.
+    if root_info.st_uid == os.geteuid():
+        if root_info.st_gid != os.getegid():
+            os.fchown(root_fd, -1, os.getegid())
+        os.fchmod(root_fd, 0o2750)
     for dirpath, dirnames, filenames in os.walk(
         skeleton_root, followlinks=False, onerror=raise_walk_error
     ):
@@ -941,7 +951,7 @@ try:
         cur_fd = ensure_subdir(root_fd, parts)
         try:
             for d in dirnames:
-                child_fd = ensure_subdir(cur_fd, [d])
+                child_fd = ensure_subdir(cur_fd, [d], parts)
                 os.close(child_fd)
             for f in filenames:
                 src_path = os.path.join(dirpath, f)
