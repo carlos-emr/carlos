@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "cb2e17ab44722254c601bb44fe0a9360c5ecf5f8",
+  "comparisonSha256": "ab07a52a32f003d61c51ae629a65e582faf8b3136bd6c1aed0daa6debe7b9fa1",
+  "baselineCommit": "afd1346d73686067e6ac9ae29caa0a249c32f442",
+  "baselineSourceTree": "cb2e17ab44722254c601bb44fe0a9360c5ecf5f8",
+  "baselineTestSourceTree": "992dbeba5823329fcc55bce3d7f637542aca7e2b",
+  "baselineReportSha256": "bb37ee86201811b2d181e5a1359e1665e502b6cad0e8c39c828407f7f8d0a259",
+  "baselineTestReportsSha256": "8c6a3e78de1a41d74be51ae08f30d260ee8c1c21bf74c11fb341d0d9960e9fbf",
+  "baselineTestCounts": {
+    "tests": 1962,
+    "errors": 0,
+    "failures": 0,
+    "skipped": 5
+  },
+  "baselineLane": "PR #7545 JDK 25 expanded run and focused regression reruns of schedule, prevention, eChart, inbox and HRM unit, JSP and H2 tests with JaCoCo. Changed lines against the release coverage base. Higher existing floors retained.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/QueueDocumentLinkDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 12,
+      "sourceBlob": "c7aba3bc4f21bb7a500fcd108c316564bca6f912"
+    }
+  }
+}
