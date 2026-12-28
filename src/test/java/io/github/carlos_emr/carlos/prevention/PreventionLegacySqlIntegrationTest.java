@@ -31,6 +31,7 @@ import io.github.carlos_emr.carlos.report.ClinicalReports.SQLDenominator;
 import io.github.carlos_emr.carlos.report.ClinicalReports.SQLNumerator;
 import io.github.carlos_emr.carlos.report.data.ParameterizedSql;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
+import io.github.carlos_emr.carlos.test.support.CommittedReportFixtures;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.sql.Date;
@@ -54,16 +55,19 @@ class PreventionLegacySqlIntegrationTest extends CarlosTestBase {
     @Autowired private PartialDateDao dates;
     @PersistenceContext(unitName = "entityManagerFactory") private EntityManager entityManager;
     private Object originalPreventions;
+    private final Prevention record = new Prevention();
+    private PartialDate date;
 
     @BeforeEach
     void populateNativeYearOnlyHistory() {
-        var record = new Prevention();
         record.setDemographicId(PATIENT);
         record.setPreventionType("Flu");
         record.setPreventionDate(Date.valueOf("2019-01-01"));
+        record.setProviderNo("999998");
         record.setCreatorProviderNo("999998");
         preventions.persist(record);
-        dates.persist(new PartialDate(4, record.getId(), 7, "YYYY"));
+        date = new PartialDate(4, record.getId(), 7, "YYYY");
+        dates.persist(date);
         entityManager.flush();
         originalPreventions = ReflectionTestUtils.getField(PreventionData.class, "preventionDao");
         ReflectionTestUtils.setField(PreventionData.class, "preventionDao", preventions);
@@ -84,6 +88,10 @@ class PreventionLegacySqlIntegrationTest extends CarlosTestBase {
 
     @Test
     void shouldEvaluateClinicalNumeratorAndDenominator_withNativeYearOnlyHistory() {
+        CommittedReportFixtures.verify(entityManager, this::verifyClinicalReport, date, record);
+    }
+
+    private void verifyClinicalReport() {
         var numerator = new SQLNumerator();
         numerator.setSQL("select id from preventions where demographic_no=${demographic_no} and prevention_date >= '2018-01-01'");
         assertThat(numerator.evaluate(null, Integer.toString(PATIENT))).isTrue();

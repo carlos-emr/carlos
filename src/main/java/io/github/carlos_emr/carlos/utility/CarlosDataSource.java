@@ -279,6 +279,13 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
     private int reportMaxActive = 2;
     private ReportConnectionGate reports;
 
+    /**
+     * Sets the report slot limit and the equally sized waiting queue before first use.
+     *
+     * @param limit int number of report sessions per node, 1 to 64 inclusive
+     * @throws IllegalArgumentException if the limit is out of range
+     * @throws IllegalStateException if the source is already initialized or closed
+     */
     public synchronized void setReportMaxActive(int limit) {
         requireUninitialized("Report connection limit");
         if (limit < 1 || limit > 64) throw new IllegalArgumentException("Invalid report capacity");
@@ -287,15 +294,26 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
 
     private synchronized ReportConnectionGate reports() throws SQLException {
         if (closed) throw new SQLException(CLOSED_DATA_SOURCE_ERROR);
-        if (reports == null) reports = new ReportConnectionGate(reportMaxActive, this::newReportSession);
+        if (reports == null) reports = new ReportConnectionGate(reportMaxActive, this::newReportSession, this::initializeReportSession);
         return reports;
     }
 
+    /**
+     * Returns this node's report admission and cleanup statistics, initially all zero.
+     *
+     * @return ReportConnectionGate.Metrics current queue and slot counts plus cumulative events
+     */
     public synchronized ReportConnectionGate.Metrics getReportMetrics() {
         return reports == null ? new ReportConnectionGate.Metrics(0, 0, 0, 0, 0, 0) : reports.metrics();
     }
 
-    /** A report may abort its session. Never let it borrow a clinical or transaction-bound lease. */
+    /**
+     * Opens an isolated, abortable session. A thread holding a clinical loan cannot join the queue.
+     *
+     * @param deadlineNanos long absolute deadline on the {@link System#nanoTime()} clock
+     * @return Connection caller-owned session that must be closed, even after abort
+     * @throws SQLException on clinical lease conflict, shutdown, exhaustion, timeout or setup failure
+     */
     public Connection openReportConnection(long deadlineNanos) throws SQLException {
         var owner = currentOwner();
         if (owner != null) {
@@ -306,26 +324,23 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
         return reports().open(deadlineNanos);
     }
 
-    private Connection newReportSession(java.util.function.BooleanSupplier cancelled) throws SQLException {
+    private Connection newReportSession() throws SQLException {
         var factory = createConnectionFactory();
-        Connection raw = factory instanceof CarlosDriverConnectionFactory driverFactory
+        return factory instanceof CarlosDriverConnectionFactory driverFactory
                 ? driverFactory.createConnection(5000) : factory.createConnection();
-        try {
-            if (cancelled.getAsBoolean()) throw new java.sql.SQLTimeoutException("Report login cancelled");
-            CarlosHikariPoolBridge.initializeSession(raw, getConnectionInitSqls(), cancelled);
-            if (cancelled.getAsBoolean()) throw new java.sql.SQLTimeoutException("Report setup cancelled");
-            if (!raw.getAutoCommit()) raw.setAutoCommit(true);
-            int isolation = getDefaultTransactionIsolation();
-            if (isolation >= 0 && raw.getTransactionIsolation() != isolation) raw.setTransactionIsolation(isolation);
-            var state = cdsAdmissionState.get();
-            return state != null || cdsMetadataGuardReady
-                    ? io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionGuard.wrap(raw, state)
-                    : raw;
-        } catch (SQLException | RuntimeException | Error failure) {
-            try (raw) {
-                throw failure;
-            }
-        }
+    }
+
+    private Connection initializeReportSession(Connection raw, java.util.function.BooleanSupplier cancelled)
+            throws SQLException {
+        CarlosHikariPoolBridge.initializeSession(raw, getConnectionInitSqls(), cancelled);
+        if (cancelled.getAsBoolean()) throw new java.sql.SQLTimeoutException("Report setup cancelled");
+        if (!raw.getAutoCommit()) raw.setAutoCommit(true);
+        int isolation = getDefaultTransactionIsolation();
+        if (isolation >= 0 && raw.getTransactionIsolation() != isolation) raw.setTransactionIsolation(isolation);
+        var state = cdsAdmissionState.get();
+        return state != null || cdsMetadataGuardReady
+                ? io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionGuard.wrap(raw, state)
+                : raw;
     }
 
     public synchronized int getMaxTotal() {
@@ -530,10 +545,10 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
 
     @Override
     public void close() throws SQLException {
+        CompletableFuture<Void> completion;
         synchronized (this) {
             if (!closed) {
                 closed = true;
-                if (reports != null) reports.shutdown();
                 // A cold initializer still owns its unpublished pool. It will
                 // see closed and dispose of the pool when the driver returns.
                 if (hikariDataSource.get() == null && outstanding.isEmpty() && returningCheckouts == 0) {
@@ -542,11 +557,12 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
                     Thread.startVirtualThread(this::drainPool);
                 }
             }
+            completion = reports == null ? shutdown : CompletableFuture.allOf(shutdown, reports.shutdown());
         }
         try {
             // A stuck driver must not hold up destruction of other Spring beans.
             // The drain retains ownership after the caller's deadline.
-            shutdown.get(SHUTDOWN_WAIT_SECONDS, TimeUnit.SECONDS);
+            completion.get(SHUTDOWN_WAIT_SECONDS, TimeUnit.SECONDS);
         } catch (TimeoutException timeout) {
             throw new java.sql.SQLTimeoutException("JDBC shutdown incomplete, cleanup still running", timeout);
         } catch (InterruptedException interrupted) {

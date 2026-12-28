@@ -34,6 +34,23 @@ import static org.mockito.Mockito.when;
 @Tag("unit")
 class ReportQueryDeadlineUnitTest extends CarlosUnitTestBase {
     @Test
+    void shouldRejectOutput_whenCloseFinishesAfterTheDeadline() throws Exception {
+        var connection = mock(Connection.class);
+        long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(1);
+        doAnswer(invocation -> {
+            long remaining;
+            while ((remaining = end - System.nanoTime()) > 0) {
+                java.util.concurrent.locks.LockSupport.parkNanos(remaining);
+            }
+            return null;
+        }).when(connection).close();
+        var deadline = new ReportQueryDeadline(connection, end);
+        assertThatThrownBy(deadline::finishReport).isInstanceOf(SQLTimeoutException.class);
+        verify(connection).close();
+        verify(connection, never()).abort(any());
+    }
+
+    @Test
     void shouldRejectLateJasperOutput_whenTheFillReturnsAfterAbort() throws Exception {
         var connection = mock(Connection.class);
         var aborted = new CountDownLatch(1);
@@ -45,7 +62,7 @@ class ReportQueryDeadlineUnitTest extends CarlosUnitTestBase {
             assertThat(session.connection()).isSameAs(connection);
             assertThat(aborted.await(5, TimeUnit.SECONDS)).isTrue();
             assertThatThrownBy(session::close).isInstanceOf(SQLTimeoutException.class);
-            org.mockito.Mockito.verify(connection, org.mockito.Mockito.timeout(5000)).close();
+            verify(connection, timeout(5000)).close();
         }
     }
 

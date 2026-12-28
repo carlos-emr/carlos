@@ -172,7 +172,8 @@ final class StatementClosingResultSet implements InvocationHandler {
             return null;
         }
 
-        try (Connection report = dataSource == null ? connection : null) {
+        Connection report = dataSource == null ? connection : null;
+        try (report) {
             Exception closeFailure = closeDelegate();
             closeStatement(closeFailure);
             if (closeFailure != null) {

@@ -195,6 +195,14 @@ public final class LegacyJdbcQuery {
         return openBoundedReportCursor(connection, true, sql, maxRows, deadlineNanos, nanoTime, params);
     }
 
+    /**
+     * Acquires a dedicated application-account session for a report. A clinical transaction
+     * or a connection bound to the current thread precludes isolated report work.
+     *
+     * @param deadlineNanos long absolute deadline on the {@link System#nanoTime()} clock
+     * @return Connection caller-owned session to close after the last report operation
+     * @throws SQLException if isolation is unavailable, admission fails or the deadline expires
+     */
     public static Connection openReportConnection(long deadlineNanos) throws SQLException {
         var source = dataSource();
         if (!(source instanceof io.github.carlos_emr.carlos.utility.CarlosDataSource clinical)) {
@@ -224,6 +232,14 @@ public final class LegacyJdbcQuery {
         }
         if (deadlineNanos - nanoTime.getAsLong() <= 0) {
             throw new SQLTimeoutException("Report query deadline exceeded");
+        }
+    }
+
+    private static void closeFailedReport(PreparedStatement statement, Connection ownedConnection) {
+        try (ownedConnection) {
+            closeStatement(statement);
+        } catch (SQLException | RuntimeException failure) {
+            MiscUtils.getLogger().warn("Failed report cleanup ({})", failure.getClass().getSimpleName());
         }
     }
 
@@ -262,19 +278,7 @@ public final class LegacyJdbcQuery {
             return registerThreadResource(ReportQueryDeadline.wrap(ownedResult, deadline));
         } catch (SQLException | RuntimeException | Error e) {
             PreparedStatement failedStatement = ps;
-            Runnable cleanup = () -> {
-                try {
-                    closeStatement(failedStatement);
-                } finally {
-                    if (owned) {
-                        try {
-                            connection.close();
-                        } catch (SQLException | RuntimeException failure) {
-                            MiscUtils.getLogger().warn("Failed report cleanup ({})", failure.getClass().getSimpleName());
-                        }
-                    }
-                }
-            };
+            Runnable cleanup = () -> closeFailedReport(failedStatement, owned ? connection : null);
             if (deadline == null) {
                 cleanup.run();
             } else {

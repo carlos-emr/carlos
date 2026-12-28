@@ -236,7 +236,8 @@ public class ClinicalStartupCountsIntegrationTest {
                 spring.when(() -> SpringUtils.getBean(ProgramProviderDAO.class)).thenReturn(providers);
                 spring.when(() -> SpringUtils.getBean(SecroleDao.class)).thenReturn(roles);
                 spring.when(() -> SpringUtils.getBean(SiteDao.class)).thenReturn(sites);
-                spring.when(SpringUtils::getBeanFactory).thenReturn(mock(org.springframework.beans.factory.BeanFactory.class));
+                var beanFactory = mock(org.springframework.beans.factory.BeanFactory.class);
+                spring.when(SpringUtils::getBeanFactory).thenReturn(beanFactory);
                 spring.when(() -> SpringUtils.getBean(org.springframework.cache.CacheManager.class)).thenReturn(caches);
                 spring.when(() -> SpringUtils.getBean(DataSource.class)).thenReturn(startupSource);
                 listener.initializeDefaultData(new DataSourceTransactionManager(startupSource));

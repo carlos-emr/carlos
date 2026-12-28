@@ -5,11 +5,26 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.concurrent.TimeUnit;
 
-/** Owns a single abortable JDBC session from admission through the last Jasper or CSV read. */
+/**
+ * Owns one abortable JDBC session from admission through the last Jasper or CSV read.
+ * Publish results only after the session closes successfully.
+ *
+ * @since 2026-12-28
+ */
 public final class ReportSession implements AutoCloseable {
     private final Connection connection;
     private final ReportQueryDeadline deadline;
 
+    /**
+     * Begins the report deadline before waiting for a slot. A nonpositive template setting
+     * can disable its statement timeout, but the outer deadline still uses the default.
+     *
+     * @param configuredSeconds String optional integer seconds, with surrounding whitespace allowed
+     * @param defaultSeconds int positive budget when the setting is absent or nonpositive
+     * @return ReportSession caller-owned session for try-with-resources
+     * @throws NumberFormatException if a supplied setting is not a decimal integer
+     * @throws SQLException if admission, login, session setup or the deadline fails
+     */
     public static ReportSession open(String configuredSeconds, int defaultSeconds) throws SQLException {
         int seconds = configuredSeconds == null ? defaultSeconds : Integer.parseInt(configuredSeconds.trim());
         // A template may disable its own statement timeout. The outer job remains bounded.
@@ -29,10 +44,21 @@ public final class ReportSession implements AutoCloseable {
         deadline = new ReportQueryDeadline(connection, end);
     }
 
+    /**
+     * Provides access for the lifetime of this session. Close the session after use.
+     *
+     * @return Connection borrowed JDBC handle owned by this session
+     */
     public Connection connection() {
         return connection;
     }
 
+    /**
+     * Finishes the report. An expired job can defer physical cleanup until abort completes.
+     *
+     * @throws java.sql.SQLTimeoutException if the deadline passes before close completes
+     * @throws SQLException if synchronous session cleanup fails
+     */
     @Override public void close() throws SQLException {
         deadline.finishReport();
     }

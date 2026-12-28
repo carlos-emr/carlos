@@ -14,38 +14,54 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.LongAdder;
+import java.util.function.BooleanSupplier;
 
 /**
  * One admission queue per clinical datasource. Only admitted reports can start a login.
  * Slots cover login, streaming, delayed abort and physical close, even after the caller leaves.
+ *
+ * @since 2026-12-28
  */
 public final class ReportConnectionGate {
     @FunctionalInterface
-    interface SessionFactory {
-        Connection create(java.util.function.BooleanSupplier cancelled) throws SQLException;
+    interface Initializer {
+        Connection initialize(Connection raw, BooleanSupplier cancelled) throws SQLException;
     }
 
-    private final SessionFactory factory;
+    private final CarlosConnectionFactory factory;
+    private final Initializer initializer;
     private final int limit;
     private final ArrayDeque<Object> waiting = new ArrayDeque<>();
-    private final Set<CompletableFuture<Lease>> connecting = new HashSet<>();
-    private final Set<Lease> leases = new HashSet<>();
+    // Keep the same slot through login, setup, handoff and any asynchronous cleanup.
+    private final Set<CompletableFuture<Lease>> active = new HashSet<>();
+    private final CompletableFuture<Void> drained = new CompletableFuture<>();
     private final LongAdder rejected = new LongAdder();
     private final LongAdder timedOut = new LongAdder();
     private final LongAdder aborted = new LongAdder();
     private final LongAdder discarded = new LongAdder();
     private boolean closed;
 
-    ReportConnectionGate(int limit, SessionFactory factory) {
+    ReportConnectionGate(int limit, CarlosConnectionFactory factory, Initializer initializer) {
         if (limit < 1 || limit > 64) throw new IllegalArgumentException("Invalid report connection limit (1-64)");
         this.limit = limit;
         this.factory = factory;
+        this.initializer = initializer;
     }
 
+    /**
+     * Point-in-time queue and slot counts with cumulative, overlapping lifecycle counters.
+     *
+     * @param waiting int requests waiting for admission, excluding logins
+     * @param active int slots occupied by login, setup, active use or unfinished cleanup
+     * @param rejected long attempts refused because the wait queue was full
+     * @param timedOut long acquisition timeouts and delivered leases aborted after their deadline
+     * @param aborted long sessions on which cancellation was attempted, including failed attempts
+     * @param discarded long sessions marked for disposal after cancellation or a failed close
+     */
     public record Metrics(int waiting, int active, long rejected, long timedOut, long aborted, long discarded) { }
 
     synchronized Metrics metrics() {
-        return new Metrics(waiting.size(), connecting.size() + leases.size(), rejected.sum(), timedOut.sum(),
+        return new Metrics(waiting.size(), active.size(), rejected.sum(), timedOut.sum(),
                 aborted.sum(), discarded.sum());
     }
 
@@ -67,8 +83,8 @@ public final class ReportConnectionGate {
                 if (closed) throw new SQLException("Report admission closed");
                 long remaining = deadline - System.nanoTime();
                 if (remaining <= 0) throw timeout();
-                if (waiting.getFirst() == ticket && leases.size() + connecting.size() < limit) {
-                    connecting.add(login);
+                if (waiting.getFirst() == ticket && active.size() < limit) {
+                    active.add(login);
                     return;
                 }
                 TimeUnit.NANOSECONDS.timedWait(this, remaining);
@@ -83,16 +99,15 @@ public final class ReportConnectionGate {
         var login = new CompletableFuture<Lease>();
         try {
             admit(login, deadline);
-            try {
-                Thread.startVirtualThread(() -> connect(login, deadline));
-            } catch (RuntimeException | Error failure) {
-                failed(login, failure);
-                throw failure;
-            }
+            startLogin(login, deadline);
             Lease lease = login.get(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
             if (deadline - System.nanoTime() <= 0) throw new TimeoutException();
-            lease.handedOff = true;
-            return lease;
+            synchronized (this) {
+                // Shutdown schedules disposal for every completed login, including this race.
+                if (closed) throw new SQLException("Report admission closed");
+                lease.handedOff = true;
+                return lease;
+            }
         } catch (SQLTimeoutException e) {
             timedOut.increment();
             throw e;
@@ -100,7 +115,7 @@ public final class ReportConnectionGate {
             Thread.currentThread().interrupt();
             abandon(login);
             throw new SQLException("Interrupted acquiring report connection", e);
-        } catch (TimeoutException e) {
+        } catch (TimeoutException _) {
             timedOut.increment();
             abandon(login);
             throw timeout();
@@ -110,62 +125,124 @@ public final class ReportConnectionGate {
         }
     }
 
+    private void startLogin(CompletableFuture<Lease> login, long deadline) {
+        try {
+            Thread.startVirtualThread(() -> connect(login, deadline));
+        } catch (RuntimeException | Error failure) {
+            // A thread creation failure must not strand an admission slot.
+            failed(login, failure);
+            throw failure;
+        }
+    }
+
     private void abandon(CompletableFuture<Lease> login) {
         // A successful handoff racing the timeout must still have exactly one closer.
         if (!login.cancel(false)) login.thenAcceptAsync(Lease::discard, Thread::startVirtualThread);
     }
 
-    private synchronized void failed(CompletableFuture<Lease> login, Throwable error) {
-        connecting.remove(login);
+    private void failed(CompletableFuture<Lease> login, Throwable error) {
+        released(login);
         login.completeExceptionally(error);
-        notifyAll();
+    }
+
+    private Lease acquire(CompletableFuture<Lease> login, long deadline) throws SQLException {
+        if (login.isDone() || deadline - System.nanoTime() <= 0) throw timeout();
+        return new Lease(login, factory.createConnection(), deadline);
     }
 
     private void connect(CompletableFuture<Lease> login, long deadline) {
+        Lease lease;
         try {
-            if (login.isDone() || deadline - System.nanoTime() <= 0) {
-                failed(login, login.isDone() ? new SQLException("Report cancelled") : timeout());
-                return;
-            }
-            Lease lease = new Lease(factory.create(() -> login.isDone() || deadline - System.nanoTime() <= 0), deadline);
-            synchronized (this) {
-                connecting.remove(login);
-                leases.add(lease);
-                if (!closed && login.complete(lease)) return;
-            }
-            lease.discard();
+            lease = acquire(login, deadline);
         } catch (Throwable failure) {
+            // Relay driver failures across the virtual thread boundary. No session was acquired.
             failed(login, failure);
+            return;
         }
+        offer(login, lease);
     }
 
-    synchronized void shutdown() {
-        if (closed) return;
-        closed = true;
-        notifyAll();
-        for (var login : connecting) login.completeExceptionally(new SQLException("Report admission closed"));
-        for (var lease : leases) Thread.startVirtualThread(lease::discard);
+    private void offer(CompletableFuture<Lease> login, Lease lease) {
+        try {
+            // Cancellation can interrupt a blocking init statement. Only the setup worker closes
+            // the lease, so an abort cannot free capacity before the driver leaves setup.
+            login.whenCompleteAsync((_, failure) -> {
+                if (failure != null) lease.abortSetup();
+            }, Thread::startVirtualThread);
+            if (lease.cancelledDuringSetup()) throw timeout();
+            lease.physical = initializer.initialize(lease.physical, lease::cancelledDuringSetup);
+            if (lease.cancelledDuringSetup()) throw timeout();
+        } catch (Throwable failure) {
+            lease.failedSetup(failure);
+            return;
+        }
+        // A cancellation between the last check and publication leaves cleanup with this worker.
+        if (!login.complete(lease)) lease.discard();
     }
 
-    private synchronized void released(Lease lease) {
-        leases.remove(lease);
+    synchronized CompletableFuture<Void> shutdown() {
+        if (!closed) {
+            closed = true;
+            notifyAll();
+            for (var login : active) {
+                if (!login.completeExceptionally(new SQLException("Report admission closed"))) {
+                    login.thenAcceptAsync(Lease::discard, Thread::startVirtualThread);
+                }
+            }
+            if (active.isEmpty()) drained.complete(null);
+        }
+        return drained;
+    }
+
+    private synchronized void released(CompletableFuture<Lease> login) {
+        active.remove(login);
+        if (closed && active.isEmpty()) drained.complete(null);
         notifyAll();
     }
 
     private final class Lease extends ForwardingConnection {
-        private final Connection physical;
+        private final CompletableFuture<Lease> login;
+        private volatile Connection physical;
         private final long deadline;
         private volatile boolean handedOff;
         private boolean retired;
         private boolean cancelled;
+        private boolean abortSucceeded;
+        private boolean markedDiscarded;
+        private boolean retryPending;
+        private int retryDelay = 1;
 
-        Lease(Connection physical, long deadline) {
+        Lease(CompletableFuture<Lease> login, Connection physical, long deadline) {
+            this.login = login;
             this.physical = physical;
             this.deadline = deadline;
         }
 
+        boolean cancelledDuringSetup() {
+            return login.isDone() || deadline - System.nanoTime() <= 0;
+        }
+
         @Override Connection connection() {
             return physical;
+        }
+
+        private void failedSetup(Throwable failure) {
+            if (login.isDone()) abortSetup();
+            try {
+                close();
+            } catch (SQLException | RuntimeException cleanup) {
+                if (cleanup != failure) failure.addSuppressed(cleanup);
+            } finally {
+                login.completeExceptionally(failure);
+            }
+        }
+
+        private void abortSetup() {
+            try {
+                abort(Runnable::run);
+            } catch (SQLException | RuntimeException failure) {
+                MiscUtils.getLogger().warn("Report setup abort failed ({})", failure.getClass().getSimpleName());
+            }
         }
 
         @Override public synchronized void abort(Executor executor) throws SQLException {
@@ -175,24 +252,59 @@ public final class ReportConnectionGate {
             if (handedOff && deadline - System.nanoTime() <= 0) timedOut.increment();
             // The deadline already dispatches on a virtual thread. Keep ownership until abort finishes.
             physical.abort(Runnable::run);
+            abortSucceeded = true;
         }
 
         @Override public synchronized void close() throws SQLException {
             if (retired) return;
-            retired = true;
+            if (cancelled) markDiscarded();
             try {
                 physical.close();
             } catch (SQLException | RuntimeException failure) {
-                if (!cancelled) discarded.increment();
+                markDiscarded();
+                terminateAfterFailedClose(failure);
+                throw failure;
+            }
+            retire();
+        }
+
+        private void markDiscarded() {
+            if (!markedDiscarded) discarded.increment();
+            markedDiscarded = true;
+        }
+
+        private void terminateAfterFailedClose(Exception failure) {
+            if (!abortSucceeded) {
                 try {
                     physical.abort(Runnable::run);
                 } catch (SQLException | RuntimeException abortFailure) {
-                    failure.addSuppressed(abortFailure);
+                    if (abortFailure != failure) failure.addSuppressed(abortFailure);
+                    scheduleRetry();
+                    return;
                 }
-                throw failure;
-            } finally {
-                if (cancelled) discarded.increment();
-                released(this);
+            }
+            retire();
+        }
+
+        private void retire() {
+            retired = true;
+            released(login);
+        }
+
+        private void scheduleRetry() {
+            if (retryPending) return;
+            retryPending = true;
+            CompletableFuture.delayedExecutor(retryDelay, TimeUnit.SECONDS, Thread::startVirtualThread)
+                    .execute(this::retryClose);
+            retryDelay = Math.min(30, retryDelay * 2);
+        }
+
+        private synchronized void retryClose() {
+            retryPending = false;
+            try {
+                close();
+            } catch (SQLException | RuntimeException failure) {
+                MiscUtils.getLogger().warn("Report close retry failed ({})", failure.getClass().getSimpleName());
             }
         }
 

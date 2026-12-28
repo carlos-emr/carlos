@@ -24,6 +24,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
 import javax.xml.parsers.DocumentBuilderFactory;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -156,13 +157,28 @@ class ReportConnectionLeaseIntegrationTest {
                     assertEquals(Connection.TRANSACTION_READ_COMMITTED, connection.getTransactionIsolation());
                     if (session != 0) {
                         assertThrows(IllegalStateException.class, pool::enableCdsMetadataGuard);
-                        assertThrows(IllegalStateException.class, () -> pool.installCdsAdmissionState(
-                                new io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionState("test")));
+                        var state = new io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionState("test");
+                        assertThrows(IllegalStateException.class, () -> pool.installCdsAdmissionState(state));
                     }
                 }
             }
             pool.enableCdsMetadataGuard();
             assertEquals(0, pool.getReportMetrics().active());
+        }
+    }
+
+    @Test
+    void shouldRejectClinicalLeaseBeforeAdmission_whenReportCapacityIsAvailable() throws Exception {
+        try (var pool = pool(Map.of("db_report_max_active", "1")); var chart = pool.getConnection()) {
+            chart.setAutoCommit(false);
+            executeLeaseProbe(chart);
+            var before = pool.getReportMetrics();
+            assertEquals(0, before.active());
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            var failure = assertThrows(SQLException.class, () -> pool.openReportConnection(deadline));
+            assertEquals("Clinical lease held during report", failure.getMessage());
+            assertEquals(before, pool.getReportMetrics());
+            chart.rollback();
         }
     }
 
@@ -187,7 +203,9 @@ class ReportConnectionLeaseIntegrationTest {
                     }
                 });
                 long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-                while (pool.getReportMetrics().waiting() == 0 && System.nanoTime() < end) Thread.sleep(5);
+                while (!waiter.isDone() && pool.getReportMetrics().waiting() == 0 && end - System.nanoTime() > 0) {
+                    LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(5));
+                }
                 assertEquals(1, pool.getReportMetrics().waiting());
                 assertEquals(1, pool.getReportMetrics().active());
                 assertThrows(SQLTransientConnectionException.class, () -> ReportSession.open(null, 10));

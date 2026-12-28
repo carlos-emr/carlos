@@ -78,6 +78,8 @@ final class ReportQueryDeadline implements AutoCloseable {
         }
         if (pending == null) {
             connection.close();
+            // stop() has disarmed the timer. Check the clock again before publishing a late result.
+            if (deadlineNanos - System.nanoTime() <= 0) throw new SQLTimeoutException("Report query deadline exceeded");
             return;
         }
         pending.whenCompleteAsync((ignored, failure) -> {

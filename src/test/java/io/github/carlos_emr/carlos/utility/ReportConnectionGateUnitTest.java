@@ -1,19 +1,35 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.utility;
 
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.SQLTimeoutException;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 @Tag("unit")
-class ReportConnectionGateUnitTest {
+class ReportConnectionGateUnitTest extends CarlosUnitTestBase {
+    private static ReportConnectionGate gate(CarlosConnectionFactory factory) {
+        return new ReportConnectionGate(1, factory, (raw, cancelled) -> raw);
+    }
+
+    private static CarlosDataSource source(Connection raw) {
+        var source = new CarlosDataSource() {
+            @Override protected CarlosConnectionFactory createConnectionFactory() {
+                return () -> raw;
+            }
+        };
+        source.setReportMaxActive(1);
+        return source;
+    }
+
     private static long end() {
         return System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
     }
@@ -25,12 +41,7 @@ class ReportConnectionGateUnitTest {
         when(raw.createStatement()).thenReturn(statement);
         SQLException failure = new SQLException("setup failed");
         when(statement.execute("SET @marker = 1")).thenThrow(failure);
-        var pool = new CarlosDataSource() {
-            @Override protected CarlosConnectionFactory createConnectionFactory() {
-                return () -> raw;
-            }
-        };
-        try (pool) {
+        try (var pool = source(raw)) {
             pool.setConnectionInitSqls(java.util.List.of("SET @marker = 1", "SET @marker = 2"));
             assertThatThrownBy(() -> pool.openReportConnection(end())).isSameAs(failure);
             verify(statement, never()).execute("SET @marker = 2");
@@ -38,6 +49,91 @@ class ReportConnectionGateUnitTest {
             verify(raw).close();
             assertThat(pool.getReportMetrics().active()).isZero();
         }
+    }
+
+    @Test
+    void shouldAbortAfterCloseFailure_whenSetupFails() throws Exception {
+        var raw = mock(Connection.class);
+        var setup = new SQLException("setup");
+        when(raw.getAutoCommit()).thenThrow(setup);
+        doThrow(new SQLException("close")).when(raw).close();
+        try (var pool = source(raw)) {
+            assertThatThrownBy(() -> pool.openReportConnection(end())).isSameAs(setup);
+            assertThat(setup.getSuppressed()).extracting(Throwable::getMessage).containsExactly("close");
+            verify(raw).abort(any());
+            assertThat(pool.getReportMetrics().active()).isZero();
+        }
+    }
+
+    @Test
+    void shouldAbortBlockedInitialization_whenAcquisitionTimesOut() throws Exception {
+        var raw = mock(Connection.class);
+        var statement = mock(java.sql.Statement.class);
+        var entered = new CountDownLatch(1);
+        var aborted = new CountDownLatch(1);
+        when(raw.createStatement()).thenReturn(statement);
+        when(statement.execute("SET @marker = 1")).thenAnswer(invocation -> {
+            entered.countDown();
+            if (!aborted.await(10, TimeUnit.SECONDS)) throw new SQLException("Missing abort");
+            return false;
+        });
+        doAnswer(invocation -> { aborted.countDown(); return null; }).when(raw).abort(any());
+        try (var pool = source(raw)) {
+            pool.setConnectionInitSqls(java.util.List.of("SET @marker = 1", "SET @marker = 2"));
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(1);
+            assertThatThrownBy(() -> pool.openReportConnection(deadline)).isInstanceOf(SQLTimeoutException.class);
+            assertThat(entered.getCount()).isZero();
+            assertThat(aborted.await(3, TimeUnit.SECONDS)).isTrue();
+            verify(raw, timeout(3000)).close();
+            verify(statement, never()).execute("SET @marker = 2");
+        }
+        verify(raw).abort(any());
+        verify(raw).close();
+    }
+
+    @Test
+    void shouldKeepSlotThroughRetry_whenPhysicalCloseAndAbortFail() throws Exception {
+        var raw = mock(Connection.class);
+        doThrow(new SQLException("close")).doNothing().when(raw).close();
+        doThrow(new SQLException("abort")).when(raw).abort(any());
+        var gate = gate(() -> raw);
+        var lease = gate.open(end());
+        assertThatThrownBy(lease::close).isInstanceOf(SQLException.class).hasMessage("close");
+        assertThat(gate.metrics().active()).isOne();
+        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(50);
+        assertThatThrownBy(() -> gate.open(deadline)).isInstanceOf(SQLTimeoutException.class);
+        verify(raw, timeout(5000).times(2)).close();
+        gate.shutdown().get(5, TimeUnit.SECONDS);
+        verify(raw, times(2)).close();
+        assertThat(gate.metrics().active()).isZero();
+        assertThat(gate.metrics().discarded()).isOne();
+    }
+
+    @Test
+    void shouldWaitForReportCleanup_whenClosingAnOtherwiseUnusedDataSource() throws Exception {
+        var raw = mock(Connection.class);
+        var closing = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        doAnswer(invocation -> {
+            closing.countDown();
+            if (!release.await(10, TimeUnit.SECONDS)) throw new SQLException("Missing release");
+            return null;
+        }).when(raw).close();
+        try (var pool = source(raw); var executor = Executors.newVirtualThreadPerTaskExecutor();
+             var lease = pool.openReportConnection(end())) {
+            assertThat(lease.isClosed()).isFalse();
+            var shutdown = executor.submit(() -> { pool.close(); return null; });
+            try {
+                assertThat(closing.await(2, TimeUnit.SECONDS)).isTrue();
+                assertThat(shutdown.isDone()).isFalse();
+                assertThat(pool.getReportMetrics().active()).isOne();
+            } finally {
+                release.countDown();
+            }
+            shutdown.get(2, TimeUnit.SECONDS);
+            assertThat(pool.getReportMetrics().active()).isZero();
+        }
+        verify(raw).close();
     }
 
     @Test
@@ -62,7 +158,7 @@ class ReportConnectionGateUnitTest {
         Connection late = mock(Connection.class);
         var entered = new CountDownLatch(1);
         var release = new CountDownLatch(1);
-        var gate = new ReportConnectionGate(1, cancelled -> {
+        var gate = gate(() -> {
             entered.countDown();
             try {
                 if (!release.await(10, TimeUnit.SECONDS)) throw new SQLException("Test barrier timed out");
@@ -89,13 +185,48 @@ class ReportConnectionGateUnitTest {
     }
 
     @Test
+    void shouldWaitForLateLoginCleanup_whenShutdownWinsDuringConnect() throws Exception {
+        var raw = mock(Connection.class);
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var gate = gate(() -> {
+            entered.countDown();
+            try {
+                if (!release.await(10, TimeUnit.SECONDS)) throw new SQLException("Missing release");
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new SQLException(e);
+            }
+            return raw;
+        });
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var caller = executor.submit(() -> gate.open(end()));
+            try {
+                assertThat(entered.await(3, TimeUnit.SECONDS)).isTrue();
+                var drain = gate.shutdown();
+                assertThatThrownBy(() -> caller.get(3, TimeUnit.SECONDS)).hasCauseInstanceOf(SQLException.class);
+                assertThat(drain).isNotDone();
+                assertThat(gate.metrics().active()).isOne();
+            } finally {
+                release.countDown();
+            }
+            gate.shutdown().get(3, TimeUnit.SECONDS);
+        }
+        verify(raw).close();
+        assertThat(gate.metrics().active()).isZero();
+    }
+
+    @Test
     void shouldInterruptWaitersAndRetireSessions_whenShuttingDown() throws Exception {
         Connection raw = mock(Connection.class);
-        var gate = new ReportConnectionGate(1, cancelled -> raw);
+        var gate = gate(() -> raw);
         try (var executor = Executors.newVirtualThreadPerTaskExecutor(); var lease = gate.open(end())) {
+            assertThat(lease.isClosed()).isFalse();
             var waiter = executor.submit(() -> gate.open(end()));
             long deadline = end();
-            while (gate.metrics().waiting() == 0 && System.nanoTime() < deadline) Thread.sleep(5);
+            while (!waiter.isDone() && gate.metrics().waiting() == 0 && deadline - System.nanoTime() > 0) {
+                LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(5));
+            }
             assertThat(gate.metrics().waiting()).isOne();
             gate.shutdown();
             gate.shutdown();
@@ -116,9 +247,10 @@ class ReportConnectionGateUnitTest {
         var healthy = mock(Connection.class);
         when(factory.createConnection()).thenThrow(new SQLException("login")).thenReturn(failed, healthy);
         doThrow(new SQLException("close")).when(failed).close();
-        var gate = new ReportConnectionGate(1, cancelled -> factory.createConnection());
+        var gate = gate(factory);
         assertThatThrownBy(() -> gate.open(end())).isInstanceOf(SQLException.class);
-        assertThatThrownBy(() -> gate.open(end()).close()).isInstanceOf(SQLException.class);
+        var broken = gate.open(end());
+        assertThatThrownBy(broken::close).isInstanceOf(SQLException.class).hasMessage("close");
         verify(failed).abort(any());
         try (var recovered = gate.open(end())) {
             assertThat(recovered.isClosed()).isFalse();
