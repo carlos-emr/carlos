@@ -46,6 +46,7 @@ import io.github.carlos_emr.carlos.commn.NativeSql;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.commn.model.DrugReason;
 import io.github.carlos_emr.carlos.commn.model.PartialDate;
+import io.github.carlos_emr.carlos.prescript.data.UniqueMedicationList;
 import io.github.carlos_emr.carlos.prescript.dto.DrugListItemDTO;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -371,39 +372,8 @@ public class DrugDaoImpl extends AbstractDaoImpl<Drug> implements DrugDao {
     // /////
     @Override
     public List<Drug> getUniquePrescriptions(String demographic_no) {
-
-        List<Drug> rs = findByDemographicIdOrderByPosition(Integer.valueOf(demographic_no), false);
-
-        List<Drug> rt = new ArrayList<Drug>();
-        for (Drug drug : rs) {
-            // Drug prescriptDrug = new PrescriptDrug();
-
-            boolean b = true;
-            for (int i = 0; i < rt.size(); i++) {
-                Drug p2 = rt.get(i);
-                if (p2.getGcnSeqNo() != null && p2.getGcnSeqNo().equals(drug.getGcnSeqNo())) {
-
-                    if (! "0".equals(p2.getGcnSeqNo())) { // not custom - safe GCN
-
-                        b = false;
-                    } else {// custom
-
-                        if (p2.getCustomName() != null && drug.getCustomName() != null) {
-
-                            if (p2.getCustomName().equals(drug.getCustomName())) { // same custom
-
-                                b = false;
-                            }
-                        }
-                    }
-                }
-            }
-            if (b) {
-                rt.add(drug);
-            }
-        }
-
-        return rt;
+        return UniqueMedicationList.legacyProfile(
+                findByDemographicIdOrderByPosition(Integer.valueOf(demographic_no), false));
     }
 
     @Override

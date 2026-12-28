@@ -115,3 +115,38 @@ for (const action of ['remove', 'reset']) {
         f.check(1, 0);
     });
 }
+
+for (const outcome of ['updated', 'renamed', 'replaced', 'failed', 'timeout']) {
+    test('instruction examples after quantity blur when the card outcome is ' + outcome, () => {
+        const card = {isConnected: true, _rxCalculationPending: true};
+        const name = {value: 'A', defaultValue: 'A', getAttribute: () => null, isConnected: true,
+            dataset: {customNote: 'false'}};
+        const revision = {value: 'original', isConnected: true};
+        const ack = {value: '4'};
+        let result, tick, clock = 0, waiting = 0;
+        const fields = {set_7: card, drugName_7: name, draftRevision_7: revision, calculationAck_7: ack,
+            dragifm: {replaceChildren(frame) { result = frame.src; }}};
+        const context = {
+            document: {getElementById: id => fields[id], createElement: () => ({style: {}})},
+            URLSearchParams, ctx: '', RxPatientContext: {withPatient: url => url},
+            afterRxChecks: {beginRemoval() { waiting++; return () => waiting--; }},
+            window: {setTimeout: callback => { tick = callback; }}, Date: {now: () => clock},
+            reportRefusedRequest: response => { result = response.status; }
+        };
+        vm.runInNewContext(part('rxHistorySelection', 'displayInstructions') + part('waitForCardCalculations', 'iterateStash'), context);
+        context.displayMedHistory('7');
+        assert.equal(result, undefined);
+        assert.equal(waiting, 1);
+        ack.value = '5';
+        if (outcome === 'timeout') clock = 16000;
+        else card._rxCalculationPending = false;
+        if (outcome === 'renamed') name.value = name._rxAcceptedName = 'B';
+        if (outcome === 'replaced') revision.isConnected = false;
+        if (outcome === 'failed') card._rxCalculationErrors = {quantity: 'failed'};
+        tick();
+        if (outcome === 'updated') assert.match(result, /draftRevision=original&calculationAck=5/);
+        else assert.equal(result, 409);
+        assert.equal(waiting, 0);
+        assert.equal(card.inert, false);
+    });
+}

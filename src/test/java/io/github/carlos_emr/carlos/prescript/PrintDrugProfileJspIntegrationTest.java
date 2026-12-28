@@ -35,6 +35,7 @@ import java.util.ArrayList;
 import java.util.List;
 import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -88,13 +89,30 @@ class PrintDrugProfileJspIntegrationTest {
         Drug earlier = order(12, "FAKE earlier dose", Drug.DOSE_CHANGE);
         current.setDemographicId(primary);
         earlier.setDemographicId(primary);
-        when(drugs.getPrescriptions(String.valueOf(primary), false)).thenReturn(List.of(current));
+        when(drugs.findByDemographicIdOrderByPosition(primary, false)).thenReturn(List.of(current));
         when(drugs.getPrescriptions(String.valueOf(primary), true)).thenReturn(List.of(current, earlier));
 
         Document profile = profileOf(child, PROFILE, ids, show);
         String text = profile.body().text();
         assertThat(text).contains("FAKE-Child").containsOnlyOnce("FAKE parent dose");
         assertThat(text.contains("FAKE earlier dose")).isEqualTo(includeEarlier);
+    }
+
+    @Test
+    void shouldCombineChartsBeforeCollapsingDuplicatesOnTheLegacyCurrentPrintout() throws Exception {
+        Demographic patient = new Demographic();
+        patient.setDemographicNo(PATIENT);
+        patient.setLastName("FAKE-Parent");
+        when(merges.getTail(PATIENT)).thenReturn(new ArrayList<>(List.of("42")));
+        when(merges.findHead(42)).thenReturn(PATIENT);
+        Drug first = order(11, "FAKE duplicate dose", null);
+        Drug linked = order(12, "FAKE duplicate dose", null);
+        first.setGcnSeqNo("1234");
+        linked.setGcnSeqNo("1234");
+        linked.setDemographicId(42);
+        when(drugs.findByDemographicIdOrderByPosition(PATIENT, false)).thenReturn(List.of(first, linked));
+        when(drugs.findByDemographicIdOrderByPosition(42, false)).thenReturn(List.of(linked));
+        assertThat(profileOf(patient, PROFILE, null, null).body().text()).containsOnlyOnce("FAKE duplicate dose");
     }
 
     @ParameterizedTest

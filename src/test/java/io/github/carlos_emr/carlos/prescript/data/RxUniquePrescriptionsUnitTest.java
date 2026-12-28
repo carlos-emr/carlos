@@ -79,6 +79,18 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         return Date.valueOf(LocalDate.now().plusDays(days));
     }
 
+    @Test
+    void shouldPreserveLegacyProductOrderAndRowsWithNoProductKey() {
+        var first = drug(1, "A");
+        var repeat = drug(2, "A");
+        var other = drug(3, "B");
+        var unnamed = drug(4, null);
+        var unknown = drug(5, "A");
+        unknown.setGcnSeqNo(null);
+        assertThat(UniqueMedicationList.legacyProfile(List.of(first, repeat, other, unnamed, unknown)))
+                .containsExactly(first, other, unnamed, unknown);
+    }
+
     /** A current custom-name prescription with parsed (structured) instructions. */
     private Drug drug(int id, String name) {
         Drug drug = new Drug();

@@ -1213,7 +1213,15 @@ function renderRxStage() {
 
     function displayMedHistory(randomId) {
         const selection = rxHistorySelection(randomId);
-        if (!selection) return reportRefusedRequest({status: 409});
+        const refused = () => reportRefusedRequest({status: 409});
+        if (!selection) return refused();
+        const card = document.getElementById('set_' + randomId);
+        if (card?._rxCalculationPending) {
+            return waitForCardCalculations(card, [card], () => {
+                if (!selection.current()) return refused();
+                displayMedHistory(randomId);
+            }, refused);
+        }
         const params = new URLSearchParams({randomId, draftRevision: selection.revision});
         const ack = document.getElementById('calculationAck_' + randomId);
         if (ack) params.set('calculationAck', ack.value);
@@ -1381,7 +1389,7 @@ function renderRxStage() {
         const pending = original.map(({field}) => document.getElementById(field.name.replace('draftRevision_', 'set_')))
             .filter(card => card?._rxCalculationPending);
         if (!pending.length) return sendReset();
-        waitForRemoval(cards, pending, () => {
+        waitForCardCalculations(cards, pending, () => {
             // Only the acknowledgements may advance. Never reset a newly staged or replaced card.
             const current = revisions();
             if (current.length !== original.length || original.some(({field, revision}, i) =>
@@ -1414,7 +1422,7 @@ function renderRxStage() {
 
     // Quantity blur starts an asynchronous calculation before the click. Keep Save blocked
     // until this window has received its acknowledgement and drained any queued edits.
-    function waitForRemoval(target, pending, resume) {
+    function waitForCardCalculations(target, pending, resume, refused = reportRefusedRemoval) {
         const finish = afterRxChecks.beginRemoval();
         const deadline = Date.now() + 15000;
         target.inert = true;
@@ -1427,7 +1435,7 @@ function renderRxStage() {
             if (!failed && busy && !expired) return window.setTimeout(check, 50);
             target.inert = false;
             finish();
-            if (failed || expired) return reportRefusedRemoval();
+            if (failed || expired) return refused();
             resume();
         }
         check();
@@ -1529,7 +1537,7 @@ function renderRxStage() {
         const ack = document.getElementById('calculationAck_' + randomId);
         if (!card || !ack || card.inert || card.closest?.('#rxText[inert]')) return reportRefusedRemoval();
         if (card._rxCalculationPending) {
-            return waitForRemoval(card, [card], () => {
+            return waitForCardCalculations(card, [card], () => {
                 if (document.getElementById(card.id) !== card
                         || document.getElementById('draftRevision_' + randomId)?.value !== draftRevision) {
                     return reportRefusedRemoval();

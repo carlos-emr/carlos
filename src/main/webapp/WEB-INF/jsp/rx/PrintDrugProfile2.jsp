@@ -45,6 +45,7 @@
 <%@page import="java.util.ArrayList, java.util.*, io.github.carlos_emr.carlos.commn.model.Drug, io.github.carlos_emr.carlos.commn.dao.*" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.RxMedicationReview" %>
+<%@ page import="io.github.carlos_emr.carlos.prescript.data.UniqueMedicationList" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPatientData" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPharmacyData" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.DrugDao" %>
@@ -105,10 +106,13 @@
     // Apply the legacy Current or All query to every chart in the profile before filtering by ID.
     boolean showall = "all".equals(request.getParameter("show"));
     DrugDao drugDao = SpringUtils.getBean(DrugDao.class);
+    java.util.function.IntFunction<List<Drug>> lookup = chart -> showall
+            ? drugDao.getPrescriptions(Integer.toString(chart), true)
+            : drugDao.findByDemographicIdOrderByPosition(chart, false);
     List<Drug> prescriptDrugs = RxMedicationReview.complete(
             LoggedInInfo.getLoggedInInfoFromSession(request), bean.getDemographicNo(),
-            drugDao.getPrescriptions(profileDemographicNo, showall),
-            chart -> drugDao.getPrescriptions(Integer.toString(chart), showall));
+            lookup.apply(bean.getDemographicNo()), lookup);
+    if (!showall) prescriptDrugs = UniqueMedicationList.legacyProfile(prescriptDrugs);
 %>
 
 <% RxPharmacyData pharmacyData = new RxPharmacyData();

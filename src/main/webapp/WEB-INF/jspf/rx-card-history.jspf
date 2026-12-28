@@ -18,6 +18,7 @@
         if (!current()) return null;
         return {
             revision,
+            current,
             guard(frame) {
                 frame.onload = () => {
                     frame.contentDocument?.addEventListener('click', event => {

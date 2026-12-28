@@ -37,6 +37,7 @@ import java.util.Calendar;
 import java.util.Date;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -75,6 +76,28 @@ public final class UniqueMedicationList {
             Pattern.CASE_INSENSITIVE);
 
     private UniqueMedicationList() {
+    }
+
+    /**
+     * The legacy Current profile retains the first row in saved order for each GCN,
+     * or each custom name for GCN zero. Apply this once after gathering all linked
+     * charts so an already collapsed result cannot be mistaken for a missing chart.
+     */
+    public static List<Drug> legacyProfile(List<Drug> rows) {
+        var products = new HashSet<String>();
+        var customNames = new HashSet<String>();
+        var result = new ArrayList<Drug>();
+        for (Drug drug : rows) {
+            String gcn = drug.getGcnSeqNo();
+            if ("0".equals(gcn)) {
+                String name = drug.getCustomName();
+                if (name != null && !customNames.add(name)) continue;
+            } else if (gcn != null && !products.add(gcn)) {
+                continue;
+            }
+            result.add(drug);
+        }
+        return result;
     }
 
     /**
