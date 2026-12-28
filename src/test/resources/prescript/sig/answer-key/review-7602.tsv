@@ -4,3 +4,9 @@ Take 6 tablets once weekly x 4 weeks. NOT DAILY.	TABLET	2.5 mg	METHOTREXATE	24		
 Prendre un comprimé par jour pendant 7 jours. Pas tous les jours.	TABLET			none	TWO_READINGS	1		7 D	FREQUENCY			The two daily instructions contradict each other.
 Take 1 tablet every other Monday and every other Wednesday for 8 weeks	TABLET			8		1	2 days weekly alternate weeks	8 W		2*4		Four Mondays and four Wednesdays.
 Take 1 tab daily x 7 days. Stop after 1 dose	TABLET			none	LENGTH_UNCLEAR	1	OD					The stop instruction contradicts the duration.
+Tobramycin in both eyes 1 drop BID x 7 days				28		1	BID	7 D		1*2*2*7		One drop per eye twice daily even with no product selected.
+tobramycine dans chaque œil 1 goutte matin et soir pendant 1 semaine				28		1	BID	1 W		1*2*2*7		The site applies to the following dose.
+Tobramycin in the left eye 1 drop BID x 7 days				14		1	BID	7 D		1*2*7		One treated eye.
+Prendre 1 comprimé le matin 1 jour sur 2 pendant 9 jours				5		1	every 2 days	9 D		1*5		Treatment mornings fall on days 1, 3, 5, 7 and 9.
+Prendre 2 comprimés le soir 1 jour sur deux pendant 10 jours				10		2	every 2 days	10 D		2*5		Two tablets on each of five evenings.
+Prendre 1 comprimé 1 jour sur 2 pendant 6 jours puis 2 comprimés chaque jour pendant 4 jours				11		1	every 2 days	10 D		1*3+2*4		The daily rate starts after the six-day step.

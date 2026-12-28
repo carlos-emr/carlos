@@ -266,6 +266,11 @@ final class ProductForm {
         return fromNames;
     }
 
+    /** An incompatible route excludes even applications such as a ribbon of ointment. */
+    boolean excludesEyeAndEar() {
+        return excludesEyeAndEar;
+    }
+
     private boolean canEnrichRoute() {
         return !excludesEyeAndEar && !is(Trait.EYE) && !is(Trait.EAR);
     }

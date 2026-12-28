@@ -57,7 +57,10 @@ final class FrenchWords {
             "ajuster", "ajustez", "titrer", "cesser", "cessez", "arr\u00eater", "arr\u00eatez", "arreter",
             "renouveler", "renouvelez", "r\u00e9p\u00e9ter", "r\u00e9p\u00e9tez", "repeter", "commencer",
             "commencez", "d\u00e9buter", "debuter", "deux", "trois", "quatre", "cinq", "huit", "neuf", "douze",
-            "quinze", "vingt", "trente", "sauf", "seulement",
+            "quinze", "vingt", "trente", "sauf", "seulement", "jamais", "interdit", "interdite", "interdiction",
+            "\u00e9viter", "eviter", "\u00e9vitez", "evitez", "suspendre", "suspendez", "supprimer", "supprimez",
+            "proscrire", "proscrit", "proscrite", "contre",
+            "contre-indiqu\u00e9", "contre-indiqu\u00e9e", "contre-indique", "contre-indiquee",
             "maintenant", "aujourd'hui", "yeux", "oeil", "\u0153il", "repas", "apr\u00e8s", "avec", "lundi", "mardi",
             "mercredi", "jeudi", "vendredi", "samedi", "dimanche");
 
@@ -234,7 +237,7 @@ final class FrenchWords {
      * @return boolean {@code true} when it is in one of the tables of this class
      */
     static boolean isDosing(String word) {
-        return MARKERS.contains(word) || NUMBERS.containsKey(word) || ENGLISH.containsKey(word);
+        return word.equals("non") || MARKERS.contains(word) || NUMBERS.containsKey(word) || ENGLISH.containsKey(word);
     }
 
     /**
@@ -310,16 +313,30 @@ final class FrenchWords {
     }
 
     /**
-     * Reads {@code un jour sur deux}: every other day.
+     * Reads {@code un jour sur deux} and {@code 1 jour sur 2} before individual numbers are translated.
+     * Leave numeric times such as {@code 1 soir sur 2} for review. Folding them into QOD would lose the time
+     * and might hide a conflict with a morning dose.
      *
      * @param tokens SigTokens the direction before translation
      * @param i      int position
      * @return int the position after the phrase, or {@code i} when there is none
      */
     static int everyOtherDay(SigTokens tokens, int i) {
-        boolean one = tokens.is(i, "un", "une") || tokens.at(i).wholeValue() == 1;
-        boolean two = tokens.is(i + 3, "deux") || tokens.at(i + 3).wholeValue() == 2;
-        return one && two && tokens.is(i + 1, "jour", "soir", "matin", "nuit") && tokens.is(i + 2, "sur") ? i + 4 : i;
+        if (!tokens.is(i + 2, "sur") || !tokens.is(i + 3, "deux", "2")) {
+            return i;
+        }
+        boolean written = tokens.is(i, "un", "une") && tokens.is(i + 1, "jour", "soir", "matin", "nuit");
+        boolean numeric = tokens.is(i, "1") && tokens.is(i + 1, "jour");
+        if (!written && !numeric) {
+            return i;
+        }
+        // The 1 in "2,1" and the 2 in "2 à 3 semaines" belong to a larger expression.
+        return joinedNumbers(tokens, i - 1) || joinedNumbers(tokens, i + 4) ? i : i + 4;
+    }
+
+    private static boolean joinedNumbers(SigTokens tokens, int separator) {
+        return tokens.is(separator, ",", "/", "-", ":", "+", ".", "\u00e0", "a", "ou", "to")
+                && isNumber(tokens.at(separator - 1)) && isNumber(tokens.at(separator + 1));
     }
 
     /**

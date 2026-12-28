@@ -201,12 +201,58 @@ final class NoteRules {
         boolean localDose = scan.last(Dose.class) instanceof Dose dose
                 && (dose.unit() == DoseUnit.DROP || dose.unit() == DoseUnit.SPRAY);
         boolean local = !scan.product.is(ProductForm.Trait.ORAL_SOLID) && (localForm || scan.hasStarted() && localDose);
-        PhraseMatch<Site> site = local ? scan.sites.site(i) : null;
+        PhraseMatch<Site> site = local || scan.isInName() ? scan.sites.site(i) : null;
         if (site == null || !site.phrase().isDropOrSpraySite() || site.phrase().side() == Site.Side.UNSTATED) {
+            return NOT_MINE;
+        }
+        if (scan.isInName() && site.phrase().organ() == Site.Organ.EYE) {
+            site = togetherBeforeDose(scan, site);
+        }
+        if (!local && !eyeDoseAfterName(scan, site)) {
             return NOT_MINE;
         }
         scan.add(site.phrase());
         return site.next();
+    }
+
+    /** Keep both sides in "right eye and left eye 1 drop", including an unresolved choice with "or". */
+    private static PhraseMatch<Site> togetherBeforeDose(SigPhraseScan scan, PhraseMatch<Site> first) {
+        int link = first.next();
+        if (!scan.tokens.is(link, "and", "&", "+", "or")) {
+            return first;
+        }
+        PhraseMatch<Site> second = scan.sites.site(link + 1);
+        if (second == null) {
+            return first;
+        }
+        boolean unresolved = scan.tokens.is(link, "or") || second.phrase().organ() != Site.Organ.EYE;
+        Site combined = unresolved ? first.phrase().or(second.phrase()) : first.phrase().and(second.phrase());
+        return new PhraseMatch<>(combined, second.next());
+    }
+
+    /**
+     * {@code Tobramycin in both eyes 1 drop}: before a dose the product name is still a note.
+     * Only attach the site to an adjacent eye dose, without crossing an indication or condition.
+     */
+    private static boolean eyeDoseAfterName(SigPhraseScan scan, PhraseMatch<Site> site) {
+        if (site.phrase().organ() != Site.Organ.EYE) {
+            return false;
+        }
+        SigTokens tokens = scan.tokens;
+        int at = tokens.skip(site.next(), ",", ":");
+        int amount = tokens.is(at, "instill", "instil", "apply", "use", "put", "place", "administer") ? at + 1 : at;
+        PhraseMatch<Dose> dose = scan.doses.dose(amount);
+        if (dose == null || dose.phrase().unit() != DoseUnit.DROP && dose.phrase().unit() != DoseUnit.APPLICATION) {
+            return false;
+        }
+        for (int k = scan.noteStart(); k < site.next() - 1; k++) {
+            if (tokens.is(k, "between", "dry", "except", "sauf") || tokens.in(k, CONDITION_WORDS)
+                    || tokens.is(k, "for") && !tokens.is(k + 1, "use")
+                    || ComplaintWords.isComplaintInName(tokens.at(k).word())) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** {@code until afebrile x 48 hours}: how long the fever has to be gone, not how long the drug is taken. */
@@ -318,13 +364,30 @@ final class NoteRules {
 
     /** {@code For pain BID}, {@code Hydrocortisone cream at bedtime}: how often is all the direction says. */
     static int scheduleAfterName(SigPhraseScan scan, int i) {
-        PhraseMatch<Schedule> often = scan.isInName() && scan.firstDose() == null ? scan.schedules.schedule(i) : null;
+        PhraseMatch<Schedule> often = scan.isInName() ? scan.schedules.schedule(i) : null;
         if (often == null || scan.events.moments(i, false) != null
                 || scan.events.moments(often.next(), false) != null) {
             return NOT_MINE;                                                       // "1st sachet at 6 pm the day of"
         }
+        // A leading rate can qualify or contradict the schedule after the dose or site.
+        if (scan.firstDose() != null && !qualifiesLaterSchedule(scan, often.next())) {
+            return NOT_MINE;
+        }
         scan.enter(Mode.DOSING);
         return i;
+    }
+
+    /** "matin et soir 1 comprimé 1 jour sur 2" or "daily in both eyes 1 drop BID". */
+    private static boolean qualifiesLaterSchedule(SigPhraseScan scan, int next) {
+        if (scan.tokens.is(next, "and", "&")) {
+            PhraseMatch<Schedule> second = scan.schedules.schedule(next + 1);
+            if (second != null) {
+                next = second.next();
+            }
+        }
+        PhraseMatch<Site> site = scan.sites.site(next);
+        PhraseMatch<Dose> dose = scan.doses.dose(site == null ? next : site.next());
+        return dose != null && scan.schedules.schedule(dose.next()) != null;
     }
 
     /**
@@ -332,6 +395,21 @@ final class NoteRules {
      * or a number before the dose.
      */
     static int restOfNote(SigPhraseScan scan, int i) {
+        // Resume at the qualifier itself. A leading drug name must not hide a stop, prohibition or PRN.
+        if (scan.isInName()) {
+            SigTokens tokens = scan.tokens;
+            boolean denied = tokens.is(i, "contra") && tokens.is(tokens.skip(i + 1, "-"), "indicated");
+            if (denied || tokens.is(i, "except", "sauf", "discontinue", "contraindicated")
+                    || tokens.in(i, NoteParser.HOLDS)) {
+                return scan.note(i);
+            }
+            boolean productNumber = tokens.is(i, "no") && (tokens.is(i + 1, ".") || tokens.isNumber(i + 1));
+            boolean condition = tokens.in(i, CONDITION_WORDS) && !tokens.is(i - 1, "even", "including");
+            if (condition || scan.doses.asNeeded(i) > i || tokens.in(i, PROHIBITION_WORDS) && !productNumber) {
+                scan.open();
+                return i;
+            }
+        }
         AmountParser.Range range = scan.amounts.range(i);
         if (range == null) {
             return i + 1;

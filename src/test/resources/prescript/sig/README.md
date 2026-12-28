@@ -5,14 +5,15 @@ a licence that lets us pass them on. Nobody may add text from the records of a c
 
 | Folder or file | What it holds | What a difference means |
 | --- | --- | --- |
-| `answer-key/` | Directions with the answer they should get. The column `reader` holds a second, independent reading where available. It is empty in 481 of 8,735 rows. Rows where the parser conservatively withholds a known quantity (`UNREAD_TEXT`) keep the true quantity and arithmetic in `quantity`/`working` and record `gap=none`. **No clinician has checked these answers yet** | The build fails. Nobody edits an answer to make a test pass |
+| `answer-key/` | Directions with the answer they should get. The column `reader` holds a second, independent reading where available. It is empty in 487 of 8,741 rows. Rows where the parser conservatively withholds a known quantity (`UNREAD_TEXT`) keep the true quantity and arithmetic in `quantity`/`working` and record `gap=none`. **No clinician has checked these answers yet** | The build fails. Nobody edits an answer to make a test pass |
 | `withhold/` | 64 published directions with no product context. The `source` column locates the wording and `note` explains why the total is unknown. | A numeric suggestion or a missing reason fails the build. Inferred fields and save blockers remain unverified. |
 | `gate-directions.tsv` | Regression gate sets (known errors, dropped release tests, day-by-day schedules, everyday and fresh directions, count-changing sentences, and harmless remarks). **No clinician has checked these answers yet** | Any wrong quantity fails the build |
 | `recorded/` | Directions from other people, marked `recorded, not checked`: they show changes and never count as right | Look at every changed number before the file is written again |
 | `decisions.tsv` | The reading rules and their reasons. The column `change` in the key names the rule that a row follows. **No clinician has approved them yet** | A new rule needs the approval of a clinician |
 
-The five [PR #7602 regression cases](answer-key/review-7602.tsv) are synthetic CARLOS examples under AGPL-3.0-or-later.
-They cover a warning that agrees or conflicts with the schedule, distinct weekdays in a fortnight and a conflicting stop.
+The eleven [PR #7602 regression cases](answer-key/review-7602.tsv) are synthetic CARLOS examples under AGPL-3.0-or-later.
+They cover a warning that agrees or conflicts with the schedule, distinct weekdays in a fortnight, a conflicting stop,
+explicit eye sites before a dose and French alternate-day schedules written with digits.
 The 25 [schedule cases](answer-key/synthetic-schedules.tsv) and nine [weekday cases](answer-key/synthetic-weekdays.tsv)
 are original CARLOS tests under AGPL-3.0-or-later. They cover daily limits, rest periods, tapers, eye treatment, travel
 and weekday restrictions. The [PrescribeIT guide](https://specs.prescribeit.ca/R5.3/erx/profile-medicationorder.html)

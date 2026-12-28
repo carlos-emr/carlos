@@ -42,6 +42,18 @@ daily dose. The revised parser counts the named days or withholds a total when t
 | One tablet daily for 14 days with “Do not take on Sat or Sun” | 14 | — | The exclusion requires review |
 | `1 T/Th/Sa` for two weeks | 6 | — | T could mean Tuesday or tablet |
 
+Six more [synthetic review cases](../../src/test/resources/prescript/sig/answer-key/review-7602.tsv) compare
+the parser at `ea9f79e5bcc` with the fixes prompted by the [PxCorpus review](https://github.com/carlos-emr/carlos/issues/7628).
+The eye examples state the site explicitly. A wash that merely mentions the eyes can still be ambiguous.
+
+| Scenario with no product selected | At `ea9f79e5bcc` | Revised quantity | Reason |
+| --- | ---: | ---: | --- |
+| A product name, then both eyes, then one drop twice daily for seven days, in English or French | 14 | 28 | One drop for each eye on 14 occasions |
+| The same course for the left eye | 14 | 14 | One treated eye |
+| One tablet in the morning `1 jour sur 2` for nine days | — | 5 | Days 1, 3, 5, 7 and 9 |
+| Two tablets in the evening `1 jour sur deux` for ten days | — | 10 | Two tablets on each of five evenings |
+| One tablet every other day for six days, then two daily for four days, in French | — | 11 | Three tablets in the first step and eight in the second |
+
 ## Summary across all 8,657 answer-key rows
 
 | Comparison against release 2026.08 | Rows | Share |

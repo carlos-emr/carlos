@@ -43,6 +43,100 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("Schedule: how often a dose is taken")
 class ScheduleUnitTest {
 
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"le matin, MORNING", "le soir, EVENING"})
+    void shouldKeepTheTimeOfDay_whenTheFrenchIntervalStartsWithADigit(String when, DayMoment.Part part) {
+        Schedule schedule = read(when + " 1 jour sur 2");
+
+        assertThat(schedule.moments()).containsExactly(part);
+        assertThat(schedule.code()).isEqualTo("every 2 days");
+        assertThat(schedule.administrations(ExactAmount.of(7))).hasToString("4");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', value = {
+        "1/2 comprimé 1 jour sur 2 pendant 2 semaines                      | 4",
+        "cordarone matin et soir 1 comprimé 1 jour sur 2 pendant 7 jours  | 8",
+        "1 comprimé 2 fois par jour 1 jour sur 2 pendant 3 semaines        | 22",
+        "1 comprimé 1 jour sur 2 pendant 2 semaines puis 1 comprimé "
+                + "chaque jour pendant 2 semaines puis 2 comprimés chaque jour pendant 2 semaines "
+                + "puis 3 comprimés chaque jour pendant 2 semaines          | 91"
+    })
+    void shouldCountOnlyTreatmentDays_whenFrenchDirectionsUseNumericAlternateDays(String text, int expected) {
+        ParsedSig answer = SigParser.parse(text, ProductContext.EMPTY);
+
+        assertThat(answer.suggestedQuantity()).isEqualTo(expected);
+        assertThat(answer.saveBlocker()).isNull();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', value = {
+        "1 jour sur 2 pendant 1 semaine",
+        "1 comprimé 1 jour sur 3 pendant 1 semaine",
+        "1 comprimé le matin 1 soir sur 2 pendant 1 semaine",
+        "1 comprimé 1 jour sur 2 sauf dimanche pendant 3 semaines",
+        "1 comprimé 1 jour sur 2 à 3 semaines",
+        "1 comprimé 1 jour sur 2-3 semaines",
+        "prendre 2,1 jour sur 2 pendant 7 jours",
+        "prendre 2/1 jour sur 2 pendant 7 jours",
+        "ne pas prendre 1 comprimé 1 jour sur 2 pendant 7 jours",
+        "cordarone ne pas prendre 1 comprimé 1 jour sur 2 pendant 7 jours",
+        "cordarone arrêter 1 comprimé 1 jour sur 2 pendant 7 jours",
+        "cordarone suspendre la prise de 1 comprimé 1 jour sur 2 pendant 7 jours",
+        "cordarone contre-indiqué 1 comprimé 1 jour sur 2 pendant 7 jours",
+        "si douleur prendre 1 comprimé 1 jour sur 2 pendant 7 jours",
+        "cordarone si aggravation prendre 1 comprimé 1 jour sur 2 pendant 7 jours",
+        "cordarone ne plus prendre 1 comprimé 1 jour sur 2 pendant 7 jours",
+        "éviter de prendre 1 comprimé 1 jour sur 2 pendant 7 jours",
+        "cordarone evitez de prendre 1 comprimé 1 jour sur 2 pendant 7 jours",
+        "jamais prendre 1 comprimé 1 jour sur 2 pendant 7 jours",
+        "interdit de prendre 1 comprimé 1 jour sur 2 pendant 7 jours",
+        "cordarone proscrit 1 comprimé 1 jour sur 2 pendant 7 jours",
+        "prise proscrite de 1 comprimé 1 jour sur 2 pendant 7 jours",
+        "administration interdite de 1 comprimé 1 jour sur 2 pendant 7 jours",
+        "non recommandé de prendre 1 comprimé 1 jour sur 2 pendant 7 jours"
+    })
+    void shouldWithholdAQuantity_whenTheFrenchIntervalIsUnclearOrDenied(String text) {
+        ParsedSig answer = SigParser.parse(text, ProductContext.EMPTY);
+
+        assertThat(answer.suggestedQuantityText()).isEmpty();
+        assertThat(answer.noQuantityReason()).isNotNull();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', value = {
+        "1 jour sur 2 pendant 7 jours puis 2 comprimés par jour pendant 2 semaines",
+        "1 jour sur 2 puis 1 comprimé le matin pendant 7 jours",
+        "1 jour sur 2 puis 2 comprimés 1 jour sur 2 pendant 2 semaines",
+        "1 jour sur 2 pendant 7 jours ou 2 comprimés par jour pendant 2 semaines",
+        "Every other day for 7 days, 2 tablets daily for 14 days"
+    })
+    void shouldNotBorrowALaterDose_forAnIncompleteFirstStep(String text) {
+        ParsedSig answer = SigParser.parse(text, ProductContext.EMPTY);
+
+        assertThat(answer.suggestedQuantityText()).isEmpty();
+        assertThat(answer.noQuantityReason()).isEqualTo(NoQuantityReason.STEP_INCOMPLETE);
+    }
+
+    @Test
+    void shouldKeepAnAsNeededLimit_whenTheProductNamePrecedesTheAlternateDayDose() {
+        String text = "cordarone si besoin prendre 1 comprimé 1 jour sur 2 pendant 7 jours";
+        ParsedSig answer = SigParser.parse(text, ProductContext.EMPTY);
+
+        assertThat(answer.suggestedQuantity()).isEqualTo(4);
+        assertThat(answer.prn()).isTrue();
+        assertThat(answer.atMost()).isTrue();
+    }
+
+    @Test
+    void shouldEnforceTheDailyMaximum_onEachAlternateTreatmentDay() {
+        String text = "2 comprimés 1 jour sur 2 pendant 1 semaine maximum 1 comprimé par jour";
+        ParsedSig answer = SigParser.parse(text, ProductContext.EMPTY);
+
+        assertThat(answer.suggestedQuantityText()).isEmpty();
+        assertThat(answer.noQuantityReason()).isEqualTo(NoQuantityReason.OVER_MAXIMUM);
+    }
+
     @ParameterizedTest(name = "{0} -> {1} drops")
     @CsvSource(delimiter = '|', value = {
         "on Mondays and Tuesdays for 10 days starting Monday   | 16",

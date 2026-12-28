@@ -12,11 +12,13 @@
 At `08544624`, the 8,657 answer-key rows contain **7,844 distinct direction strings**. Different product contexts can legitimately require different answers for the same text. Only 325 rows (318 distinct strings) come from the five `published-*.tsv` tables and PxCorpus. Of the 92 rows in the five published tables, 75 have an added duration. The 233 French rows come from [an experiment with 55 participants](https://aclanthology.org/2022.lrec-1.109/). The [corpus inventory](../../src/test/resources/prescript/sig/README.md) distinguishes those expected answers from 27,978 FAERS and 1,727 PxCorpus observations. Recorded outputs detect changes. They cannot establish clinical accuracy. In particular, the FAERS filter requires ten distinct cases per text, excluding wording found in fewer than ten cases in the selected quarters. This threshold does not measure rarity in clinical use.
 
 The expanded suite adds 39 exact FAERS directions to the full key, bringing the externally sourced total to
-364 of 8,735 rows (357 distinct externally sourced texts). Another 16 FAERS and 48 original UK directions
+364 of 8,741 rows (357 distinct externally sourced texts). Another 16 FAERS and 48 original UK directions
 test only whether the parser withholds a quantity. This keeps missing course lengths and conditional endpoints
-visible without treating a guessed frequency as a correct answer. The new 34 synthetic schedules are counted
-separately. The [French review](https://github.com/carlos-emr/carlos/issues/7628) tracks the 1,495 distinct PxCorpus
+visible without treating a guessed frequency as a correct answer. The 34 synthetic schedules and 11 PR review cases
+are counted separately. The [French review](https://github.com/carlos-emr/carlos/issues/7628) tracks the 1,495 distinct PxCorpus
 texts outside the full key. The 233 rows already in the key cover 232 different texts.
+[Issue #7634](https://github.com/carlos-emr/carlos/issues/7634) tracks phase boundaries, temporal scope,
+conditional instructions and the distinction between a dose, a product strength and a dispensing unit.
 
 A case-insensitive search of the original answer-key directions found six examples of `NOT DAILY`, all paired with weekly dosing, and zero occurrences of `every other` immediately followed by a weekday name. Test contrasting pairs alongside common examples. A negation that supports a weekly schedule can contradict a daily one. Two different weekdays can have the same frequency.
 

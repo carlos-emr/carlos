@@ -262,6 +262,106 @@ class SigParserUnitTest {
         assertThat(answer.pairedPlace()).isEqualTo(place);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "Tobramycin in both eyes 1 drop BID x 7 days",
+        "Tobramycin 1 drop in both eyes BID x 7 days",
+        "Tobramycin in both eyes: instill 1 drop BID x 7 days",
+        "Tobramycin in both eyes, instil 1 drop BID x 7 days",
+        "Tobramycin in both eyes place 1 drop BID x 7 days",
+        "Tobramycin for use in both eyes 1 drop BID x 7 days",
+        "Tobramycin right eye and left eye 1 drop BID x 7 days",
+        "Tobramycin right eye + left eye 1 drop BID x 7 days",
+        "tobramycine dans chaque œil 1 goutte matin et soir pendant 1 semaine",
+        "tobramycine 1 goutte dans chaque œil matin et soir pendant 1 semaine",
+        "tobramycine dans les deux yeux 1 goutte matin et soir pendant 1 semaine",
+        "dacudoses en collyre dans chaque œil 1 goutte matin et soir pendant 1 semaine",
+        "dacudoses en collyre dans chaque œil 1 application matin et soir pendant 1 semaine"
+    })
+    void shouldCountBothEyes_whenTheProductNamePrecedesTheDoseAndSite(String directions) {
+        for (ProductContext product : List.of(ProductContext.EMPTY, ProductContext.ofForm(EYE_DROPS))) {
+            ParsedSig answer = SigParser.parse(directions, product);
+
+            assertThat(answer.suggestedQuantity()).isEqualTo(28);
+            assertThat(answer.route()).isEqualTo("OU");
+            assertThat(answer.suggestionSites()).isEqualTo(2);
+            assertThat(answer.pairedPlace()).isEqualTo("eye");
+            assertThat(answer.saveBlocker()).isNull();
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "Tobramycin in the left eye 1 drop BID x 7 days                          | OS | 14",
+        "Tobramycin in both eyes 2 drops total BID x 7 days                      | OU | 28",
+        "Tobramycin for redness in both eyes 1 drop in the right eye BID x 7 days | OD | 14",
+        "Tobramycin right eye and irritation 1 drop in the left eye BID x 7 days | OS | 14",
+        "Tobramycin conjunctivitis in both eyes 1 drop in the right eye BID x 7 days | OD | 14",
+        "Tobramycin not in both eyes. Instill 1 drop in the left eye BID x 7 days | OS | 14",
+        "Tobramycin in both eyes. 1 drop in the right eye BID x 7 days           | OD | 14"})
+    void shouldCountOnce_whenTheDoseIsUnilateralOrShared(String directions, String route, int quantity) {
+        ParsedSig answer = SigParser.parse(directions, ProductContext.EMPTY);
+
+        assertThat(answer.suggestedQuantity()).isEqualTo(quantity);
+        assertThat(answer.route()).isEqualTo(route);
+        assertThat(answer.suggestionSites()).isEqualTo(1);
+        assertThat(answer.pairedPlace()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "Tobramycin except in the right eye 1 drop BID x 7 days",
+        "Tobramycin no application in both eyes 1 drop BID x 7 days",
+        "Tobramycin discontinue in both eyes 1 drop BID x 7 days",
+        "Tobramycin contraindicated for use in both eyes 1 drop BID x 7 days",
+        "Tobramycin contra-indicated in both eyes 1 drop BID x 7 days",
+        "Tobramycin right eye and right ear 1 drop BID x 7 days",
+        "Tobramycin hold in both eyes 1 drop BID x 7 days",
+        "Tobramycin once daily in both eyes 1 drop BID x 7 days",
+        "Tobramycin right eye or both eyes 1 drop BID x 7 days",
+        "Tobramycin OU or OS 1 drop BID x 7 days",
+        "Tobramycin right eye or left eye 1 drop BID x 7 days",
+        "tobramycine éviter de mettre dans les deux yeux 1 goutte matin et soir pendant 1 semaine"
+    })
+    void shouldWithholdTheEyeCount_whenTheLeadingSiteIsExcludedOrUncertain(String text) {
+        ParsedSig answer = SigParser.parse(text, ProductContext.EMPTY);
+
+        assertThat(answer.suggestedQuantityText()).isEmpty();
+        assertThat(answer.noQuantityReason()).isNotNull();
+    }
+
+    @Test
+    void shouldKeepTheUpperBound_whenAsNeededPrecedesTheEyeSite() {
+        String text = "Tobramycin as needed in both eyes 1 drop BID x 7 days";
+        ParsedSig answer = SigParser.parse(text, ProductContext.EMPTY);
+
+        assertThat(answer.suggestedQuantity()).isEqualTo(28);
+        assertThat(answer.prn()).isTrue();
+        assertThat(answer.atMost()).isTrue();
+    }
+
+    @Test
+    void shouldRequireClarification_whenTheLeadingSiteConflictsWithALaterWarning() {
+        ParsedSig answer = SigParser.parse("Tobramycin in both eyes 1 drop BID x 7 days not in the left eye",
+                ProductContext.EMPTY);
+
+        assertThat(answer.suggestedQuantity()).isZero();
+        assertThat(answer.saveBlocker()).isEqualTo(SigClarification.SEPARATE_EYES);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ORAL SOLUTION", "NASAL DROPS", "OTIC SOLUTION", "TABLET"})
+    void shouldWithholdEyeDosesInEitherWordOrder_whenTheFormIsIncompatible(String form) {
+        for (String text : List.of("Tobramycin in both eyes 1 drop BID x 7 days",
+                "Tobramycin 1 drop in both eyes BID x 7 days", "Tobramycin in both eyes 1 application BID x 7 days")) {
+            ParsedSig answer = SigParser.parse(text, ProductContext.ofForm(form));
+
+            assertThat(answer.suggestedQuantity()).isZero();
+            assertThat(answer.noQuantityReason()).isEqualTo(NoQuantityReason.SITES_UNCLEAR);
+            assertThat(answer.suggestionSites()).isZero();
+        }
+    }
+
     /** Questions the prescriber has to answer. For eye products contradictions and two-reading directions block saving. */
     @ParameterizedTest(name = "{0} -> {1}, saving blocked: {2}")
     @CsvSource(delimiter = '|', value = {

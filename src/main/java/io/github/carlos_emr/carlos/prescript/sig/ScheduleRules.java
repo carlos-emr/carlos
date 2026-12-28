@@ -208,6 +208,11 @@ final class ScheduleRules {
                 && isBiweeklyExplained(scan, schedule.next())) {
             return schedule.next();
         }
+        // A leading condition does not say whether to start the pattern or to skip some treatment days.
+        if (schedule != null && schedule.phrase().basis() == Schedule.Basis.DAYS
+                && scan.has(SigPhrase.OnCondition.class)) {
+            scan.doubt(SigDoubt.CONDITIONAL_DOSE, i);
+        }
         if (schedule != null && isRateOfUnreadNumber(scan, i)) {
             scan.doubt(SigDoubt.UNREAD_NUMBER, i);
             return schedule.next();

@@ -106,6 +106,11 @@ final class ComplaintWords {
         return Set.copyOf(new HashSet<>(Arrays.asList(spaced.split(" "))));
     }
 
+    /** A diagnosis can precede a site. Body parts and the ambiguous brand suffix in Dacudoses are insufficient. */
+    static boolean isComplaintInName(String word) {
+        return COMPLAINTS.contains(word) || !BODY.contains(word) && !word.endsWith("oses") && contains(word);
+    }
+
     /**
      * Whether a word is known to name a complaint, a diagnosis or a part of the body.
      *

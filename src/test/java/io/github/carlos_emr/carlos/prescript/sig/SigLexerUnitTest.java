@@ -167,6 +167,14 @@ class SigLexerUnitTest {
 
     @ParameterizedTest(name = "{0} -> {1}")
     @CsvSource(delimiter = '|', value = {
+        "1 jour sur 2                                | qod",
+        "un jour sur deux                            | qod",
+        "1 jour sur deux                             | qod",
+        "un jour sur 2                               | qod",
+        "1 comprimé le soir 1 jour sur 2             | 1 tablet the evening qod",
+        "prendre 2,1 jour sur 2                      | take 2.1 day sur 2",
+        "prendre 2/1 jour sur 2                      | take RATIO:2/1 day sur 2",
+        "1 jour sur 2 à 3 semaines                   | 1 day sur 2 to 3 weeks",
         "un comprimé matin et soir                   | 1 tablet morning and evening",
         "1 à 2 comprimés au besoin                   | 1 to 2 tablet prn",
         "deux gouttes                                | 2 drops",

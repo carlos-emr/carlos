@@ -68,6 +68,14 @@ final class DoseMerger {
     }
 
     private void addFirstDose(Dose stated, Link link) {
+        // "Every other day for a week, then 2 tablets daily": the later dose cannot fill the missing first dose.
+        Schedule schedule = state.current().schedule;
+        if (schedule != null && schedule.basis() == Schedule.Basis.DAYS && (link == Link.THEN || link == Link.OR
+                || state.step().course != null && cursor.beforeNextDose(Course.class) != null)) {
+            state.doubt(SigDoubt.STEP_INCOMPLETE);
+            state.openStepWithDose(link, stated);
+            return;
+        }
         if (maySayTotal(stated)) {
             state.doubt(SigDoubt.NUMBER_UNCLEAR);
             return;                                                            // "BID x 2 weeks, 60 mL": the bottle

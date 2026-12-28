@@ -510,6 +510,10 @@ final class SigLexer {
 
     private static SigTokens.Joined frenchWord(SigTokens tokens, int i) {
         SigToken token = tokens.at(i);
+        int everyOther = FrenchWords.everyOtherDay(tokens, i);
+        if (everyOther > i) {
+            return tokens.joined(i, everyOther - 1, SigToken.Kind.WORD, "qod", null);
+        }
         if (token.kind() != SigToken.Kind.WORD) {
             return null;
         }
@@ -521,10 +525,6 @@ final class SigLexer {
         if (spoon > i) {
             return tokens.joined(i, spoon - 1, SigToken.Kind.WORD,
                     tokens.is(spoon - 1, "soupe", "table") ? "tablespoon" : "teaspoon", null);
-        }
-        int everyOther = FrenchWords.everyOtherDay(tokens, i);
-        if (everyOther > i) {
-            return tokens.joined(i, everyOther - 1, SigToken.Kind.WORD, "qod", null);
         }
         int number = FrenchWords.number(tokens, i);
         if (number > i) {

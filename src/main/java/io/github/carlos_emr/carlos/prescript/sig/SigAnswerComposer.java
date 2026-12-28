@@ -225,7 +225,10 @@ final class SigAnswerComposer {
         // "1 drop OU PO", "2 drops AD PO", "1 spray each nostril PO", or wrong organ (e.g. nostril on eye/ear drops)
         boolean byMouth = reading.routes().contains("PO");
         Site.Organ organ = dose.site().organ();
-        boolean wrongOrgan = organ == Site.Organ.EYE && form.is(ProductForm.Trait.EAR) && !form.is(ProductForm.Trait.EYE)
+        boolean wrongEyeForm = unit == DoseUnit.DROP && !form.canBeForEye()
+                || unit == DoseUnit.APPLICATION && form.excludesEyeAndEar();
+        boolean wrongOrgan = organ == Site.Organ.EYE && (wrongEyeForm
+                || form.is(ProductForm.Trait.EAR) && !form.is(ProductForm.Trait.EYE))
                 || organ == Site.Organ.EAR && form.is(ProductForm.Trait.EYE) && !form.is(ProductForm.Trait.EAR)
                 || organ == Site.Organ.NOSTRIL && (form.is(ProductForm.Trait.EYE) || form.is(ProductForm.Trait.EAR));
         return form.is(ProductForm.Trait.ORAL_SOLID) || unit == DoseUnit.TABLET || unit == DoseUnit.CAPSULE
