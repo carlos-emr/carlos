@@ -47,6 +47,11 @@ class SigStopInstructionUnitTest {
             "Take 1 tab daily x 7 days. Stop after the 3rd dose",
             "Take 1 tab daily x 7 days. Stop after the next dose",
             "Take 1 tab daily x 7 days. Stop after 1-2 doses",
+            "Take 1 tab daily x 7 days. Stop after 1/2 dose",
+            "Take 1 tab daily x 7 days then 1 tab BID x 7 days. Stop after 2 doses",
+            "Take 1 tab daily x 7 doses then 2 tabs daily x 4 doses. Stop after 3 doses",
+            "Take 1 tab on Mondays x 8 days. Stop after 4 doses",
+            "Take 1 tab x 7 days. Stop after 2 doses",
             "Take 1 tab daily x 7 days. Stop after 24 hours",
             "Take 1 tab BID for a week then stop after 7 doses",
             "Take 1 tab BID x 7 days. Stop taking it in 3 days",
@@ -66,6 +71,8 @@ class SigStopInstructionUnitTest {
     @ParameterizedTest
     @CsvSource({
             "Take 1 tab BID x 7 days. Stop after 14 doses, 14",
+            "Take 1 tab daily x 1 day. Stop after the next dose, 1",
+            "Take 1 tab daily x 7 days. Stop after the last dose, 7",
             "Take 1 tab daily x 7 doses. Stop after 7 doses, 7",
             "Take 1 tab daily x 7 days. Stop after the seventh dose, 7",
             "Take 1 tab daily x 7 days. Stop after 1 week, 7",

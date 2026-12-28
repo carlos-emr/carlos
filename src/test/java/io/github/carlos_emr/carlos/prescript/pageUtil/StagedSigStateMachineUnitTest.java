@@ -129,6 +129,7 @@ class StagedSigStateMachineUnitTest {
     void shouldPreserveExplicitZeroOrClear_whenNewDirectionsProvideACount(String entered, String recorded) {
         Prescription card = newTabletCard("METFORMIN", "500 mg", "30");
         editQuantity(card, entered);
+        editQuantity(card, entered); // A second submission echoes the prescriber's choice.
 
         editDirections(card, "Take 1 tab PO BID x 10 days");
 
