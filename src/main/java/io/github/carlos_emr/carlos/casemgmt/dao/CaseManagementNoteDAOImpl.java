@@ -492,6 +492,8 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
     }
 
     @Override
+    // Only the choice between two fixed revision filters is composed; patient and issue values are bound.
+    @SuppressWarnings("java:S2077")
     public List<CaseManagementNote> getActiveNotesByDemographic(String demographic_no, String[] issues) {
         if (issues == null || issues.length == 0) {
             return new ArrayList<>();
