@@ -20,17 +20,21 @@ import javax.net.ssl.TrustManagerFactory;
 import java.io.ByteArrayInputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.Socket;
+import java.net.SocketException;
 import java.net.SocketTimeoutException;
 import java.security.KeyStore;
 import java.security.cert.Certificate;
 import java.security.cert.X509Certificate;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 
 import static io.github.carlos_emr.carlos.integration.olis.soap.OlisSoapEnvelopeCodec.HIAL_NS;
 import static io.github.carlos_emr.carlos.integration.olis.soap.OlisSoapEnvelopeCodec.SOAP_11_NS;
@@ -54,7 +58,8 @@ class OlisSoapTransportIntegrationTest {
 
         byte[] body() {
             return ("<s:Envelope xmlns:s=\"" + SOAP_11_NS + "\" xmlns:h=\"" + HIAL_NS + "\">"
-                    + "<s:Body>" + content + "</s:Body></s:Envelope>").getBytes(UTF_8);
+                    + "<s:Body>" + content + "</s:Body></s:Envelope>")
+                    .getBytes(type.endsWith("charset=UTF-32") ? java.nio.charset.StandardCharsets.UTF_32BE : UTF_8);
         }
     }
     private record Request(Certificate peer, String action, byte[] body) { }
@@ -72,6 +77,7 @@ class OlisSoapTransportIntegrationTest {
         var replies = new ConcurrentLinkedQueue<>(List.of(
                 new Reply(200, success, false, "Text/Xml;; charset=\"UTF-8\"; ; note=a"),
                 new Reply(500, FAULT, false, "TEXT/XML"),
+                new Reply(500, FAULT, false, "text/xml; charset=UTF-32"),
                 new Reply(200, atLimit + " ", false),
                 new Reply(500, FAULT.replace("fixture fault text", "x".repeat(LIMIT)), true),
                 new Reply(200, atLimit + " ", true),
@@ -112,6 +118,9 @@ class OlisSoapTransportIntegrationTest {
             assertThat(fault.faultCategory()).isEqualTo("SOAP_FAULT");
             assertThat(fault.faultCode()).isEqualTo("Client");
             assertThat(fault.hl7ResponsePayload()).isNull();
+            var utf32Fault = transport.send(QUERY, credentials);
+            assertThat(utf32Fault.faultCategory()).isEqualTo("SOAP_FAULT");
+            assertThat(utf32Fault.faultCode()).isEqualTo("Client");
 
             var fixed = transport.send(QUERY, credentials);
             assertThat(fixed.success()).isFalse();
@@ -152,7 +161,7 @@ class OlisSoapTransportIntegrationTest {
                 assertThat(rejected.faultCode()).isEqualTo("HTTP_" + status);
                 assertThat(rejected.hl7ResponsePayload()).isNull();
             }
-            assertThat(requests).hasSize(12);
+            assertThat(requests).hasSize(13);
             for (Request request : requests) verifyRequest(request, client.certificate());
         } finally {
             https.stop(0);
@@ -321,6 +330,24 @@ class OlisSoapTransportIntegrationTest {
         } finally {
             https.stop(0);
         }
+    }
+
+    @Test
+    void shouldShareOneConnectDeadline_whenMultiplePinnedAddressesFail() {
+        var loopback = InetAddress.getLoopbackAddress();
+        var addresses = new InetAddress[]{loopback, loopback, loopback, loopback};
+        var now = new AtomicLong(Long.MAX_VALUE - 1_000_000L);
+        var timeouts = new ArrayList<Integer>();
+        var attempts = new ArrayList<Socket>();
+        assertThatExceptionOfType(SocketTimeoutException.class).isThrownBy(() ->
+                OlisSoapClient.connectWithFailover(addresses, 10, now::get, (socket, address, remaining) -> {
+                    attempts.add(socket);
+                    timeouts.add(remaining);
+                    now.addAndGet(4_750_000L);
+                    throw new SocketException("Connection refused");
+                }));
+        assertThat(timeouts).containsExactly(10, 6, 1);
+        assertThat(attempts).doesNotHaveDuplicates().allMatch(Socket::isClosed);
     }
 
     @Test

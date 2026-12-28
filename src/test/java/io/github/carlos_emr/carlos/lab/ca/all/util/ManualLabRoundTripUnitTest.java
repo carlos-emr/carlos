@@ -95,9 +95,9 @@ class ManualLabRoundTripUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(chars = {'|', ';'})
+    @ValueSource(chars = {'|', ';', '/'})
     void shouldDistinguishFormattingFromLiteralText_whenCmlNotesContainBoth(char separator) throws Exception {
-        String body = CMLLabHL7Generator.generate(lab("CML", labTest("Sodium", "140", "mmol/L", "N", "a\\.br\\b")));
+        String body = CMLLabHL7Generator.generate(lab("CML", labTest("Sodium", "140", "mM", "N", "a\\.br\\b")));
         var parser = new CMLHandler();
         parser.init(body.replace('|', separator).replace("NOTE: ", "NOTE: line\\.br\\two~"));
         assertThat(parser.getOBXComment(0, 0, 0)).isEqualTo("NOTE: line<br />two\na\\.br\\b");

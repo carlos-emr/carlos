@@ -349,7 +349,8 @@ class PublishedSoapWireIntegrationTest {
     void shouldRejectMalformedContentTypeAndDuplicateHeader_andDecodeUtf32Preflight() throws Exception {
         var servlet = new SoapServlet();
         for (String badType : List.of("", " ", "text/xml; x", "application/xml",
-                "text/xml; charset=999999", "text/xml; charset=UTF-8; charset=ISO-8859-1")) {
+                "text/xml; charset=999999", "text/xml; charset=ISO-2022-CN", "text/xml; charset=utf_8",
+                "text/xml; charset=UTF-8; charset=ISO-8859-1")) {
             var request = new MockHttpServletRequest("POST", "/carlos/ws/LoginService");
             request.setContextPath("/carlos");
             request.setServletPath("/ws/LoginService");

@@ -61,6 +61,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
+import java.util.function.LongSupplier;
 import javax.net.ssl.HandshakeCompletedListener;
 import javax.net.ssl.KeyManager;
 import javax.net.ssl.KeyManagerFactory;
@@ -293,6 +294,37 @@ public final class OlisSoapClient implements OlisSoapTransport {
         }
     }
 
+    @FunctionalInterface
+    interface PinnedAttempt {
+        Socket connect(Socket candidate, InetAddress address, int timeoutMs) throws IOException;
+    }
+
+    /** Both JDK connection paths share one monotonic TCP timeout across all validated addresses. */
+    @SuppressFBWarnings(value = "UNENCRYPTED_SOCKET",
+            justification = "The connected socket is wrapped in TLS before sending any application data")
+    static Socket connectWithFailover(InetAddress[] addresses, int timeoutMs, LongSupplier nanoTime,
+            PinnedAttempt attempt) throws IOException {
+        long deadline = nanoTime.getAsLong() + TimeUnit.MILLISECONDS.toNanos(timeoutMs);
+        IOException lastFailure = null;
+        for (InetAddress address : addresses) {
+            int remainingMs = remainingConnectMillis(deadline, nanoTime.getAsLong());
+            Socket candidate = new Socket(Proxy.NO_PROXY);
+            boolean connected = false;
+            try {
+                Socket result = attempt.connect(candidate, address, remainingMs);
+                connected = true;
+                return result;
+            } catch (IOException failure) {
+                lastFailure = failure;
+            } finally {
+                if (!connected) {
+                    PinnedTlsSocketFactory.closeQuietly(candidate);
+                }
+            }
+        }
+        throw lastFailure != null ? lastFailure : new IOException("No validated IP addresses available");
+    }
+
     /** All addresses share one connect timeout. Round up because Socket.connect treats zero as unlimited. */
     static int remainingConnectMillis(long deadlineNanos, long nowNanos) throws SocketTimeoutException {
         long remaining = deadlineNanos - nowNanos;
@@ -431,25 +463,15 @@ public final class OlisSoapClient implements OlisSoapTransport {
             }
         }
 
-        private SSLSocket connectPinned(String host, int port, InetAddress localHost, int localPort)
+        private Socket connectPinned(String host, int port, InetAddress localHost, int localPort)
                 throws IOException {
-            long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(connectTimeoutMs);
-            IOException lastFailure = null;
-            for (InetAddress addr : pinnedAddrs) {
-                int remainingMs = remainingConnectMillis(deadline, System.nanoTime());
-                Socket plain = new Socket(Proxy.NO_PROXY);
-                try {
-                    if (localHost != null) {
-                        plain.bind(new InetSocketAddress(localHost, localPort));
-                    }
-                    plain.connect(new InetSocketAddress(addr, port), remainingMs);
-                    return harden((SSLSocket) delegate.createSocket(plain, host, port, true), host);
-                } catch (IOException ex) {
-                    lastFailure = ex;
-                    closeQuietly(plain);
+            return connectWithFailover(pinnedAddrs, connectTimeoutMs, System::nanoTime, (plain, address, remaining) -> {
+                if (localHost != null) {
+                    plain.bind(new InetSocketAddress(localHost, localPort));
                 }
-            }
-            throw lastFailure != null ? lastFailure : new IOException("No validated IP addresses available");
+                plain.connect(new InetSocketAddress(address, port), remaining);
+                return harden((SSLSocket) delegate.createSocket(plain, host, port, true), host);
+            });
         }
 
         private SSLSocket harden(SSLSocket socket, String host) {
@@ -524,30 +546,19 @@ public final class OlisSoapClient implements OlisSoapTransport {
             }
             int port = isa.getPort();
             int effectiveTimeout = timeout > 0 ? timeout : defaultConnectTimeoutMs;
-            long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(effectiveTimeout);
-            IOException lastFailure = null;
-            for (InetAddress addr : pinnedAddrs) {
-                int remainingMs = remainingConnectMillis(deadline, System.nanoTime());
-                Socket candidate = new Socket(Proxy.NO_PROXY);
-                try {
-                    if (bindpoint != null) {
-                        candidate.bind(bindpoint);
-                    }
-                    if (soTimeout != null) {
-                        candidate.setSoTimeout(soTimeout);
-                    }
-                    if (tcpNoDelay != null) {
-                        candidate.setTcpNoDelay(tcpNoDelay);
-                    }
-                    candidate.connect(new InetSocketAddress(addr, port), remainingMs);
-                    this.delegate = candidate;
-                    return;
-                } catch (IOException ex) {
-                    lastFailure = ex;
-                    PinnedTlsSocketFactory.closeQuietly(candidate);
+            delegate = connectWithFailover(pinnedAddrs, effectiveTimeout, System::nanoTime, (candidate, address, remaining) -> {
+                if (bindpoint != null) {
+                    candidate.bind(bindpoint);
                 }
-            }
-            throw lastFailure != null ? lastFailure : new IOException("No validated IP addresses available");
+                if (soTimeout != null) {
+                    candidate.setSoTimeout(soTimeout);
+                }
+                if (tcpNoDelay != null) {
+                    candidate.setTcpNoDelay(tcpNoDelay);
+                }
+                candidate.connect(new InetSocketAddress(address, port), remaining);
+                return candidate;
+            });
         }
 
         @Override
@@ -695,7 +706,7 @@ public final class OlisSoapClient implements OlisSoapTransport {
             }
         }
 
-        private static void guardXmlDepthAndDtd(InputStream replay, String charset) {
+        private static void guardXmlDepthAndDtd(InputStream replay, String charset) throws IOException {
             InputStream nonClosing = new FilterInputStream(replay) {
                 @Override
                 public void close() {
@@ -703,9 +714,7 @@ public final class OlisSoapClient implements OlisSoapTransport {
                 }
             };
             try {
-                XMLStreamReader reader = charset != null
-                        ? XML_GUARD.createXMLStreamReader(nonClosing, charset)
-                        : XML_GUARD.createXMLStreamReader(nonClosing);
+                XMLStreamReader reader = BoundedXmlInputFactory.reader(XML_GUARD, nonClosing, charset);
                 try {
                     while (reader.hasNext()) {
                         if (reader.next() == XMLStreamConstants.DTD) {

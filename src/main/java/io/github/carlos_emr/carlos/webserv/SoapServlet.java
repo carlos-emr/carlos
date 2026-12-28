@@ -32,7 +32,6 @@ import javax.xml.stream.XMLStreamConstants;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamReader;
 import javax.xml.stream.XMLStreamWriter;
-import java.io.BufferedInputStream;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -302,6 +301,8 @@ public final class SoapServlet extends HttpServlet {
             if (charsets.size() > 1) return null;
             String name = charsets.getFirst();
             Charset charset = Charset.forName(name);
+            // Successful replies use the request charset. Reject decode-only encodings before dispatch.
+            if (!charset.canEncode()) return null;
             String canonical = AsciiStrings.equalsIgnoreCase(name, charset.name())
                     ? normalized : mime.withCharset(charset).toString();
             return new ParsedContentType(canonical, charset.name());
@@ -315,20 +316,7 @@ public final class SoapServlet extends HttpServlet {
         var factory = BoundedXmlInputFactory.create();
         // The StAX-to-SAAJ bridge copies CHARACTERS events but drops distinct CDATA events.
         factory.setProperty(XMLInputFactory2.P_REPORT_CDATA, false);
-        if (charset == null) {
-            return factory.createXMLStreamReader(input);
-        }
-        // Woodstox assumes little-endian for an explicit generic UTF-32 charset.
-        // XML starts with a BOM, '<' or XML whitespace. In UTF-32 the first byte
-        // of each is zero only in big-endian order, even without a BOM.
-        if (StandardCharsets.UTF_32.name().equals(charset)) {
-            var buffered = new BufferedInputStream(input);
-            buffered.mark(1);
-            String order = buffered.read() == 0 ? "UTF-32BE" : "UTF-32LE";
-            buffered.reset();
-            return factory.createXMLStreamReader(buffered, order);
-        }
-        return factory.createXMLStreamReader(input, charset);
+        return BoundedXmlInputFactory.reader(factory, input, charset);
     }
 
     /**
