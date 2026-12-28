@@ -866,15 +866,16 @@ public final class RxWriteScript2Action extends ActionSupport {
 
     private RxPrescriptionData.Prescription setCustomRxDurationQuantity(RxPrescriptionData.Prescription rx) {
         RxUtil.normalizeCarriedQuantity(rx, rx.getQuantity(), rx.getUnitName());
-        boolean none = List.of("", "0").contains(Objects.toString(rx.getQuantity(), "").strip());
+        String initialQuantity = rx.getQuantity().strip();
+        boolean none = initialQuantity.isEmpty() || "0".equals(initialQuantity);
         if (!RxUtil.applyMitteDuration(rx)) {
             rx.setDuration(RxUtil.findDuration(rx));
         }
         if (none && "0".equals(rx.getQuantity())) {
-            boolean fromDefault = rx.isQuantitySuggested();
+            boolean automatic = initialQuantity.isEmpty() || rx.isQuantitySuggested();
             rx.leaveQuantityBlank();
-            if (fromDefault) {
-                // A zero preference starts the card blank. Later directions can still supply the count.
+            if (automatic) {
+                // Neither an absent previous amount nor a zero default is a manual edit on this new card.
                 rx.restoreQuantityOriginAndDefault(StagedSig.QuantityOrigin.CLEARED, null);
             } else {
                 rx.claimQuantity();
@@ -1465,7 +1466,11 @@ public final class RxWriteScript2Action extends ActionSupport {
         try {
             var staged = current.copyForCalculation();
             // The page knows that the quantity was typed even when the number is the same or has not been sent yet.
-            if (Boolean.parseBoolean(request.getParameter("quantityTyped"))) staged.claimQuantity();
+            // The browser continues to send this flag after the first edit. Claiming again would
+            // clear an existing mismatch warning even when a blur just echoes the same number.
+            if (Boolean.parseBoolean(request.getParameter("quantityTyped")) && !staged.isQuantityTyped()) {
+                staged.claimQuantity();
+            }
             String pendingQuantity = parseInstructions ? request.getParameter("pendingQuantity") : null;
             if (pendingQuantity != null) {
                 calculateStagedQuantity(staged, pendingQuantity);

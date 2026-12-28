@@ -206,12 +206,14 @@ public final class StagedSigCalculator {
         }
         StagedSig.QuantityOrigin priorOrigin = rx.getStagedSig().quantityOrigin();
         String priorDefault = rx.getDefaultQuantity();
-        boolean keepSuggested = priorOrigin.isSuggested() && displayedQuantity.equals(normalizedQuantity);
-        if (keepSuggested && priorOrigin == StagedSig.QuantityOrigin.DEFAULT && priorDefault != null) {
+        // The page echoes the displayed amount on mount and blur. Normalizing its spelling
+        // must not claim it as a manual edit or acknowledge a discrepancy with the directions.
+        boolean unchanged = displayedQuantity.equals(normalizedQuantity);
+        if (unchanged && priorOrigin == StagedSig.QuantityOrigin.DEFAULT && priorDefault != null) {
             RxUtil.applyDefaultQuantity(rx, priorDefault);
         } else {
             RxUtil.applyQuantityText(rx, normalizedQuantity);
-            if (keepSuggested) {
+            if (unchanged) {
                 rx.restoreQuantityOriginAndDefault(priorOrigin, priorDefault);
             } else {
                 rx.claimQuantity();

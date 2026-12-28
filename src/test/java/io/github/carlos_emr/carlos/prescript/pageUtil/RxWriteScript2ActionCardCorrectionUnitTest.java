@@ -404,6 +404,26 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         assertThat(card.getQuantity()).isEqualTo(quantity);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldPreserveTheCountWarning_whenThePageEchoesAnUnchangedQuantity(boolean typed) throws Exception {
+        String directions = "Take 1 tablet BID x 7 days";
+        card.setSpecial(directions);
+        card.setQuantity("90");
+        request.setParameter("quantityTyped", Boolean.toString(typed));
+
+        var parsed = calculate("parseInstructions", "instruction", directions);
+        assertThat(parsed.path("quantityNotice").asText()).contains("14");
+        var echoed = calculate("updateQty", "quantity", "90");
+        assertThat(echoed.path("quantityNotice").asText()).isEqualTo(parsed.path("quantityNotice").asText());
+        assertThat(card.isQuantityTyped()).isEqualTo(typed);
+        assertThat(card.getQuantity()).isEqualTo("90");
+
+        request.setParameter("quantityTyped", "true");
+        assertThat(calculate("updateQty", "quantity", "14").path("quantityNotice").asText()).isEmpty();
+        assertThat(card.isQuantityTyped()).isTrue();
+    }
+
     @Test
     void shouldKeepAQuantityTypedOverASuggestion_whenItsOwnRequestIsStillOnTheWay() throws Exception {
         card.suggestDefaultQuantity("30");

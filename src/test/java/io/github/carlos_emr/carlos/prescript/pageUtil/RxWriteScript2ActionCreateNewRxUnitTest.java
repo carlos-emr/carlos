@@ -333,7 +333,7 @@ class RxWriteScript2ActionCreateNewRxUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void shouldCalculateFromAZeroPreferenceButPreserveACarriedBlank(boolean carried) throws Exception {
+    void shouldCalculateFromAZeroPreferenceOrAbsentPriorQuantity(boolean carried) throws Exception {
         storeDefaultQuantity(request, "999998", "0");
         request.setParameter("text", "SYNTHETIC SINGLE");
         if (carried) {
@@ -359,8 +359,8 @@ class RxWriteScript2ActionCreateNewRxUnitTest extends CarlosUnitTestBase {
         request.setParameter("calculationSequence", "2");
         request.setParameter("instruction", "Take 1 tab BID x 7 days");
         assertThat(action.updateDrug()).isNull();
-        assertThat(staged.getDispenseQuantityText()).isEqualTo(carried ? "" : "14");
-        assertThat(staged.isQuantityTyped()).isEqualTo(carried);
+        assertThat(staged.getDispenseQuantityText()).isEqualTo("14");
+        assertThat(staged.isQuantityTyped()).isFalse();
     }
 
     @Test
