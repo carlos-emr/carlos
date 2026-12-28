@@ -34,7 +34,7 @@ class TableSortValuesUnitTest {
         for (String number : new String[]{"2", "10", "-2.50", "+.75", "1e3", "9007199254740993"}) {
             assertThat(TableSortValues.reportKey(number)).isEqualTo(new TableSortValues.Key("number", number));
         }
-        for (String text : new String[]{"00123", "02", "2 units", "<b>\"&", "2026-02-29"}) {
+        for (String text : new String[]{"00123", "02", "2 units", "<b>\"&", "2026-02-29", "02-01/1970", "02/01-1970"}) {
             assertThat(TableSortValues.reportKey(text)).isEqualTo(new TableSortValues.Key("text", text));
         }
         for (String missing : new String[]{"", " \u00a0", "Unknown", null}) {

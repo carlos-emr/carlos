@@ -85,7 +85,8 @@ public final class TableSortValues {
             if (text.charAt(4) == '-' && text.charAt(7) == '-') {
                 date = text.length() == 10 ? LocalDate.parse(text).atStartOfDay()
                         : LocalDateTime.parse(text.replace(' ', 'T'));
-            } else if (text.length() == 10 && (text.charAt(2) == '/' || text.charAt(2) == '-')) {
+            } else if (text.length() == 10 && text.charAt(2) == text.charAt(5)
+                    && (text.charAt(2) == '/' || text.charAt(2) == '-')) {
                 date = LocalDate.parse(text.replace('-', '/'), DAY_FIRST).atStartOfDay();
             } else {
                 return "";
