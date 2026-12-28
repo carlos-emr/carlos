@@ -56,6 +56,7 @@ import org.mockito.MockedStatic;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsDeletedDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementMapDao;
@@ -416,7 +417,7 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         assertThat(listing.specializedTypes()).containsExactlyInAnyOrderEntriesOf(types);
         assertThat(listing.history("51")).isEqualTo("51,54");
         verify(infos, never()).findVersionCandidatesByLabIds(any());
-        verify(messages, never()).findTypeById(any());
+        verify(messages, never()).findVersionSourceById(any());
     }
 
     @Test
@@ -434,7 +435,7 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
                 10, "CML", 11, "CLS", 12, "GDML", 13, "ExcellerisON", 14, "OLIS_HL7"));
         verify(infos).findVersionCandidatesByLabIds(Set.of(16));
         verify(messages, never()).find(anyInt());
-        verify(messages, never()).findTypeById(anyInt());
+        verify(messages, never()).findVersionSourceById(anyInt());
     }
 
     @Test
@@ -491,7 +492,7 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
                 io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.class);
         var messages = (io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao) mockedBeans.get(
                 io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class);
-        when(messages.findTypeById(20)).thenReturn("CLS");
+        when(messages.findVersionSourceById(20)).thenReturn(new Hl7TextMessageDao.VersionSource("CLS", null));
         var selected = infoOf(20, "GTT-1");
         selected.setHealthNumber("9123456781AB");
         var sibling = infoOf(21, "GTT-1");
@@ -534,7 +535,7 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
                 io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.class);
         var messages = (io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao) mockedBeans.get(
                 io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class);
-        when(messages.findTypeById(20)).thenReturn("CLS");
+        when(messages.findVersionSourceById(20)).thenReturn(new Hl7TextMessageDao.VersionSource("CLS", null));
         when(infos.findByLabIdViaMagic(any())).thenReturn(java.util.Collections.singletonList(
                 new Object[]{infoOf(20, "F1"), infoOf(20, "F1")}));
         when(infos.findByFillerOrderNumber("F1")).thenReturn(java.util.List.of(infoOf(20, "F1")));
@@ -546,7 +547,7 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         // KNOWN ISSUE (existing behaviour, not fixed here): the same repeat as in the CLS case above.
         assertThat(chain).isEqualTo("20,20");
         verifyNoInteractions(staleInfo);
-        verify(messages).findTypeById(20);
+        verify(messages).findVersionSourceById(20);
         verify(messages, never()).find(anyInt());
     }
 
@@ -560,7 +561,7 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         assertThat(Hl7textResultsData.getMatchingLabs_CLS("20")).isEqualTo("20");
         var messages = (io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao) mockedBeans.get(
                 io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class);
-        when(messages.findTypeById(20)).thenReturn("CLS");
+        when(messages.findVersionSourceById(20)).thenReturn(new Hl7TextMessageDao.VersionSource("CLS", null));
         assertThat(Hl7textResultsData.getMatchingLabs("20", version -> false)).isEmpty();
     }
 

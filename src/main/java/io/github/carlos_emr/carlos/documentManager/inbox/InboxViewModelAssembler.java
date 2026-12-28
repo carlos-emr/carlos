@@ -246,8 +246,7 @@ public class InboxViewModelAssembler {
         String dateSearchType = resolveDateSearchType();
         OscarLogDao logDao = resolveOptionalOscarLogDao();
 
-        preloadHl7PatientMatches(labdocs);
-        preloadAckCounts(labdocs);
+        preloadListFlags(labdocs);
         Map<String, Set<String>> readIdsByType =
                 preloadReadContentIds(labdocs, providerNo, logDao);
 
@@ -351,13 +350,18 @@ public class InboxViewModelAssembler {
     }
 
     /**
-     * Preloads the patient-match flag for the rows the web inboxes display. REST does not use
-     * this flag. A failed lookup leaves it unset for the existing per-report fallback.
+     * Preloads patient matches and acknowledgement counts for the rows the two web lists
+     * display. Keep the caller's filtering, order and revision selection intact.
      *
      * @param rows visible results, which can include documents and other lab sources
      */
-    public static void preloadHl7PatientMatches(List<LabResultData> rows) {
+    public static void preloadListFlags(List<LabResultData> rows) {
         if (rows == null || rows.isEmpty()) return;
+        preloadHl7PatientMatches(rows);
+        preloadAckCounts(rows);
+    }
+
+    private static void preloadHl7PatientMatches(List<LabResultData> rows) {
         Map<Integer, List<LabResultData>> pending = new LinkedHashMap<>();
         for (LabResultData row : rows) {
             if (row == null || row.isMatchedToPatient != null || !LabResultData.HL7TEXT.equals(row.getLabType())) {
@@ -419,10 +423,7 @@ public class InboxViewModelAssembler {
         return readByType;
     }
 
-    private void preloadAckCounts(List<LabResultData> labdocs) {
-        if (labdocs == null || labdocs.isEmpty()) {
-            return;
-        }
+    private static void preloadAckCounts(List<LabResultData> labdocs) {
         Map<String, List<LabResultData>> pending = new LinkedHashMap<>();
         for (LabResultData row : labdocs) {
             if (row != null && row.getLabType() != null
@@ -430,10 +431,10 @@ public class InboxViewModelAssembler {
                 pending.computeIfAbsent(row.getLabType(), key -> new ArrayList<>()).add(row);
             }
         }
-        pending.forEach(this::preloadAckCountsForType);
+        pending.forEach(InboxViewModelAssembler::preloadAckCountsForType);
     }
 
-    private void preloadAckCountsForType(String type, List<LabResultData> rows) {
+    private static void preloadAckCountsForType(String type, List<LabResultData> rows) {
         Set<Integer> ids = new LinkedHashSet<>();
         ListingVersions hl7Versions = preloadHl7Versions(type, rows);
         Map<LabResultData, List<Integer>> versions = new IdentityHashMap<>();
@@ -521,7 +522,7 @@ public class InboxViewModelAssembler {
         return List.of();
     }
 
-    private Map<Integer, Integer> loadAckCounts(String type, Set<Integer> ids) {
+    private static Map<Integer, Integer> loadAckCounts(String type, Set<Integer> ids) {
         if (ids.isEmpty()) {
             return null;
         }

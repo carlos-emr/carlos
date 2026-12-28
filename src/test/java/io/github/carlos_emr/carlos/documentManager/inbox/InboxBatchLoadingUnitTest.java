@@ -96,8 +96,8 @@ class InboxBatchLoadingUnitTest extends CarlosUnitTestBase {
         List<Object[]> candidates = List.of(new Object[]{previous, current}, new Object[]{current, current});
         if (retry) {
             when(messages.findTypesByIds(anyCollection())).thenThrow(new IllegalStateException("batch unavailable"));
-            when(messages.findTypeById(101)).thenReturn("MDS");
-            when(messages.findTypeById(102)).thenReturn("CML");
+            when(messages.findVersionSourceById(101)).thenReturn(new Hl7TextMessageDao.VersionSource("MDS", null));
+            when(messages.findVersionSourceById(102)).thenReturn(new Hl7TextMessageDao.VersionSource("CML", null));
             when(infos.findByLabIdViaMagic(101)).thenReturn(candidates);
         } else {
             when(messages.findTypesByIds(anyCollection())).thenReturn(Map.of(101, "MDS", 102, "CML"));
@@ -176,11 +176,11 @@ class InboxBatchLoadingUnitTest extends CarlosUnitTestBase {
         verify(messages).findTypesByIds(Set.of(101, 102));
         verify(messages).find(102);
         if (retry) {
-            verify(messages).findTypeById(101);
-            verify(messages).findTypeById(102);
+            verify(messages).findVersionSourceById(101);
+            verify(messages).findVersionSourceById(102);
         } else {
             verify(infos).findVersionCandidatesByLabIds(Set.of(101));
-            verify(messages, never()).findTypeById(any());
+            verify(messages, never()).findVersionSourceById(any());
         }
     }
 

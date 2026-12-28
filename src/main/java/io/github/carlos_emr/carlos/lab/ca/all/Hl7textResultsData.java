@@ -1036,7 +1036,14 @@ public class Hl7textResultsData {
                                           String preloadedType, Hl7TextMessage selectedMessage) {
         String ret = "";
         int requestedLabNo = Integer.parseInt(lab_no);
-        String msgType = preloadedType != null ? preloadedType : currentMessageDao().findTypeById(requestedLabNo);
+        String msgType = preloadedType;
+        if (msgType == null) {
+            var source = currentMessageDao().findVersionSourceById(requestedLabNo);
+            if (source != null) {
+                msgType = source.type();
+                selectedMessage = source.message();
+            }
+        }
         if ("CLS".equals(msgType)) {
             return getMatchingLabs_CLS(lab_no, includeReport, sourceMatches);
         }

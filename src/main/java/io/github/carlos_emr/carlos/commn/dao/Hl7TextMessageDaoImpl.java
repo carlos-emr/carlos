@@ -136,8 +136,16 @@ public class Hl7TextMessageDaoImpl extends AbstractDaoImpl<Hl7TextMessage> imple
     }
 
     @Override
-    public String findTypeById(Integer id) {
-        return id == null ? null : findTypesByIds(List.of(id)).get(id);
+    public VersionSource findVersionSourceById(Integer id) {
+        if (id == null) return null;
+        // Avoid fetching Base64 bodies for ordinary sources. A conditional join keeps
+        // the type and the required CML or OLIS source in a single database read.
+        var rows = entityManager.createQuery("""
+                select m.type, payload from Hl7TextMessage m
+                left join Hl7TextMessage payload on payload.id = m.id and m.type in ('CML', 'OLIS_HL7')
+                where m.id = :id
+                """, VersionSource.class).setParameter("id", id).getResultList();
+        return rows.isEmpty() ? null : rows.getFirst();
     }
 
     @Override

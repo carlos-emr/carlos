@@ -80,17 +80,37 @@ class InboxBatchDaosIntegrationTest extends CarlosTestBase {
     private HRMCategoryDao hrmCategoryDao;
 
     @Test
-    void shouldReturnMessageTypeOnly_whenFindTypeByIdCalled() {
+    void shouldReadOnlyRequiredBodies_whenResolvingOneVersionSource() {
         Hl7TextMessage msg = new Hl7TextMessage();
         msg.setType("GDML");
         msg.setBase64EncodedeMessage("RkFLRS1ITDc=");
         hl7TextMessageDao.persist(msg);
+        int cml = persistReport("CML", "FAKE-CML", "2026-03-01 11:00:00", 1);
+        int olis = persistReport("OLIS_HL7", "FAKE-OLIS", "2026-03-01 11:00:00", 1);
         entityManager.flush();
         entityManager.clear();
 
-        assertThat(hl7TextMessageDao.findTypeById(msg.getId())).isEqualTo("GDML");
-        assertThat(hl7TextMessageDao.findTypeById(-999_999)).isNull();
-        assertThat(hl7TextMessageDao.findTypeById(null)).isNull();
+        var stats = entityManager.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();
+        boolean enabled = stats.isStatisticsEnabled();
+        stats.setStatisticsEnabled(true);
+        try {
+            long before = stats.getPrepareStatementCount();
+            long loaded = stats.getEntityLoadCount();
+            assertThat(hl7TextMessageDao.findVersionSourceById(msg.getId()))
+                    .isEqualTo(new Hl7TextMessageDao.VersionSource("GDML", null));
+            assertThat(stats.getEntityLoadCount()).isEqualTo(loaded);
+            for (int id : List.of(cml, olis)) {
+                var source = hl7TextMessageDao.findVersionSourceById(id);
+                assertThat(source.message().getId()).isEqualTo(id);
+                assertThat(source.message().getType()).isEqualTo(source.type());
+                assertThat(source.message().getBase64EncodedeMessage()).isNotEmpty();
+            }
+            assertThat(stats.getPrepareStatementCount() - before).isEqualTo(3);
+            assertThat(hl7TextMessageDao.findVersionSourceById(-999_999)).isNull();
+            assertThat(hl7TextMessageDao.findVersionSourceById(null)).isNull();
+        } finally {
+            stats.setStatisticsEnabled(enabled);
+        }
     }
 
     private int persistReport(String type, String accession, String date, int finals) {

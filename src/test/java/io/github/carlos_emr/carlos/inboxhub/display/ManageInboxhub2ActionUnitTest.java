@@ -5,6 +5,7 @@ package io.github.carlos_emr.carlos.inboxhub.display;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.documentManager.inbox.InboxViewModelAssembler;
 import io.github.carlos_emr.carlos.inboxhub.inboxdata.LabDataController;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.mds.data.CategoryData;
@@ -50,7 +51,8 @@ class ManageInboxhub2ActionUnitTest extends CarlosUnitTestBase {
         LoggedInInfo info = mock(LoggedInInfo.class); LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), info);
         SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(info, "_appointment.doctorLink", SecurityInfoManager.READ, null)).thenReturn(true);
-        try (MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class);
+        try (MockedStatic<InboxViewModelAssembler> flags = mockStatic(InboxViewModelAssembler.class);
+             MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class);
              MockedConstruction<LabDataController> controllers = mockConstruction(LabDataController.class,
                 (mock, context) -> when(mock.getLabData(eq(info), any())).thenReturn(items))) {
             servlet.when(ServletActionContext::getRequest).thenReturn(request);
@@ -61,6 +63,8 @@ class ManageInboxhub2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(request.getAttribute("pageSize")).isEqualTo("10");
             assertThat(request.getAttribute("hasMoreData")).isEqualTo(omitted || hasVisibleItem);
             assertThat(request.getAttribute("labDocs")).isSameAs(items);
+            flags.verify(() -> InboxViewModelAssembler.preloadListFlags(items),
+                    times(method.equals("displayInboxList") ? 1 : 0));
             verify(controllers.constructed().get(0)).sanitizeInboxFormQuery(info, action.getQuery(), "770001", "DOC");
             verify(controllers.constructed().get(0), times(hasVisibleItem ? 1 : 0))
                     .getLabLink(items, action.getQuery(), request.getContextPath(), "999998");

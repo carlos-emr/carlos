@@ -143,6 +143,31 @@ public class CaseManagementView2Action extends ActionSupport {
     }
 
     /**
+     * @deprecated Retained for callers compiled before the note issue links were loaded with the chart.
+     * Use the constructor without the separate issue-note DAO.
+     */
+    @Deprecated(since = "2026.08", forRemoval = false)
+    @SuppressWarnings("java:S107")
+    public CaseManagementView2Action(IssueDAO issueDao,
+            CaseManagementNoteDAO caseManagementNoteDao,
+            SecUserRoleDao secUserRoleDao,
+            GroupNoteDao groupNoteDao,
+            DemographicDao demographicDao,
+            CaseManagementIssueNotesDao cmeIssueNotesDao,
+            BillingONCHeader1Dao billingONCHeader1Dao,
+            NoteService noteService,
+            TicklerManager ticklerManager,
+            CaseManagementManager caseManagementMgr,
+            ClientImageManager clientImageMgr,
+            ProgramManager programMgr,
+            RolesManager roleMgr,
+            SecurityInfoManager securityInfoManager) {
+        this(issueDao, caseManagementNoteDao, secUserRoleDao, groupNoteDao, demographicDao,
+                billingONCHeader1Dao, noteService, ticklerManager, caseManagementMgr, clientImageMgr,
+                programMgr, roleMgr, securityInfoManager);
+    }
+
+    /**
      * Constructs a {@code CaseManagementView2Action} with explicit collaborator dependencies.
      *
      * @param issueDao IssueDAO for clinical issue lookups

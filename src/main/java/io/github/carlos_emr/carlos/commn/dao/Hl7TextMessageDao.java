@@ -49,14 +49,11 @@ public interface Hl7TextMessageDao extends AbstractDao<Hl7TextMessage>, CdsExpor
 
     public List<Hl7TextMessage> findByDemographicNo(Integer demographicNo, int offset, int limit);
 
-    /**
-     * Returns only the {@code type} column for {@code id} without loading the Base64 HL7 message
-     * payload, or {@code null} when no row exists.
-     *
-     * @param id Integer {@code hl7TextMessage.lab_id} primary key
-     * @return String message type (e.g. {@code "CML"}, {@code "CLS"}, {@code "GDML"}), or {@code null}
-     */
-    String findTypeById(Integer id);
+    /** Only CML and OLIS require the selected message to resolve version history. */
+    record VersionSource(String type, Hl7TextMessage message) { }
+
+    /** Read one report's type and, only for a payload-dependent feed, its message in one query. */
+    VersionSource findVersionSourceById(Integer id);
 
     /**
      * @param ids selected HL7 message ids
