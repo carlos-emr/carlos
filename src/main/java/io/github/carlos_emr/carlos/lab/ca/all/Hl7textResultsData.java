@@ -568,13 +568,8 @@ public class Hl7textResultsData {
         }
 
         // A preserved break can push the last digit of a value out of the column.
-        // Leave room for an ellipsis and omit the incomplete token in its entirety.
-        end = comment.offsetByCodePoints(end, -1);
-        while (end > 0 && !Character.isWhitespace(comment.codePointAt(end))
-                && !Character.isWhitespace(comment.codePointBefore(end))) {
-            end = comment.offsetByCodePoints(end, -1);
-        }
-        return comment.substring(0, end) + "\u2026";
+        // Replace the entire last token (or just the trailing space) with an ellipsis.
+        return prefix.replaceFirst("(?:\\S+|\\s)\\z", "\u2026");
     }
 
     /**
