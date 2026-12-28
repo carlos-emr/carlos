@@ -137,16 +137,20 @@ public class OscarLogDaoIntegrationTest extends CarlosTestBase {
     void shouldExcludeMissingPatients_beforeRecentPatientPagination() throws Exception {
         int first = createRecentPatient();
         int second = createRecentPatient();
-        int missing = Integer.MAX_VALUE;
+        // Allocate our own chart so unrelated audit rows for a shared placeholder cannot affect this test.
+        int missing = createRecentPatient();
         createOscarLog(first, "recent", "read", "demographic", "1", new Date(1000));
         createOscarLog(second, "recent", "read", "demographic", "2", new Date(2000));
         createOscarLog(first, "recent", "read", "demographic", "3", new Date(3000));
-        createOscarLog(missing, "recent", "read", "demographic", "4", new Date(4000));
+        OscarLog history = createOscarLog(missing, "recent", "read", "demographic", "4", new Date(4000));
         createOscarLog(second, "other", "read", "demographic", "5", new Date(5000));
+        entityManager.remove(entityManager.find(Demographic.class, missing));
+        entityManager.flush();
+        entityManager.clear();
 
         assertThat(dao.getRecentDemographicsAccessedByProvider("recent", 0, 2)).containsExactly(first, second);
         assertThat(dao.getRecentDemographicsAccessedByProvider("recent", 1, 1)).containsExactly(second);
-        assertThat(dao.findByDemographicId(missing)).hasSize(1);
+        assertThat(dao.findByDemographicId(missing)).extracting(OscarLog::getId).containsExactly(history.getId());
     }
 
     @Test
