@@ -91,6 +91,18 @@ public final class SigParser {
      * @return ParsedSig what they come to
      */
     public static ParsedSig parse(String written, ProductContext product) {
+        return parse(written, product, null);
+    }
+
+    /**
+     * Also checks a proposed single fill against a pharmacy count confirmed by the course.
+     *
+     * @param written String the directions as typed
+     * @param product ProductContext the product they are for
+     * @param singleFillCount BigDecimal proposed tablet or capsule count, or null outside that issue check
+     * @return ParsedSig the reading including any dispensing conflict
+     */
+    public static ParsedSig parse(String written, ProductContext product, BigDecimal singleFillCount) {
         SigText text = SigText.of(written);
         if (text.text().isBlank()) {
             return ParsedSig.EMPTY;
@@ -103,7 +115,7 @@ public final class SigParser {
         SigTokens tokens = tokenize(text.text(), product, strength);
         SigPhraseParser.Result parsed = SigPhraseParser.parseWithSkipped(tokens, form);
         SigReading reading = SigStepComposer.compose(parsed.phrases());
-        return SigAnswerComposer.compose(tokens, reading, product, form, strength, parsed.skipped());
+        return SigAnswerComposer.compose(tokens, reading, product, form, strength, parsed.skipped(), singleFillCount);
     }
 
     /**

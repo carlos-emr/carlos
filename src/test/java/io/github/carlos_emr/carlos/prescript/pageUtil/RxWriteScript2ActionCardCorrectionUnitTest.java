@@ -699,6 +699,57 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         assertThat(card.getSpecial()).contains(directions);
     }
 
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "TABLET  | Take 1 tablet daily for 60 days. Dispense 60",
+            "TABLET  | Take 1 tablet daily for 60 days. #60",
+            "CAPSULE | Take 1 capsule twice daily for 30 days. Mitte 60",
+            "CAPSULE | Take 1 capsule twice daily for 30 days. Dispense #60"})
+    void shouldRefuseConflictingSingleFill_whenProductAndCourseConfirmWrittenCount(String form, String directions)
+            throws Exception {
+        card.setDrugForm(form);
+        card.setRepeat(0);
+        card.claimQuantity();
+        StagedSigCalculator.applyDirectionsEdit(card.copyForCalculation(), card, directions, false);
+        assertThat(card.getQuantity()).isEqualTo("30");
+
+        assertDirectionsSaveRefused(directions, "30");
+        assertThat(response.getContentAsString()).contains("written dispensing quantity");
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "TABLET | 0 | 60.0     | Take 1 tablet daily for 60 days. Dispense 60",
+            "TABLET | 0 | 30 boxes | Take 1 tablet daily for 60 days. Dispense 60",
+            "TABLET | 1 | 30       | Take 1 tablet daily for 60 days. Dispense 60",
+            "''     | 0 | 30       | Take 1 tablet daily for 60 days. Dispense 60",
+            "TABLET | 0 | 30       | Take 1 tablet daily for 60 days",
+            "TABLET | 0 | 30       | Take 1 tablet daily as needed for 60 days",
+            "TABLET | 0 | 30       | Take 1 tablet daily for 60 days. Mitte 60 days",
+            "TABLET | 0 | 30       | Take 1 tablet daily. Dispense 60",
+            "TABLET | 0 | 30       | Take 1 tablet daily for 60 days. Dispense 7 weekly",
+            "TABLET | 0 | 2        | Tylenol #3 Take 1 tablet daily for 3 days"})
+    void shouldAllowManualQuantity_whenNoConfirmedSingleFillConflicts(String form, int repeats, String quantity,
+            String directions) throws Exception {
+        card.setDrugForm(form);
+        card.setRepeat(repeats);
+        request.setParameter("instructions_1", directions);
+
+        saveStagedQuantity(quantity);
+    }
+
+    @Test
+    void shouldKeepUnchangedRenewalExempt_whenCarryingAnUnlabelledUnitCount() throws Exception {
+        stageRecordedMedication("30", null);
+        card.setDrugForm("TABLET");
+        card.setRepeat(0);
+        card.setSpecial("Take 1 tablet daily for 60 days. Dispense 60");
+        request.setParameter("instructions_1", card.getSpecial());
+
+        saveStagedQuantity("30");
+        assertThat(card.getRecordedQuantity()).isEqualTo("30");
+    }
+
     private void assertDirectionsSaveRefused(String directions, String quantity) throws Exception {
         request.setParameter("draftRevision_1", card.getDraftRevision());
         request.setParameter("drugName_1", "SYNTHETIC DRUG");

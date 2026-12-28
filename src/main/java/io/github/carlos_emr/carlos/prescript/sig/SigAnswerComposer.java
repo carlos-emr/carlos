@@ -104,11 +104,12 @@ final class SigAnswerComposer {
      * @param form     ProductForm its form
      * @param strength ProductStrength its strength
      * @param skipped  List of String passed text fragments set aside
+     * @param singleFillCount BigDecimal proposed tablet or capsule count, or null
      * @return ParsedSig the answer
      */
     static ParsedSig compose(SigTokens tokens, SigReading reading, ProductContext product, ProductForm form,
-            ProductStrength strength, List<String> skipped) {
-        return new SigAnswerComposer(tokens, reading, product, form, strength).answer(skipped);
+            ProductStrength strength, List<String> skipped, BigDecimal singleFillCount) {
+        return new SigAnswerComposer(tokens, reading, product, form, strength).answer(skipped, singleFillCount);
     }
 
     /** A length of treatment as the card shows it: {@code 4} and {@code W}. */
@@ -141,7 +142,7 @@ final class SigAnswerComposer {
                 : new Length(String.valueOf(whole), "D");
     }
 
-    private ParsedSig answer(List<String> skipped) {
+    private ParsedSig answer(List<String> skipped, BigDecimal singleFillCount) {
         QuestionResolver questions = new QuestionResolver(tokens, reading, doubts);
         SigClarification question = questions.beforeSaving(form);
         // A note has no quantity, so a count of drops written in it contradicts nothing.
@@ -149,6 +150,9 @@ final class SigAnswerComposer {
                 && (question == SigClarification.COURSE || question == SigClarification.ALLOCATION) ? null : question;
         SigClarification contradiction = blocker != null || product.customNote() ? null : questions.aboutNumbers();
         SigClarification effectiveBlocker = blocker != null ? blocker : contradiction;
+        if (effectiveBlocker == null && conflictsWithWrittenCount(singleFillCount)) {
+            effectiveBlocker = SigClarification.DISPENSING;
+        }
         List<SigClarification> asked = effectiveBlocker == null ? List.of() : List.of(effectiveBlocker);
         boolean ownQuantity = product.hasQuantityUnit() || product.customNote();
         ExactAmount rawAmount = ownQuantity || !asked.isEmpty() ? ExactAmount.ZERO : quantityAmount();
@@ -174,6 +178,18 @@ final class SigAnswerComposer {
                 places > 1 && firstSite != null ? firstSite.organ().word() : "",
                 reading.steps().stream().anyMatch(SigReading.Step::calendarDependent),
                 quantityText, quantityUnit, atMost, skipped);
+    }
+
+    /** A calculated suggestion alone cannot overrule the prescriber's quantity. */
+    private boolean conflictsWithWrittenCount(BigDecimal proposed) {
+        SigPhrase.Dispensed written = reading.dispensed();
+        if (proposed == null || written == null || written.beside() || !doubts.isEmpty()
+                || !total.complete() || !total.quantityUnit().isEmpty() || !written.least().sameValue(written.amount())) {
+            return false;
+        }
+        int count = written.amount().wholeValue();
+        return count > 0 && matchesCalculatedCount(written.amount()) && proposed.compareTo(BigDecimal.valueOf(count)) != 0
+                && DispenseCountParser.ordered(tokens, true).stream().anyMatch(written.amount()::sameValue);
     }
 
     /** Selects the highest-severity doubt (Tier 1 unread > Tier 2 contradiction > Tier 3 ambiguity > Tier 4 open). */

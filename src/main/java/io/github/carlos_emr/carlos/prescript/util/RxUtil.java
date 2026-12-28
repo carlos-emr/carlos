@@ -1057,12 +1057,27 @@ public class RxUtil {
         if (instructions == null) {
             return null;
         }
-        ParsedSig parsed = readDirections(instructions, productContextOf(rx));
+        ParsedSig parsed = readDirections(instructions, productContextOf(rx), singleFillCount(rx));
         if (parsed == ParsedSig.UNREADABLE) {
             return unreadableDirectionsMessage(locale);
         }
         SigClarification question = parsed.saveBlocker();
         return question == null ? null : clarificationMessage(question, locale);
+    }
+
+    /** Only a single fill of a known solid can supply the missing unit in "Dispense 60". */
+    private static BigDecimal singleFillCount(RxPrescriptionData.Prescription rx) {
+        if (rx == null || rx.isCustomNote() || rx.getRepeat() != 0 || StringUtils.isNotBlank(rx.getDispenseInterval())
+                || Objects.requireNonNullElse(rx.getRefillQuantity(), 0) != 0
+                || Objects.requireNonNullElse(rx.getRefillDuration(), 0) != 0) {
+            return null;
+        }
+        String form = comparableDispensingUnit(rx.getDrugForm());
+        if (!FORM_TABLET.equals(form) && !FORM_CAPSULE.equals(form)) {
+            return null;
+        }
+        DispenseQuantity printed = parseDispenseQuantity(rx.getDispenseQuantityText());
+        return printed.unit() == null || isSameDispensingUnit(printed.unit(), form) ? printed.amount() : null;
     }
 
     /**
@@ -1262,8 +1277,12 @@ public class RxUtil {
 
     /** The only way into the parser: directions that it fails on count as directions that were not understood. */
     private static ParsedSig readDirections(String written, ProductContext product) {
+        return readDirections(written, product, null);
+    }
+
+    private static ParsedSig readDirections(String written, ProductContext product, BigDecimal singleFillCount) {
         try {
-            return SigParser.parse(written, product);
+            return SigParser.parse(written, product, singleFillCount);
         } catch (RuntimeException unreadable) {
             logger.error("Directions could not be read ({})", unreadable.getClass().getSimpleName());
             return ParsedSig.UNREADABLE;

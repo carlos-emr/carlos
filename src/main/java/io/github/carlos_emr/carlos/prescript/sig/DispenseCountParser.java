@@ -75,14 +75,23 @@ public final class DispenseCountParser {
      * @return List of ExactAmount the numbers in written order
      */
     static List<ExactAmount> ordered(SigTokens tokens) {
+        return ordered(tokens, false);
+    }
+
+    /** A confirmed tablet or capsule course supplies the missing unit in "Dispense 60" or "#60". */
+    static List<ExactAmount> ordered(SigTokens tokens, boolean courseConfirmsUnit) {
         List<ExactAmount> counts = new ArrayList<>();
         for (int i = 0; !tokens.isEnd(i); i++) {
-            if (!tokens.is(i, "dispense", "dispensed", "disp", "mitte", "qty", "quantity")) {
+            if (!tokens.is(i, "dispense", "dispensed", "disp", "mitte", "qty", "quantity")
+                    && !(courseConfirmsUnit && tokens.is(i, "#"))) {
                 continue;
             }
             int count = tokens.skip(i + 1, ".", ":");
-            if (tokens.isNumber(count) && isCounted(DoseUnit.of(tokens.at(count + 1).word()))
-                    && isComplete(tokens, count + 2)) {
+            if (!tokens.isNumber(count)) {
+                continue;
+            }
+            boolean counted = isCounted(DoseUnit.of(tokens.at(count + 1).word()));
+            if ((counted || courseConfirmsUnit) && isComplete(tokens, counted ? count + 2 : count + 1)) {
                 counts.add(tokens.at(count).value());
             }
         }
