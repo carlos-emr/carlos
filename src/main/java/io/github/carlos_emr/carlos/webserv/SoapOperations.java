@@ -125,6 +125,14 @@ final class SoapOperations {
         if (operation == null || !namespace.equals(payload.getNamespaceURI())) {
             throw SoapServiceFaults.client("Invalid SOAP operation");
         }
+        // Woodstox accepts some aliases that the JDK cannot write. Resolve the reply
+        // encoding before a service can commit a change that the caller might retry.
+        String requested = SoapRequestContext.current().request().getCharacterEncoding();
+        Charset charset = requested == null ? StandardCharsets.UTF_8 : Charset.forName(requested, null);
+        if (charset == null || !charset.canEncode()) {
+            response.setStatus(HttpServletResponse.SC_UNSUPPORTED_MEDIA_TYPE);
+            return;
+        }
         var arguments = readArguments(payload, operation.arguments());
         Object result;
         try {
@@ -151,7 +159,7 @@ final class SoapOperations {
             SoapServlet.responseHeaders(SoapRequestContext.current());
         }
         try {
-            writeResponse(operation.method(), result, response);
+            writeResponse(operation.method(), result, response, charset.name());
         } catch (XMLStreamException | JAXBException failure) {
             // The service has run and part of the reply may already be on the wire.
             // Let the servlet handle the failed write without appending a SOAP fault.
@@ -181,10 +189,8 @@ final class SoapOperations {
         return values;
     }
 
-    private void writeResponse(Method method, Object result, HttpServletResponse response)
+    private void writeResponse(Method method, Object result, HttpServletResponse response, String encoding)
             throws IOException, JAXBException, XMLStreamException {
-        String charset = SoapRequestContext.current().request().getCharacterEncoding();
-        String encoding = charset == null ? StandardCharsets.UTF_8.name() : Charset.forName(charset).name();
         response.setContentType("text/xml;charset=" + encoding);
         XMLStreamWriter writer = new SoapTextWriter(response.getOutputStream(), encoding);
         writer = switch (XmlWireProfile.current()) {

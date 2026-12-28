@@ -122,6 +122,29 @@ class SoapEndpointUnitTest {
         verifyNoInteractions(login);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"utf_8", "ISO-8859_1", "ISO-2022-CN"})
+    void shouldRejectAnUnsupportedReplyCharset_beforeInvokingTheService(String charset) throws Exception {
+        var service = mock(SystemInfoWs.class);
+        var endpoint = new SoapEndpoint("SystemInfoService", SystemInfoWs.class, service, null);
+        var request = new MockHttpServletRequest("POST", "/ws/SystemInfoService") {
+            @Override public String getCharacterEncoding() { return charset; }
+        };
+        request.addHeader("Content-Type", "text/xml; charset=" + charset);
+        request.setContent("""
+                <s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" xmlns:ws="http://ws.oscarehr.org/">
+                    <s:Body><ws:isAlive/></s:Body>
+                </s:Envelope>""".getBytes(StandardCharsets.US_ASCII));
+        var response = new MockHttpServletResponse();
+        SoapRequestContext.bind(new SoapRequestContext(request, response)).call(() -> {
+            endpoint.handleRequest(request, response);
+            return null;
+        });
+        verifyNoInteractions(service);
+        assertThat(response.getStatus()).isEqualTo(415);
+        assertThat(response.getContentAsByteArray()).isEmpty();
+    }
+
     @Test
     void shouldAcceptLongEnvelopeStartTags_withoutAnXmlDeclaration() throws Exception {
         var endpoint = new SoapEndpoint("SystemInfoService", SystemInfoWs.class, new SystemInfoWs(), null);
