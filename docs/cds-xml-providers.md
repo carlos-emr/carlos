@@ -73,6 +73,10 @@ Maven Enforcer bans the separate Woodstox implementation.
 
 For inbound REST and SOAP documents, `BoundedXmlInputFactory` explicitly calls
 `XMLInputFactory.newDefaultFactory()` to select the Java 25 reader from `java.xml`.
+SOAP uses this reader for the 32 KiB authentication prefix, the complete
+preflight and SAAJ replay. All three use the same parsed HTTP charset or
+fall back to XML encoding detection. OLIS checks each bounded reply with
+the same factory before replaying its bytes to the DOM reader.
 It denies DTDs and external entities and enforces depth 100, 500 attributes per
 element (including namespace declarations), 10,000 direct children per element,
 50,000 elements per document and 65,536 UTF-16 code units per attribute value.
