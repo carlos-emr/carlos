@@ -263,7 +263,7 @@ class DomXmlUnitTest {
             {"\ud800&<", "\u2426&lt;"},
             {"\ud800&\r", "\u2426&#xD;"},
             {"\ud800&\u2028", "\u2426&#x2028;"},
-            {"\ud800&\0&\0&", "\u2426&&amp;"},
+            {"\ud800&\0&\0&", "\u2426&amp;&amp;"},
             {"A&B \ud800<", "A&amp;B \u243c"},
             {"\ud800<tag>&tail", "\u243ctag&gt;&amp;tail"},
             {"\ud800\0&", "\u2400&amp;"}
@@ -320,5 +320,38 @@ class DomXmlUnitTest {
         root.appendChild(doc.createProcessingInstruction("pi", null));
         assertThat(DomXml.serialize(doc, false))
                 .isEqualTo(XML + "<r><!----><?pi?></r>");
+    }
+
+    @Test
+    void shouldStripNulAndContinueEscapingMarkup_inTextAndAttributes() throws Exception {
+        var doc = parse("<r/>", false);
+        var root = doc.getDocumentElement();
+        root.setAttribute("a", "x\0\"<evil>&");
+        root.setTextContent("before\0<injected>&after\0<more>");
+        String serialized = DomXml.serialize(doc, false);
+        assertThat(serialized)
+                .isEqualTo(XML + "<r a=\"x&#34;&lt;evil&gt;&amp;\">before&lt;injected&gt;&amp;after&lt;more&gt;</r>");
+        assertThat(DomXml.utf8(doc, false))
+                .isEqualTo(serialized.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void shouldRejectInvalidCommentAndProcessingInstructionDelimiters_withTransformerException() throws Exception {
+        var doubleHyphenDoc = parse("<r/>", false);
+        doubleHyphenDoc.getDocumentElement().appendChild(doubleHyphenDoc.createComment("a--b"));
+        assertThatThrownBy(() -> DomXml.serialize(doubleHyphenDoc, false))
+                .isInstanceOf(TransformerException.class);
+        assertThatThrownBy(() -> DomXml.utf8(doubleHyphenDoc, false))
+                .isInstanceOf(TransformerException.class);
+
+        var trailingHyphenDoc = parse("<r/>", false);
+        trailingHyphenDoc.getDocumentElement().appendChild(trailingHyphenDoc.createComment("trailing-"));
+        assertThatThrownBy(() -> DomXml.serialize(trailingHyphenDoc, false))
+                .isInstanceOf(TransformerException.class);
+
+        var piDoc = parse("<r/>", false);
+        piDoc.getDocumentElement().appendChild(piDoc.createProcessingInstruction("pi", "data?>evil"));
+        assertThatThrownBy(() -> DomXml.serialize(piDoc, false))
+                .isInstanceOf(TransformerException.class);
     }
 }

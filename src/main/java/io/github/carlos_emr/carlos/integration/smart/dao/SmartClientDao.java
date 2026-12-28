@@ -61,17 +61,8 @@ public class SmartClientDao extends AbstractDaoImpl<SmartClient> {
      * @return Optional&lt;SmartClient&gt; matching client if present
      */
     public Optional<SmartClient> findByClientIdWithLock(String clientId, LockModeType lockMode) {
-        if (clientId == null || clientId.isBlank()) {
-            return Optional.empty();
-        }
-        TypedQuery<SmartClient> query = entityManager.createQuery(
-                "SELECT c FROM SmartClient c WHERE c.clientId = :clientId", SmartClient.class);
-        query.setParameter("clientId", clientId);
-        if (lockMode != null) {
-            query.setLockMode(lockMode);
-        }
-        // The column's collation ignores case, so the row can hold an id in other letters.
-        return query.getResultList().stream().filter(client -> clientId.equals(client.getClientId())).findFirst();
+        return findByClientIdCaseInsensitive(clientId, lockMode)
+                .filter(client -> clientId.equals(client.getClientId()));
     }
 
     /**
@@ -100,6 +91,40 @@ public class SmartClientDao extends AbstractDaoImpl<SmartClient> {
             entityManager.detach(client);
         }
         return updated > 0;
+    }
+
+    /**
+     * Resolves the stored identifier for administration using the case-insensitive collation of
+     * {@code uq_fhir_smart_client_id}. Keep the column unmodified so locking reads can use the
+     * unique index. Protocol callers must use {@link #findByClientIdWithLock} for exact matching.
+     *
+     * @param clientId String OAuth2 client identifier
+     * @param lockMode LockModeType optional pessimistic lock mode (nullable for unlocked read)
+     * @return Optional&lt;SmartClient&gt; matching client if present
+     */
+    public Optional<SmartClient> findByClientIdCaseInsensitive(String clientId, LockModeType lockMode) {
+        if (clientId == null || clientId.isBlank()) {
+            return Optional.empty();
+        }
+        TypedQuery<SmartClient> query = entityManager.createQuery(
+                "SELECT c FROM SmartClient c WHERE c.clientId = :clientId", SmartClient.class);
+        query.setParameter("clientId", clientId);
+        if (lockMode != null) {
+            query.setLockMode(lockMode);
+        }
+        return query.getResultList().stream().findFirst();
+    }
+
+    /**
+     * Projects only {@code redirectUrisJson} for enabled SMART clients without hydrating
+     * {@code jwks_json} or secret hashes, for bounded CORS origin resolution.
+     *
+     * @return List&lt;String&gt; serialized redirect URI JSON arrays for enabled clients
+     */
+    public List<String> findEnabledRedirectUrisJson() {
+        return entityManager.createQuery(
+                "SELECT c.redirectUrisJson FROM SmartClient c WHERE c.enabled = true", String.class)
+                .getResultList();
     }
 
     /**

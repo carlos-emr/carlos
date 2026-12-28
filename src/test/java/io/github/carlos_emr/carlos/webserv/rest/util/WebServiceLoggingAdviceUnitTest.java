@@ -33,7 +33,8 @@ import java.util.stream.Stream;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
-import jakarta.ws.rs.core.Response;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.PathVariable;
 
 import org.apache.catalina.util.ParameterMap;
 import org.apache.logging.log4j.Level;
@@ -338,9 +339,9 @@ class WebServiceLoggingAdviceUnitTest {
     }
 
     private interface PathParamProbeService {
-        String readByDemoNo(@jakarta.ws.rs.PathParam("demoNo") String demoNo);
+        String readByDemoNo(@PathVariable("demoNo") String demoNo);
 
-        String readByDemographicId(@jakarta.ws.rs.PathParam("demographicId") Integer demographicId);
+        String readByDemographicId(@PathVariable("demographicId") Integer demographicId);
     }
 
     @ParameterizedTest
@@ -376,15 +377,15 @@ class WebServiceLoggingAdviceUnitTest {
     }
 
     static Stream<Object> failedOutcomes() {
-        return Stream.of(new SecurityException("FAKE refusal"), Response.status(403).build(),
-                Response.status(404).build(), Response.serverError().build(),
+        return Stream.of(new SecurityException("FAKE refusal"), ResponseEntity.status(403).build(),
+                ResponseEntity.status(404).build(), ResponseEntity.internalServerError().build(),
                 RestResponse.errorResponse("Access denied"));
     }
 
     @Test
     @DisplayName("counts a response object that reports no error as a successful call")
     void shouldRecordThePatient_whenTheResponseIsNoError() throws Throwable {
-        for (Object outcome : List.of(Response.ok("ok").build(), RestResponse.successResponse("ok"))) {
+        for (Object outcome : List.of(ResponseEntity.ok("ok"), RestResponse.successResponse("ok"))) {
             assertThat(auditRecord(allergiesOf(880401), parameters("demographicNo", "880401"), outcome)
                     .getDemographicId()).isEqualTo(880401);
         }

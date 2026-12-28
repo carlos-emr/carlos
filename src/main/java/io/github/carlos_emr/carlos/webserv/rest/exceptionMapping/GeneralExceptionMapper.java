@@ -24,16 +24,16 @@ package io.github.carlos_emr.carlos.webserv.rest.exceptionMapping;
 
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.webserv.rest.response.ErrorResponse;
-import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.core.Response;
-import jakarta.ws.rs.ext.ExceptionMapper;
-import jakarta.ws.rs.ext.Provider;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestExceptionMapper;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException;
 import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.Logger;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 
 /** Returns a stable client-safe error; diagnostic messages, paths and identifiers stay redacted. */
-@Provider
-public class GeneralExceptionMapper implements ExceptionMapper<Exception> {
+public class GeneralExceptionMapper implements RestExceptionMapper<Exception> {
     private static final Logger logger = MiscUtils.getLogger();
 
     private static final String[] DIAGNOSTIC_MARKERS = {
@@ -54,31 +54,38 @@ public class GeneralExceptionMapper implements ExceptionMapper<Exception> {
     };
 
     @Override
-    public Response toResponse(Exception exception) {
-        if (exception instanceof jakarta.ws.rs.WebApplicationException responseException) {
-            return sanitizeWebApplicationResponse(responseException);
+    public ResponseEntity<?> toResponse(Exception exception) {
+        if (exception instanceof RestHttpException responseException) {
+            return sanitizeRestHttpException(responseException);
         }
         if (exception instanceof com.fasterxml.jackson.core.exc.StreamReadException
                 || exception instanceof com.fasterxml.jackson.databind.exc.MismatchedInputException) {
             RestErrorDiagnostics.log(logger, Level.WARN, exception);
             ErrorResponse body = ErrorResponse.of("INVALID_REQUEST", "Malformed JSON request body.");
-            return Response.status(Response.Status.BAD_REQUEST).type(MediaType.APPLICATION_JSON).entity(body).build();
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).contentType(MediaType.APPLICATION_JSON).body(body);
         }
         RestErrorDiagnostics.log(logger, Level.ERROR, exception);
         ErrorResponse body = ErrorResponse.of("INTERNAL_ERROR", "An unexpected error occurred while processing the request.");
-        return Response.status(Response.Status.INTERNAL_SERVER_ERROR).type(MediaType.APPLICATION_JSON).entity(body).build();
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).contentType(MediaType.APPLICATION_JSON).body(body);
     }
 
-    private Response sanitizeWebApplicationResponse(jakarta.ws.rs.WebApplicationException responseException) {
-        Response existing = responseException.getResponse();
-        int status = existing.getStatus();
-        Object entity = existing.getEntity();
+    /**
+     * Redacts any internal diagnostic string entity carried by a {@link RestHttpException} while
+     * preserving safe structured responses and status codes.
+     *
+     * @param responseException RestHttpException the HTTP exception to sanitize
+     * @return ResponseEntity the sanitized response
+     */
+    public ResponseEntity<?> sanitizeRestHttpException(RestHttpException responseException) {
+        ResponseEntity<?> existing = responseException.getResponse();
+        int status = existing.getStatusCode().value();
+        Object entity = existing.getBody();
         if (status >= 400 && entity instanceof String text && containsInternalDiagnostic(text)) {
             RestErrorDiagnostics.log(logger, status >= 500 ? Level.ERROR : Level.WARN, responseException);
             ErrorResponse body = status >= 500
                     ? ErrorResponse.of("INTERNAL_ERROR", "An unexpected error occurred while processing the request.")
                     : safeClientError(status);
-            return Response.status(status).type(MediaType.APPLICATION_JSON).entity(body).build();
+            return ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON).body(body);
         }
         return existing;
     }

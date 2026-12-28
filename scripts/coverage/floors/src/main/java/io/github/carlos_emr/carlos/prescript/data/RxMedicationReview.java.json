@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxMedicationReview.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 36,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "7c01cf22a1b8ec434aec3890877bd25ac30b8fe2"
+  },
+  "evidenceSha256": "82ce66d8126c13f0e2bf43277dad7b52fe7dd3ede14f25934ad7bcf4b6ea9869"
+}

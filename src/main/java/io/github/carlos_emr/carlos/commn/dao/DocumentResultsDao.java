@@ -34,7 +34,9 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 
 import io.github.carlos_emr.carlos.commn.model.Document;
 
@@ -44,6 +46,15 @@ public interface DocumentResultsDao {
     public boolean isSentToValidProvider(String docNo);
 
     public boolean isSentToProvider(String docNo, String providerNo);
+
+    /** Direct DOC deliveries on this page, across all statuses, using the database provider comparison. */
+    Set<Integer> findSentToProvider(Collection<Integer> documentNos, String providerNo);
+
+    /** The only stored document fields needed to authorize a list row. */
+    record InboxDocument(Integer id, Integer programId, Boolean restrictToProgram) { }
+
+    /** Returns the access fields of live documents without loading their contents. */
+    List<InboxDocument> findInboxAccess(Collection<Integer> documentNos);
 
     public ArrayList<LabResultData> populateDocumentResultsDataOfAllProviders(String providerNo, String demographicNo,
                                                                               String status);

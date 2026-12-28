@@ -291,7 +291,7 @@ public class ScheduleAppointmentComposer {
         }
         if (!week && rights.doctorLink()) {
             links.add(new LinkDto("rx", messages.get("global.rx", "Rx"), messages.get("global.prescriptions", "Prescriptions"),
-                    new ScheduleUrl(contextPath, "/rx/choosePatient").param("providerNo", self)
+                    new ScheduleUrl(contextPath, context.rxPath()).param("providerNo", self)
                             .param("demographicNo", String.valueOf(demographicNo)).toString(), "rx", 1200, 800, null));
         }
         if (rights.programWrite() && demographicNo > 0) {
@@ -553,11 +553,12 @@ public class ScheduleAppointmentComposer {
      * @param data              the range's patient data
      * @param nameLength        how many characters of a name a cell shows ({@link #nameLength}); {@code 0}
      *                          for the whole name
+     * @param rxPath            the signed-in provider’s Rx entry path, resolved once per range
      */
     public record CellContext(String contextPath, LoggedInInfo loggedInInfo, ScheduleWorkspaceRequest request,
                               ScheduleWorkspaceSettings settings, ScheduleSiteScope sites, LocalDate today,
                               ScheduleMessages messages, CellRights rights, Map<Integer, String> reasonLabels,
-                              ScheduleDayData data, int nameLength) {
+                              ScheduleDayData data, int nameLength, String rxPath) {
 
         /**
          * @return the same range for a patient whose appointments the caller may read and not change:
@@ -566,7 +567,7 @@ public class ScheduleAppointmentComposer {
         public CellContext withoutEdit() {
             return new CellContext(contextPath, loggedInInfo, request, settings, sites, today, messages,
                     new CellRights(false, rights.billing(), rights.doctorLink(), rights.masterLink(),
-                            rights.programWrite()), reasonLabels, data, nameLength);
+                            rights.programWrite()), reasonLabels, data, nameLength, rxPath);
         }
     }
 }

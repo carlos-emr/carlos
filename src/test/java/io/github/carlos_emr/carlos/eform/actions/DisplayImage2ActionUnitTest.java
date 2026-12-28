@@ -24,7 +24,7 @@ import java.io.File;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.eform.EFormContentSecurityPolicy;
-import io.github.carlos_emr.carlos.web.eform.EformViewForPdfGenerationServlet;
+import io.github.carlos_emr.carlos.eform.util.EFormRendererRequestAuthorization;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -488,7 +488,7 @@ class DisplayImage2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(result).isEqualTo(ActionSupport.NONE);
             assertThat(mockResponse.getContentAsString()).contains("SHIPPED BLANK");
             assertThat(mockResponse.getHeader("Content-Security-Policy")).isNull();
-            assertThat(mockRequest.getAttribute(EformViewForPdfGenerationServlet.SKIP_HTML_INJECTION_ATTRIBUTE)).isNull();
+            assertThat(mockRequest.getAttribute(EFormRendererRequestAuthorization.SKIP_HTML_INJECTION_ATTRIBUTE)).isNull();
         }
 
         @Test
@@ -546,7 +546,7 @@ class DisplayImage2ActionUnitTest extends CarlosUnitTestBase {
         private void assertStoredDocumentPolicy() {
             assertThat(mockResponse.getHeader("Content-Security-Policy"))
                     .isEqualTo(EFormContentSecurityPolicy.STORED_EDITOR_DOCUMENT);
-            assertThat(mockRequest.getAttribute(EformViewForPdfGenerationServlet.SKIP_HTML_INJECTION_ATTRIBUTE))
+            assertThat(mockRequest.getAttribute(EFormRendererRequestAuthorization.SKIP_HTML_INJECTION_ATTRIBUTE))
                     .isEqualTo(Boolean.TRUE);
         }
 

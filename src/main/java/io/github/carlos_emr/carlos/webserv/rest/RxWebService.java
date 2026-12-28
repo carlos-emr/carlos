@@ -69,8 +69,21 @@ import io.github.carlos_emr.carlos.webserv.rest.to.model.PrescriptionTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.PrintPointTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.PrintRxTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.RxStatus;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestInternalServerErrorException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestNotFoundException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestStreamingOutput;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 import io.github.carlos_emr.carlos.log.LogAction;
 
@@ -78,12 +91,6 @@ import javax.imageio.ImageIO;
 import javax.naming.OperationNotSupportedException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.ws.rs.*;
-import jakarta.ws.rs.core.Context;
-import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.core.Response;
-import jakarta.ws.rs.core.Response.Status;
-import jakarta.ws.rs.core.StreamingOutput;
 
 import java.awt.image.BufferedImage;
 import java.io.IOException;
@@ -95,10 +102,10 @@ import java.util.List;
 import java.util.Objects;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-@Path("/rx")
 @Component("rxWebService")
-@Produces("application/xml")
-@Consumes(MediaType.APPLICATION_JSON)
+@RequestMapping(value = "/rx",
+        produces = MediaType.APPLICATION_XML_VALUE,
+        consumes = MediaType.APPLICATION_JSON_VALUE)
 public class RxWebService extends AbstractServiceImpl {
 
     private static Logger logger = MiscUtils.getLogger();
@@ -151,7 +158,7 @@ public class RxWebService extends AbstractServiceImpl {
 
     private static boolean validateBooleanPreference(String parameter, String value) {
         if (value != null && !value.matches("(?i:true|false)")) {
-            throw new jakarta.ws.rs.BadRequestException(parameter + " must be true or false");
+            throw new RestBadRequestException(parameter + " must be true or false");
         }
         return Boolean.parseBoolean(value);
     }
@@ -219,16 +226,16 @@ public class RxWebService extends AbstractServiceImpl {
         return result;
     }
 
-    @GET
-    @Path("/drugs")
-    @Produces("application/json")
-    public DrugSearchResponse routeDrugs(@QueryParam("demographicNo") int demographicNo, @QueryParam("includeRowVersion") String versionPreference)
+    @GetMapping(value = "/drugs", produces = MediaType.APPLICATION_JSON_VALUE)
+    public DrugSearchResponse routeDrugs(
+            @RequestParam(value = "demographicNo", defaultValue = "0") int demographicNo,
+            @RequestParam(value = "includeRowVersion", required = false) String versionPreference)
             throws OperationNotSupportedException  {
         validateVersionPreference(versionPreference);
         return drugs(demographicNo);
     }
 
-    public DrugSearchResponse drugs(@QueryParam("demographicNo") int demographicNo)
+    public DrugSearchResponse drugs(int demographicNo)
             throws OperationNotSupportedException {
         return drugs(demographicNo, null);
 
@@ -243,16 +250,17 @@ public class RxWebService extends AbstractServiceImpl {
      * @throws AccessDeniedException          if the current user does not have permission to access this data.
      * @throws OperationNotSupportedException if the requested status is unknown.
      */
-    @GET
-    @Path("/drugs{status}")
-    @Produces("application/json")
-    public DrugSearchResponse routeDrugs(@QueryParam("demographicNo") int demographicNo, @PathParam("status") String status, @QueryParam("includeRowVersion") String versionPreference)
+    @GetMapping(value = "/drugs{status}", produces = MediaType.APPLICATION_JSON_VALUE)
+    public DrugSearchResponse routeDrugs(
+            @RequestParam(value = "demographicNo", defaultValue = "0") int demographicNo,
+            @PathVariable("status") String status,
+            @RequestParam(value = "includeRowVersion", required = false) String versionPreference)
             throws OperationNotSupportedException  {
         validateVersionPreference(versionPreference);
         return drugs(demographicNo, status);
     }
 
-    public DrugSearchResponse drugs(@QueryParam("demographicNo") int demographicNo, @PathParam("status") String status)
+    public DrugSearchResponse drugs(int demographicNo, String status)
             throws OperationNotSupportedException {
 
         String source = medicationListSource(demographicNo);
@@ -282,24 +290,22 @@ public class RxWebService extends AbstractServiceImpl {
         return response;
     }
 
-    @GET
-    @Path("rxStatus")
-    @Produces(MediaType.APPLICATION_JSON)
-    public Response getDocumentCategories() {
-        return Response.status(Status.OK).entity(RxStatus.values()).build();
+    @GetMapping(value = "/rxStatus", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<RxStatus[]> getDocumentCategories() {
+        return ResponseEntity.ok(RxStatus.values());
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    @GET
-    @Path("/drugs/{status}/{demographicNo}")
-    @Produces(MediaType.APPLICATION_JSON)
-    public DrugSearchResponse routeDrugs(@PathParam("status") String status, @PathParam("demographicNo") int demographicNo, @QueryParam("includeRowVersion") String versionPreference) {
+    @GetMapping(value = "/drugs/{status}/{demographicNo}", produces = MediaType.APPLICATION_JSON_VALUE)
+    public DrugSearchResponse routeDrugs(@PathVariable("status") String status,
+            @PathVariable("demographicNo") int demographicNo,
+            @RequestParam(value = "includeRowVersion", required = false) String versionPreference) {
         validateVersionPreference(versionPreference);
         return drugs(status, demographicNo);
     }
 
-    public DrugSearchResponse drugs(@PathParam("status") String status, @PathParam("demographicNo") int demographicNo) {
+    public DrugSearchResponse drugs(String status, int demographicNo) {
         DrugSearchResponse drugResponse;
 
         switch (RxStatus.valueOf(status.trim().toUpperCase())) {
@@ -323,15 +329,14 @@ public class RxWebService extends AbstractServiceImpl {
         return drugResponse;
     }
 
-    @GET
-    @Path("/drugs/all/{demographicNo}")
-    @Produces(MediaType.APPLICATION_JSON)
-    public DrugSearchResponse routeGetAllDrugs(@PathParam("demographicNo") int demographicNo, @QueryParam("includeRowVersion") String versionPreference) {
+    @GetMapping(value = "/drugs/all/{demographicNo}", produces = MediaType.APPLICATION_JSON_VALUE)
+    public DrugSearchResponse routeGetAllDrugs(@PathVariable("demographicNo") int demographicNo,
+            @RequestParam(value = "includeRowVersion", required = false) String versionPreference) {
         validateVersionPreference(versionPreference);
         return getAllDrugs(demographicNo);
     }
 
-    public DrugSearchResponse getAllDrugs(@PathParam("demographicNo") int demographicNo) {
+    public DrugSearchResponse getAllDrugs(int demographicNo) {
         String source = medicationListSource(demographicNo);
         List<Drug> drugList = rxManager.getDrugs(getLoggedInInfo(), demographicNo, RxStatus.ALL);
         var response = new DrugSearchResponse(transferDrugs(getLoggedInInfo(), drugList, true));
@@ -339,15 +344,14 @@ public class RxWebService extends AbstractServiceImpl {
         return response;
     }
 
-    @GET
-    @Path("/drugs/current/{demographicNo}")
-    @Produces(MediaType.APPLICATION_JSON)
-    public DrugSearchResponse routeGetCurrentDrugs(@PathParam("demographicNo") int demographicNo, @QueryParam("includeRowVersion") String versionPreference) {
+    @GetMapping(value = "/drugs/current/{demographicNo}", produces = MediaType.APPLICATION_JSON_VALUE)
+    public DrugSearchResponse routeGetCurrentDrugs(@PathVariable("demographicNo") int demographicNo,
+            @RequestParam(value = "includeRowVersion", required = false) String versionPreference) {
         validateVersionPreference(versionPreference);
         return getCurrentDrugs(demographicNo);
     }
 
-    public DrugSearchResponse getCurrentDrugs(@PathParam("demographicNo") int demographicNo) {
+    public DrugSearchResponse getCurrentDrugs(int demographicNo) {
         String source = medicationListSource(demographicNo);
         List<Drug> drugList = rxManager.getDrugs(getLoggedInInfo(), demographicNo, RxStatus.CURRENT);
         var response = new DrugSearchResponse(transferDrugs(getLoggedInInfo(), drugList, false));
@@ -355,15 +359,14 @@ public class RxWebService extends AbstractServiceImpl {
         return response;
     }
 
-    @GET
-    @Path("/drugs/longterm/{demographicNo}")
-    @Produces(MediaType.APPLICATION_JSON)
-    public DrugSearchResponse routeGetLongtermDrugs(@PathParam("demographicNo") int demographicNo, @QueryParam("includeRowVersion") String versionPreference) {
+    @GetMapping(value = "/drugs/longterm/{demographicNo}", produces = MediaType.APPLICATION_JSON_VALUE)
+    public DrugSearchResponse routeGetLongtermDrugs(@PathVariable("demographicNo") int demographicNo,
+            @RequestParam(value = "includeRowVersion", required = false) String versionPreference) {
         validateVersionPreference(versionPreference);
         return getLongtermDrugs(demographicNo);
     }
 
-    public DrugSearchResponse getLongtermDrugs(@PathParam("demographicNo") int demographicNo) {
+    public DrugSearchResponse getLongtermDrugs(int demographicNo) {
         String source = medicationListSource(demographicNo);
         List<Drug> drugList = rxManager.getLongTermDrugs(getLoggedInInfo(), demographicNo);
         var response = new DrugSearchResponse(transferDrugs(getLoggedInInfo(), drugList, false));
@@ -371,15 +374,14 @@ public class RxWebService extends AbstractServiceImpl {
         return response;
     }
 
-    @GET
-    @Path("/drugs/archived/{demographicNo}")
-    @Produces(MediaType.APPLICATION_JSON)
-    public DrugSearchResponse routeGetArchivedDrugs(@PathParam("demographicNo") int demographicNo, @QueryParam("includeRowVersion") String versionPreference) {
+    @GetMapping(value = "/drugs/archived/{demographicNo}", produces = MediaType.APPLICATION_JSON_VALUE)
+    public DrugSearchResponse routeGetArchivedDrugs(@PathVariable("demographicNo") int demographicNo,
+            @RequestParam(value = "includeRowVersion", required = false) String versionPreference) {
         validateVersionPreference(versionPreference);
         return getArchivedDrugs(demographicNo);
     }
 
-    public DrugSearchResponse getArchivedDrugs(@PathParam("demographicNo") int demographicNo) {
+    public DrugSearchResponse getArchivedDrugs(int demographicNo) {
         String source = medicationListSource(demographicNo);
         List<Drug> drugList = rxManager.getDrugs(getLoggedInInfo(), demographicNo, RxStatus.ARCHIVED);
         var response = new DrugSearchResponse(transferDrugs(getLoggedInInfo(), drugList, false));
@@ -416,16 +418,17 @@ public class RxWebService extends AbstractServiceImpl {
      * @param demographicNo  the identifier for the demographic this drug is for.
      * @return a drug transfer object that reflects the new drug in the database.
      */
-    @POST
-    @Path("/new")
-    @Produces({MediaType.APPLICATION_JSON, MediaType.APPLICATION_XML})
-    @Consumes({MediaType.APPLICATION_JSON, MediaType.APPLICATION_XML})
-    public DrugResponse routeAddDrug(DrugTo1 transferObject, @QueryParam("demographicNo") int demographicNo, @QueryParam("includeRowVersion") String versionPreference) {
+    @PostMapping(value = "/new",
+            produces = {MediaType.APPLICATION_JSON_VALUE, MediaType.APPLICATION_XML_VALUE},
+            consumes = {MediaType.APPLICATION_JSON_VALUE, MediaType.APPLICATION_XML_VALUE})
+    public DrugResponse routeAddDrug(@RequestBody(required = false) DrugTo1 transferObject,
+            @RequestParam(value = "demographicNo", defaultValue = "0") int demographicNo,
+            @RequestParam(value = "includeRowVersion", required = false) String versionPreference) {
         validateVersionPreference(versionPreference);
         return addDrug(transferObject, demographicNo);
     }
 
-    public DrugResponse addDrug(DrugTo1 transferObject, @QueryParam("demographicNo") int demographicNo) {
+    public DrugResponse addDrug(DrugTo1 transferObject, int demographicNo) {
 
         LoggedInInfo info = getLoggedInInfo();
 
@@ -474,7 +477,7 @@ public class RxWebService extends AbstractServiceImpl {
                         io.github.carlos_emr.carlos.utility.LogSafe.exceptionTrace(failed));
                 resp.setSuccess(false);
                 resp.setMessage("Could not confirm the medication save. Review the chart before retrying.");
-                throw new jakarta.ws.rs.InternalServerErrorException(jakarta.ws.rs.core.Response.serverError().entity(resp).build());
+                throw new RestInternalServerErrorException(ResponseEntity.internalServerError().body(resp));
             }
             throw failed;
         }
@@ -498,16 +501,17 @@ public class RxWebService extends AbstractServiceImpl {
      * @throws AccessDeniedException if the current user is not allowed to write
      *                               prescription information to this demographic.
      */
-    @Path("/update")
-    @POST
-    @Produces({MediaType.APPLICATION_JSON, MediaType.APPLICATION_XML})
-    @Consumes({MediaType.APPLICATION_JSON, MediaType.APPLICATION_XML})
-    public DrugResponse routeUpdateDrug(DrugTo1 transferObject, @QueryParam("demographicNo") int demographicNo, @QueryParam("includeRowVersion") String versionPreference) {
+    @PostMapping(value = "/update",
+            produces = {MediaType.APPLICATION_JSON_VALUE, MediaType.APPLICATION_XML_VALUE},
+            consumes = {MediaType.APPLICATION_JSON_VALUE, MediaType.APPLICATION_XML_VALUE})
+    public DrugResponse routeUpdateDrug(@RequestBody(required = false) DrugTo1 transferObject,
+            @RequestParam(value = "demographicNo", defaultValue = "0") int demographicNo,
+            @RequestParam(value = "includeRowVersion", required = false) String versionPreference) {
         validateVersionPreference(versionPreference);
         return updateDrug(transferObject, demographicNo);
     }
 
-    public DrugResponse updateDrug(DrugTo1 transferObject, @QueryParam("demographicNo") int demographicNo) {
+    public DrugResponse updateDrug(DrugTo1 transferObject, int demographicNo) {
 
         LoggedInInfo info = getLoggedInInfo();
 
@@ -528,7 +532,7 @@ public class RxWebService extends AbstractServiceImpl {
         }
         if (!missingFields.isEmpty()) {
             resp.setMessage("Missing required boolean fields: " + String.join(", ", missingFields));
-            throw new BadRequestException(Response.status(Status.BAD_REQUEST).entity(resp).build());
+            throw new RestBadRequestException(ResponseEntity.status(HttpStatus.BAD_REQUEST).body(resp));
         }
 
         Drug incomingDrug;
@@ -587,12 +591,12 @@ public class RxWebService extends AbstractServiceImpl {
      * @param demographicNo the demographic the drug is associated with.
      * @return a generic response indicating success or failure.
      */
-    @Path("/discontinue")
-    @POST
-    @Produces({MediaType.APPLICATION_JSON, MediaType.APPLICATION_XML})
-    public RestResponse<String> discontinueDrug(@QueryParam("drugId") int drugId,
-                                               @QueryParam("reason") String reason,
-                                               @QueryParam("demographicNo") int demographicNo
+    @PostMapping(value = "/discontinue",
+            produces = {MediaType.APPLICATION_JSON_VALUE, MediaType.APPLICATION_XML_VALUE})
+    public RestResponse<String> discontinueDrug(
+            @RequestParam(value = "drugId", defaultValue = "0") int drugId,
+            @RequestParam(value = "reason", required = false) String reason,
+            @RequestParam(value = "demographicNo", defaultValue = "0") int demographicNo
     ) {
 
         LoggedInInfo info = getLoggedInInfo();
@@ -634,30 +638,30 @@ public class RxWebService extends AbstractServiceImpl {
 
     private static void requireRequestPatient(DrugTo1 transfer, int patient) {
         if (transfer == null || patient <= 0 || transfer.getDemographicNo() != null && transfer.getDemographicNo() != patient) {
-            throw new BadRequestException("Prescription patient does not match the request");
+            throw new RestBadRequestException("Prescription patient does not match the request");
         }
         if (transfer.getDemographicNo() == null) transfer.setDemographicNo(patient);
     }
 
-    @Path("/drug/{drugId}")
-    @POST
-    @Produces({MediaType.APPLICATION_JSON, MediaType.APPLICATION_XML})
-    @Consumes({MediaType.APPLICATION_JSON, MediaType.APPLICATION_XML})
-    public DrugResponse routeReprescribe(@PathParam("drugId") Integer drugId, @QueryParam("includeRowVersion") String versionPreference) {
+    @PostMapping(value = "/drug/{drugId}",
+            produces = {MediaType.APPLICATION_JSON_VALUE, MediaType.APPLICATION_XML_VALUE},
+            consumes = {MediaType.APPLICATION_JSON_VALUE, MediaType.APPLICATION_XML_VALUE})
+    public DrugResponse routeReprescribe(@PathVariable("drugId") Integer drugId,
+            @RequestParam(value = "includeRowVersion", required = false) String versionPreference) {
         validateVersionPreference(versionPreference);
         return represcribe(drugId);
     }
 
-    public DrugResponse represcribe(@PathParam("drugId") Integer drugId) {
+    public DrugResponse represcribe(Integer drugId) {
         LoggedInInfo info = getLoggedInInfo();
-        if (drugId == null || drugId <= 0) throw new BadRequestException();
+        if (drugId == null || drugId <= 0) throw new RestBadRequestException();
         Drug drug;
         try {
             drug = rxManager.getDrug(info, drugId);
         } catch (RxManager.DrugNotFound missing) {
-            throw new NotFoundException();
+            throw new RestNotFoundException();
         }
-        if (drug == null || drug.getDemographicId() == null) throw new NotFoundException();
+        if (drug == null || drug.getDemographicId() == null) throw new RestNotFoundException();
         if (!securityInfoManager.hasPrivilege(info, "_rx", "w", drug.getDemographicId())
                 || !securityInfoManager.isAllowedAccessToPatientRecord(info, drug.getDemographicId())) {
             throw new AccessDeniedException("_rx", "w", drug.getDemographicId());
@@ -746,19 +750,19 @@ public class RxWebService extends AbstractServiceImpl {
      * @param demographicNo       the demographic this prescription is for.
      * @return the completed prescription or an indication of failure.
      */
-    @Path("/prescribe")
-    @POST
-    @Produces({MediaType.APPLICATION_JSON, MediaType.APPLICATION_XML})
-    @Consumes({MediaType.APPLICATION_JSON, MediaType.APPLICATION_XML})
-    public PrescriptionResponse routePrescribe(List<DrugTo1> drugTransferObjects,
-            @QueryParam("demographicNo") int demographicNo, @QueryParam("includeRowVersion") String versionPreference) {
+    @PostMapping(value = "/prescribe",
+            produces = {MediaType.APPLICATION_JSON_VALUE, MediaType.APPLICATION_XML_VALUE},
+            consumes = {MediaType.APPLICATION_JSON_VALUE, MediaType.APPLICATION_XML_VALUE})
+    public PrescriptionResponse routePrescribe(@RequestBody(required = false) List<DrugTo1> drugTransferObjects,
+            @RequestParam(value = "demographicNo", defaultValue = "0") int demographicNo,
+            @RequestParam(value = "includeRowVersion", required = false) String versionPreference) {
         validateVersionPreference(versionPreference);
         return prescribe(drugTransferObjects, demographicNo);
     }
 
     public PrescriptionResponse prescribe(
             List<DrugTo1> drugTransferObjects,
-            @QueryParam("demographicNo") int demographicNo
+            int demographicNo
     ) {
 
 
@@ -854,18 +858,18 @@ public class RxWebService extends AbstractServiceImpl {
      * @param demographicNo the id of the demographic associated with the drug.
      * @return a response containing the drugs in the history.
      */
-    @Path("/history")
-    @GET
-    @Produces({MediaType.APPLICATION_JSON, MediaType.APPLICATION_XML})
-    public DrugSearchResponse routeHistory(@QueryParam("id") int id,
-            @QueryParam("demographicNo") int demographicNo, @QueryParam("includeRowVersion") String versionPreference) {
+    @GetMapping(value = "/history",
+            produces = {MediaType.APPLICATION_JSON_VALUE, MediaType.APPLICATION_XML_VALUE})
+    public DrugSearchResponse routeHistory(@RequestParam(value = "id", defaultValue = "0") int id,
+            @RequestParam(value = "demographicNo", defaultValue = "0") int demographicNo,
+            @RequestParam(value = "includeRowVersion", required = false) String versionPreference) {
         validateVersionPreference(versionPreference);
         return history(id, demographicNo);
     }
 
     public DrugSearchResponse history(
-            @QueryParam("id") int id,
-            @QueryParam("demographicNo") int demographicNo
+            int id,
+            int demographicNo
     ) {
 
         LoggedInInfo info = getLoggedInInfo();
@@ -882,10 +886,9 @@ public class RxWebService extends AbstractServiceImpl {
     }
 
 
-    @Path("/prescriptions")
-    @GET
-    @Produces(MediaType.APPLICATION_JSON)
-    public List<PrescriptionTo1> getPrescriptions(@QueryParam("demographicNo") int demographicNo) {
+    @GetMapping(value = "/prescriptions", produces = MediaType.APPLICATION_JSON_VALUE)
+    public List<PrescriptionTo1> getPrescriptions(
+            @RequestParam(value = "demographicNo", defaultValue = "0") int demographicNo) {
 
         LoggedInInfo info = getLoggedInInfo();
 
@@ -901,11 +904,10 @@ public class RxWebService extends AbstractServiceImpl {
         return retPrescriptions;
     }
 
-    @Path("/recordPrescriptionPrint/{scriptNo}")
-    @POST
-    @Produces(MediaType.APPLICATION_JSON)
-    @Consumes(MediaType.WILDCARD)
-    public PrescriptionTo1 recordPrescriptionPrint(@PathParam("scriptNo") int scriptNo) {
+    @PostMapping(value = "/recordPrescriptionPrint/{scriptNo}",
+            produces = MediaType.APPLICATION_JSON_VALUE,
+            consumes = MediaType.ALL_VALUE)
+    public PrescriptionTo1 recordPrescriptionPrint(@PathVariable("scriptNo") int scriptNo) {
 
         LoggedInInfo info = getLoggedInInfo();
 
@@ -917,9 +919,8 @@ public class RxWebService extends AbstractServiceImpl {
         return prescriptionConverter.getAsTransferObject(info, prescription);
     }
 
-    @Path("/favorites")
-    @GET
-    @Produces({MediaType.APPLICATION_JSON, MediaType.APPLICATION_XML})
+    @GetMapping(value = "/favorites",
+            produces = {MediaType.APPLICATION_JSON_VALUE, MediaType.APPLICATION_XML_VALUE})
     public FavoriteResponse favourites() {
         LoggedInInfo info = getLoggedInInfo();
         if (!securityInfoManager.hasPrivilege(info, "_rx", "r", null)) {
@@ -959,11 +960,10 @@ public class RxWebService extends AbstractServiceImpl {
      * @param newFavorite FavoriteTo1 the favorite prescription data to save
      * @return RestResponse with success confirmation, or error if conversion or persistence fails
      */
-    @Path("/favorites")
-    @POST
-    @Produces({MediaType.APPLICATION_JSON, MediaType.APPLICATION_XML})
-    @Consumes({MediaType.APPLICATION_JSON, MediaType.APPLICATION_XML})
-    public RestResponse<String> addFavorite(FavoriteTo1 newFavorite) {
+    @PostMapping(value = "/favorites",
+            produces = {MediaType.APPLICATION_JSON_VALUE, MediaType.APPLICATION_XML_VALUE},
+            consumes = {MediaType.APPLICATION_JSON_VALUE, MediaType.APPLICATION_XML_VALUE})
+    public RestResponse<String> addFavorite(@RequestBody(required = false) FavoriteTo1 newFavorite) {
         LoggedInInfo info = getLoggedInInfo();
         if (!securityInfoManager.hasPrivilege(info, "_rx", "w", null)) {
             throw new AccessDeniedException("_rx", "w");
@@ -990,10 +990,9 @@ public class RxWebService extends AbstractServiceImpl {
     }
 
 
-    @GET
-    @Path("/{demographicNo}/watermark/{rxNo}")
-    @Produces("image/png")
-    public StreamingOutput watermark(@PathParam("demographicNo") Integer demographicNo, @PathParam("rxNo") Integer rxNo, @Context HttpServletRequest request, @Context HttpServletResponse response) {
+    @GetMapping(value = "/{demographicNo}/watermark/{rxNo}", produces = MediaType.IMAGE_PNG_VALUE)
+    public RestStreamingOutput watermark(@PathVariable("demographicNo") Integer demographicNo,
+            @PathVariable("rxNo") Integer rxNo, HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = getLoggedInInfo();
         requirePrescription(loggedInInfo, rxNo, demographicNo);
         List<Drug> list = prescriptionDrugs(loggedInInfo, rxNo, demographicNo);
@@ -1005,10 +1004,9 @@ public class RxWebService extends AbstractServiceImpl {
         }
 
         final String text = sb.toString();
-        return new StreamingOutput() {
+        return new RestStreamingOutput() {
             @Override
-            public void write(java.io.OutputStream os)
-                    throws IOException, WebApplicationException {
+            public void write(java.io.OutputStream os) throws IOException {
                 try {
 
                     BufferedImage img = RxUtil.getWaterMarkImage(text);
@@ -1023,11 +1021,12 @@ public class RxWebService extends AbstractServiceImpl {
 
     }
 
-    @POST
-    @Path("/{demographicNo}/print/{rxNo}")
-    @Produces("application/pdf")
-    @Consumes(MediaType.APPLICATION_JSON)
-    public StreamingOutput print(@PathParam("demographicNo") Integer demographicNo, @PathParam("rxNo") Integer rxNo, @Context HttpServletRequest request, PrintRxTo1 transferObject) {
+    @PostMapping(value = "/{demographicNo}/print/{rxNo}",
+            produces = MediaType.APPLICATION_PDF_VALUE,
+            consumes = MediaType.APPLICATION_JSON_VALUE)
+    public RestStreamingOutput print(@PathVariable("demographicNo") Integer demographicNo,
+            @PathVariable("rxNo") Integer rxNo, HttpServletRequest request,
+            @RequestBody(required = false) PrintRxTo1 transferObject) {
 
         LoggedInInfo loggedInInfo = getLoggedInInfo();
         requirePrescription(loggedInInfo, rxNo, demographicNo);
@@ -1035,7 +1034,7 @@ public class RxWebService extends AbstractServiceImpl {
         if (transferObject == null || transferObject.getPrintPoints() == null
                 || (transferObject.getDrugId() != null && drugs.stream()
                 .noneMatch(drug -> Objects.equals(drug.getId(), transferObject.getDrugId())))) {
-            throw new BadRequestException();
+            throw new RestBadRequestException();
         }
         Demographic demographic = demographicManager.getDemographic(getLoggedInInfo(), demographicNo);
 
@@ -1085,10 +1084,9 @@ public class RxWebService extends AbstractServiceImpl {
 
         final PrintRxTo1 rxToPrint = transferObject;
 
-        return new StreamingOutput() {
+        return new RestStreamingOutput() {
             @Override
-            public void write(java.io.OutputStream os)
-                    throws IOException, WebApplicationException {
+            public void write(java.io.OutputStream os) throws IOException {
                 try (PDDocument document = new PDDocument()) {
 
                     //Embedding javascript to print dialog
@@ -1145,12 +1143,12 @@ public class RxWebService extends AbstractServiceImpl {
 
     /** Checks the stored owner before any print side effect or disclosure, including a forged path patient. */
     private Prescription requirePrescription(LoggedInInfo info, Integer scriptNo, Integer demographicNo) {
-        if (scriptNo == null || scriptNo <= 0) throw new BadRequestException();
+        if (scriptNo == null || scriptNo <= 0) throw new RestBadRequestException();
         if (demographicNo != null) assertReadPrivilege(demographicNo);
         Prescription prescription = prescriptionManager.getPrescription(info, scriptNo);
         if (prescription == null || prescription.getDemographicId() == null
                 || (demographicNo != null && !demographicNo.equals(prescription.getDemographicId()))) {
-            throw new NotFoundException();
+            throw new RestNotFoundException();
         }
         assertReadPrivilege(prescription.getDemographicId());
         return prescription;
@@ -1161,7 +1159,7 @@ public class RxWebService extends AbstractServiceImpl {
         List<Drug> drugs = prescriptionManager.getDrugsByScriptNo(info, scriptNo, null);
         if (drugs == null || drugs.stream().anyMatch(drug -> drug == null
                 || !Objects.equals(demographicNo, drug.getDemographicId()))) {
-            throw new NotFoundException();
+            throw new RestNotFoundException();
         }
         return drugs;
     }

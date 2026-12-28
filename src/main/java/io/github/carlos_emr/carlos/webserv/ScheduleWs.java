@@ -168,7 +168,7 @@ public class ScheduleWs extends AbstractWs {
         } catch (AppointmentUpdateException refusal) {
             // These fixed reasons tell the caller when the appointment needs to be reloaded.
             throw SoapServiceFaults.server(refusal.getMessage());
-        } catch (jakarta.ws.rs.ForbiddenException denied) {
+        } catch (io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException denied) {
             throw new SecurityException("missing required sec object (_appointment)");
         }
     }

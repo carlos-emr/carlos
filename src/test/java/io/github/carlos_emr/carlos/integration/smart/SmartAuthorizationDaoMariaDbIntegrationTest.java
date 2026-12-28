@@ -353,7 +353,7 @@ class SmartAuthorizationDaoMariaDbIntegrationTest {
         assertThatThrownBy(() -> refresh(refreshToken, null))
                 .isInstanceOf(SmartProtocolException.class)
                 .hasMessage("Refresh grant was concurrently revoked");
-        assertThat(stored(code).getStatus()).isEqualTo(SmartAuthorization.STATUS_REVOKED);
+        assertFamilyRevoked(code, 1);
         String accessToken = (String) token.get("access_token");
         assertThat(accessToken).isNotBlank();
         assertThatThrownBy(() -> service.authenticateBearerToken(accessToken, "corr-twice"))
@@ -363,13 +363,15 @@ class SmartAuthorizationDaoMariaDbIntegrationTest {
     @Test
     @DisplayName("should revoke a committed replacement when the original refresh token is reused")
     void shouldRevokeReplacement_whenReplayFollowsRenewal() throws Exception {
-        Map<String, Object> token = exchange(issueCode("launch offline_access user/ServiceRequest.cruds"));
+        String code = issueCode("launch offline_access user/ServiceRequest.cruds");
+        Map<String, Object> token = exchange(code);
         String refreshToken = (String) token.get("refresh_token");
         Map<String, Object> renewed = refresh(refreshToken, null);
 
         assertThatThrownBy(() -> refresh(refreshToken, null))
                 .isInstanceOf(SmartProtocolException.class)
                 .hasMessage("Refresh token reuse detected; family revoked");
+        assertFamilyRevoked(code, 2);
         String renewedAccess = (String) renewed.get("access_token");
         String renewedRefresh = (String) renewed.get("refresh_token");
         assertThat(renewedAccess).isNotBlank();
@@ -378,6 +380,16 @@ class SmartAuthorizationDaoMariaDbIntegrationTest {
                 .isInstanceOf(SmartProtocolException.class);
         assertThatThrownBy(() -> refresh(renewedRefresh, null))
                 .isInstanceOf(SmartProtocolException.class);
+    }
+
+    private void assertFamilyRevoked(String code, int grantCount) {
+        try (var reader = entityManagers.createEntityManager()) {
+            assertThat(reader.createQuery(
+                    "SELECT a.status FROM SmartAuthorization a WHERE a.refreshFamilyId = :family", String.class)
+                    .setParameter("family", stored(code).getRefreshFamilyId()).getResultList())
+                    .hasSize(grantCount)
+                    .containsOnly(SmartAuthorization.STATUS_REVOKED);
+        }
     }
 
     @Test

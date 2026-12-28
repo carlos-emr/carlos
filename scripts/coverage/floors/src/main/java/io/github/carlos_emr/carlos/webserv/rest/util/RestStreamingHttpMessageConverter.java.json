@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/RestStreamingHttpMessageConverter.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 7,
+    "lines": 85.71428571428571,
+    "instructions": 75.0,
+    "branches": 100.0,
+    "sourceBlob": "288afb900899f8367631c314b77a7c416db75572"
+  },
+  "evidenceSha256": "103d5de7f923d69897fed0a002690f95ec49232d1d965baed8ff24955c5b5221"
+}

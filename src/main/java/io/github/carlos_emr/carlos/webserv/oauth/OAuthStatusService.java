@@ -63,25 +63,22 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
-import jakarta.ws.rs.GET;
-import jakarta.ws.rs.Path;
-import jakarta.ws.rs.Produces;
-import jakarta.ws.rs.core.Context;
-import jakarta.ws.rs.core.HttpHeaders;
-
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.commn.dao.ServiceAccessTokenDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ServiceAccessToken;
-import io.github.carlos_emr.carlos.commn.dao.ServiceAccessTokenDao;
-import org.springframework.beans.factory.annotation.Autowired;
-
-import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import org.apache.logging.log4j.Logger;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
 
-@Path("/oauth")
+@RequestMapping("/oauth")
 public class OAuthStatusService extends AbstractServiceImpl {
 
     private static final Logger logger = MiscUtils.getLogger();
@@ -95,10 +92,8 @@ public class OAuthStatusService extends AbstractServiceImpl {
      * Returns JSON containing the authenticated provider's number, name and type
      * and the list of scopes/roles they granted when authorizing this token.
      */
-    @GET
-    @Path("/info")
-    @Produces("application/json")
-    public String oauthInfo(@Context HttpHeaders headers) {
+    @GetMapping(value = "/info", produces = MediaType.APPLICATION_JSON_VALUE)
+    public String oauthInfo(@RequestHeader HttpHeaders headers) {
         try {
             // 1) grab the LoggedInInfo (set earlier by your interceptor)
             LoggedInInfo loggedInInfo = getLoggedInInfo();
@@ -106,7 +101,7 @@ public class OAuthStatusService extends AbstractServiceImpl {
 
             // 2) extract the raw oauth_token from the Authorization header
             //    e.g. "OAuth oauth_consumer_key=…, oauth_token=XYZ, …"
-            String authz = headers.getHeaderString("Authorization");
+            String authz = headers == null ? null : headers.getFirst("Authorization");
             String token = extractOAuthParam(authz, "oauth_token");
 
             // 3) lookup the persisted ServiceAccessToken so we can rehydrate scopes

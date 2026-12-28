@@ -129,6 +129,18 @@ public class EFormDataDaoIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldPreserveEntireDocument_whenSavedHtmlExceedsDefaultStringLength() {
+        String html = "<form><textarea>" + "Follow-up note. ".repeat(40) + "</textarea></form>";
+        EFormData saved = createEFormData(DEMO_NO, FORM_ID, true, today);
+        saved.setFormData(html);
+        entityManager.persist(saved);
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(eFormDataDao.find(saved.getId()).getFormData()).isEqualTo(html);
+    }
+
+    @Test
     void shouldExcludeRetiredOrdinaryAndMissingCopies_whenFindingTheLatestFlaggedCopy() {
         EFormData ordinary = createAndPersist(71802, FORM_ID, true, today);
         EFormData retired = createAndPersist(71802, FORM_ID, false, nextWeek);

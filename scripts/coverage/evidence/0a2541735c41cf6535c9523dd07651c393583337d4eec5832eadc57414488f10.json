@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "3d80aa043137ec4bd6303a845f1be96e34f5065e",
+  "comparisonSha256": "86b2fc3c38d7b1ebb5210deb26af1c77278036ea0f8d8d60173c7e1a70b79b8c",
+  "baselineCommit": "195d7f5f43e568e8747baa9c5d7662b7b068e208",
+  "baselineSourceTree": "3d80aa043137ec4bd6303a845f1be96e34f5065e",
+  "baselineTestSourceTree": "6b22f4b21f3a8f45251176c7c9b9695976c8b5e1",
+  "baselineReportSha256": "5810178bfdd07aa9bdf672296e7a4df2312527ef1158c93036fd6d7330724218",
+  "baselineTestReportsSha256": "ac046bf22633c8749732197bb31e09cc7d731ab1988d4351e0f20db07fc1f32e",
+  "baselineTestCounts": {
+    "tests": 1209,
+    "errors": 0,
+    "failures": 0,
+    "skipped": 0
+  },
+  "baselineLane": "PR #7545 focused JDK 25 schedule, eChart, prevention, inbox and HRM unit, JSP, REST and H2 integration tests with JaCoCo. Changed lines against the release coverage base. Higher existing floors retained.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DocumentResultsDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 1,
+      "sourceBlob": "56555b582bcf39eec2d6a514f12475e1ff8f5ecd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DocumentResultsDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 78,
+      "sourceBlob": "4943fb490ed64596238a5a8c925c3ad062c51321"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/QueueDocumentLinkDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 12,
+      "sourceBlob": "e38f351c1e51fb2b92092025cf8cf5b5073d8d37"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/annotation/DocumentPatientLink.java": {
+      "lines": 98.27586206896552,
+      "instructions": 97.46835443037975,
+      "branches": 88.15789473684211,
+      "executableLines": 58,
+      "sourceBlob": "cbfec9a3cbb46bef6033eb51d9b2d7385a86654f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/inbox/InboxViewModelAssembler.java": {
+      "lines": 95.08670520231213,
+      "instructions": 96.22641509433963,
+      "branches": 80.64516129032258,
+      "executableLines": 346,
+      "sourceBlob": "76e623767e24c70e175d3840ec130f7bda21bfc2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/inboxhub/display/ManageInboxhub2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 12,
+      "sourceBlob": "3a0313097abdcf7020237f313dfb1e77091fd955"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/service/InboxReportAccessService.java": {
+      "lines": 95.87628865979381,
+      "instructions": 97.43975903614458,
+      "branches": 80.0,
+      "executableLines": 97,
+      "sourceBlob": "3eea03a7db63efed55b0ab554e643dfd8465f9a5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/InboxManagerImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 63,
+      "sourceBlob": "1fd7b89dcd01ebc027737f35aaabffd7398537ee"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/service/LegacyScheduleDayPreloader.java": {
+      "lines": 97.46031746031746,
+      "instructions": 98.23008849557522,
+      "branches": 81.2,
+      "executableLines": 315,
+      "sourceBlob": "f9427a67795f970972e733d119b0436082331214"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/InboxService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 63,
+      "sourceBlob": "d351719e2f1b53aa58fde0c702113648069625b9"
+    }
+  }
+}

@@ -30,12 +30,6 @@ package io.github.carlos_emr.carlos.webserv.rest;
 
 import java.util.ResourceBundle;
 
-import jakarta.ws.rs.Consumes;
-import jakarta.ws.rs.GET;
-import jakarta.ws.rs.Path;
-import jakarta.ws.rs.Produces;
-import jakarta.ws.rs.core.MediaType;
-
 import org.apache.logging.log4j.Logger;
 
 import io.github.carlos_emr.carlos.commn.dao.AppDefinitionDao;
@@ -46,13 +40,15 @@ import io.github.carlos_emr.carlos.managers.AppManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.prevention.PreventionDS;
 
 
-@Path("/resources")
-@Consumes(MediaType.APPLICATION_JSON)
+@RequestMapping(value = "/resources", consumes = MediaType.APPLICATION_JSON_VALUE)
 public class ResourceService extends AbstractServiceImpl {
     private static final Logger logger = MiscUtils.getLogger();
 
@@ -75,9 +71,7 @@ public class ResourceService extends AbstractServiceImpl {
     private PreventionDS preventionDS;
 
 
-    @GET
-    @Path("/currentPreventionRulesVersion")
-    @Produces("application/json")
+    @GetMapping(value = "/currentPreventionRulesVersion", produces = MediaType.APPLICATION_JSON_VALUE)
     public String getCurrentPreventionRulesVersion() {
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), "_admin", "r", null) && !securityInfoManager.hasPrivilege(getLoggedInInfo(), "_report", "w", null)) {
             throw new RuntimeException("Access Denied");
@@ -98,9 +92,7 @@ public class ResourceService extends AbstractServiceImpl {
 
 
 
-    @GET
-    @Path("/currentLuCodesVersion")
-    @Produces("application/json")
+    @GetMapping(value = "/currentLuCodesVersion", produces = MediaType.APPLICATION_JSON_VALUE)
     public String getCurrentLuCodesVersion() {
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), "_admin", "r", null) && !securityInfoManager.hasPrivilege(getLoggedInInfo(), "_report", "w", null)) {
             throw new RuntimeException("Access Denied");

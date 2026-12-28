@@ -44,8 +44,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
-import jakarta.ws.rs.client.Entity;
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.test.base.RestTestEntity;
+import io.github.carlos_emr.carlos.test.base.RestTestResponse;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -103,10 +103,9 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
     void shouldReturnConflictInsteadOfEmptySubset_whenStructuredCareCannotBeProjected() {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class),eq("_measurement"),eq("r"),eq("123"))).thenReturn(true);
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class),eq(123))).thenReturn(true);
-        doThrow(new jakarta.ws.rs.WebApplicationException(Response.status(409)
-                .type("text/plain").entity("Structured projection requires review").build()))
+        doThrow(io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException.text(409, "Structured projection requires review"))
                 .when(projections).requireRestSupported(123,java.util.Set.of("CareElements"));
-        Response response=request().path("/measurements/123").post(Entity.json("{\"types\":[\"BP\"]}"));
+        RestTestResponse response=request().path("/measurements/123").post(RestTestEntity.json("{\"types\":[\"BP\"]}"));
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.readEntity(String.class)).contains("requires review");
     }
@@ -154,8 +153,8 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             ArrayNode types = json.putArray("types");
             types.add("BP");
 
-            Response response = request().path("/measurements/123")
-                .post(Entity.json(json.toString()));
+            RestTestResponse response = request().path("/measurements/123")
+                .post(RestTestEntity.json(json.toString()));
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -187,8 +186,8 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             when(mockMeasurementManager.getMeasurementByType(any(LoggedInInfo.class), eq(123), any()))
                 .thenReturn(List.of(m));
 
-            Response response = request().path("/measurements/123")
-                .post(Entity.json("{\"types\":[\"WT\"]}"));
+            RestTestResponse response = request().path("/measurements/123")
+                .post(RestTestEntity.json("{\"types\":[\"WT\"]}"));
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -213,8 +212,8 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             ArrayNode types = json.putArray("types");
             types.add("HT");
 
-            Response response = request().path("/measurements/456")
-                .post(Entity.json(json.toString()));
+            RestTestResponse response = request().path("/measurements/456")
+                .post(RestTestEntity.json(json.toString()));
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -233,8 +232,8 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             ObjectNode json = mapper.createObjectNode();
             json.putArray("types");
 
-            Response response = request().path("/measurements/789")
-                .post(Entity.json(json.toString()));
+            RestTestResponse response = request().path("/measurements/789")
+                .post(RestTestEntity.json(json.toString()));
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -245,8 +244,8 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
         @Test
         @DisplayName("should deny patient-specific measurement access before querying data")
         void shouldReturn403_whenPatientMeasurementAccessDenied() {
-            Response response = request().path("/measurements/123")
-                .post(Entity.json("{\"types\":[\"BP\"]}"));
+            RestTestResponse response = request().path("/measurements/123")
+                .post(RestTestEntity.json("{\"types\":[\"BP\"]}"));
 
             assertThat(response.getStatus()).isEqualTo(403);
             verify(mockSecurityInfoManager).hasPrivilege(any(LoggedInInfo.class), eq("_measurement"), eq("r"), eq("123"));
@@ -259,8 +258,8 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_measurement"), eq("r"), eq("123")))
                 .thenReturn(true);
 
-            Response response = request().path("/measurements/123")
-                .post(Entity.json("{\"types\":[\"BP\"]}"));
+            RestTestResponse response = request().path("/measurements/123")
+                .post(RestTestEntity.json("{\"types\":[\"BP\"]}"));
 
             assertThat(response.getStatus()).isEqualTo(403);
             verify(mockSecurityInfoManager).isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(123));
@@ -270,8 +269,8 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
         @Test
         @DisplayName("should reject nonpositive patient identifiers before querying data")
         void shouldReturn400_whenPatientIdentifierInvalid() {
-            Response response = request().path("/measurements/0")
-                .post(Entity.json("{\"types\":[\"BP\"]}"));
+            RestTestResponse response = request().path("/measurements/0")
+                .post(RestTestEntity.json("{\"types\":[\"BP\"]}"));
 
             assertThat(response.getStatus()).isEqualTo(400);
             verifyNoInteractions(mockSecurityInfoManager, mockMeasurementManager);
@@ -326,7 +325,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             String body = new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(
                 java.util.Map.of("id", 61, "dataField", report, "measuringInstruction", "exercise"));
 
-            try (Response response = request().path("/measurements/123").put(Entity.json(body))) {
+            try (RestTestResponse response = request().path("/measurements/123").put(RestTestEntity.json(body))) {
                 assertThat(response.getStatus()).isEqualTo(200);
                 var replacement = responseJson(response).path("measurement");
                 assertThat(replacement.path("dataField").textValue()).isEqualTo(report);
@@ -338,8 +337,8 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
         void shouldReturnTheOriginalId_whenCorrectionUsesTheIdInThePath() {
             allowCorrection();
             withOriginalReading();
-            try (Response response = request().path("/measurements/123/61/correct")
-                    .post(Entity.json("{\"type\":\"BP\",\"dataField\":\"123/81\"}"))) {
+            try (RestTestResponse response = request().path("/measurements/123/61/correct")
+                    .post(RestTestEntity.json("{\"type\":\"BP\",\"dataField\":\"123/81\"}"))) {
                 assertThat(response.getStatus()).isEqualTo(200);
                 var json = responseJson(response);
                 assertThat(json.at("/archivedMeasurementId").intValue()).isEqualTo(61);
@@ -351,8 +350,8 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
         void shouldReturnArchivedIdAndReplacement_whenCorrected() {
             allowCorrection();
             withOriginalReading();
-            try (Response response = request().path("/measurements/123")
-                    .put(Entity.json("{\"id\":61,\"type\":\"BP\",\"dataField\":\"123/81\","
+            try (RestTestResponse response = request().path("/measurements/123")
+                    .put(RestTestEntity.json("{\"id\":61,\"type\":\"BP\",\"dataField\":\"123/81\","
                             + "\"comments\":\"FAKE replacement\",\"dateObserved\":1770000000123}"))) {
                 assertThat(response.getStatus()).isEqualTo(200);
                 var body = responseJson(response);
@@ -369,8 +368,8 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
         @ParameterizedTest
         @ValueSource(strings = {"null", "0", "-1", "1.5", "\"61\"", "2147483648"})
         void shouldRejectInvalidId_whenCorrecting(String id) {
-            try (Response response = request().path("/measurements/123")
-                    .put(Entity.json("{\"id\":" + id + ",\"dataField\":\"123/81\"}"))) {
+            try (RestTestResponse response = request().path("/measurements/123")
+                    .put(RestTestEntity.json("{\"id\":" + id + ",\"dataField\":\"123/81\"}"))) {
                 assertThat(response.getStatus()).isEqualTo(400);
                 assertThat(responseJson(response).at("/code").textValue()).isEqualTo("INVALID_ID");
                 verifyNoInteractions(mockMeasurementManager, mockDemographicDao);
@@ -389,8 +388,8 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
                     .thenReturn(!denied.equals("write"));
             when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), eq(123)))
                     .thenReturn(!denied.equals("record"));
-            try (Response response = request().path("/measurements/123")
-                    .put(Entity.json("{\"id\":61,\"dataField\":\"123/81\"}"))) {
+            try (RestTestResponse response = request().path("/measurements/123")
+                    .put(RestTestEntity.json("{\"id\":61,\"dataField\":\"123/81\"}"))) {
                 assertThat(response.getStatus()).isEqualTo(403);
                 verifyNoInteractions(mockMeasurementManager, mockDemographicDao);
             }
@@ -400,8 +399,8 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
         void shouldRejectChangingType_whenCorrecting() {
             allowCorrection();
             withOriginalReading();
-            try (Response response = request().path("/measurements/123")
-                    .put(Entity.json("{\"id\":61,\"type\":\"WT\",\"dataField\":\"71\"}"))) {
+            try (RestTestResponse response = request().path("/measurements/123")
+                    .put(RestTestEntity.json("{\"id\":61,\"type\":\"WT\",\"dataField\":\"71\"}"))) {
                 assertThat(response.getStatus()).isEqualTo(400);
                 assertThat(responseJson(response).at("/code").textValue()).isEqualTo("TYPE_MISMATCH");
             }
@@ -410,8 +409,8 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
         @Test
         void shouldReturnNotFound_whenReadingUnknown() {
             allowCorrection();
-            try (Response response = request().path("/measurements/123")
-                    .put(Entity.json("{\"id\":61,\"dataField\":\"123/81\"}"))) {
+            try (RestTestResponse response = request().path("/measurements/123")
+                    .put(RestTestEntity.json("{\"id\":61,\"dataField\":\"123/81\"}"))) {
                 assertThat(response.getStatus()).isEqualTo(404);
             }
         }
@@ -430,8 +429,8 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             when(mockMeasurementManager.addMeasurementUnlessStored(any(LoggedInInfo.class), any(Measurement.class)))
                 .thenAnswer(invocation -> invocation.getArgument(1));
 
-            Response response = request().path("/measurements/123/new")
-                .post(Entity.json("{\"type\":\"BP\",\"dataField\":\"122/80\",\"comments\":\"New reading\","
+            RestTestResponse response = request().path("/measurements/123/new")
+                .post(RestTestEntity.json("{\"type\":\"BP\",\"dataField\":\"122/80\",\"comments\":\"New reading\","
                     + "\"measuringInstruction\":\"sitting position\",\"dateObserved\":1770000000000}"));
 
             assertThat(response.getStatus()).isEqualTo(200);
@@ -457,8 +456,8 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
         @Test
         @DisplayName("should reject a new measurement without a type")
         void shouldReturn400_whenTypeIsMissing() {
-            Response response = request().path("/measurements/123/new")
-                .post(Entity.json("{\"dataField\":\"122/80\"}"));
+            RestTestResponse response = request().path("/measurements/123/new")
+                .post(RestTestEntity.json("{\"dataField\":\"122/80\"}"));
 
             assertThat(response.getStatus()).isEqualTo(400);
             verifyNoInteractions(mockSecurityInfoManager, mockMeasurementManager);
@@ -467,8 +466,8 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
         @Test
         @DisplayName("should reject a new measurement without a value")
         void shouldReturn400_whenDataFieldIsMissing() {
-            Response response = request().path("/measurements/123/new")
-                .post(Entity.json("{\"type\":\"BP\"}"));
+            RestTestResponse response = request().path("/measurements/123/new")
+                .post(RestTestEntity.json("{\"type\":\"BP\"}"));
 
             assertThat(response.getStatus()).isEqualTo(400);
             verifyNoInteractions(mockSecurityInfoManager, mockMeasurementManager);
@@ -484,7 +483,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             "\"1770000000000\""})
         @DisplayName("should refuse a dateObserved that is not a storable epoch before any access check or lookup")
         void shouldReturn400_whenDateObservedIsNotAStorableEpoch(String raw) {
-            Response response = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\",\"dateObserved\":" + raw + "}");
+            RestTestResponse response = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\",\"dateObserved\":" + raw + "}");
 
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(responseJson(response).at("/code").textValue()).isEqualTo("INVALID_DATE_OBSERVED");
@@ -495,8 +494,8 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
         @Test
         @DisplayName("should refuse writes without patient-scoped measurement privilege")
         void shouldReturn403_whenWritePrivilegeIsMissing() {
-            Response response = request().path("/measurements/123/new")
-                .post(Entity.json("{\"type\":\"BP\",\"dataField\":\"122/80\"}"));
+            RestTestResponse response = request().path("/measurements/123/new")
+                .post(RestTestEntity.json("{\"type\":\"BP\",\"dataField\":\"122/80\"}"));
 
             assertThat(response.getStatus()).isEqualTo(403);
             verify(mockSecurityInfoManager)
@@ -510,8 +509,8 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_measurement"), eq("w"), eq("123")))
                 .thenReturn(true);
 
-            Response response = request().path("/measurements/123/new")
-                .post(Entity.json("{\"type\":\"BP\",\"dataField\":\"122/80\"}"));
+            RestTestResponse response = request().path("/measurements/123/new")
+                .post(RestTestEntity.json("{\"type\":\"BP\",\"dataField\":\"122/80\"}"));
 
             assertThat(response.getStatus()).isEqualTo(403);
             verify(mockSecurityInfoManager).isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(123));
@@ -523,8 +522,8 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
         void shouldReturn400_whenRequestAttemptsToChangeOwnership() {
             allowMeasurementWrite();
 
-            Response response = request().path("/measurements/123/new")
-                .post(Entity.json("{\"type\":\"BP\",\"dataField\":\"122/80\",\"demographicId\":789}"));
+            RestTestResponse response = request().path("/measurements/123/new")
+                .post(RestTestEntity.json("{\"type\":\"BP\",\"dataField\":\"122/80\",\"demographicId\":789}"));
 
             assertThat(response.getStatus()).isEqualTo(400);
             verifyNoInteractions(mockMeasurementManager);
@@ -535,8 +534,8 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
         void shouldReturn404_whenPatientDoesNotExist() {
             allowMeasurementWrite();
 
-            Response response = request().path("/measurements/123/new")
-                .post(Entity.json("{\"type\":\"BP\",\"dataField\":\"122/80\"}"));
+            RestTestResponse response = request().path("/measurements/123/new")
+                .post(RestTestEntity.json("{\"type\":\"BP\",\"dataField\":\"122/80\"}"));
 
             assertThat(response.getStatus()).isEqualTo(404);
             verify(mockDemographicDao).getDemographicById(123);
@@ -549,8 +548,8 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             allowMeasurementWrite();
             when(mockDemographicDao.getDemographicById(123)).thenReturn(new Demographic());
 
-            Response response = request().path("/measurements/123/new")
-                .post(Entity.json("{\"type\":\"UNKNOWN\",\"dataField\":\"123\"}"));
+            RestTestResponse response = request().path("/measurements/123/new")
+                .post(RestTestEntity.json("{\"type\":\"UNKNOWN\",\"dataField\":\"123\"}"));
 
             assertThat(response.getStatus()).isEqualTo(400);
             verify(mockMeasurementTypeDao).findByType("UNKNOWN");
@@ -566,8 +565,8 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
 
             configureSeededWeight();
 
-            Response response = request().path("/measurements/123/new")
-                .post(Entity.json("{\"type\":\"WT\",\"dataField\":\"not-a-number\"}"));
+            RestTestResponse response = request().path("/measurements/123/new")
+                .post(RestTestEntity.json("{\"type\":\"WT\",\"dataField\":\"not-a-number\"}"));
 
             assertThat(response.getStatus()).isEqualTo(400);
             verify(mockValidationsDao).find(5);
@@ -581,7 +580,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             allowWriteToExistingPatient();
             configureSeededAlkalinePhosphatase();
 
-            Response response = postNew("{\"type\":\"ALP\",\"dataField\":\"" + value + "\"}");
+            RestTestResponse response = postNew("{\"type\":\"ALP\",\"dataField\":\"" + value + "\"}");
 
             assertThat(response.getStatus()).isEqualTo(400);
             verifyNoInteractions(mockMeasurementManager);
@@ -594,7 +593,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             allowWriteToExistingPatient();
             configureSeededExpectedDeliveryDate();
 
-            Response response = postNew("{\"type\":\"EDC\",\"dataField\":\"" + value + "\"}");
+            RestTestResponse response = postNew("{\"type\":\"EDC\",\"dataField\":\"" + value + "\"}");
 
             assertThat(response.getStatus()).isEqualTo(400);
             verifyNoInteractions(mockMeasurementManager);
@@ -607,7 +606,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             configureSeededExpectedDeliveryDate();
             when(mockMeasurementManager.addMeasurement(any(), any())).thenAnswer(call -> call.getArgument(1));
 
-            Response response = postNew("{\"type\":\"EDC\",\"dataField\":\"2026-01-31\"}");
+            RestTestResponse response = postNew("{\"type\":\"EDC\",\"dataField\":\"2026-01-31\"}");
 
             assertThat(response.getStatus()).isEqualTo(200);
             verify(mockMeasurementManager).addMeasurement(any(), any());
@@ -637,14 +636,14 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             when(mockDemographicDao.getDemographicById(123)).thenReturn(new Demographic());
         }
 
-        private Response postNew(String body) {
-            return request().path("/measurements/123/new").post(Entity.json(body));
+        private RestTestResponse postNew(String body) {
+            return request().path("/measurements/123/new").post(RestTestEntity.json(body));
         }
 
         @ParameterizedTest
         @ValueSource(strings = {"[]", "\"BP\"", "true", "123"})
         void shouldReturnStructuredError_whenMeasurementBodyIsNotAnObject(String payload) {
-            try (Response response = postNew(payload)) {
+            try (RestTestResponse response = postNew(payload)) {
                 assertThat(response.getStatus()).isEqualTo(400);
                 assertThat(response.readEntity(String.class)).contains("INVALID_REQUEST");
             }
@@ -659,7 +658,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             rule.setRegularExp("(Left|Right)/Arm");
             when(mockValidationsDao.find(77)).thenReturn(rule);
             when(mockMeasurementManager.addMeasurement(any(), any())).thenAnswer(call -> call.getArgument(1));
-            try (Response response = postNew("{\"type\":\"ARM\",\"dataField\":\"Left/Arm\"}")) {
+            try (RestTestResponse response = postNew("{\"type\":\"ARM\",\"dataField\":\"Left/Arm\"}")) {
                 assertThat(response.getStatus()).isEqualTo(200);
             }
         }
@@ -689,7 +688,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
                 .thenAnswer(invocation -> invocation.getArgument(1));
             String report = ecgReport(length);
 
-            Response response = postNew(new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(
+            RestTestResponse response = postNew(new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(
                 java.util.Map.of("type", "ECGT", "dataField", report)));
 
             assertThat(response.getStatus()).isEqualTo(200);
@@ -709,7 +708,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             String report = heart.repeat(MeasurementService.API_DATA_FIELD_MAX_LENGTH);
             String comments = heart.repeat(255);
 
-            Response response = postNew(new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(
+            RestTestResponse response = postNew(new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(
                 java.util.Map.of("type", "ECGT", "dataField", report, "comments", comments)));
 
             assertThat(response.getStatus()).isEqualTo(200);
@@ -723,7 +722,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
         void shouldRefuseReport_whenCodePointsExceedApiCeiling() throws Exception {
             String heart = new String(Character.toChars(0x1F493));
 
-            Response response = postNew(new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(
+            RestTestResponse response = postNew(new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(
                 java.util.Map.of("type", "ECGT",
                     "dataField", heart.repeat(MeasurementService.API_DATA_FIELD_MAX_LENGTH + 1))));
 
@@ -743,7 +742,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
                 .thenAnswer(invocation -> invocation.getArgument(1));
 
-            Response response = postNew("{\"type\":\"ECGT\",\"dataField\":\"FAKE 1/2 mm ST depression\"}");
+            RestTestResponse response = postNew("{\"type\":\"ECGT\",\"dataField\":\"FAKE 1/2 mm ST depression\"}");
 
             assertThat(response.getStatus()).isEqualTo(200);
             verify(mockMeasurementManager).addMeasurement(any(LoggedInInfo.class), any(Measurement.class));
@@ -755,7 +754,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             allowWriteToExistingPatient();
             configureSeededBloodPressureRule();
 
-            Response response = postNew("{\"type\":\"BP\",\"dataField\":\"80/122\"}");
+            RestTestResponse response = postNew("{\"type\":\"BP\",\"dataField\":\"80/122\"}");
 
             assertThat(response.getStatus()).isEqualTo(400);
             verifyNoInteractions(mockMeasurementManager);
@@ -789,7 +788,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             allowWriteToExistingPatient();
             configureEcgTextType(300);
 
-            Response response = postNew(new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(
+            RestTestResponse response = postNew(new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(
                 java.util.Map.of("type", "ECGT", "dataField", ecgReport(301))));
 
             assertThat(response.getStatus()).isEqualTo(400);
@@ -831,7 +830,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
         @MethodSource("malformedMeasurementBodies")
         @DisplayName("should reject a malformed body before any access check or save")
         void shouldReturn400BeforeAccessCheck_whenBodyIsMalformed(String description, String body) {
-            Response response = postNew(body);
+            RestTestResponse response = postNew(body);
 
             assertThat(response.getStatus()).as(description).isEqualTo(400);
             verifyNoInteractions(mockSecurityInfoManager, mockMeasurementTypeDao, mockMeasurementManager);
@@ -841,8 +840,8 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
         @ValueSource(ints = {0, -1})
         @DisplayName("should reject nonpositive patient identifiers before any access check")
         void shouldReturn400_whenPatientIdentifierIsNotPositive(int demographicNo) {
-            Response response = request().path("/measurements/" + demographicNo + "/new")
-                .post(Entity.json("{\"type\":\"BP\",\"dataField\":\"122/80\"}"));
+            RestTestResponse response = request().path("/measurements/" + demographicNo + "/new")
+                .post(RestTestEntity.json("{\"type\":\"BP\",\"dataField\":\"122/80\"}"));
 
             assertThat(response.getStatus()).isEqualTo(400);
             verifyNoInteractions(mockSecurityInfoManager, mockMeasurementManager);
@@ -858,14 +857,14 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             when(mockMeasurementManager.addMeasurementUnlessStored(any(LoggedInInfo.class), any(Measurement.class)))
                 .thenAnswer(invocation -> invocation.getArgument(1));
 
-            Response response = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\","
+            RestTestResponse response = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\","
                 + "\"measuringInstruction\":\"sitting position\",\"dateObserved\":" + dateObserved + "}");
 
             assertThat(response.getStatus()).isEqualTo(200);
             verify(mockMeasurementManager).addMeasurementUnlessStored(any(LoggedInInfo.class), argThat(measurement ->
                 measurement.getDateObserved().getTime() == dateObserved));
 
-            Response belowBoundary = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\","
+            RestTestResponse belowBoundary = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\","
                 + "\"measuringInstruction\":\"sitting position\",\"dateObserved\":" + (dateObserved - 1_000L) + "}");
             assertThat(belowBoundary.getStatus()).isEqualTo(400);
             assertThat(responseJson(belowBoundary).at("/code").textValue()).isEqualTo("INVALID_DATE_OBSERVED");
@@ -882,7 +881,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
                 default -> now + MeasurementService.MAX_FUTURE_SKEW_MILLIS + 60_000L;
             };
 
-            Response response = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\","
+            RestTestResponse response = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\","
                 + "\"measuringInstruction\":\"sitting position\",\"dateObserved\":" + dateObserved + "}");
 
             assertThat(response.getStatus()).as(description).isEqualTo(400);
@@ -899,7 +898,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             when(mockMeasurementManager.addMeasurementUnlessStored(any(LoggedInInfo.class), any(Measurement.class)))
                 .thenAnswer(invocation -> invocation.getArgument(1));
 
-            Response response = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\","
+            RestTestResponse response = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\","
                 + "\"measuringInstruction\":\"sitting position\",\"dateObserved\":" + dateObserved + "}");
 
             assertThat(response.getStatus()).isEqualTo(200);
@@ -917,7 +916,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             rule.setMaxLength(6);
             when(mockValidationsDao.find(3)).thenReturn(rule);
 
-            Response response = postNew("{\"type\":\"NT\",\"dataField\":\"" + value + "\"}");
+            RestTestResponse response = postNew("{\"type\":\"NT\",\"dataField\":\"" + value + "\"}");
 
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(responseJson(response).at("/code").textValue()).isEqualTo("VALUE_REJECTED");
@@ -937,7 +936,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
                 .thenAnswer(invocation -> invocation.getArgument(1));
 
-            Response response = postNew("{\"type\":\"NT\",\"dataField\":\"" + value + "\"}");
+            RestTestResponse response = postNew("{\"type\":\"NT\",\"dataField\":\"" + value + "\"}");
 
             assertThat(response.getStatus()).isEqualTo(200);
             verify(mockMeasurementManager).addMeasurement(any(LoggedInInfo.class), any(Measurement.class));
@@ -952,7 +951,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
                 .thenAnswer(invocation -> invocation.getArgument(1));
             long before = System.currentTimeMillis() - 1000;
 
-            Response response = postNew("{\"type\":\"HT\",\"dataField\":\"170\","
+            RestTestResponse response = postNew("{\"type\":\"HT\",\"dataField\":\"170\","
                 + "\"comments\":null,\"measuringInstruction\":null,\"dateObserved\":null}");
 
             long after = System.currentTimeMillis();
@@ -975,7 +974,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
                 .thenAnswer(invocation -> invocation.getArgument(1));
             long before = System.currentTimeMillis() - 1000;
 
-            Response response = postNew("{\"type\":\"HT\",\"dataField\":\"170\"}");
+            RestTestResponse response = postNew("{\"type\":\"HT\",\"dataField\":\"170\"}");
 
             long after = System.currentTimeMillis();
             assertThat(response.getStatus()).isEqualTo(200);
@@ -998,7 +997,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
                 .thenAnswer(invocation -> invocation.getArgument(1));
 
-            Response response = postNew(
+            RestTestResponse response = postNew(
                 "{\"type\":\"BP\",\"dataField\":\"122/80\",\"measuringInstruction\":\"sitting position\"}");
 
             assertThat(response.getStatus()).isEqualTo(200);
@@ -1013,7 +1012,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             allowWriteToExistingPatient();
             configureSeededBloodPressureRule();
 
-            Response response = postNew("{\"type\":\"BP\",\"dataField\":\"" + value
+            RestTestResponse response = postNew("{\"type\":\"BP\",\"dataField\":\"" + value
                 + "\",\"measuringInstruction\":\"sitting position\"}");
 
             assertThat(response.getStatus()).isEqualTo(400);
@@ -1027,7 +1026,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             allowWriteToExistingPatient();
             configureSeededWeight();
 
-            Response response = postNew("{\"type\":\"WT\",\"dataField\":\"" + value + "\"}");
+            RestTestResponse response = postNew("{\"type\":\"WT\",\"dataField\":\"" + value + "\"}");
 
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(responseJson(response).at("/code").textValue()).isEqualTo("VALUE_REJECTED");
@@ -1053,7 +1052,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             rule.setMaxValue(max);
             when(mockValidationsDao.find(4)).thenReturn(rule);
 
-            Response response = postNew("{\"type\":\"BMI\",\"dataField\":\"" + value + "\"}");
+            RestTestResponse response = postNew("{\"type\":\"BMI\",\"dataField\":\"" + value + "\"}");
 
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(responseJson(response).at("/code").textValue()).isEqualTo("VALUE_REJECTED");
@@ -1069,7 +1068,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             rule.setMaxValue(5.0);
             when(mockValidationsDao.find(80)).thenReturn(rule);
 
-            Response response = postNew("{\"type\":\"SC\",\"dataField\":\"5.0000000000000001\"}");
+            RestTestResponse response = postNew("{\"type\":\"SC\",\"dataField\":\"5.0000000000000001\"}");
 
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(responseJson(response).at("/code").textValue()).isEqualTo("VALUE_REJECTED");
@@ -1085,7 +1084,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
                 .thenAnswer(invocation -> invocation.getArgument(1));
 
-            Response response = postNew("{\"type\":\"WT\",\"dataField\":\"" + value + "\"}");
+            RestTestResponse response = postNew("{\"type\":\"WT\",\"dataField\":\"" + value + "\"}");
 
             assertThat(response.getStatus()).isEqualTo(200);
             verify(mockMeasurementManager).addMeasurement(any(LoggedInInfo.class),
@@ -1102,7 +1101,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
                 .thenAnswer(invocation -> invocation.getArgument(1));
 
-            Response response = postNew("{\"type\":\"ALP\",\"dataField\":\"" + value + "\"}");
+            RestTestResponse response = postNew("{\"type\":\"ALP\",\"dataField\":\"" + value + "\"}");
 
             assertThat(response.getStatus()).isEqualTo(200);
         }
@@ -1114,7 +1113,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             allowWriteToExistingPatient();
             configureSeededAlkalinePhosphatase();
 
-            Response response = postNew("{\"type\":\"ALP\",\"dataField\":\"" + value + "\"}");
+            RestTestResponse response = postNew("{\"type\":\"ALP\",\"dataField\":\"" + value + "\"}");
 
             assertThat(response.getStatus()).isEqualTo(400);
             verifyNoInteractions(mockMeasurementManager);
@@ -1174,7 +1173,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             when(mockMeasurementTypeDao.findByTypeAndMeasuringInstruction("BP", "sitting position "))
                     .thenReturn(List.of(typeRow("BP", "sitting position", "6")));
 
-            try (Response response = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\","
+            try (RestTestResponse response = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\","
                     + "\"measuringInstruction\":\"sitting position \"}")) {
                 assertThat(response.getStatus()).isEqualTo(400);
                 assertThat(responseJson(response).path("code").textValue()).isEqualTo("UNKNOWN_TYPE");
@@ -1189,7 +1188,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             when(mockMeasurementTypeDao.findByTypeAndMeasuringInstruction("BP", "sitting position"))
                 .thenReturn(List.of(typeRow("BP", "sitting position", "6"), typeRow("BP", "sitting position", "11")));
 
-            Response response = postNew(
+            RestTestResponse response = postNew(
                 "{\"type\":\"BP\",\"dataField\":\"122/80\",\"measuringInstruction\":\"sitting position\"}");
 
             assertThat(response.getStatus()).isEqualTo(400);
@@ -1205,7 +1204,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             when(mockMeasurementTypeDao.findByType("FEET")).thenReturn(List.of(
                 typeRow("FEET", "pulses (Yes/No)", "7"), typeRow("FEET", "reflexes (Yes/No)", "7")));
 
-            Response response = postNew("{\"type\":\"FEET\",\"dataField\":\"Yes\"}");
+            RestTestResponse response = postNew("{\"type\":\"FEET\",\"dataField\":\"Yes\"}");
 
             assertThat(response.getStatus()).isEqualTo(400);
             var body = responseJson(response);
@@ -1223,7 +1222,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
                 .thenAnswer(invocation -> invocation.getArgument(1));
 
-            Response response = postNew("{\"type\":\"WT\",\"dataField\":\"82\"}");
+            RestTestResponse response = postNew("{\"type\":\"WT\",\"dataField\":\"82\"}");
 
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(responseJson(response).at("/measuringInstruction").textValue()).isEqualTo("in kg");
@@ -1242,7 +1241,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
                 .thenAnswer(invocation -> invocation.getArgument(1));
 
-            Response response = postNew("{\"type\":\"LMP\",\"dataField\":\"2026-10-01\"}");
+            RestTestResponse response = postNew("{\"type\":\"LMP\",\"dataField\":\"2026-10-01\"}");
 
             assertThat(response.getStatus()).isEqualTo(200);
             verify(mockMeasurementManager).addMeasurement(any(LoggedInInfo.class), any(Measurement.class));
@@ -1261,7 +1260,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
                 .thenAnswer(invocation -> invocation.getArgument(1));
 
-            Response response = postNew(
+            RestTestResponse response = postNew(
                 "{\"type\":\"bp\",\"dataField\":\"122/80\",\"measuringInstruction\":\"SITTING POSITION\"}");
 
             assertThat(response.getStatus()).isEqualTo(200);
@@ -1276,7 +1275,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             allowConfiguredBloodPressure();
             when(mockMeasurementManager.addMeasurementUnlessStored(any(), any()))
                     .thenThrow(new MeasurementManager.ArchivedReadingConflict());
-            try (Response response = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\","
+            try (RestTestResponse response = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\","
                     + "\"measuringInstruction\":\"sitting position\",\"dateObserved\":1770000000000}")) {
                 assertThat(response.getStatus()).isEqualTo(409);
                 assertThat(responseJson(response).at("/code").textValue()).isEqualTo("MEASUREMENT_ARCHIVED");
@@ -1299,7 +1298,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             when(mockMeasurementManager.addMeasurementUnlessStored(any(LoggedInInfo.class), any(Measurement.class)))
                 .thenReturn(stored);
 
-            Response response = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\","
+            RestTestResponse response = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\","
                 + "\"measuringInstruction\":\"sitting position\",\"dateObserved\":1770000000456}");
 
             assertThat(response.getStatus()).isEqualTo(200);
@@ -1322,7 +1321,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             allowWriteToExistingPatient();
             configureType("BP", "sitting position", "six");
 
-            Response response = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\"}");
+            RestTestResponse response = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\"}");
 
             assertThat(response.getStatus()).isEqualTo(500);
             verifyNoInteractions(mockValidationsDao, mockMeasurementManager);
@@ -1334,7 +1333,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             allowWriteToExistingPatient();
             configureType("BP", "sitting position", "99");
 
-            Response response = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\"}");
+            RestTestResponse response = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\"}");
 
             assertThat(response.getStatus()).isEqualTo(500);
             verify(mockValidationsDao).find(99);
@@ -1350,7 +1349,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             rule.setRegularExp("[0-9");
             when(mockValidationsDao.find(6)).thenReturn(rule);
 
-            Response response = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\"}");
+            RestTestResponse response = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\"}");
 
             assertThat(response.getStatus()).isEqualTo(500);
             verifyNoInteractions(mockMeasurementManager);
@@ -1364,7 +1363,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             allowWriteToExistingPatient();
             when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn(providerNo);
 
-            Response response = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\"}");
+            RestTestResponse response = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\"}");
 
             assertThat(response.getStatus()).isEqualTo(403);
             verifyNoInteractions(mockMeasurementTypeDao, mockMeasurementManager);
@@ -1374,11 +1373,10 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
         @DisplayName("should answer 409 without saving when structured care cannot be projected")
         void shouldReturn409WithoutSaving_whenStructuredCareCannotBeProjected() {
             allowWriteToExistingPatient();
-            doThrow(new jakarta.ws.rs.WebApplicationException(Response.status(409)
-                    .type("text/plain").entity("Structured projection requires review").build()))
+            doThrow(io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException.text(409, "Structured projection requires review"))
                 .when(projections).requireRestSupported(123, java.util.Set.of("CareElements"));
 
-            Response response = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\"}");
+            RestTestResponse response = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\"}");
 
             assertThat(response.getStatus()).isEqualTo(409);
             verifyNoInteractions(mockMeasurementTypeDao, mockMeasurementManager);
@@ -1407,8 +1405,8 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
         })
         @DisplayName("should return 400 instead of 500 or coercing types when getMeasurements JSON shape is invalid")
         void shouldReturn400_whenGetMeasurementsPayloadShapeInvalid(String body) {
-            Response response = request().path("/measurements/123")
-                .post(Entity.json(body));
+            RestTestResponse response = request().path("/measurements/123")
+                .post(RestTestEntity.json(body));
 
             assertThat(response.getStatus()).isEqualTo(400);
             verifyNoInteractions(mockSecurityInfoManager, mockMeasurementManager);
@@ -1435,7 +1433,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
                 .thenAnswer(invocation -> invocation.getArgument(1));
 
-            Response response = postNew("{\"type\":\"NUM\",\"dataField\":\"" + value + "\"}");
+            RestTestResponse response = postNew("{\"type\":\"NUM\",\"dataField\":\"" + value + "\"}");
 
             assertThat(response.getStatus()).isEqualTo(200);
         }
@@ -1446,7 +1444,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             allowWriteToExistingPatient();
             configureUnboundedNumericRule();
 
-            Response response = postNew("{\"type\":\"NUM\",\"dataField\":\"abc\"}");
+            RestTestResponse response = postNew("{\"type\":\"NUM\",\"dataField\":\"abc\"}");
 
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(responseJson(response).at("/code").textValue()).isEqualTo("VALUE_REJECTED");
@@ -1490,8 +1488,8 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
 
             String datedBody = "{\"type\":\"LMP\",\"dataField\":\"2026-10-01\","
                 + "\"measuringInstruction\":\"date\",\"dateObserved\":1770000000000}";
-            Response first = postNew(datedBody);
-            Response retry = postNew(datedBody);
+            RestTestResponse first = postNew(datedBody);
+            RestTestResponse retry = postNew(datedBody);
 
             assertThat(first.getStatus()).isEqualTo(200);
             assertThat(retry.getStatus()).isEqualTo(200);
@@ -1512,7 +1510,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             when(mockMeasurementManager.addMeasurementUnlessStored(any(LoggedInInfo.class), any(Measurement.class)))
                 .thenAnswer(invocation -> invocation.getArgument(1));
 
-            Response response = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\","
+            RestTestResponse response = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\","
                 + "\"measuringInstruction\":\"sitting position\",\"dateObserved\":-1500}");
 
             assertThat(response.getStatus()).isEqualTo(200);
@@ -1534,7 +1532,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
                 .thenAnswer(invocation -> invocation.getArgument(1));
 
-            Response response = postNew("{\"type\":\"" + maxType
+            RestTestResponse response = postNew("{\"type\":\"" + maxType
                 + "\",\"dataField\":\"" + maxValue
                 + "\",\"measuringInstruction\":\"" + maxInstruction
                 + "\",\"comments\":\"" + maxComments.replace("\n", "\\n") + "\"}");
@@ -1553,7 +1551,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             allowWriteToExistingPatient();
             when(mockMeasurementTypeDao.findByTypeAndMeasuringInstruction("WT", "")).thenReturn(null);
 
-            Response response = postNew("{\"type\":\"WT\",\"dataField\":\"82\",\"measuringInstruction\":\"\",\"comments\":\"\"}");
+            RestTestResponse response = postNew("{\"type\":\"WT\",\"dataField\":\"82\",\"measuringInstruction\":\"\",\"comments\":\"\"}");
 
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(responseJson(response).at("/code").textValue()).isEqualTo("UNKNOWN_TYPE");
@@ -1573,7 +1571,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             minOnly.setNumeric(null);
             when(mockValidationsDao.find(31)).thenReturn(minOnly);
 
-            Response badDecimal = postNew("{\"type\":\"MINONLY\",\"dataField\":\"1e0\"}");
+            RestTestResponse badDecimal = postNew("{\"type\":\"MINONLY\",\"dataField\":\"1e0\"}");
             assertThat(badDecimal.getStatus()).isEqualTo(400);
             assertThat(responseJson(badDecimal).at("/code").textValue()).isEqualTo("VALUE_REJECTED");
 
@@ -1589,11 +1587,11 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
                 .thenAnswer(invocation -> invocation.getArgument(1));
 
-            Response incomplete = postNew("{\"type\":\"BP\",\"dataField\":\"120/\"}");
+            RestTestResponse incomplete = postNew("{\"type\":\"BP\",\"dataField\":\"120/\"}");
             assertThat(incomplete.getStatus()).isEqualTo(400);
             assertThat(responseJson(incomplete).at("/code").textValue()).isEqualTo("VALUE_REJECTED");
 
-            Response allowed = postNew("{\"type\":\"BP\",\"dataField\":\"120/80\",\"comments\":\"\"}");
+            RestTestResponse allowed = postNew("{\"type\":\"BP\",\"dataField\":\"120/80\",\"comments\":\"\"}");
             assertThat(allowed.getStatus()).isEqualTo(200);
             assertThat(responseJson(allowed).at("/measuringInstruction").textValue()).isEmpty();
         }
@@ -1608,7 +1606,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
                     .thenAnswer(invocation -> invocation.getArgument(1));
 
-            Response response = postNew("{\"type\":\"TXT\",\"dataField\":\"report\"}");
+            RestTestResponse response = postNew("{\"type\":\"TXT\",\"dataField\":\"report\"}");
             assertThat(response.getStatus()).isEqualTo(200);
         }
 
@@ -1628,7 +1626,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             when(mockValidationsDao.find(41)).thenReturn(minRule);
 
             assertThat(postNew("{\"type\":\"MINBOUND\",\"dataField\":\"25\"}").getStatus()).isEqualTo(200);
-            Response belowMin = postNew("{\"type\":\"MINBOUND\",\"dataField\":\"5\"}");
+            RestTestResponse belowMin = postNew("{\"type\":\"MINBOUND\",\"dataField\":\"5\"}");
             assertThat(belowMin.getStatus()).isEqualTo(400);
             assertThat(responseJson(belowMin).at("/code").textValue()).isEqualTo("VALUE_REJECTED");
             assertThat(postNew("{\"type\":\"MINBOUND\",\"dataField\":\"9.9999999999999999\"}").getStatus())
@@ -1643,7 +1641,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             when(mockValidationsDao.find(42)).thenReturn(maxRule);
 
             assertThat(postNew("{\"type\":\"MAXBOUND\",\"dataField\":\"-2\"}").getStatus()).isEqualTo(200);
-            Response aboveMax = postNew("{\"type\":\"MAXBOUND\",\"dataField\":\"51\"}");
+            RestTestResponse aboveMax = postNew("{\"type\":\"MAXBOUND\",\"dataField\":\"51\"}");
             assertThat(aboveMax.getStatus()).isEqualTo(400);
             assertThat(responseJson(aboveMax).at("/code").textValue()).isEqualTo("VALUE_REJECTED");
 
@@ -1656,7 +1654,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             when(mockValidationsDao.find(43)).thenReturn(nonNegRule);
 
             assertThat(postNew("{\"type\":\"NONNEG\",\"dataField\":\"0\"}").getStatus()).isEqualTo(200);
-            Response negative = postNew("{\"type\":\"NONNEG\",\"dataField\":\"-0.5\"}");
+            RestTestResponse negative = postNew("{\"type\":\"NONNEG\",\"dataField\":\"-0.5\"}");
             assertThat(negative.getStatus()).isEqualTo(400);
             assertThat(responseJson(negative).at("/code").textValue()).isEqualTo("VALUE_REJECTED");
         }
@@ -1678,7 +1676,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             paddedOnly.setValidation("");
             when(mockMeasurementTypeDao.findByType("NA")).thenReturn(List.of(accentedOnly, paddedOnly));
 
-            Response noExactMatch = postNew("{\"type\":\"NA\",\"dataField\":\"140\"}");
+            RestTestResponse noExactMatch = postNew("{\"type\":\"NA\",\"dataField\":\"140\"}");
             assertThat(noExactMatch.getStatus()).isEqualTo(400);
             assertThat(responseJson(noExactMatch).at("/code").textValue()).isEqualTo("UNKNOWN_TYPE");
 
@@ -1688,7 +1686,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             exactNa.setValidation("");
             when(mockMeasurementTypeDao.findByType("NA")).thenReturn(List.of(accentedOnly, exactNa, paddedOnly));
 
-            Response exactMatched = postNew("{\"type\":\"NA\",\"dataField\":\"140\"}");
+            RestTestResponse exactMatched = postNew("{\"type\":\"NA\",\"dataField\":\"140\"}");
             assertThat(exactMatched.getStatus()).isEqualTo(200);
             assertThat(responseJson(exactMatched).at("/type").textValue()).isEqualTo("NA");
         }
@@ -1698,8 +1696,8 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
         void shouldRejectMissingArguments_whenTheParsedEndpointIsCalledDirectly() {
             for (Integer id : new Integer[] {null, 0, -1, 123}) {
                 assertThatThrownBy(() -> measurementService.addMeasurement((com.fasterxml.jackson.databind.JsonNode) null, id))
-                    .isInstanceOfSatisfying(jakarta.ws.rs.BadRequestException.class, ex ->
-                        assertThat(ex.getResponse().getEntity())
+                    .isInstanceOfSatisfying(io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException.class, ex ->
+                        assertThat(ex.getResponse().getBody())
                             .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
                             .containsEntry("code", Integer.valueOf(123).equals(id) ? "INVALID_REQUEST" : "INVALID_PATIENT"));
             }
@@ -1717,8 +1715,8 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             };
             for (java.io.InputStream input : new java.io.InputStream[] {null, interrupted}) {
                 assertThatThrownBy(() -> measurementService.addMeasurement(input, 123))
-                    .isInstanceOfSatisfying(jakarta.ws.rs.BadRequestException.class, ex ->
-                        assertThat(ex.getResponse().getEntity())
+                    .isInstanceOfSatisfying(io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException.class, ex ->
+                        assertThat(ex.getResponse().getBody())
                             .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
                             .containsEntry("code", "INVALID_REQUEST"));
             }
@@ -1734,17 +1732,17 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
                     "{\"type\":\"BP\",\"dataField\":\"120/80\",\"dataField\":\"999/999\"}",
                     "{\"type\":\"BP\",\"dataField\":\"120/80\"} trailing",
                     "{\"type\":\"BP\",\"dataField\":\"120/80\"}" + " ".repeat(524_288))) {
-                Response refused = postNew(malformedBody);
+                RestTestResponse refused = postNew(malformedBody);
                 assertThat(refused.getStatus()).as("add len=%d", malformedBody.length()).isEqualTo(400);
                 assertThat(responseJson(refused).at("/code").textValue())
                     .as("add len=%d", malformedBody.length())
                     .isEqualTo("INVALID_REQUEST");
 
-                Response putRefused = request().path("/measurements/123").put(Entity.json(malformedBody));
+                RestTestResponse putRefused = request().path("/measurements/123").put(RestTestEntity.json(malformedBody));
                 assertThat(putRefused.getStatus()).as("put len=%d", malformedBody.length()).isEqualTo(400);
                 assertThat(responseJson(putRefused).at("/code").textValue()).isEqualTo("INVALID_REQUEST");
 
-                Response postCorrectRefused = request().path("/measurements/123/61/correct").post(Entity.json(malformedBody));
+                RestTestResponse postCorrectRefused = request().path("/measurements/123/61/correct").post(RestTestEntity.json(malformedBody));
                 assertThat(postCorrectRefused.getStatus()).as("correct len=%d", malformedBody.length()).isEqualTo(400);
                 assertThat(responseJson(postCorrectRefused).at("/code").textValue()).isEqualTo("INVALID_REQUEST");
             }
@@ -1759,7 +1757,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             String exactCapBody = prefix + " ".repeat(524_288 - prefix.length());
             assertThat(exactCapBody).hasSize(524_288);
             assertThat(postNew(exactCapBody).getStatus()).isEqualTo(200);
-            Response oneOver = postNew(exactCapBody + " ");
+            RestTestResponse oneOver = postNew(exactCapBody + " ");
             assertThat(oneOver.getStatus()).isEqualTo(400);
             assertThat(responseJson(oneOver).at("/code").textValue()).isEqualTo("INVALID_REQUEST");
             verify(mockMeasurementManager).addMeasurement(any(), any());
@@ -1774,7 +1772,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
                 .thenReturn(true);
             when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("1234567");
 
-            Response response = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\"}");
+            RestTestResponse response = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\"}");
 
             assertThat(response.getStatus()).isEqualTo(403);
             verifyNoInteractions(mockDemographicDao, mockMeasurementTypeDao, mockMeasurementManager);
@@ -1800,12 +1798,12 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             try {
                 java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("UTC"));
 
-                Response rejectedInDbZone = postNew(
+                RestTestResponse rejectedInDbZone = postNew(
                     "{\"type\":\"HT\",\"dataField\":\"170\",\"dateObserved\":" + utcYear1000Start + "}");
                 assertThat(rejectedInDbZone.getStatus()).isEqualTo(400);
                 assertThat(responseJson(rejectedInDbZone).at("/code").textValue()).isEqualTo("INVALID_DATE_OBSERVED");
 
-                Response acceptedInDbZone = postNew(
+                RestTestResponse acceptedInDbZone = postNew(
                     "{\"type\":\"HT\",\"dataField\":\"170\",\"dateObserved\":" + vancouverYear1000Start + "}");
                 assertThat(acceptedInDbZone.getStatus()).isEqualTo(200);
                 assertThat(responseJson(acceptedInDbZone).at("/dateObserved").longValue())
@@ -1827,7 +1825,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             rule.setNumeric(null);
             when(mockValidationsDao.find(8)).thenReturn(rule);
 
-            Response response = postNew("{\"type\":\"SC\",\"dataField\":\"" + value + "\"}");
+            RestTestResponse response = postNew("{\"type\":\"SC\",\"dataField\":\"" + value + "\"}");
 
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(responseJson(response).at("/code").textValue()).isEqualTo("VALUE_REJECTED");
@@ -1842,7 +1840,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             IllegalArgumentException failure = new IllegalArgumentException("unexpected persistence failure");
             when(mockMeasurementManager.addMeasurementUnlessStored(any(LoggedInInfo.class), any(Measurement.class)))
                 .thenThrow(failure);
-            Response response = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\","
+            RestTestResponse response = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\","
                 + "\"measuringInstruction\":\"sitting position\",\"dateObserved\":1770000000000}");
             assertThat(response.getStatus()).isEqualTo(500);
             assertThat(responseJson(response).at("/code").textValue()).isEqualTo("INTERNAL_ERROR");
@@ -1858,7 +1856,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             when(mockMeasurementManager.addMeasurementUnlessStored(any(LoggedInInfo.class), any(Measurement.class)))
                 .thenThrow(new IllegalArgumentException("The measurement's patient does not exist"));
 
-            Response response = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\","
+            RestTestResponse response = postNew("{\"type\":\"BP\",\"dataField\":\"122/80\","
                 + "\"measuringInstruction\":\"sitting position\",\"dateObserved\":1770000000000}");
 
             assertThat(response.getStatus()).isEqualTo(404);
@@ -1877,7 +1875,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
                 .thenAnswer(invocation -> invocation.getArgument(1));
 
-            Response response = postNew("{\"type\":\"VA\",\"dataField\":\"" + value + "\"}");
+            RestTestResponse response = postNew("{\"type\":\"VA\",\"dataField\":\"" + value + "\"}");
 
             assertThat(response.getStatus()).isEqualTo(200);
             verify(mockMeasurementManager).addMeasurement(any(LoggedInInfo.class),
@@ -1894,7 +1892,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             bloodPressure.setRegularExp("[0-9]{2,3}/{1}[0-9]{2,3}");
             when(mockValidationsDao.find(6)).thenReturn(bloodPressure);
 
-            Response response = postNew("{\"type\":\"ABPM\",\"dataField\":\"80/122\"}");
+            RestTestResponse response = postNew("{\"type\":\"ABPM\",\"dataField\":\"80/122\"}");
 
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(responseJson(response).at("/code").textValue()).isEqualTo("VALUE_REJECTED");
@@ -1919,7 +1917,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
                  io.github.carlos_emr.carlos.test.logging.LogCapture serviceCapture =
                     io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(
                         MeasurementService.class)) {
-                Response ok = postNew("{\"type\":\"BP\",\"dataField\":\"148/94\",\"measuringInstruction\":\"sitting position\"}");
+                RestTestResponse ok = postNew("{\"type\":\"BP\",\"dataField\":\"148/94\",\"measuringInstruction\":\"sitting position\"}");
                 assertThat(ok.getStatus()).isEqualTo(200);
                 assertThat(ectCapture.messages()).noneMatch(msg -> msg.contains("148") || msg.contains("94"));
                 assertThat(serviceCapture.messages()).noneMatch(msg -> msg.contains("148") || msg.contains("94"));
@@ -1934,7 +1932,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
                         "\\u0661\\u0662\\u0660/\\u0668\\u0660",
                         "99999999999/80",
                         "120/80/60")) {
-                    Response bad = postNew("{\"type\":\"BP\",\"dataField\":\"" + rejectedBp
+                    RestTestResponse bad = postNew("{\"type\":\"BP\",\"dataField\":\"" + rejectedBp
                         + "\",\"measuringInstruction\":\"sitting position\"}");
                     assertThat(bad.getStatus()).as("bp=%s", rejectedBp).isEqualTo(400);
                     assertThat(responseJson(bad).at("/code").textValue()).isEqualTo("VALUE_REJECTED");
@@ -1968,7 +1966,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             measurementService.currentTimeMillis = () -> firstOccurrenceWholeSec + 456L;
 
             // Undated request during the first occurrence must keep the exact whole-second server instant (no +1h shift).
-            Response undatedOverlap = postNew(
+            RestTestResponse undatedOverlap = postNew(
                 "{\"type\":\"BP\",\"dataField\":\"120/80\",\"measuringInstruction\":\"sitting position\"}");
             assertThat(undatedOverlap.getStatus()).isEqualTo(200);
             var undatedOverlapJson = responseJson(undatedOverlap);
@@ -1976,11 +1974,11 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             assertThat(undatedOverlapJson.at("/createDate").longValue()).isEqualTo(firstOccurrenceWholeSec);
 
             // The earlier instant is representable. The later occurrence is still an hour in the future.
-            Response datedOverlap = postNew("{\"type\":\"BP\",\"dataField\":\"120/80\","
+            RestTestResponse datedOverlap = postNew("{\"type\":\"BP\",\"dataField\":\"120/80\","
                 + "\"measuringInstruction\":\"sitting position\",\"dateObserved\":" + firstOccurrenceWholeSec + "}");
             assertThat(datedOverlap.getStatus()).isEqualTo(200);
             assertThat(responseJson(datedOverlap).at("/dateObserved").longValue()).isEqualTo(firstOccurrenceWholeSec);
-            Response foldedFuture = postNew("{\"type\":\"BP\",\"dataField\":\"120/80\","
+            RestTestResponse foldedFuture = postNew("{\"type\":\"BP\",\"dataField\":\"120/80\","
                 + "\"measuringInstruction\":\"sitting position\",\"dateObserved\":" + secondOccurrenceWholeSec + "}");
             assertThat(foldedFuture.getStatus()).isEqualTo(400);
             assertThat(responseJson(foldedFuture).at("/code").textValue()).isEqualTo("DATE_OBSERVED_IN_FUTURE");
@@ -1991,12 +1989,12 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
                 .toInstant().toEpochMilli();
             measurementService.currentTimeMillis = () -> controlWholeSec + 250L;
 
-            Response undatedControl = postNew(
+            RestTestResponse undatedControl = postNew(
                 "{\"type\":\"BP\",\"dataField\":\"118/76\",\"measuringInstruction\":\"sitting position\"}");
             assertThat(undatedControl.getStatus()).isEqualTo(200);
             assertThat(responseJson(undatedControl).at("/dateObserved").longValue()).isEqualTo(controlWholeSec);
 
-            Response datedControl = postNew("{\"type\":\"BP\",\"dataField\":\"118/76\","
+            RestTestResponse datedControl = postNew("{\"type\":\"BP\",\"dataField\":\"118/76\","
                 + "\"measuringInstruction\":\"sitting position\",\"dateObserved\":" + (controlWholeSec + 240_000L) + "}");
             assertThat(datedControl.getStatus()).isEqualTo(200);
             assertThat(responseJson(datedControl).at("/dateObserved").longValue()).isEqualTo(controlWholeSec + 240_000L);
@@ -2009,34 +2007,34 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             allowConfiguredBloodPressure();
 
             // id is only allowed on PUT correction, not POST /new
-            Response idOnCreate = postNew("{\"id\":1,\"type\":\"BP\",\"dataField\":\"120/80\"}");
+            RestTestResponse idOnCreate = postNew("{\"id\":1,\"type\":\"BP\",\"dataField\":\"120/80\"}");
             assertThat(idOnCreate.getStatus()).isEqualTo(400);
             assertThat(responseJson(idOnCreate).at("/code").textValue()).isEqualTo("UNSUPPORTED_FIELD");
 
             // Invalid patient id on PUT hits parseStrictJsonBody demoId guard
-            Response badPutPatient = request().path("/measurements/0")
-                .put(Entity.json("{\"id\":1,\"dataField\":\"120/80\"}"));
+            RestTestResponse badPutPatient = request().path("/measurements/0")
+                .put(RestTestEntity.json("{\"id\":1,\"dataField\":\"120/80\"}"));
             assertThat(badPutPatient.getStatus()).isEqualTo(400);
             assertThat(responseJson(badPutPatient).at("/code").textValue()).isEqualTo("INVALID_PATIENT");
 
             // Disallowed control characters in dataField and comments
-            Response badDataCtrl = postNew("{\"type\":\"BP\",\"dataField\":\"120/80\\u0000\"}");
+            RestTestResponse badDataCtrl = postNew("{\"type\":\"BP\",\"dataField\":\"120/80\\u0000\"}");
             assertThat(badDataCtrl.getStatus()).isEqualTo(400);
             assertThat(responseJson(badDataCtrl).at("/code").textValue()).isEqualTo("INVALID_VALUE");
 
-            Response badCommentCtrl = postNew("{\"type\":\"BP\",\"dataField\":\"120/80\",\"comments\":\"bad\\u0007note\"}");
+            RestTestResponse badCommentCtrl = postNew("{\"type\":\"BP\",\"dataField\":\"120/80\",\"comments\":\"bad\\u0007note\"}");
             assertThat(badCommentCtrl.getStatus()).isEqualTo(400);
             assertThat(responseJson(badCommentCtrl).at("/code").textValue()).isEqualTo("INVALID_COMMENTS");
 
             // Non-digit BP diastolic (after valid numeric systolic)
-            Response badBpDiastolic = postNew("{\"type\":\"BP\",\"dataField\":\"120/8a\",\"measuringInstruction\":\"sitting position\"}");
+            RestTestResponse badBpDiastolic = postNew("{\"type\":\"BP\",\"dataField\":\"120/8a\",\"measuringInstruction\":\"sitting position\"}");
             assertThat(badBpDiastolic.getStatus()).isEqualTo(400);
             assertThat(responseJson(badBpDiastolic).at("/code").textValue()).isEqualTo("VALUE_REJECTED");
 
             // Overflowing decimal string matching PLAIN_DECIMAL but failing Double.isFinite
             configureUnboundedNumericRule();
             String overflow = "9".repeat(400);
-            Response overflowResp = postNew("{\"type\":\"NUM\",\"dataField\":\"" + overflow + "\"}");
+            RestTestResponse overflowResp = postNew("{\"type\":\"NUM\",\"dataField\":\"" + overflow + "\"}");
             assertThat(overflowResp.getStatus()).isEqualTo(400);
             assertThat(responseJson(overflowResp).at("/code").textValue()).isEqualTo("VALUE_REJECTED");
 
@@ -2044,7 +2042,7 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             MeasurementType nullTypeRow = new MeasurementType();
             org.springframework.test.util.ReflectionTestUtils.setField(nullTypeRow, "type", null);
             when(mockMeasurementTypeDao.findByType("ZZ")).thenReturn(java.util.Arrays.asList(null, nullTypeRow));
-            Response ignoredRows = postNew("{\"type\":\"ZZ\",\"dataField\":\"1\"}");
+            RestTestResponse ignoredRows = postNew("{\"type\":\"ZZ\",\"dataField\":\"1\"}");
             assertThat(ignoredRows.getStatus()).isEqualTo(400);
             assertThat(responseJson(ignoredRows).at("/code").textValue()).isEqualTo("UNKNOWN_TYPE");
 
@@ -2062,12 +2060,12 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             when(mockMeasurementTypeDao.findByType("NOTE")).thenReturn(List.of(dupNullA, dupNullB));
             when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
                 .thenAnswer(invocation -> invocation.getArgument(1));
-            Response dupNullResp = postNew("{\"type\":\"NOTE\",\"dataField\":\"ok\"}");
+            RestTestResponse dupNullResp = postNew("{\"type\":\"NOTE\",\"dataField\":\"ok\"}");
             assertThat(dupNullResp.getStatus()).isEqualTo(200);
 
             // Provider identity containing control characters is refused before patient lookup
             when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("12\u000734");
-            Response badProvider = postNew("{\"type\":\"BP\",\"dataField\":\"120/80\"}");
+            RestTestResponse badProvider = postNew("{\"type\":\"BP\",\"dataField\":\"120/80\"}");
             assertThat(badProvider.getStatus()).isEqualTo(403);
         }
     }

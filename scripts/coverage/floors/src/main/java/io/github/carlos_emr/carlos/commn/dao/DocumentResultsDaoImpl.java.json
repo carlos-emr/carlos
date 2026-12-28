@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/DocumentResultsDaoImpl.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 65,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "9399794322e3f650fce5e962b12e69a2e42a73a9"
+    "executableLines": 78,
+    "sourceBlob": "4943fb490ed64596238a5a8c925c3ad062c51321"
   },
-  "evidenceSha256": "2d8f47c6de1657fc78b75439946deb50bd8c591445a59e9c770368374f595b81"
+  "evidenceSha256": "85b5d473ee3482a03b165f7e8866cc2ee37332a6639132fc1665b84b682d8068"
 }

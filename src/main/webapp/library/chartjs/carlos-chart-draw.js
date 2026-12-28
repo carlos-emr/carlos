@@ -826,6 +826,7 @@
                 const fills = [].concat(chart.data.datasets[0].backgroundColor);
                 chart.carlosShadows = [];
                 chart.getDatasetMeta(0).data.forEach((bar, index) => {
+                    if (medications[index].point) return;
                     const left = Math.round(Math.min(bar.x, bar.base)), right = Math.max(left + 1, Math.round(Math.max(bar.x, bar.base)));
                     const top = Math.round(bar.y - bar.height / 2);
                     ctx.save();
@@ -839,6 +840,20 @@
                         ctx.fillStyle = fills[index];
                         ctx.fillRect(left, top, 1, Math.round(bar.height));
                     }
+                    ctx.restore();
+                });
+                // A single recorded date has no known duration. Keep its dot visible over other courses.
+                chart.getDatasetMeta(0).data.forEach((bar, index) => {
+                    const medication = medications[index];
+                    if (!medication.point) return;
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.arc(chart.scales.x.getPixelForValue(medication.start), bar.y, 5, 0, 2 * Math.PI);
+                    ctx.fillStyle = fills[index];
+                    ctx.fill();
+                    ctx.lineWidth = 2;
+                    ctx.strokeStyle = '#ffffff';
+                    ctx.stroke();
                     ctx.restore();
                 });
             },

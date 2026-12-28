@@ -245,8 +245,14 @@ public final class DomXml {
                 throw new TransformerException("Unmatched high surrogate in comment or processing instruction");
             }
             if (node.getNodeType() == Node.COMMENT_NODE) {
+                if (value.contains("--") || value.endsWith("-")) {
+                    throw new TransformerException("Illegal sequence in XML comment");
+                }
                 out.append("<!--").append(value).append("-->");
             } else {
+                if (value.contains("?>")) {
+                    throw new TransformerException("Illegal sequence in XML processing instruction");
+                }
                 out.append("<?").append(node.getNodeName());
                 if (!value.isEmpty()) {
                     out.append(' ').append(value);
@@ -338,17 +344,9 @@ public final class DomXml {
 
         private void escape(String input, boolean attribute) throws TransformerException {
             String value = legacySurrogates(input, attribute);
-            // The previous serializer treated NUL as a paired escape-state marker within
-            // one DOM value. Preserve even this non-XML input for existing records (#7429).
-            boolean literal = false;
             for (int i = 0; i < value.length(); i++) {
                 char c = value.charAt(i);
                 if (c == 0) {
-                    literal = !literal;
-                    continue;
-                }
-                if (literal) {
-                    out.append(c);
                     continue;
                 }
                 switch (c) {

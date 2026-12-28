@@ -505,7 +505,7 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
 
         assertThatThrownBy(() -> scheduleManager.updateAppointment(mockLoggedInInfo, 77, null, row -> {
             throw new AssertionError("Unauthorized edit callback ran");
-        })).isInstanceOf(jakarta.ws.rs.ForbiddenException.class)
+        })).isInstanceOf(io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException.class)
                 .hasMessage("Patient record access denied");
 
         verifyNoInteractions(mockAppointmentArchiveDao);
@@ -1786,7 +1786,7 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
             assertThatThrownBy(() ->
                 scheduleManager.listProviderAppointmentCounts(
                     mockLoggedInInfo, "not-a-date", "also-not-a-date"))
-                .isInstanceOf(jakarta.ws.rs.WebApplicationException.class);
+                .isInstanceOf(io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException.class);
         }
     }
 

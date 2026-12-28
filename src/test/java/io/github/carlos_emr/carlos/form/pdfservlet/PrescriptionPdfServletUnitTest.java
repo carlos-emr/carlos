@@ -124,9 +124,11 @@ class PrescriptionPdfServletUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    @Test
-    void shouldPreserveMethodRefusal_whenFaxUsesGetWithInvalidSatelliteInput() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"/form/createcustomedpdf", "/carlosrx/createcustomedpdf"})
+    void shouldPreserveMethodRefusal_whenFaxUsesGetWithInvalidSatelliteInput(String uri) throws Exception {
         MockHttpServletRequest request = printRequest();
+        request.setRequestURI(uri);
         request.setParameter("__method", "oscarRxFax");
         request.setParameter("useSC", "true");
         MockHttpServletResponse response = new MockHttpServletResponse();

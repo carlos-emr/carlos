@@ -1,0 +1,93 @@
+<%--
+    Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later
+    Manage catalogue searches and selection. The calling page renders each suggestion.
+--%>
+                let drugSearchSequence = 0;
+                let pendingDrugSearch = null;
+
+                function cancelDrugSearch() {
+                    drugSearchSequence++;
+                    if (pendingDrugSearch) {
+                        pendingDrugSearch.abort();
+                        pendingDrugSearch = null;
+                    }
+                }
+
+                const drugSearchBox = jQuery("#searchString");
+                function closePreviousDrugSuggestions() {
+                    cancelDrugSearch();
+                    drugSearchBox.autocomplete("close");
+                }
+                drugSearchBox.on("input", closePreviousDrugSuggestions);
+                jQuery("#searchParamSet, #drugCategorySet").on("change", function () {
+                    closePreviousDrugSuggestions();
+                    drugSearchBox.autocomplete("search");
+                });
+                drugSearchBox.autocomplete({
+                    source: function (request, respond) {
+                        cancelDrugSearch();
+                        const sequence = drugSearchSequence;
+                        const parameters = jQuery("#drugCategorySet").serialize()
+                            + "&" + jQuery("#searchParamSet").serialize()
+                            + "&query=" + encodeURIComponent(request.term.toUpperCase());
+                        const search = jQuery.ajax({
+                            url: "${ctx}/${carlos:forJavaScript(rxActionPath)}/searchDrug",
+                            type: "POST",
+                            timeout: 30000,
+                            data: parameters,
+                            dataType: "json",
+                            success: function (data) {
+                                if (sequence !== drugSearchSequence) {
+                                    respond([]);
+                                    return;
+                                }
+                                if (!data || !Array.isArray(data.results) || !data.results.length
+                                        || data.results.some(item => !item || item.id == null)) {
+                                    setDrugSearchAlert(msgDrugrefUnavailableContact);
+                                    respond([]);
+                                    return;
+                                }
+                                setDrugSearchAlert(null);
+                                respond(jQuery.map(data.results, function (item) {
+                                    return toDrugSearchItem(item, request.term);
+                                }));
+                            },
+                            error: function (xhr, status) {
+                                respond([]);
+                                if (sequence === drugSearchSequence && status !== "abort" && xhr.statusText !== "abort") {
+                                    setDrugSearchAlert(msgDrugrefUnavailableContact);
+                                }
+                            }
+                        });
+                        pendingDrugSearch = search;
+                        search.always(function () {
+                            if (pendingDrugSearch === search) pendingDrugSearch = null;
+                        });
+                    },
+                    delay: 400,
+                    minLength: 3,
+                    search: function (event, ui) {
+                        jQuery(ui).empty();
+                    },
+                    focus: function (event, ui) {
+                        event.preventDefault();
+                    },
+                    select: function (event, ui) {
+                        event.preventDefault();
+                        // The arrow keys can highlight the no-match note and Enter selects it, so refuse it here:
+                        // it stages nothing and keeps the typed text.
+                        if (ui.item.noMatch) {
+                            return;
+                        }
+                        searchResultsHandler(null, ui.item);
+                        jQuery('#searchString').val("");
+                    },
+                    open: function () {
+                        jQuery(this).removeClass("ui-corner-all").addClass("ui-corner-top");
+                        jQuery(this).autocomplete("widget").css({"width": (jQuery(this).width() + "px")});
+                        jQuery(".ui-autocomplete").css("z-index", 1000);
+                    },
+                    close: function () {
+                        jQuery(this).removeClass("ui-corner-top").addClass("ui-corner-all");
+                    }
+                });
