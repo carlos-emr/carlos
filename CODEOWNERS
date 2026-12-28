@@ -47,7 +47,6 @@ CLAUDE.md @yingbull
 .devcontainer/ @yingbull
 .gitignore @yingbull
 .gitattributes @yingbull
-.checkstyle @yingbull
 .editorconfig @yingbull
 pom.xml @yingbull
 dependencies-lock.json @yingbull
