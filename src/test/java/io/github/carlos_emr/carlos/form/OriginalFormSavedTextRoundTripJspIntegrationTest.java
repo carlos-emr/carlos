@@ -7,7 +7,6 @@ package io.github.carlos_emr.carlos.form;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -34,16 +33,17 @@ import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import jakarta.persistence.EntityManagerFactory;
+import jakarta.persistence.EntityManager;
 import jakarta.servlet.http.HttpServletRequest;
 import java.nio.file.Path;
 import java.sql.ResultSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.TreeMap;
-import java.util.concurrent.atomic.AtomicReference;
 import javax.sql.DataSource;
+import org.hibernate.jpa.HibernatePersistenceConfiguration;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.DisplayName;
@@ -51,10 +51,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.springframework.orm.jpa.JpaTransactionManager;
-import org.springframework.orm.jpa.SharedEntityManagerCreator;
 import org.springframework.test.util.ReflectionTestUtils;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Answers are typed into every text box of a page, saved, shown again and saved again as the page shows them. The pages are the
@@ -87,20 +84,24 @@ class OriginalFormSavedTextRoundTripJspIntegrationTest {
             "formbcbirthsummo2008.jsp, BCBirthSumMo2008, c_surname labOther1"})
     void shouldKeepTheWholeText_whenAReopenedPageIsSavedAgain(String page, String form, String boxes) throws Exception {
         String table = "form" + form;
+        var clinical = ClinicalForms.forFormClass(form);
         try (var database = new BcFormTables(table);
-             var clinical = clinicalTables(database, form);
-             var server = server(database, mock(Rourke2017Dao.class), clinical)) {
+             var factory = clinical.map(type -> new HibernatePersistenceConfiguration("round-trip")
+                     .managedClasses(type.entity()).property("hibernate.connection.datasource", database.source)
+                     .createEntityManagerFactory()).orElse(null);
+             var manager = factory == null ? null : factory.createEntityManager();
+             var server = server(database, mock(Rourke2017Dao.class), manager)) {
             var record = new FrmRecordFactory().factory(form);
             var typed = typed(open(server, page, 0), textColumns(database, table));
             assertThat(typed).as("the text boxes of %s", page).containsKeys(boxes.split(" "));
 
-            int first = save(database, table, clinical, record, typed, 0);
+            int first = save(database, table, record, manager, 0, typed);
             assertThat(stored(database, table, first, typed)).as("the record after the first save").isEqualTo(typed);
 
             var shown = shown(open(server, page, first), typed);
             assertThat(shown).as("the boxes of the reopened page").isEqualTo(typed);
 
-            int second = save(database, table, clinical, record, shown, first);
+            int second = save(database, table, record, manager, first, shown);
             assertThat(stored(database, table, second, typed)).as("the record after the second save").isEqualTo(typed);
         }
     }
@@ -110,41 +111,34 @@ class OriginalFormSavedTextRoundTripJspIntegrationTest {
     @CsvSource({"formrourke2017p1.jsp, p1_signature1w", "formrourke2017p2.jsp, p2_signature2m", "formrourke2017p3.jsp, p3_signature9m",
             "formrourke2017p4.jsp, p4_signature48m"})
     void shouldKeepTheWholeText_whenAReopenedRourkePageIsSavedAgain(String page, String box) throws Exception {
-        var saved = new AtomicReference<FormRourke2017>();
+        var saved = new HashMap<Integer, FormRourke2017>();
         var records = mock(Rourke2017Dao.class);
-        doAnswer(call -> {
-            saved.set(call.getArgument(0));
-            saved.get().setId(1);
-            return 1;
-        }).when(records).appendRevision(any(), any());
-        when(records.find(anyInt())).thenAnswer(call -> saved.get());
+        when(records.appendRevision(any(), any())).thenAnswer(call -> {
+            Properties posted = call.getArgument(1);
+            assertThat(LegacyRourkeRevision.identifier(posted.getProperty("formId"))).isEqualTo(saved.size());
+            FormRourke2017 revision = call.getArgument(0);
+            int id = saved.size() + 1;
+            revision.setId(id);
+            saved.put(id, revision);
+            return id;
+        });
+        when(records.find(anyInt())).thenAnswer(call -> saved.get(call.getArgument(0)));
         try (var database = new BcFormTables("formRourke2017"); var server = server(database, records, null)) {
             var record = new FrmRourke2017Record();
             var typed = typed(openPart(server, page, record, 0), textColumns(database, "formRourke2017"));
             assertThat(typed).as("the text boxes of %s", page).containsKey(box);
 
-            record.saveFormRecord(answers(typed));
-            var shown = shown(openPart(server, page, record, 1), typed);
+            int first = record.saveFormRecord(answers(typed, 0));
+            var shown = shown(openPart(server, page, record, first), typed);
             assertThat(shown).as("the boxes of the reopened page").isEqualTo(typed);
 
-            record.saveFormRecord(answers(shown));
-            assertThat(shown(openPart(server, page, record, 1), typed)).as("the boxes after the second save").isEqualTo(typed);
+            int second = record.saveFormRecord(answers(shown, first));
+            assertThat(second).isNotEqualTo(first);
+            assertThat(shown(openPart(server, page, record, second), typed)).as("the boxes after the second save").isEqualTo(typed);
         }
     }
 
-    /** Map the migrated forms to the very same shipped tables checked by the JDBC assertions. */
-    private static EntityManagerFactory clinicalTables(BcFormTables database, String form) {
-        return ClinicalForms.forFormClass(form).map(type -> {
-            var configuration = new org.hibernate.cfg.Configuration();
-            configuration.getProperties().put("hibernate.connection.datasource", database.source);
-            configuration.setProperty("hibernate.hbm2ddl.auto", "none");
-            configuration.addAnnotatedClass(type.entity());
-            return configuration.buildSessionFactory();
-        }).orElse(null);
-    }
-
-    private static JspRenderServer server(BcFormTables database, Rourke2017Dao rourke,
-                                          EntityManagerFactory clinical) throws Exception {
+    private static JspRenderServer server(BcFormTables database, Rourke2017Dao rourke, EntityManager manager) throws Exception {
         var demographics = mock(DemographicManager.class);
         when(demographics.getDemographic(any(), anyInt())).thenReturn(patient());
         when(demographics.getDemographic(any(), any(Integer.class))).thenReturn(patient());
@@ -158,31 +152,32 @@ class OriginalFormSavedTextRoundTripJspIntegrationTest {
         database.jdbc.update("""
                 INSERT INTO demographic (demographic_no, last_name, first_name, sex, year_of_birth, month_of_birth, date_of_birth)
                 VALUES (?, 'FAKE-ANSWERS', 'FAKE', 'F', '1990', '05', '12')""", PATIENT);
-        var originals = mock(OriginalFormTable.class);
         var security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
+        var originals = mock(OriginalFormTable.class);
+        var clinics = mock(ClinicDAO.class);
+        var allergies = mock(AllergyDao.class);
         var server = JspRenderServer.builder(directory)
-                .bean(OriginalFormTable.class, originals)
-                .bean(FormHistory.class, mock(FormHistory.class))
                 .grantRole("doctor", "x", security)
+                .bean(FormHistory.class, mock(FormHistory.class))
+                .bean(OriginalFormTable.class, originals)
                 .bean(DataSource.class, database.source)
-                .bean(ClinicDAO.class, mock(ClinicDAO.class))
+                .bean(ClinicDAO.class, clinics)
                 .bean(DemographicManager.class, demographics)
                 .bean(DemographicExtDao.class, mock(DemographicExtDao.class))
-                .bean(AllergyDao.class, mock(AllergyDao.class))
+                .bean(AllergyDao.class, allergies)
                 .bean(EncounterFormDao.class, mock(EncounterFormDao.class))
                 .bean(FormGrowth0To36Dao.class, mock(FormGrowth0To36Dao.class))
                 .bean(PropertyDao.class, settings)
                 .bean(Rourke2017Dao.class, rourke);
-        if (clinical != null) {
+        if (manager != null) {
             var dao = new ClinicalFormDao();
+            ReflectionTestUtils.setField(dao, "entityManager", manager);
             ReflectionTestUtils.setField(dao, "originals", originals);
-            ReflectionTestUtils.setField(dao, "entityManager", SharedEntityManagerCreator.createSharedEntityManager(clinical));
-            server.bean(ClinicalFormService.class, new ClinicalFormService(
-                    dao, demographics, security, mock(ClinicDAO.class), mock(ProviderDataDao.class),
-                    mock(ProfessionalSpecialistDao.class), mock(DemographicDao.class), mock(ProgramDao.class),
-                    mock(AdmissionDao.class), mock(AllergyDao.class), mock(CaseManagementIssueDAO.class), mock(DrugDao.class)));
+            server.bean(ClinicalFormService.class, new ClinicalFormService(dao, demographics, security, clinics,
+                    mock(ProviderDataDao.class), mock(ProfessionalSpecialistDao.class), mock(DemographicDao.class),
+                    mock(ProgramDao.class), mock(AdmissionDao.class), allergies, mock(CaseManagementIssueDAO.class), mock(DrugDao.class)));
         }
         return server.start();
     }
@@ -199,16 +194,16 @@ class OriginalFormSavedTextRoundTripJspIntegrationTest {
         return patient;
     }
 
-    private static LoggedInInfo actor() {
-        var login = new LoggedInInfo();
-        login.setLoggedInProvider(new Provider("999998"));
-        return login;
-    }
-
     private static void signIn(HttpServletRequest request) {
         request.getSession().setAttribute("userrole", "doctor");
         request.getSession().setAttribute("user", "999998");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), actor());
+    }
+
+    private static LoggedInInfo actor() {
+        var login = new LoggedInInfo();
+        login.setLoggedInProvider(new Provider("999998"));
+        return login;
     }
 
     private static Document open(JspRenderServer server, String page, int record) throws Exception {
@@ -254,29 +249,32 @@ class OriginalFormSavedTextRoundTripJspIntegrationTest {
     }
 
     /** The text boxes only: H2 refuses the empty text that a page sends for a date or a number without an answer. */
-    private static Properties answers(Map<String, String> boxes) {
+    private static Properties answers(Map<String, String> boxes, int previous) {
         var answers = new Properties();
         answers.putAll(boxes);
+        answers.setProperty("formId", Integer.toString(previous));
         answers.setProperty("demographic_no", Integer.toString(PATIENT));
         answers.setProperty("provider_no", "999998");
         return answers;
     }
 
-    private static int save(BcFormTables database, String table, EntityManagerFactory clinical,
-                            FrmRecord record, Map<String, String> boxes, int source) throws Exception {
-        var post = answers(boxes);
-        post.setProperty("formId", Integer.toString(source));
-        if (clinical != null) {
-            return new TransactionTemplate(new JpaTransactionManager(clinical)).execute(status -> {
-                try {
-                    return record.saveFormRecord(actor(), post);
-                } catch (java.sql.SQLException failure) {
-                    throw new IllegalStateException(failure);
-                }
-            });
+    private static int save(BcFormTables database, String table, FrmRecord record, EntityManager manager,
+            int previous, Map<String, String> boxes) throws Exception {
+        var values = answers(boxes, previous);
+        if (manager != null) {
+            var transaction = manager.getTransaction();
+            transaction.begin();
+            try {
+                int id = record.saveFormRecord(actor(), values);
+                transaction.commit();
+                manager.clear();
+                return id;
+            } finally {
+                if (transaction.isActive()) transaction.rollback();
+            }
         }
-        // For original JDBC writers MariaDB numbers an insert with ID 0. H2 keeps the 0.
-        record.saveFormRecord(actor(), post);
+        // MariaDB numbers a row that is inserted with ID 0. H2 keeps the 0.
+        record.saveFormRecord(values);
         int number = database.jdbc.queryForObject("SELECT MAX(ID) FROM " + table, Integer.class) + 1;
         assertThat(database.jdbc.update("UPDATE " + table + " SET ID = ? WHERE ID = 0", number)).isEqualTo(1);
         return number;

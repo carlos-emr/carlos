@@ -60,7 +60,8 @@ import org.springframework.mock.web.MockHttpSession;
 class RecordOpenerUnitTest {
     private static final String FORM = "fake-order";
     private static final String OLDER = "You have unsaved work from 2026-03-10 that was started from another version of this record or form.";
-    private static final String PARTLY = OLDER + " Part of it no longer fits and is left out. Compare the rest with the record before you use it.";
+    private static final String PARTLY = OLDER + " Part of it no longer fits and is left out. Compare the rest with the record before you use it."
+            + " Saving the restored answers or discarding the draft will delete the omitted answers.";
     private static final String GONE = " Your unsaved work has answers to questions that this version of the form does not have.";
     private static final String WITH_ROWS = """
             {"id": "fake-order", "pages": [{"items": [{"id": "note", "type": "text", "text": "FAKE note"},

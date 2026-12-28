@@ -480,7 +480,7 @@ class ResponseDefaultsFilterUnitTest {
         Properties stamp = new Properties();
         stamp.setProperty(BuildInfo.VERSION_KEY, "2026.08.0");
         stamp.setProperty(BuildInfo.DATE_KEY, "2026-09-01 10:15:07 AM");
-        stamp.setProperty(BuildInfo.ASSETS_KEY, "a".repeat(64));
+        stamp.setProperty(BuildInfo.ASSETS_KEY, "FAKE-native-form-assets");
         BuildInfo build = new BuildInfo(stamp);
         ResponseDefaultsFilter filter = new ResponseDefaultsFilter(build);
 
