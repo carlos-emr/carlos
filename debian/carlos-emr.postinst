@@ -896,7 +896,6 @@ try:
     except FileNotFoundError:
         os.mkdir("carlos", 0o2750, dir_fd=parent_fd)
         root_fd = os.open("carlos", dir_flags, dir_fd=parent_fd)
-        os.fchmod(root_fd, 0o2750)
 finally:
     os.close(parent_fd)
 
@@ -926,6 +925,12 @@ def ensure_subdir(base_fd, rel_parts):
 
 
 try:
+    # Match tmpfiles on upgrades too. The backup account needs group traversal
+    # and new documents must inherit the service group.
+    root_info = os.fstat(root_fd)
+    if root_info.st_gid != os.getegid():
+        os.fchown(root_fd, -1, os.getegid())
+    os.fchmod(root_fd, 0o2750)
     for dirpath, dirnames, filenames in os.walk(
         skeleton_root, followlinks=False, onerror=raise_walk_error
     ):

@@ -409,7 +409,7 @@ class TestModernChartCutover(unittest.TestCase):
         end = postinst.index("\nPY\n", start)
         helper = postinst[start:end]
 
-        run_user = None
+        run_as = {}
         target_uid = None
         target_gid = None
         if os.geteuid() == 0:
@@ -419,7 +419,7 @@ class TestModernChartCutover(unittest.TestCase):
                 target_uid, target_gid = pw.pw_uid, gr.gr_gid
             except KeyError:
                 pw = pwd.getpwnam("nobody")
-                run_user = "nobody"
+                run_as = {"user": pw.pw_uid, "group": pw.pw_gid, "extra_groups": []}
                 target_uid, target_gid = pw.pw_uid, pw.pw_gid
             self.root.chmod(0o755)
 
@@ -443,11 +443,14 @@ class TestModernChartCutover(unittest.TestCase):
         (skeleton / "billing" / "readme.txt").write_bytes(b"skeleton-file\n")
         prepare_for_target(skeleton, writable=False)
 
+        def populate(document_store):
+            return subprocess.run([sys.executable, "-c", helper, str(skeleton), str(document_store)],
+                                  capture_output=True, text=True, check=False, **run_as)
+
         normal_doc = self.root / "normal-doc"
         normal_doc.mkdir()
         prepare_for_target(normal_doc, writable=True)
-        ok = subprocess.run([sys.executable, "-c", helper, str(skeleton), str(normal_doc)],
-                            capture_output=True, text=True, check=False, user=run_user)
+        ok = populate(normal_doc)
         self.assertEqual(ok.returncode, 0, ok.stderr)
         invoices = normal_doc / "carlos" / "billing" / "invoices"
         self.assertTrue(invoices.is_dir())
@@ -456,6 +459,18 @@ class TestModernChartCutover(unittest.TestCase):
         self.assertEqual(copied.read_bytes(), b"skeleton-file\n")
         self.assertEqual(copied.stat().st_mode & 0o7777, 0o640)
 
+        # An upgrade must restore group traversal for carlos-backup without replacing documents.
+        store_root = normal_doc / "carlos"
+        copied.write_bytes(b"retained site content\n")
+        if target_gid is not None:
+            os.chown(store_root, -1, 0)
+        store_root.chmod(0o700)
+        upgrade = populate(normal_doc)
+        self.assertEqual(upgrade.returncode, 0, upgrade.stderr)
+        self.assertEqual(stat.S_IMODE(store_root.stat().st_mode), 0o2750)
+        self.assertEqual(store_root.stat().st_gid, target_gid if target_gid is not None else os.getegid())
+        self.assertEqual(copied.read_bytes(), b"retained site content\n")
+
         outside = self.root / "outside-root-target"
         outside.mkdir()
         prepare_for_target(outside, writable=True)
@@ -463,8 +478,7 @@ class TestModernChartCutover(unittest.TestCase):
         (attack_doc / "carlos").mkdir(parents=True)
         (attack_doc / "carlos" / "billing").symlink_to(outside, target_is_directory=True)
         prepare_for_target(attack_doc, writable=True)
-        blocked = subprocess.run([sys.executable, "-c", helper, str(skeleton), str(attack_doc)],
-                                 capture_output=True, text=True, check=False, user=run_user)
+        blocked = populate(attack_doc)
         self.assertNotEqual(blocked.returncode, 0)
         self.assertIn("'billing'", blocked.stderr)
         self.assertTrue(
@@ -481,8 +495,7 @@ class TestModernChartCutover(unittest.TestCase):
         (file_attack_doc / "carlos" / "billing").mkdir(parents=True)
         (file_attack_doc / "carlos" / "billing" / "readme.txt").symlink_to(dangling_target)
         prepare_for_target(file_attack_doc, writable=True)
-        dangling_run = subprocess.run([sys.executable, "-c", helper, str(skeleton), str(file_attack_doc)],
-                                      capture_output=True, text=True, check=False, user=run_user)
+        dangling_run = populate(file_attack_doc)
         self.assertEqual(dangling_run.returncode, 0, dangling_run.stderr)
         self.assertFalse(dangling_target.exists())
         self.assertTrue((file_attack_doc / "carlos" / "billing" / "readme.txt").is_symlink())

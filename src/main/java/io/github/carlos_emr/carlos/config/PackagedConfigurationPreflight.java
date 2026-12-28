@@ -269,19 +269,14 @@ public final class PackagedConfigurationPreflight {
         int hops = 0;
         while (!remaining.isEmpty()) {
             String component = remaining.removeFirst();
+            if (component.isEmpty() || ".".equals(component)) continue;
             if ("..".equals(component)) {
-                Path parent = current.getParent();
-                if (parent != null) {
-                    current = parent;
-                }
-            } else if (!component.isEmpty() && !".".equals(component)) {
+                current = Objects.requireNonNullElse(current.getParent(), current);
+            } else {
                 Path next = current.resolve(component);
                 if (verifier.verify(next)) {
-                    if (++hops > MAX_SYMLINK_HOPS) {
-                        throw new IOException("Too many symbolic links in packaged configuration path: "
-                                + safe(configured.toString()));
-                    }
-                    current = expandSymlink(current, next, remaining, verifier);
+                    hops++;
+                    current = expandSymlink(current, next, remaining, verifier, hops);
                 } else {
                     current = next;
                 }
@@ -297,7 +292,11 @@ public final class PackagedConfigurationPreflight {
             Path current,
             Path link,
             java.util.Deque<String> remaining,
-            EntryVerifier verifier) throws IOException {
+            EntryVerifier verifier,
+            int hops) throws IOException {
+        if (hops > MAX_SYMLINK_HOPS) {
+            throw new IOException("Too many symbolic links in packaged configuration path: " + safe(link.toString()));
+        }
         Path target = Files.readSymbolicLink(link);
         Path base = current;
         if (target.isAbsolute()) {
