@@ -186,8 +186,8 @@ class ViewHRMDocList2ActionUnitTest extends CarlosUnitTestBase {
         docs.add(summary);
 
         try (MockedStatic<HRMUtil> documents = mockStatic(HRMUtil.class)) {
-            documents.when(() -> HRMUtil.listHRMDocuments(
-                            user, "report_date", false, Integer.toString(PATIENT), true))
+            documents.when(() -> HRMUtil.listHRMDocumentsWithUnreadable(
+                            user, "report_date", false, Integer.toString(PATIENT)))
                     .thenReturn(docs);
             assertThat(new ViewHRMDocList2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
         }
