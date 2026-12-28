@@ -622,7 +622,7 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
 
                         if (h2.get("measurement_type") != null) {
                             Hashtable h = new Hashtable();
-                            EctMeasurementTypesBean mtypeBean = mType.getMeasurementType(measure);//mFlowsheet.getMeasurementInfo(measure);
+                            EctMeasurementTypesBean mtypeBean = mType.getMeasurementTypeForDisplay(measure);//mFlowsheet.getMeasurementInfo(measure);
 
                             if (mtypeBean != null) {
                                 h.put("name", mtypeBean.getTypeDisplayName());

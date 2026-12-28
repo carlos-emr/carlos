@@ -579,7 +579,7 @@
         String encMeasure = SafeEncode.forHtmlAttribute(measure);
 
         if (h2.get("measurement_type") != null) {
-            EctMeasurementTypesBean mtypeBean = mType.getMeasurementType(measure);
+            EctMeasurementTypesBean mtypeBean = mType.getMeasurementTypeForDisplay(measure);
             if (mtypeBean == null) {
                 continue;
             }

@@ -167,6 +167,18 @@ class ManualLabRoundTripUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldPreserveUnits_whenAStrayBackslashPrecedesACompleteEscape() throws Exception {
+        Lab lab = lab("CML", labTest("Sodium", "140", "mmol", "N", "FAKE-NOTE"));
+        String message = CMLLabHL7Generator.generate(lab)
+                .replace("FAKE-NOTE", "Previous results\\.br\\CRP 5 mg\\L, WBC 4.2 x 10\\S\\9/L");
+        CMLHandler report = new CMLHandler();
+        report.init(message);
+
+        assertThat(report.getOBXComment(0, 0, 0))
+                .isEqualTo("NOTE: Previous results<br />CRP 5 mgL, WBC 4.2 x 10^9/L");
+    }
+
+    @Test
     void shouldSkipEmptyRepetitions_whenCmlNotesContainAdditionalSeparators() throws Exception {
         Lab lab = lab("CML", labTest("Sodium", "140", "mmol", "N", "FAKE-NOTE"));
         String message = CMLLabHL7Generator.generate(lab)

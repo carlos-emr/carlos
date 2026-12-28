@@ -79,7 +79,7 @@ class FlowsheetDisplayedItemsUnitTest extends CarlosUnitTestBase {
         registerMock(DemographicManager.class, mock(DemographicManager.class));
         importMeasurementTypes = mockConstruction(ImportMeasurementTypes.class);
         measurementTypeLookups = mockConstruction(EctMeasurementTypeBeanHandler.class, (types, context) ->
-                when(types.getMeasurementType(anyString())).thenAnswer(call -> knownTypes.contains(call.<String>getArgument(0))
+                when(types.getMeasurementTypeForDisplay(anyString())).thenAnswer(call -> knownTypes.contains(call.<String>getArgument(0))
                         ? new EctMeasurementTypesBean(1, call.getArgument(0), "FAKE", "FAKE", "", "") : null));
     }
 

@@ -613,7 +613,7 @@ public class MeasurementFlowSheet {
             .stream()
             .filter(id -> !mi.getHidden(id))
             .filter(id -> getFlowSheetItem(id).getMeasurementType() == null
-                    || measurementTypes.getMeasurementType(id) != null)
+                    || measurementTypes.getMeasurementTypeForDisplay(id) != null)
             .collect(Collectors.toList());
     }
 

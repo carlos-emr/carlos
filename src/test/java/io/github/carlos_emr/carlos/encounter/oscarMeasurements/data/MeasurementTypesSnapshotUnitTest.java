@@ -160,6 +160,26 @@ class MeasurementTypesSnapshotUnitTest {
     }
 
     @Test
+    void shouldKeepPreventionsButRejectWrites_whenTheIndividualRuleIsAlsoUnavailable() {
+        MeasurementTypeDao types = mock(MeasurementTypeDao.class);
+        var weight = type(101, "WT");
+        when(types.findAll()).thenReturn(List.of(weight));
+        when(types.findByType("WT")).thenReturn(List.of(weight));
+        ValidationsDao rules = mock(ValidationsDao.class);
+        var timeout = new org.springframework.dao.QueryTimeoutException("FAKE validation lookup failed");
+        when(rules.findAll()).thenThrow(timeout);
+        when(rules.find(Integer.valueOf(1))).thenThrow(timeout);
+        try (var spring = beans(types)) {
+            spring.when(() -> SpringUtils.getBean(ValidationsDao.class)).thenReturn(rules);
+            var sheet = new MeasurementFlowSheet();
+            sheet.addListItem(new FlowSheetItem(Map.of("measurement_type", "WT")));
+            sheet.addListItem(new FlowSheetItem(Map.of("prevention_type", "Flu")));
+            assertThat(sheet.getDisplayedMeasurementList(new MeasurementInfo())).containsExactly("Flu");
+            assertThatThrownBy(() -> new EctMeasurementTypeBeanHandler().getMeasurementType("WT")).isSameAs(timeout);
+        }
+    }
+
+    @Test
     void shouldUseTheSameInstructionAcrossRecovery_whenATypeHasMultipleDefinitions() {
         MeasurementTypeDao types = mock(MeasurementTypeDao.class);
         var older = type(125, "FEET");

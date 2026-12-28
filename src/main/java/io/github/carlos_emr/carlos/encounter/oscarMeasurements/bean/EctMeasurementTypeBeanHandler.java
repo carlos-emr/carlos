@@ -55,6 +55,20 @@ public class EctMeasurementTypeBeanHandler {
     public EctMeasurementTypeBeanHandler() {
     }
 
+    /**
+     * A missing rule can hide its row, but must not take away unrelated prevention reminders.
+     * Submission and export callers use getMeasurementType so a failed lookup still propagates.
+     */
+    public EctMeasurementTypesBean getMeasurementTypeForDisplay(String type) {
+        try {
+            return getMeasurementType(type);
+        } catch (org.springframework.dao.DataAccessException | org.springframework.transaction.TransactionException
+                | jakarta.persistence.PersistenceException unavailable) {
+            log.warn("Unable to display measurement type and rule ({})", unavailable.getClass().getSimpleName());
+            return null;
+        }
+    }
+
     public EctMeasurementTypesBean getMeasurementType(String mType) {
         log.debug(" calling get MeasurementType");
         try {
