@@ -87,6 +87,24 @@ table#dxCodeQuicklist td.heading .panel {
     margin-bottom: 5px;
 }
 
+#dxQuickListDialog:not([open]) {
+    display: none;
+}
+
+#dxQuickListDialog {
+    width: min(44rem, 95vw);
+}
+
+#dxQuickListDialog iframe {
+    height: min(15rem, 65vh);
+}
+
+@media (min-width: 768px) {
+    #dxQuickListDialog iframe {
+        height: min(9rem, 65vh);
+    }
+}
+
 /* Active (unresolved) diagnosis entries — uses CARLOS primary blue
    instead of generic "blue" (#0000FF) for visual consistency */
 .notResolved {
