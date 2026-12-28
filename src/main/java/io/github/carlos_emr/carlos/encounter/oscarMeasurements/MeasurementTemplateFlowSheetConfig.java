@@ -140,6 +140,10 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
 
     private static Logger log = MiscUtils.getLogger();
 
+    private static final String MEASUREMENT_TYPE = "measurement_type";
+    private static final String PREVENTION_TYPE = "prevention_type";
+    private static final String RULES = "rules";
+    private static final String RULESET = "ruleset";
     private static final String DS_RULES = "ds_rules";
 
     /** Build a separate registry before publishing it to readers. */
@@ -802,28 +806,30 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
                 processItems(children, node.children, node, mFlowSheet, ruleSource);
             } else if (e.getName().equalsIgnoreCase("item")) {
 
-                String itemType = h.getOrDefault("measurement_type", h.get("prevention_type"));
+                String itemType = h.getOrDefault(MEASUREMENT_TYPE, h.get(PREVENTION_TYPE));
                 if (itemType != null) {
                     parseItemRules(e, item, itemType);
                 }
 
-                // Register the item with the flowsheet and update the node reference
-                // (when cloning from a loaded base flowsheet, reuse its immutable compiled KieBase)
-                FlowSheetItem sourceItem = (ruleSource != null) ? ruleSource.getFlowSheetItem(item.getItemName()) : null;
-                if (sourceItem != null) {
-                    item = mFlowSheet.addListItemWithCompiledRules(item, sourceItem.getRuleBase());
-                } else {
-                    item = mFlowSheet.addListItem(item);
-                }
-                node.flowSheetItem = item;
+                node.flowSheetItem = registerItem(mFlowSheet, item, ruleSource);
                 aLevels.add(node);
             }
         }
 
     }
 
+    private static FlowSheetItem registerItem(MeasurementFlowSheet sheet, FlowSheetItem item,
+            MeasurementFlowSheet ruleSource) {
+        // Clones reuse the matching item's compiled rules when available.
+        FlowSheetItem source = ruleSource == null ? null : ruleSource.getFlowSheetItem(item.getItemName());
+        if (source == null) {
+            return sheet.addListItem(item);
+        }
+        return sheet.addListItemWithCompiledRules(item, source.getRuleBase());
+    }
+
     private static void parseItemRules(XmlElement element, FlowSheetItem item, String itemType) {
-        XmlElement rules = element.getChild("rules");
+        XmlElement rules = element.getChild(RULES);
         if (rules != null) {
             List<Recommendation> recommendations = new ArrayList<>();
             int ruleCount = 0;
@@ -833,7 +839,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
             }
             item.setRecommendations(recommendations);
         }
-        XmlElement thresholds = element.getChild("ruleset");
+        XmlElement thresholds = element.getChild(RULESET);
         if (thresholds != null) {
             List<TargetColour> colours = new ArrayList<>();
             for (XmlElement rule : thresholds.getChildren("rule")) {
@@ -999,30 +1005,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
                 d.loadRuleBase(rulesFile);
             }
 
-            // Parse trigger codes that determine when this flowsheet appears
-            if (root.getAttribute("dxcode_triggers") != null) {
-                d.parseDxTriggers(root.getAttribute("dxcode_triggers").getValue());
-            }
-
-            if (root.getAttribute("program_triggers") != null) {
-                d.parseProgramTriggers(root.getAttribute("program_triggers").getValue());
-            }
-
-            // Parse UI colour settings for warnings and recommendations
-            if (root.getAttribute("warning_colour") != null) {
-                d.setWarningColour(root.getAttribute("warning_colour").getValue());
-            }
-            if (root.getAttribute("recommendation_colour") != null) {
-                d.setRecommendationColour(root.getAttribute("recommendation_colour").getValue());
-            }
-
-            // Parse boolean flags controlling flowsheet visibility and classification
-            if (root.getAttribute("is_universal") != null) {
-                d.setUniversal("true".equals(root.getAttribute("is_universal").getValue()));
-            }
-            if (root.getAttribute("is_medical") != null) {
-                d.setMedical("true".equals(root.getAttribute("is_medical").getValue()));
-            }
+            parseVisibilityAndColours(root, d);
 
         } catch (Exception e) {
             MiscUtils.getLogger().error("Error", e);
@@ -1035,6 +1018,33 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
             d.loadRuleBase();
         }
         return d;
+    }
+
+    private static void parseVisibilityAndColours(XmlElement root, MeasurementFlowSheet sheet) {
+        String diagnoses = root.getAttributeValue("dxcode_triggers");
+        if (diagnoses != null) {
+            sheet.parseDxTriggers(diagnoses);
+        }
+        String programs = root.getAttributeValue("program_triggers");
+        if (programs != null) {
+            sheet.parseProgramTriggers(programs);
+        }
+        String warning = root.getAttributeValue("warning_colour");
+        if (warning != null) {
+            sheet.setWarningColour(warning);
+        }
+        String recommendation = root.getAttributeValue("recommendation_colour");
+        if (recommendation != null) {
+            sheet.setRecommendationColour(recommendation);
+        }
+        String universal = root.getAttributeValue("is_universal");
+        if (universal != null) {
+            sheet.setUniversal("true".equals(universal));
+        }
+        String medical = root.getAttributeValue("is_medical");
+        if (medical != null) {
+            sheet.setMedical("true".equals(medical));
+        }
     }
 
     private static boolean isNamedFlowsheet(XmlElement root) {
@@ -1087,7 +1097,6 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
 
             // Build the hierarchical item tree
             List<XmlElement> elements = root.getChildren();
-            List<XmlElement> items = root.getChildren("item");
             List<Node> aItems = new ArrayList<Node>();
 
             processItems(elements, aItems, null, d);
@@ -1106,26 +1115,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
             if (root.getAttribute(DS_RULES) != null) {
                 d.loadRuleBase(root.getAttribute(DS_RULES).getValue());
             }
-            if (root.getAttribute("dxcode_triggers") != null) {
-                d.parseDxTriggers(root.getAttribute("dxcode_triggers").getValue());
-            }
-
-            if (root.getAttribute("program_triggers") != null) {
-                d.parseProgramTriggers(root.getAttribute("program_triggers").getValue());
-            }
-
-            if (root.getAttribute("warning_colour") != null) {
-                d.setWarningColour(root.getAttribute("warning_colour").getValue());
-            }
-            if (root.getAttribute("recommendation_colour") != null) {
-                d.setRecommendationColour(root.getAttribute("recommendation_colour").getValue());
-            }
-            if (root.getAttribute("is_universal") != null) {
-                d.setUniversal("true".equals(root.getAttribute("is_universal").getValue()));
-            }
-            if (root.getAttribute("is_medical") != null) {
-                d.setMedical("true".equals(root.getAttribute("is_medical").getValue()));
-            }
+            parseVisibilityAndColours(root, d);
 
             // Reject invalid rules before importing their measurement types.
             d.loadRuleBase();
@@ -1606,41 +1596,8 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
             }
             item = new FlowSheetItem(h);
 
-            // Parse time-based recommendation rules
-            int ruleCount = 0;
-            XmlElement rules = root.getChild("rules");
-
-            if (rules != null) {
-                List<XmlElement> recomends = rules.getChildren("recommendation");
-                List<Recommendation> ds = new ArrayList<Recommendation>();
-                for (XmlElement reco : recomends) {
-                    ruleCount++;
-                    ds.add(new Recommendation(reco, "" + h.get("measurement_type") + ruleCount, "" + h.get("measurement_type")));
-                }
-                item.setRecommendations(ds);
-            }
-
-            // Parse value-based threshold rules (colour-coding for clinical ranges)
-            XmlElement rulesets = root.getChild("ruleset");
-            List<TargetColour> rs = new ArrayList<TargetColour>();
-            if (rulesets != null) {
-                List<XmlElement> rulez = rulesets.getChildren("rule");
-                if (rulez != null) {
-                    for (XmlElement r : rulez) {
-                        rs.add(new TargetColour(r));
-                    }
-                }
-
-            }
-
-            log.debug(" meas " + h.get("measurement_type") + "  size " + rs.size());
-
-            if (rs.size() > 0) {
-                item.setTargetColour(rs);
-
-            }
-
-
+            // Preserve the legacy rule-name prefix, including "null" for an absent measurement type.
+            parseItemRules(root, item, String.valueOf(h.get(MEASUREMENT_TYPE)));
         } catch (Exception e) {
             return null;
         }
@@ -1666,8 +1623,8 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
         Map h2 = fsi.getAllFields();
 
         // Serialize item attributes, skipping any that are null
-        addAttributeifValueNotNull(item, "prevention_type", fsi.getPreventionType());
-        addAttributeifValueNotNull(item, "measurement_type", fsi.getMeasurementType());
+        addAttributeifValueNotNull(item, PREVENTION_TYPE, fsi.getPreventionType());
+        addAttributeifValueNotNull(item, MEASUREMENT_TYPE, fsi.getMeasurementType());
         addAttributeifValueNotNull(item, "display_name", fsi.getDisplayName());
         addAttributeifValueNotNull(item, "guideline", fsi.getGuideline());
         addAttributeifValueNotNull(item, "graphable", (String) h2.get("graphable"));
@@ -1675,13 +1632,13 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
         addAttributeifValueNotNull(item, "value_name", fsi.getValueName());
 
         // Serialize decision support rules only for measurement items (not prevention items)
-        if (h2.get("measurement_type") != null) {
-            log.debug("MEASUREMENT TYPE " + (String) h2.get("measurement_type"));
+        if (h2.get(MEASUREMENT_TYPE) != null) {
+            log.debug("Measurement type {}", h2.get(MEASUREMENT_TYPE));
 
             // Serialize time-based recommendations into <rules> element
             List<Recommendation> dsR = fsi.getRecommendations();
             if (dsR != null) {
-                XmlElement rules = new XmlElement("rules");
+                XmlElement rules = new XmlElement(RULES);
                 for (Recommendation e : dsR) {
                     log.debug("BEFORE ADDING ");
                     rules.addContent(e.getFlowsheetXML());
@@ -1693,7 +1650,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
             List<TargetColour> targetColour = fsi.getTargetColour();
 
             if (targetColour != null) {
-                XmlElement ruleset = new XmlElement("ruleset");
+                XmlElement ruleset = new XmlElement(RULESET);
 
                 for (TargetColour t : targetColour) {
                     ruleset.addContent(t.getFlowsheetXML());
@@ -1797,8 +1754,8 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
         XmlElement item = new XmlElement("item");
 
 
-        addAttributeifValueNotNull(item, "prevention_type", (String) h2.get("prevention_type"));
-        addAttributeifValueNotNull(item, "measurement_type", (String) h2.get("measurement_type"));
+        addAttributeifValueNotNull(item, PREVENTION_TYPE, (String) h2.get(PREVENTION_TYPE));
+        addAttributeifValueNotNull(item, MEASUREMENT_TYPE, (String) h2.get(MEASUREMENT_TYPE));
         addAttributeifValueNotNull(item, "display_name", (String) h2.get("display_name"));
         addAttributeifValueNotNull(item, "guideline", (String) h2.get("guideline"));
         addAttributeifValueNotNull(item, "graphable", (String) h2.get("graphable"));
@@ -1813,7 +1770,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
         // Serialize time-based recommendations into <rules> child element
         List<Recommendation> dsR = mFlowsheet.getDSElements(mstring);
         if (dsR != null) {
-            XmlElement rules = new XmlElement("rules");
+            XmlElement rules = new XmlElement(RULES);
             for (Recommendation e : dsR) {
                 rules.addContent(e.getFlowsheetXML());
             }
@@ -1825,7 +1782,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
         List<TargetColour> targetColour = fsi.getTargetColour();
 
         if (targetColour != null) {
-            XmlElement ruleset = new XmlElement("ruleset");
+            XmlElement ruleset = new XmlElement(RULESET);
 
             for (TargetColour t : targetColour) {
                 ruleset.addContent(t.getFlowsheetXML());

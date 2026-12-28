@@ -48,6 +48,7 @@ public final class LoggedInInfo implements Serializable {
 
     private static final String LOGGED_IN_INFO_ATTR_KEY = LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY";
 
+    /** Retained as an instance field for callers compiled against earlier releases. */
     public final String LOGGED_IN_INFO_KEY = LOGGED_IN_INFO_ATTR_KEY;
 
     private HttpSession session = null;
@@ -140,11 +141,13 @@ public final class LoggedInInfo implements Serializable {
     }
 
     /**
-     * This method should be used for www services.
-     * This will be retrieved from the requestAttributes, not the session.
+     * Returns the web service principal stored on the request, or null if absent.
+     *
+     * @throws NullPointerException if the caller supplies no request
      */
     public static LoggedInInfo getLoggedInInfoFromRequest(HttpServletRequest request) {
-        return ((LoggedInInfo) request.getAttribute(LOGGED_IN_INFO_ATTR_KEY));
+        Objects.requireNonNull(request, "request");
+        return (LoggedInInfo) request.getAttribute(LOGGED_IN_INFO_ATTR_KEY);
     }
 
     public Provider getLoggedInProvider() {

@@ -40,6 +40,28 @@ class LoggedInInfoSessionLookupUnitTest {
     }
 
     @Test
+    @DisplayName("should name the missing request when looking up a web service principal")
+    void shouldRejectMissingRequest_whenLookingUpRequestAttribute() {
+        assertThatNullPointerException()
+                .isThrownBy(() -> LoggedInInfo.getLoggedInInfoFromRequest(null))
+                .withMessage("request");
+    }
+
+    @Test
+    @DisplayName("should use the existing request attribute key without creating a session")
+    void shouldReadRequestPrincipal_withoutCreatingSession() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        LoggedInInfo principal = new LoggedInInfo();
+        assertThat(LoggedInInfo.getLoggedInInfoFromRequest(request)).isNull();
+
+        LoggedInInfo.setLoggedInInfoIntoRequest(request, principal);
+
+        assertThat(request.getAttribute(principal.getLoggedInInfoKey())).isSameAs(principal);
+        assertThat(LoggedInInfo.getLoggedInInfoFromRequest(request)).isSameAs(principal);
+        assertThat(request.getSession(false)).isNull();
+    }
+
+    @Test
     @DisplayName("should answer null and leave no session behind for a request without one")
     void shouldNotCreateSession_whenRequestHasNoSession() {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/ws/rs/providerService/current");
