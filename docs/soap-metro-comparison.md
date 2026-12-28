@@ -3,7 +3,7 @@
 
 # CARLOS SOAP and REST compatibility
 
-The WAR uses Spring MVC for SOAP dispatch and Jersey for JAX-RS. Spring owns the application services, transaction advice and credentials. The SOAP dispatcher calls the existing service proxies, with JAXB for payload binding and WSS4J for UsernameToken checks. See [provider and packaging checks](soap-wsdl-provider.md).
+The WAR uses Spring MVC 7.0.11 for SOAP, REST and OAuth. Spring owns the application services, transaction advice and credentials. The SOAP dispatcher calls the existing service proxies, with JAXB for payload binding and WSS4J for UsernameToken checks. Metro is limited to tests. CXF, wsdl4j, Jersey, HK2 and JAX-RS (`jakarta.ws.rs`) have been removed from both the application and test dependencies. See [provider and packaging checks](soap-wsdl-provider.md).
 
 ## Incoming requests
 
@@ -11,9 +11,9 @@ The WAR uses Spring MVC for SOAP dispatch and Jersey for JAX-RS. Spring owns the
 
 A `wsdl` query flag selects the packaged contract. The handler sets only the service address on a request-local copy. The host and public port come from the servlet container, so deployments must restrict accepted hosts and trust forwarded values only from their own proxies. The address is metadata for the requesting client. It never selects a server-side connection. For POST requests, the normalized Content-Type selects the SOAP 1.1 reader. Authorization is independent of that header.
 
-The three Jersey applications in [applicationContextREST.xml](../src/main/resources/applicationContextREST.xml) retain their own resources, authentication and representation providers. Session clients use `/ws/rs/*`, OAuth-protected services use `/ws/services/*`, and OAuth initiation, authorization and token exchange use `/ws/oauth/*`. The servlet runs authentication before Jersey reads application data. The session and OAuth JSON date rules remain separate.
+The three Spring WebMVC REST applications in [applicationContextREST.xml](../src/main/resources/applicationContextREST.xml) retain their own isolated `DispatcherServlet` surfaces, resources, authentication and representation providers. Session clients use `/ws/rs/*`, OAuth-protected services use `/ws/services/*`, and OAuth initiation, authorization and token exchange use `/ws/oauth/*`. The servlet runs authentication before Spring WebMVC reads application data. The session and OAuth JSON date rules remain separate.
 
-For XML requests to `POST /rx/prescribe`, Jersey reads each `<drug>` inside the client’s collection wrapper in order. The same parser limits apply across the whole request. Malformed XML, an unexpected item type or a null entry rejects the entire list before the prescription service runs. Individual fields retain JAXB’s existing conversion behavior.
+For XML requests to `POST /rx/prescribe`, `CompatibilityJaxbProvider` reads each `<drug>` inside the client’s collection wrapper in order. The same parser limits apply across the whole request. Malformed XML, an unexpected item type or a null entry rejects the entire list before the prescription service runs. Individual fields retain JAXB’s existing conversion behavior.
 
 ## Reproducing the checks
 
@@ -81,10 +81,10 @@ The generated SOAP ports, HTTP routes and published payloads are the external co
 | `SoapRequestContext`, `LoopbackOnlyInInterceptor`, `SoapEndpointSwitchInInterceptor`, `SoapRequestGuardInInterceptor` | Inbound service guards receive a servlet request or a scoped SOAP context. The old CXF message and phase interfaces are gone. |
 | `DocumentListProfile`, `DocumentListProfileOutInterceptor`, `ScheduleSyncOutInterceptor` | Document and schedule services select metadata on the scoped request. `SoapServlet` emits the paging and profile headers. |
 | `XmlWireProfile`, `XmlProfileInInterceptor`, `XmlProfileOutInterceptor`, `LegacyDrugOrderOutInterceptor` | Both servlets select the XML profile. JAXB adapters read `XmlWireProfile.current()`. The SOAP and REST writers order legacy responses. |
-| `LegacyDrugOrderWriter`, `MoxyAppointmentOrderWriter`, `CompatibilityJaxbProvider` | The writers implement the StAX interface through `XmlWriterSupport`. The REST provider implements Jakarta message body reader and writer directly. CXF base-class methods are unavailable. |
+| `LegacyDrugOrderWriter`, `MoxyAppointmentOrderWriter`, `CompatibilityJaxbProvider` | The writers implement the StAX interface through `XmlWriterSupport`. The REST provider implements Spring's `GenericHttpMessageConverter` directly. CXF and JAX-RS base-class methods are unavailable. |
 | `AuthorizeResource` | Spring now provides the OAuth data provider, provider DAO and security DAO through the constructor. Java code that instantiated this resource directly must supply all three. |
-| `AuthenticationInInterceptor`, `OAuthInterceptor`, `OAuthRequestGuardInInterceptor` | Spring registers these with the appropriate `RestApplication` as servlet request filters. Existing JAX-RS resources use `RestRequestContext`. |
-| `JsonDateProfile`, its inbound and outbound interceptors, `DemographicWriteProfile` | JSON profiles use the servlet request and JAX-RS response filter. Java callers use the scoped profile or pass a servlet request. |
+| `AuthenticationInInterceptor`, `OAuthInterceptor`, `OAuthRequestGuardInInterceptor` | Spring registers these with the appropriate `RestApplication` as servlet request filters. REST resources use Spring WebMVC annotations and `RestRequestContext`. |
+| `JsonDateProfile`, its inbound and outbound interceptors, `DemographicWriteProfile` | JSON profiles use the servlet request and `RestResponseFilter`. Java callers use the scoped profile or pass a servlet request. |
 | `EdtClientBuilder`, `DynamicWSS4JInInterceptor`, `DownloadInInterceptor` | HCV and MCEDT callers still use `build(Class)`. `EdtPort` and `HcvPort` implement the Ontario service interfaces. Their shared `EbsSoapClient` uses WSS4J for message protection. CXF-specific delegate construction, interceptor hooks and conduit configuration have been retired. |
 | `BindingProvider`, `EDTService`, `HCValidationService` | Use the typed `EDTDelegate` and `HCValidation` interfaces returned by `EdtClientBuilder`. These ports implement `Closeable` and do not expose a JAX-WS binding. Extensions that construct a Jakarta `Service` directly require their own JAX-WS implementation. |
 | `AttachmentCachingInterceptor`, `AttachmentCleanupInterceptor`, `AttachmentResolverSpi`, `TransformAttachmentCiphertext`, `CidPrefixResourceResolver` | The EBS transport bounds and closes each response and resolves attachment references for that message. Application startup no longer registers a global attachment resolver. |

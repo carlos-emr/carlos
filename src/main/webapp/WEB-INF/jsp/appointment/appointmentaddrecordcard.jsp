@@ -165,7 +165,7 @@
                     AppointmentEditConflict.refuse(request, response);
                     pageContext.forward(AppointmentEditConflict.VIEW);
                     return;
-                } catch (SecurityException | jakarta.ws.rs.ForbiddenException denied) {
+                } catch (SecurityException | io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException denied) {
                     response.sendError(403);
                     return;
                 }

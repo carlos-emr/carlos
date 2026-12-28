@@ -35,18 +35,6 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
-import jakarta.ws.rs.Consumes;
-import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.GET;
-import jakarta.ws.rs.POST;
-import jakarta.ws.rs.Path;
-import jakarta.ws.rs.PathParam;
-import jakarta.ws.rs.Produces;
-import jakarta.ws.rs.QueryParam;
-import jakarta.ws.rs.WebApplicationException;
-import jakarta.ws.rs.core.Response;
-import jakarta.ws.rs.core.Response.Status;
-
 import io.github.carlos_emr.carlos.webserv.rest.to.OscarSearchResponse;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -73,9 +61,23 @@ import io.github.carlos_emr.carlos.webserv.rest.conversion.ProviderConverter;
 import io.github.carlos_emr.carlos.webserv.rest.to.AbstractSearchResponse;
 import io.github.carlos_emr.carlos.webserv.rest.to.RestResponse;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.ProviderTo1;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestInternalServerErrorException;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestNotFoundException;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.ProviderTransfer;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -86,9 +88,9 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * and handling provider settings. It uses ScribeJava OAuth1 for authentication.
  */
 @Component("ProviderService")
-@Path("/providerService/")
-@Produces("application/xml")
-@Consumes(MediaType.APPLICATION_JSON)
+@RequestMapping(value = "/providerService",
+        produces = MediaType.APPLICATION_XML_VALUE,
+        consumes = MediaType.APPLICATION_JSON_VALUE)
 public class ProviderService extends AbstractServiceImpl {
 
     private static final Logger logger = MiscUtils.getLogger();
@@ -127,8 +129,7 @@ public class ProviderService extends AbstractServiceImpl {
      * @return OscarSearchResponse containing list of providers
      * @deprecated Use getProvidersAsJSON instead
      */
-    @GET
-    @Path("/providers")
+    @GetMapping("/providers")
     @Deprecated
     public OscarSearchResponse<ProviderTransfer> getProviders() {
         try {
@@ -148,7 +149,7 @@ public class ProviderService extends AbstractServiceImpl {
             
         } catch (Exception e) {
             logger.error("Error retrieving providers: {}", e.getMessage(), e);
-            throw new jakarta.ws.rs.WebApplicationException(jakarta.ws.rs.core.Response.Status.INTERNAL_SERVER_ERROR);
+            throw new RestInternalServerErrorException();
         }
     }
 
@@ -157,9 +158,7 @@ public class ProviderService extends AbstractServiceImpl {
      * 
      * @return AbstractSearchResponse containing list of providers in JSON format
      */
-    @GET
-    @Path("/providers_json")
-    @Produces("application/json")
+    @GetMapping(value = "/providers_json", produces = MediaType.APPLICATION_JSON_VALUE)
     public AbstractSearchResponse<ProviderTo1> getProvidersAsJSON() {
         try {
             logger.debug("Retrieving active providers as JSON");
@@ -179,7 +178,7 @@ public class ProviderService extends AbstractServiceImpl {
             
         } catch (Exception e) {
             logger.error("Error retrieving providers as JSON: {}", e.getMessage(), e);
-            throw new jakarta.ws.rs.WebApplicationException(jakarta.ws.rs.core.Response.Status.INTERNAL_SERVER_ERROR);
+            throw new RestInternalServerErrorException();
         }
     }
 
@@ -189,16 +188,15 @@ public class ProviderService extends AbstractServiceImpl {
          * @param id The provider ID
          * @return ProviderTransfer object
          */
-        @GET
-        @Path("/provider/{id}")
-        @Produces({"application/xml", "application/json"})
-        public ProviderTransfer getProvider(@PathParam("id") String id) {
+        @GetMapping(value = "/provider/{id}",
+                produces = {MediaType.APPLICATION_XML_VALUE, MediaType.APPLICATION_JSON_VALUE})
+        public ProviderTransfer getProvider(@PathVariable("id") String id) {
             logger.debug("Retrieving provider {}", LogSafe.sanitize(id));
 
             Provider provider = providerDao.getProvider(id);
             if (provider == null) {
                 logger.warn("Provider not found: {}", LogSafe.sanitize(id)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
-                throw new WebApplicationException(Response.Status.NOT_FOUND);
+                throw new RestNotFoundException();
             }
 
             logger.info("Successfully retrieved provider: {}", LogSafe.sanitize(id)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
@@ -210,10 +208,8 @@ public class ProviderService extends AbstractServiceImpl {
      *
      * @return JSON representation of the logged-in provider, or 404 if none
      */
-    @GET
-    @Path("/provider/me")
-    @Produces("application/json")
-    public Response getLoggedInProvider() {
+    @GetMapping(value = "/provider/me", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<String> getLoggedInProvider() {
         try {
             logger.debug("Retrieving logged-in provider");
             Provider provider = getLoggedInInfo().getLoggedInProvider();
@@ -222,24 +218,23 @@ public class ProviderService extends AbstractServiceImpl {
                 // build a JSON error payload
                 ObjectNode error = objectMapper.createObjectNode();
                 error.put("error", "Provider not found");
-                return Response.status(Status.NOT_FOUND)
-                               .entity(error.toString())
-                               .type("application/json")
-                               .build();
+                return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                               .contentType(MediaType.APPLICATION_JSON)
+                               .body(error.toString());
             }
 
             // serialize the provider to JSON
             String body = objectMapper.valueToTree(provider).toString();
 
             logger.info("Successfully retrieved logged-in provider: {}", provider.getProviderNo());
-            return Response.ok(body, "application/json").build();
+            return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(body);
         }
-        catch (WebApplicationException e) {
+        catch (RestHttpException e) {
             throw e;
         }
         catch (Exception e) {
             logger.error("Error retrieving logged-in provider: {}", e.getMessage(), e);
-            throw new WebApplicationException(Status.INTERNAL_SERVER_ERROR);
+            throw new RestInternalServerErrorException();
         }
     }
 
@@ -250,16 +245,14 @@ public class ProviderService extends AbstractServiceImpl {
      * @param id The provider ID
      * @return JSON representation of the provider
      */
-    @GET
-    @Path("/providerjson/{id}")
-    @Produces("application/json")
-    public String getProviderAsJSON(@PathParam("id") String id) {
+    @GetMapping(value = "/providerjson/{id}", produces = MediaType.APPLICATION_JSON_VALUE)
+    public String getProviderAsJSON(@PathVariable("id") String id) {
         logger.debug("Retrieving provider {} as JSON", LogSafe.sanitize(id));
 
         Provider provider = providerDao.getProvider(id);
         if (provider == null) {
             logger.warn("Provider not found: {}", LogSafe.sanitize(id)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
-            throw new WebApplicationException(Response.Status.NOT_FOUND);
+            throw new RestNotFoundException();
         }
 
         logger.info("Successfully retrieved provider {} as JSON", LogSafe.sanitize(id)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
@@ -267,10 +260,9 @@ public class ProviderService extends AbstractServiceImpl {
     }
 
 
-    @GET
-    @Path("/providers/bad")
-    public Response getBadRequest() {
-        return Response.status(Status.BAD_REQUEST).build();
+    @GetMapping("/providers/bad")
+    public ResponseEntity<Void> getBadRequest() {
+        return ResponseEntity.badRequest().build();
     }
 
     /**
@@ -283,14 +275,13 @@ public class ProviderService extends AbstractServiceImpl {
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    @POST
-    @Path("/providers/search")
-    @Produces("application/json")
-    @Consumes("application/json")
+    @PostMapping(value = "/providers/search",
+            produces = MediaType.APPLICATION_JSON_VALUE,
+            consumes = MediaType.APPLICATION_JSON_VALUE)
     public AbstractSearchResponse<ProviderTo1> search(
-        ObjectNode json,
-        @QueryParam("startIndex") Integer startIndex,
-        @QueryParam("itemsToReturn") Integer itemsToReturn
+        @RequestBody(required = false) ObjectNode json,
+        @RequestParam(value = "startIndex", required = false) Integer startIndex,
+        @RequestParam(value = "itemsToReturn", required = false) Integer itemsToReturn
     ) {
         try {
             logger.debug("Searching providers");
@@ -308,11 +299,9 @@ public class ProviderService extends AbstractServiceImpl {
                     String s = activeNode.asText().trim().toLowerCase(Locale.ROOT);
                     if ("true".equals(s))      active = true;
                     else if ("false".equals(s)) active = false;
-                    else throw new WebApplicationException(
-                        "Invalid 'active' value", Response.Status.BAD_REQUEST);
+                    else throw new RestBadRequestException("Invalid 'active' value");
                 } else {
-                    throw new WebApplicationException(
-                        "'active' must be a boolean", Response.Status.BAD_REQUEST);
+                    throw new RestBadRequestException("'active' must be a boolean");
                 }
             }
 
@@ -323,8 +312,7 @@ public class ProviderService extends AbstractServiceImpl {
                 if (term != null) {
                     term = term.replaceAll("[^\\w\\s\\-\\.]", "").trim();
                     if (term.length() > 100) {
-                        throw new WebApplicationException(
-                            "Search term too long", Response.Status.BAD_REQUEST);
+                        throw new RestBadRequestException("Search term too long");
                     }
                 }
             }
@@ -346,28 +334,29 @@ public class ProviderService extends AbstractServiceImpl {
             resp.setTotal(resp.getContent().size());
             return resp;
 
-        } catch (WebApplicationException e) {
+        } catch (RestHttpException e) {
             throw e;
         } catch (Exception e) {
             logger.error("Error searching providers", e);
-            throw new WebApplicationException(Response.Status.INTERNAL_SERVER_ERROR);
+            throw new RestInternalServerErrorException();
         }
     }
 
 
-    @GET
-    @Path("/getRecentDemographicsViewed")
-    @Produces("application/json")
-    public PatientListApptBean getRecentDemographicsViewed(@QueryParam("startIndex") Integer startIndex, @QueryParam("itemsToReturn") Integer itemsToReturn) {
+    @GetMapping(value = "/getRecentDemographicsViewed", produces = MediaType.APPLICATION_JSON_VALUE)
+    public PatientListApptBean getRecentDemographicsViewed(
+            @RequestParam(value = "startIndex", required = false) Integer startIndex,
+            @RequestParam(value = "itemsToReturn", required = false) Integer itemsToReturn) {
         List<Object[]> results = oscarLogManager.getRecentDemographicsViewedByProvider(getLoggedInInfo(), getLoggedInInfo().getLoggedInProviderNo(), startIndex, itemsToReturn);
 
         return convertRecentViewedDemographicsResults(results);
     }
 
-    @GET
-    @Path("/getRecentDemographicsViewedAfterDateIncluded")
-    @Produces("application/json")
-    public PatientListApptBean getRecentDemographicsViewed(@QueryParam("startIndex") Integer startIndex, @QueryParam("itemsToReturn") Integer itemsToReturn, @QueryParam("date") String dateStr) {
+    @GetMapping(value = "/getRecentDemographicsViewedAfterDateIncluded", produces = MediaType.APPLICATION_JSON_VALUE)
+    public PatientListApptBean getRecentDemographicsViewed(
+            @RequestParam(value = "startIndex", required = false) Integer startIndex,
+            @RequestParam(value = "itemsToReturn", required = false) Integer itemsToReturn,
+            @RequestParam(value = "date", required = false) String dateStr) {
         Date date = new Date(Long.parseLong(dateStr));
         List<Object[]> results = oscarLogManager.getRecentDemographicsViewedByProviderAfterDateIncluded(getLoggedInInfo(), getLoggedInInfo().getLoggedInProviderNo(), date, startIndex, itemsToReturn);
 
@@ -391,14 +380,12 @@ public class ProviderService extends AbstractServiceImpl {
         return response;
     }
 
-    @GET
-    @Path("/getActiveTeams")
-    @Produces("application/json")
+    @GetMapping(value = "/getActiveTeams", produces = MediaType.APPLICATION_JSON_VALUE)
     public AbstractSearchResponse<String> getActiveTeams() {
         // Team names feed the schedule's team filter; every booking role holds the appointment right.
         LoggedInInfo loggedInInfo = getLoggedInInfo();
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", "r", null)) {
-            throw new WebApplicationException("missing required sec object (_appointment)", Response.Status.FORBIDDEN);
+            throw new RestForbiddenException("missing required sec object (_appointment)");
         }
         List<String> teams = providerManager.getActiveTeams(loggedInInfo);
 
@@ -409,9 +396,7 @@ public class ProviderService extends AbstractServiceImpl {
         return response;
     }
 
-    @GET
-    @Path("/settings/get")
-    @Produces("application/json")
+    @GetMapping(value = "/settings/get", produces = MediaType.APPLICATION_JSON_VALUE)
     public AbstractSearchResponse<ProviderSettings> getProviderSettings() {
         AbstractSearchResponse<ProviderSettings> response = new AbstractSearchResponse<ProviderSettings>();
 
@@ -423,11 +408,11 @@ public class ProviderService extends AbstractServiceImpl {
         return response;
     }
 
-    @POST
-    @Path("/settings/{providerNo}/save")
-    @Produces("application/json")
-    @Consumes("application/json")
-    public RestResponse<String> saveProviderSettings(ProviderSettings json, @PathParam("providerNo") String providerNo) {
+    @PostMapping(value = "/settings/{providerNo}/save",
+            produces = MediaType.APPLICATION_JSON_VALUE,
+            consumes = MediaType.APPLICATION_JSON_VALUE)
+    public RestResponse<String> saveProviderSettings(@RequestBody(required = false) ProviderSettings json,
+            @PathVariable("providerNo") String providerNo) {
         // Prevent horizontal privilege escalation: a provider may only save their OWN settings. Without
         // this check any authenticated provider could rewrite another provider's preferences by passing
         // an arbitrary providerNo in the path. The GET sibling (/settings/get) is likewise scoped to the
@@ -435,38 +420,35 @@ public class ProviderService extends AbstractServiceImpl {
         // endpoint. The full settings payload is no longer logged.
         String sessionProviderNo = getLoggedInInfo().getLoggedInProviderNo();
         if (providerNo == null || !providerNo.equals(sessionProviderNo)) {
-            throw new WebApplicationException("provider settings may only be saved for the authenticated provider",
-                    Response.Status.FORBIDDEN);
+            throw new RestForbiddenException("provider settings may only be saved for the authenticated provider");
         }
         if (json == null || !io.github.carlos_emr.carlos.utility.ConsultationWarningPeriod
                 .isValid(json.getConsultationTimePeriodWarning())) {
-            throw new WebApplicationException("Invalid consultation warning period in months", Response.Status.BAD_REQUEST);
+            throw new RestBadRequestException("Invalid consultation warning period in months");
         }
         if (!io.github.carlos_emr.carlos.utility.AppointmentQuickLinks.valid(json.getAppointmentScreenQuickLinks())) {
-            throw new WebApplicationException("Invalid appointment quick link: use a web or local address of at most "
+            throw new RestBadRequestException("Invalid appointment quick link: use a web or local address of at most "
                     + ProviderPreference.QuickLink.URL_MAX_LENGTH + " characters and a name of at most "
-                    + ProviderPreference.QuickLink.NAME_MAX_LENGTH, Response.Status.BAD_REQUEST);
+                    + ProviderPreference.QuickLink.NAME_MAX_LENGTH);
         }
         if (!ProviderExt.signatureFits(json.getSignature())) {
-            throw new WebApplicationException("The signature is longer than "
-                    + ProviderExt.SIGNATURE_MAX_LENGTH + " characters", Response.Status.BAD_REQUEST);
+            throw new RestBadRequestException("The signature is longer than "
+                    + ProviderExt.SIGNATURE_MAX_LENGTH + " characters");
         }
         if (!ProviderPreference.defaultDxCodeFits(json.getDefaultDxCode())) {
-            throw new WebApplicationException("The default diagnostic code is longer than "
-                    + ProviderPreference.DEFAULT_DX_CODE_MAX_LENGTH + " characters", Response.Status.BAD_REQUEST);
+            throw new RestBadRequestException("The default diagnostic code is longer than "
+                    + ProviderPreference.DEFAULT_DX_CODE_MAX_LENGTH + " characters");
         }
         providerManager.updateProviderSettings(getLoggedInInfo(), providerNo, json);
         return RestResponse.successResponse(null);
     }
 
-    @GET
-    @Path("/suggestProviderNo")
-    @Produces("application/json")
+    @GetMapping(value = "/suggestProviderNo", produces = MediaType.APPLICATION_JSON_VALUE)
     public RestResponse<String> suggestProviderNo() {
         // A helper for adding a provider, which is an administrative task.
         LoggedInInfo loggedInInfo = getLoggedInInfo();
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)) {
-            throw new WebApplicationException("missing required sec object (_admin)", Response.Status.FORBIDDEN);
+            throw new RestForbiddenException("missing required sec object (_admin)");
         }
         List<Provider> providers = providerManager.getProviders(loggedInInfo, null);
         List<Integer> providerList = new ArrayList<Integer>();

@@ -72,7 +72,7 @@ public class FavoriteConverterImpl extends AbstractConverter<Favorite, FavoriteT
     @Override
     public Favorite getAsDomainObject(LoggedInInfo loggedInInfo, FavoriteTo1 t) throws ConversionException {
 
-        if (t == null) throw new jakarta.ws.rs.BadRequestException("A favorite is required");
+        if (t == null) throw new io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException("A favorite is required");
         if (RxUtil.isOnlyRecordedDoseBound(t.getTakeMin(), t.getTakeMax())
                 || (t.getTakeMin() == -1f && RxUtil.isOnlyRecordedDoseBound(t.getTakeMax(), t.getTakeMin()))) {
             return copyHistoricalRange(loggedInInfo, t);
@@ -82,7 +82,7 @@ public class FavoriteConverterImpl extends AbstractConverter<Favorite, FavoriteT
             throw new io.github.carlos_emr.carlos.commn.model.Drug.InvalidDoseRangeException();
         }
         if (t.getStrength() != null && (!Float.isFinite(t.getStrength()) || t.getStrength() < 0)) {
-            throw new jakarta.ws.rs.BadRequestException("Invalid medication strength");
+            throw new io.github.carlos_emr.carlos.webserv.rest.util.RestBadRequestException("Invalid medication strength");
         }
         Favorite f = new Favorite();
 

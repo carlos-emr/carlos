@@ -224,9 +224,9 @@ class SafeDiagnosticSinksUnitTest extends CarlosUnitTestBase {
         var note = new io.github.carlos_emr.carlos.webserv.rest.to.model.NoteTo1(); note.setNote(PRIVATE);
         try (var logs = LogCapture.forLogger(NotesService.class)) {
             org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.tmpSaveNote(23, note))
-                    .isInstanceOf(jakarta.ws.rs.WebApplicationException.class)
+                    .isInstanceOf(io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException.class)
                     .satisfies(failure -> {
-                        assertThat(((jakarta.ws.rs.WebApplicationException) failure).getResponse().getStatus()).isEqualTo(500);
+                        assertThat(((io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException) failure).getStatus()).isEqualTo(500);
                         assertThat(failure.getMessage()).doesNotContain(PRIVATE);
                         assertThat(failure.getCause()).isNull();
                     });

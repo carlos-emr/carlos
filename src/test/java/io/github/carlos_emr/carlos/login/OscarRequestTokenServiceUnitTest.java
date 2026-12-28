@@ -14,14 +14,13 @@ import io.github.carlos_emr.carlos.webserv.oauth.RequestToken;
 import io.github.carlos_emr.carlos.webserv.oauth.RequestTokenRegistration;
 import io.github.carlos_emr.carlos.webserv.oauth.util.OAuth1ParamParser;
 
-import jakarta.ws.rs.core.Response;
-
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
+import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -124,18 +123,24 @@ class OscarRequestTokenServiceUnitTest {
         when(dataProvider.getClient("consumer")).thenReturn(client);
         when(dataProvider.createRequestToken(any())).thenReturn(token);
 
-        Response response = service.initiatePost(request);
+        ResponseEntity<String> response = service.initiatePost(request);
 
         ArgumentCaptor<RequestTokenRegistration> registrationCaptor =
                 ArgumentCaptor.forClass(RequestTokenRegistration.class);
         verify(dataProvider).createRequestToken(registrationCaptor.capture());
         assertThat(registrationCaptor.getValue().getCallback()).isEqualTo(expectedCallback);
-        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getStatusCode().value()).isEqualTo(200);
     }
 
-    @Test
-    @DisplayName("should use registered callback URL when request omits callback and registered callback is HTTPS")
-    void shouldUseRegisteredCallbackUrl_whenRequestOmitsCallbackAndRegisteredIsHttps() {
+    @ParameterizedTest
+    @CsvSource({
+            "https://trusted.example/callback, https://trusted.example/callback",
+            "OOB, oob",
+            "'', ''",
+            ","
+    })
+    @DisplayName("should preserve the registered callback when the request omits it")
+    void shouldUseRegisteredCallback_whenRequestOmitsCallback(String registered, String expected) {
         OscarOAuthDataProvider dataProvider = mock(OscarOAuthDataProvider.class);
         OAuth1ParamParser parser = mock(OAuth1ParamParser.class);
         OAuth1SignatureVerifier verifier = mock(OAuth1SignatureVerifier.class);
@@ -149,50 +154,19 @@ class OscarRequestTokenServiceUnitTest {
         // Scope enforcement is on by default (#4419); these tests exercise callback handling.
         oauthRequest.scopesCsv = "demographic.read";
         Client client = new Client("consumer", "secret", "App", "https://trusted.example/callback");
-        client.setCallbackUri("https://trusted.example/callback");
+        client.setCallbackUri(registered);
         RequestToken token = new RequestToken(client, "token-id", "token-secret");
         when(parser.parseFromRequest(request)).thenReturn(oauthRequest);
         when(dataProvider.getClient("consumer")).thenReturn(client);
         when(dataProvider.createRequestToken(any())).thenReturn(token);
 
-        Response response = service.initiatePost(request);
+        ResponseEntity<String> response = service.initiatePost(request);
 
         ArgumentCaptor<RequestTokenRegistration> registrationCaptor =
                 ArgumentCaptor.forClass(RequestTokenRegistration.class);
         verify(dataProvider).createRequestToken(registrationCaptor.capture());
-        assertThat(registrationCaptor.getValue().getCallback()).isEqualTo("https://trusted.example/callback");
-        assertThat(response.getStatus()).isEqualTo(200);
-    }
-
-    @Test
-    @DisplayName("should use OOB callback when registered callback is OOB and request omits callback")
-    void shouldUseOobCallback_whenRegisteredCallbackIsOobAndRequestOmitsCallback() {
-        OscarOAuthDataProvider dataProvider = mock(OscarOAuthDataProvider.class);
-        OAuth1ParamParser parser = mock(OAuth1ParamParser.class);
-        OAuth1SignatureVerifier verifier = mock(OAuth1SignatureVerifier.class);
-        OscarRequestTokenService service = new OscarRequestTokenService(dataProvider, parser);
-        ReflectionTestUtils.setField(service, "verifier", verifier);
-        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/ws/oauth/initiate");
-        request.setServerName("carlos.example");
-        request.setScheme("https");
-        OAuth1Request oauthRequest = new OAuth1Request();
-        oauthRequest.consumerKey = "consumer";
-        // Scope enforcement is on by default (#4419); these tests exercise callback handling.
-        oauthRequest.scopesCsv = "demographic.read";
-        Client client = new Client("consumer", "secret", "App", "https://trusted.example/callback");
-        client.setCallbackUri("OOB");
-        RequestToken token = new RequestToken(client, "token-id", "token-secret");
-        when(parser.parseFromRequest(request)).thenReturn(oauthRequest);
-        when(dataProvider.getClient("consumer")).thenReturn(client);
-        when(dataProvider.createRequestToken(any())).thenReturn(token);
-
-        Response response = service.initiatePost(request);
-
-        ArgumentCaptor<RequestTokenRegistration> registrationCaptor =
-                ArgumentCaptor.forClass(RequestTokenRegistration.class);
-        verify(dataProvider).createRequestToken(registrationCaptor.capture());
-        assertThat(registrationCaptor.getValue().getCallback()).isEqualTo("oob");
-        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(registrationCaptor.getValue().getCallback()).isEqualTo(expected);
+        assertThat(response.getStatusCode().value()).isEqualTo(200);
     }
 
     @Test

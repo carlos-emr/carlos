@@ -30,6 +30,7 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
+import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.integration.smart.crypto.SmartIdTokenIssuer;
 import io.github.carlos_emr.carlos.integration.smart.crypto.SmartKeyEnvelopeService;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartAuthorizationDao;
@@ -167,6 +168,27 @@ class SmartAdminServiceIntegrationTest {
         assertThat(published()).containsExactly(second);
         after(Duration.ofDays(400));
         assertThat(published()).as("the key in use, however old it is").containsExactly(second);
+    }
+
+    @Test
+    void shouldKeepRotatedKey_whenDeactivationIdIsInvalid() {
+        String active = rotate();
+        for (String invalid : List.of(" ", "bad id", "a".repeat(65))) {
+            assertThatThrownBy(() -> service.deactivateSigningKey(administrator, invalid))
+                    .isInstanceOfSatisfying(SmartProtocolException.class, error -> assertThat(error.getHttpStatus()).isEqualTo(400))
+                    .hasMessage("Invalid signing key id");
+        }
+        assertThat(service.listActiveSigningKeys(administrator)).extracting(SmartSigningKey::getKid).containsExactly(active);
+    }
+
+    @Test
+    void shouldRejectInvalidInlineKeySets_beforeStoringAClient() {
+        for (String json : List.of("{", "{\"keys\":[]}", "x".repeat(256 * 1024 + 1))) {
+            assertThatThrownBy(() -> service.registerClient(administrator, "FAKE-client", "FAKE App",
+                    SmartClient.AUTH_PRIVATE_KEY_JWT, null, null, json, List.of(ADDRESS), SCOPES))
+                    .isInstanceOfSatisfying(SmartProtocolException.class, error -> assertThat(error.getHttpStatus()).isEqualTo(400));
+        }
+        assertThat(clients.findByClientId("FAKE-client")).isEmpty();
     }
 
     @Test

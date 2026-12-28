@@ -3,9 +3,10 @@ package io.github.carlos_emr.carlos.webserv.rest.exceptionMapping;
 
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.webserv.rest.response.ErrorResponse;
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestHttpException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.ResponseEntity;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @Tag("unit")
@@ -37,7 +38,7 @@ class RestErrorPrivacyUnitTest {
         error.setStackTrace(new StackTraceElement[]{new StackTraceElement("Fixture", "save", "SYNTHETIC-FILENAME", 7)});
         try (LogCapture logs = LogCapture.forLogger(GeneralExceptionMapper.class)) {
             var response = new GeneralExceptionMapper().toResponse(error);
-            assertThat(((ErrorResponse) response.getEntity()).getMessage()).doesNotContain("SYNTHETIC");
+            assertThat(((ErrorResponse) response.getBody()).getMessage()).doesNotContain("SYNTHETIC");
             assertThat(logs.events()).isNotEmpty();
             for (var event : logs.events()) {
                 assertThat(event.getMessage().getFormattedMessage()).doesNotContain("SYNTHETIC");
@@ -55,10 +56,10 @@ class RestErrorPrivacyUnitTest {
     @Test
     void shouldPreserveExistingStatusesEntitiesAndHeaders_forWebApplicationExceptions() {
         for (int status : new int[]{400, 401, 403, 404, 409, 415, 429, 503}) {
-            Response existing = Response.status(status).entity("existing contract").header("X-Fixture", "kept").build();
-            Response mapped = new GeneralExceptionMapper().toResponse(new jakarta.ws.rs.WebApplicationException(existing));
+            ResponseEntity<?> existing = ResponseEntity.status(status).header("X-Fixture", "kept").body("existing contract");
+            ResponseEntity<?> mapped = new GeneralExceptionMapper().toResponse(new RestHttpException(existing));
             assertThat(mapped).isSameAs(existing);
-            assertThat(mapped.getHeaderString("X-Fixture")).isEqualTo("kept");
+            assertThat(mapped.getHeaders().getFirst("X-Fixture")).isEqualTo("kept");
         }
     }
 
@@ -67,6 +68,6 @@ class RestErrorPrivacyUnitTest {
         var failure = new io.github.carlos_emr.carlos.commn.exception.AccessDeniedException(
                 "_demographic$SYNTHETIC", "r", "SYNTHETIC");
         var response = new AccessDeniedExceptionMapper().toResponse(failure);
-        assertThat(((ErrorResponse) response.getEntity()).getDetails()).doesNotContainKey("permission");
+        assertThat(((ErrorResponse) response.getBody()).getDetails()).doesNotContainKey("permission");
     }
 }

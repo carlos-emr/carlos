@@ -30,8 +30,8 @@ import static org.mockito.Mockito.when;
 import java.util.Collections;
 import java.util.List;
 
-import jakarta.ws.rs.client.Entity;
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.test.base.RestTestEntity;
+import io.github.carlos_emr.carlos.test.base.RestTestResponse;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -109,7 +109,7 @@ class ConsentServiceEndpointTest extends CarlosRestTestBase {
             ct.setActive(true);
             when(mockPatientConsentManager.getActiveConsentTypes()).thenReturn(List.of(ct));
 
-            Response response = request().path("/consentService/consentTypes").get();
+            RestTestResponse response = request().path("/consentService/consentTypes").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -125,7 +125,7 @@ class ConsentServiceEndpointTest extends CarlosRestTestBase {
         void shouldReturn200WithEmptyList_whenNoConsentTypes() {
             when(mockPatientConsentManager.getActiveConsentTypes()).thenReturn(Collections.emptyList());
 
-            Response response = request().path("/consentService/consentTypes").get();
+            RestTestResponse response = request().path("/consentService/consentTypes").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -140,7 +140,7 @@ class ConsentServiceEndpointTest extends CarlosRestTestBase {
             reset(security);
             grantEndpointPrivileges(security, "w", "_admin");
 
-            Response response = request().path("/consentService/consentTypes").get();
+            RestTestResponse response = request().path("/consentService/consentTypes").get();
 
             assertThat(response.getStatus()).isEqualTo(403);
             verifyNoInteractions(mockPatientConsentManager);
@@ -160,7 +160,7 @@ class ConsentServiceEndpointTest extends CarlosRestTestBase {
             ct.setActive(true);
             when(mockPatientConsentManager.getConsentTypeByConsentTypeId(1)).thenReturn(ct);
 
-            Response response = request().path("/consentService/consentType/1").get();
+            RestTestResponse response = request().path("/consentService/consentType/1").get();
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -173,7 +173,7 @@ class ConsentServiceEndpointTest extends CarlosRestTestBase {
         void shouldReturn404_whenConsentTypeNotFound() {
             when(mockPatientConsentManager.getConsentTypeByConsentTypeId(999)).thenReturn(null);
 
-            Response response = request().path("/consentService/consentType/999").get();
+            RestTestResponse response = request().path("/consentService/consentType/999").get();
 
             assertThat(response.getStatus()).isEqualTo(404);
         }
@@ -183,7 +183,7 @@ class ConsentServiceEndpointTest extends CarlosRestTestBase {
         void shouldReturn403_whenDemographicReadDenied() {
             reset(security);
 
-            Response response = request().path("/consentService/consentType/999").get();
+            RestTestResponse response = request().path("/consentService/consentType/999").get();
 
             assertThat(response.getStatus()).isEqualTo(403);
             verifyNoInteractions(mockPatientConsentManager);
@@ -203,8 +203,8 @@ class ConsentServiceEndpointTest extends CarlosRestTestBase {
             input.setType("1");
             input.setActive(true);
 
-            Response response = request().path("/consentService/consentType")
-                .post(Entity.json(input));
+            RestTestResponse response = request().path("/consentService/consentType")
+                .post(RestTestEntity.json(input));
 
             assertThat(response.getStatus()).isEqualTo(200);
             var wireJson = responseJson(response);
@@ -222,8 +222,8 @@ class ConsentServiceEndpointTest extends CarlosRestTestBase {
             input.setType("1");
             input.setActive(true);
 
-            Response response = request().path("/consentService/consentType")
-                .post(Entity.json(input));
+            RestTestResponse response = request().path("/consentService/consentType")
+                .post(RestTestEntity.json(input));
 
             assertThat(response.getStatus()).isEqualTo(403);
             verifyNoInteractions(mockPatientConsentManager);
@@ -240,8 +240,8 @@ class ConsentServiceEndpointTest extends CarlosRestTestBase {
             when(mockPatientConsentManager.addConsentType(any(), any()))
                 .thenThrow(new SecurityException("missing required sec object (_admin)"));
 
-            Response response = request().path("/consentService/consentType")
-                .post(Entity.json(input));
+            RestTestResponse response = request().path("/consentService/consentType")
+                .post(RestTestEntity.json(input));
 
             assertThat(response.getStatus()).isEqualTo(403);
         }

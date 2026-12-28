@@ -60,9 +60,9 @@ class CdsMedicationCompatibilityUnitTest {
     void shouldAnswerRefusalWith409_andSafeActionableCode() {
         var response = new CdsMedicationCompatibilityExceptionMapper()
                 .toResponse(new CdsMedicationCompatibilityException());
-        assertEquals(409, response.getStatus());
-        assertTrue(response.getEntity().toString().contains(CdsMedicationCompatibilityException.CODE));
-        assertFalse(response.getEntity().toString().contains("7"));
+        assertEquals(409, response.getStatusCode().value());
+        assertTrue(response.getBody().toString().contains(CdsMedicationCompatibilityException.CODE));
+        assertFalse(response.getBody().toString().contains("7"));
     }
 
     @Test

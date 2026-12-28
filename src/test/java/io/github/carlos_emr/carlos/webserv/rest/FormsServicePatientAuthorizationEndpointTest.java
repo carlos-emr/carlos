@@ -15,7 +15,7 @@ import java.util.UUID;
 
 import javax.sql.DataSource;
 
-import jakarta.ws.rs.core.Response;
+import io.github.carlos_emr.carlos.test.base.RestTestResponse;
 
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.AfterEach;
@@ -140,7 +140,7 @@ class FormsServicePatientAuthorizationEndpointTest extends CarlosRestTestBase {
     @ValueSource(strings = {"1", "01", "001", "+1"})
     @DisplayName("should deny every numeric spelling of a patient with a no-rights rule")
     void shouldDenyCompletedForms_whenPatientSpecificRuleOverridesGeneralRead(String patientId) {
-        try (Response response = request().path("/forms/" + patientId + "/completedEncounterForms").get()) {
+        try (RestTestResponse response = request().path("/forms/" + patientId + "/completedEncounterForms").get()) {
             assertThat(response.getStatus()).isEqualTo(403);
             assertThat(response.readEntity(String.class))
                     .contains("\"code\":\"SECURITY_ERROR\"")
@@ -153,7 +153,7 @@ class FormsServicePatientAuthorizationEndpointTest extends CarlosRestTestBase {
     @ValueSource(strings = {"2", "02", "002"})
     @DisplayName("should return only the authorized patient's forms for canonical and leading-zero paths")
     void shouldReturnCompletedForms_whenPatientHasGeneralReadWithoutAnOverride(String patientId) {
-        try (Response response = request().path("/forms/" + patientId + "/completedEncounterForms").get()) {
+        try (RestTestResponse response = request().path("/forms/" + patientId + "/completedEncounterForms").get()) {
             assertThat(response.getStatus()).isEqualTo(200);
             FormListTo1 forms = response.readEntity(FormListTo1.class);
             assertThat(forms.getList()).singleElement().satisfies(form -> {
@@ -167,7 +167,7 @@ class FormsServicePatientAuthorizationEndpointTest extends CarlosRestTestBase {
 
     @Test
     void shouldDenyCompletedForms_whenFormsOfPatientAreClosed() {
-        try (Response response = request().path("/forms/3/completedEncounterForms").get()) {
+        try (RestTestResponse response = request().path("/forms/3/completedEncounterForms").get()) {
             assertThat(response.getStatus()).isEqualTo(403);
         }
     }
@@ -180,8 +180,8 @@ class FormsServicePatientAuthorizationEndpointTest extends CarlosRestTestBase {
         site.merged.put(2, List.of(4));
         site.merged.put(5, List.of(4));
 
-        try (Response both = request().path("/forms/2/completedEncounterForms").get();
-             Response earlier = request().path("/forms/5/completedEncounterForms").get()) {
+        try (RestTestResponse both = request().path("/forms/2/completedEncounterForms").get();
+             RestTestResponse earlier = request().path("/forms/5/completedEncounterForms").get()) {
             FormListTo1 forms = both.readEntity(FormListTo1.class);
             assertThat(forms.getList()).extracting(FormTo1::getDemographicNo, FormTo1::getFormId).containsExactlyInAnyOrder(tuple(2, 22), tuple(4, 44));
             assertThat(forms.getProblems()).isEmpty();
@@ -195,7 +195,7 @@ class FormsServicePatientAuthorizationEndpointTest extends CarlosRestTestBase {
     void shouldSayThatFormsAreMissing_whenAnEarlierNumberIsClosed(int closed) {
         site.merged.put(2, List.of(closed));
 
-        try (Response response = request().path("/forms/2/completedEncounterForms").get()) {
+        try (RestTestResponse response = request().path("/forms/2/completedEncounterForms").get()) {
             FormListTo1 forms = response.readEntity(FormListTo1.class);
             assertThat(forms.getList()).extracting(FormTo1::getFormId).containsExactly(22);
             assertThat(forms.getProblems()).singleElement().asString().startsWith("Some saved forms of this patient are not shown here").doesNotContain("Synthetic");
@@ -206,7 +206,7 @@ class FormsServicePatientAuthorizationEndpointTest extends CarlosRestTestBase {
     void shouldSayWhatIsMissing_whenOneRelationCannotBeRead() {
         site.register("Damaged", "../form/formchf.jsp?demographic_no=", "formchf", 2);
 
-        try (Response response = request().path("/forms/2/completedEncounterForms").get()) {
+        try (RestTestResponse response = request().path("/forms/2/completedEncounterForms").get()) {
             FormListTo1 forms = response.readEntity(FormListTo1.class);
             assertThat(forms.getList()).extracting(FormTo1::getName).containsExactly("Synthetic encounter form");
             assertThat(forms.getProblems()).singleElement().asString().startsWith("Damaged: ").contains("There may be records that are not listed");
@@ -217,7 +217,7 @@ class FormsServicePatientAuthorizationEndpointTest extends CarlosRestTestBase {
     @ValueSource(strings = {"not-a-number", "2147483648"})
     @DisplayName("should reject malformed or overflowing patient IDs before reading forms")
     void shouldRejectCompletedForms_whenPatientIdCannotBindToAnInteger(String patientId) {
-        try (Response response = request().path("/forms/" + patientId + "/completedEncounterForms").get()) {
+        try (RestTestResponse response = request().path("/forms/" + patientId + "/completedEncounterForms").get()) {
             assertThat(response.getStatus()).isEqualTo(404);
         }
         verifyNoInteractions(mockFormsManager, mockRoleDao, mockPrivilegeDao);

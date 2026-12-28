@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/summary/RxSummary.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 32,
+    "executableLines": 33,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "340475378d1cb0492461b9b03805b0b33c80a373"
+    "sourceBlob": "9ddaa06952262d287a282fd8ac4c0da6906e133d"
   },
-  "evidenceSha256": "c9ee93142bf40c029681462887997157613412c4d939b155f9ca1363a79928f2"
+  "evidenceSha256": "512152538a6a3419c9df5aa7435bb717fb78cc1baca6cf9c56bccfb13314169d"
 }
