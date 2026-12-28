@@ -53,6 +53,12 @@ import io.github.carlos_emr.OscarDocumentCreator;
 import io.github.carlos_emr.carlos.entities.MSPBill;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPReconcile.BillSearch;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.PayRefSummary;
+import net.sf.jasperreports.engine.JRException;
+import net.sf.jasperreports.engine.JasperExportManager;
+import net.sf.jasperreports.engine.JasperFillManager;
+import net.sf.jasperreports.engine.JasperPrint;
+import net.sf.jasperreports.engine.JasperReport;
+import net.sf.jasperreports.engine.query.JRJdbcQueryExecuterFactory;
 
 /**
  * <p>Title: CreateBillingReport2Action</p>
@@ -83,6 +89,19 @@ public class CreateBillingReport2Action extends ActionSupport {
 //    private boolean showPriv;
 //    private boolean showWCB;
     private static final String REPORTS_PATH = "oscar/oscarBilling/ca/bc/reports/";
+    private static final String JDBC_QUERY_TIMEOUT_PROPERTY =
+            JRJdbcQueryExecuterFactory.PROPERTY_JDBC_QUERY_TIMEOUT;
+    private static final String DEFAULT_QUERY_TIMEOUT_SECONDS = "120";
+
+    static JasperReport withDefaultQueryTimeout(JasperReport report) {
+        if (report == null) {
+            return null;
+        }
+        if (report.getProperty(JDBC_QUERY_TIMEOUT_PROPERTY) == null) {
+            report.setProperty(JDBC_QUERY_TIMEOUT_PROPERTY, DEFAULT_QUERY_TIMEOUT_SECONDS);
+        }
+        return report;
+    }
 
     public CreateBillingReport2Action() {
         this.cfgReports();
@@ -233,10 +252,20 @@ public class CreateBillingReport2Action extends ActionSupport {
                 }
 
                 try {
-                    try (Connection connection = LegacyJdbcQuery.getConnection()) {
-                        osc.fillDocumentStream(reportParams, outputStream, docFmt, reportInstream, connection);
+                    JasperReport jasperReport = withDefaultQueryTimeout(osc.getJasperReport(reportInstream));
+                    for (Object param : reportParams.values()) {
+                        if (param instanceof JasperReport subReport) {
+                            withDefaultQueryTimeout(subReport);
+                        }
                     }
-                } catch (SQLException e) {
+                    JasperPrint print;
+                    try (Connection connection = LegacyJdbcQuery.getConnection()) {
+                        print = JasperFillManager.fillReport(jasperReport, reportParams, connection);
+                    }
+                    if (OscarDocumentCreator.PDF.equals(docFmt)) {
+                        JasperExportManager.exportReportToPdfStream(print, outputStream);
+                    }
+                } catch (SQLException | JRException _) {
                     throw new IllegalStateException("Remittance summary could not be generated");
                 }
 

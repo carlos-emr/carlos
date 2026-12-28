@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "cb942a4ed7e2a064d1ca28e2bda44889c44bb11b",
+  "comparisonSha256": "59db46da211a089bcab87caaf4fb83cbbe23d44e3cc379073eea45defbb22219",
+  "baselineCommit": "01dad4148be08694c489e54fd346ce5f874be257",
+  "baselineSourceTree": "cb942a4ed7e2a064d1ca28e2bda44889c44bb11b",
+  "baselineReportSha256": "46b3cb3d402c5ec6a9da6d92f5e71f5b795fe541c3a7e8fddeef77dead6b8d9a",
+  "baselineLane": "focused JaCoCo measurement",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/utility/CustomInterfaceTag.java": {
+      "executableLines": 149,
+      "lines": 7.382550335570469,
+      "instructions": 6.554621848739496,
+      "branches": 0.9615384615384616,
+      "sourceBlob": "c77d1a6fca92319e34030b0fd60c12a85efbb46c"
+    }
+  }
+}

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/MeasurementWs.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 42,
-    "lines": 66.66666666666667,
-    "instructions": 66.07142857142857,
-    "branches": 50.0,
-    "sourceBlob": "163a6c11eb44415829f98558f090676fa8c7b571"
+    "lines": 90.625,
+    "instructions": 90.64748201438849,
+    "branches": 81.25,
+    "executableLines": 32,
+    "sourceBlob": "b10fd6b4d81be83c0de133f82dd8b9a79b77a3c4"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "8d9ab6118e91b1cbcf9409e5219a1ae448f0232cefef56cff58b4e73d14064bd"
 }

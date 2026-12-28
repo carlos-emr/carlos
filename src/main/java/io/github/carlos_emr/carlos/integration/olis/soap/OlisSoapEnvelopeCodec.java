@@ -26,6 +26,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisTransportException;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.xml.DomXml;
+import io.github.carlos_emr.carlos.utility.xml.SoapEnvelopeOrder;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.StringReader;
@@ -165,7 +166,7 @@ public final class OlisSoapEnvelopeCodec {
         return readBoundedResponse(new InputSource(new ByteArrayInputStream(rawBytes)));
     }
 
-    /** Read only after the HTTP entity has passed the byte cap, without reserializing Metro's SOAP envelope. */
+    /** Read only after the HTTP entity has passed the byte cap, without reserializing the SOAP envelope. */
     @SuppressFBWarnings(
             value = "XXE_DOCUMENT",
             justification = "newHardenedDocumentBuilder() disables DOCTYPE, external entities, and external DTD/schema")
@@ -190,6 +191,10 @@ public final class OlisSoapEnvelopeCodec {
                     "Expected one SOAP 1.1 Body directly inside the OLIS Envelope");
         }
         Element body = (Element) bodies.item(0);
+        if (!SoapEnvelopeOrder.isValid(root)) {
+            throw new OlisTransportException("SOAP_INVALID_ENVELOPE", "INVALID_ENVELOPE",
+                    "Expected an optional SOAP 1.1 Header followed by the OLIS Body");
+        }
 
         Element fault = findFirstElementByLocalName(body, "Fault");
         if (fault != null) {

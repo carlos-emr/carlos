@@ -9,6 +9,7 @@ from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[2]
 RETIRED = (
+    "com/sun/xml/ws/",
     "org/apache/cxf/",
     "javax/wsdl/",
     "com/ibm/wsdl/",
@@ -19,7 +20,6 @@ RETIRED = (
     "com/fasterxml/jackson/jakarta/rs/",
 )
 REQUIRED = {
-    "com/sun/xml/ws/spi/ProviderImpl.class",
     "org/springframework/web/servlet/DispatcherServlet.class",
 }
 
@@ -38,7 +38,8 @@ def check(war_path):
             if entry.startswith("WEB-INF/classes/"):
                 inspect("WEB-INF/classes", entry.removeprefix("WEB-INF/classes/"))
             if entry.startswith("WEB-INF/lib/") and entry.endswith(".jar"):
-                if re.match(r"(?:cxf|wsdl4j|ha-api|jersey|hk2|jakarta\.ws\.rs|jackson-jakarta-rs)(?:-|[.])", Path(entry).name):
+                if re.match(r"(?:jaxws-rt|cxf|wsdl4j|ha-api|jersey|hk2|jakarta\.ws\.rs|jackson-jakarta-rs)(?:-|[.])",
+                            Path(entry).name):
                     raise ValueError(f"Retired service library: {entry}")
                 with ZipFile(BytesIO(war.read(entry))) as jar:
                     for name in jar.namelist():
@@ -59,4 +60,5 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("war", type=Path)
     check(parser.parse_args().war)
-    print("Verified Metro, Spring WebMVC and packaged Ontario contracts. No CXF, wsdl4j, ha-api, Jersey, HK2 or JAX-RS in the WAR.")
+    print("Verified Spring MVC and packaged Ontario contracts. "
+          "No Metro, CXF, wsdl4j, ha-api, Jersey, HK2 or JAX-RS in the WAR.")

@@ -59,6 +59,8 @@ import java.util.logging.Logger;
 // JDBC requires legacy temporal types and Calendar overloads. GregorianCalendar's cutover and
 // year validation also preserve Connector/J behavior that ISO java.time chronology would change.
 public final class MariaDbCompatibilityDriver implements Driver {
+    private static final String CONNECT_TIMEOUT = "connectTimeout";
+    private static final String SOCKET_TIMEOUT = "socketTimeout";
     private static final String FALSE_OPTION = "false";
     private static final String TRUE_OPTION = "true";
     private static final String GET_OBJECT = "getObject";
@@ -78,25 +80,35 @@ public final class MariaDbCompatibilityDriver implements Driver {
 
     /** Opens a reporting connection using positive transport limits bounded by its request budget. */
     public Connection connect(String url, Properties info, int maxWaitMillis) throws SQLException {
+        if (maxWaitMillis < 0) {
+            throw new IllegalArgumentException("JDBC transport wait budget must not be negative");
+        }
         if (!acceptsURL(url)) return null;
         var settings = connectionSettings(url, info);
+        Properties properties = settings.properties();
         if (maxWaitMillis > 0) {
-            capTimeout(settings.properties(), "connectTimeout", maxWaitMillis);
-            capTimeout(settings.properties(), "socketTimeout", maxWaitMillis);
+            capTimeout(properties, CONNECT_TIMEOUT, maxWaitMillis);
+            capTimeout(properties, SOCKET_TIMEOUT, maxWaitMillis);
+        } else {
+            timeout(properties, CONNECT_TIMEOUT);
+            timeout(properties, SOCKET_TIMEOUT);
         }
         return open(settings);
     }
 
     /** Bound physical login without shortening the lifetime of subsequent queries. */
     Connection connectPooled(String url, Properties info, int loginMillis) throws SQLException {
+        if (loginMillis <= 0) {
+            throw new IllegalArgumentException("JDBC login timeout must be positive");
+        }
         if (!acceptsURL(url)) return null;
         var settings = connectionSettings(url, info);
         Properties properties = settings.properties();
-        int login = timeout(properties, "connectTimeout");
-        if (login < 0) throw new SQLException("Invalid JDBC connect timeout", "08001");
+        int login = timeout(properties, CONNECT_TIMEOUT);
+        int socket = timeout(properties, SOCKET_TIMEOUT);
         // Connector/J uses socketTimeout for the greeting only if connectTimeout is zero.
-        if (login == 0) login = timeout(properties, "socketTimeout");
-        properties.setProperty("connectTimeout", Integer.toString(boundedTimeout(login, loginMillis)));
+        if (login == 0) login = socket;
+        properties.setProperty(CONNECT_TIMEOUT, Integer.toString(boundedTimeout(login, loginMillis)));
         // Until the last streaming packet arrives, Connector/J may think no transaction is active
         // and skip rollback. Restoring auto-commit would then commit pending INSERT ... RETURNING rows.
         properties.setProperty("forceTransactionEnd", TRUE_OPTION);
@@ -106,7 +118,7 @@ public final class MariaDbCompatibilityDriver implements Driver {
     private static MariaDbJdbcCompatibility.Settings connectionSettings(String url, Properties info)
             throws SQLException {
         var settings = MariaDbJdbcCompatibility.settings(url, info == null ? new Properties() : info);
-        settings.properties().putIfAbsent("connectTimeout", "0");
+        settings.properties().putIfAbsent(CONNECT_TIMEOUT, "0");
         return settings;
     }
 
@@ -126,11 +138,16 @@ public final class MariaDbCompatibilityDriver implements Driver {
     }
 
     private static int timeout(Properties properties, String key) throws SQLException {
+        int value;
         try {
-            return Integer.parseInt(properties.getProperty(key, "0"));
-        } catch (NumberFormatException e) {
-            throw new SQLException("Invalid JDBC transport timeout", "08001", e);
+            value = Integer.parseInt(properties.getProperty(key, "0"));
+        } catch (NumberFormatException _) {
+            throw new SQLException("Invalid JDBC transport timeout", "08001");
         }
+        if (value < 0) {
+            throw new SQLException("Invalid JDBC transport timeout", "08001");
+        }
+        return value;
     }
 
     private static void capTimeout(Properties properties, String key, int maxMillis) throws SQLException {

@@ -26,7 +26,6 @@
 #    file that contains a contact column, attribute, key or tag as a whole word, and that the
 #    scan does not find (otherwise it belongs above).
 
-release/019toCARLOS.sql | write-only | OSCAR 19 upgrade script seeds non-phone settings after name-only checks
 release/DoBC_dashboard.sql | marked | Drilldown columns marked phone display readable numbers. Search criteria use physical values
 release/bc_billing_dashboard.sql | marked | Drilldown columns marked phone display readable numbers. Search criteria use physical values
 release/demo.sql | write-only | Demo data: writes demographic phone/phone2 and professionalSpecialists phone/fax as typed

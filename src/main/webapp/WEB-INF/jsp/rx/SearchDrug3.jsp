@@ -408,15 +408,6 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
             }
           }
 
-			function onPrint(cfgPage) {
-				var docF = document.getElementById('printFormDD');
-
-                docF.action = "<%= request.getContextPath() %>/form/createpdf?__title=Rx&__cfgfile=" + cfgPage + "&__template=a6blank";
-                docF.target="_blank";
-                docF.submit();
-               return true;
-            }
-
             function buildRoute() {
 
                 pickRoute = "";

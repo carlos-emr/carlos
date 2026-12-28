@@ -656,7 +656,7 @@
       ],
       "timeoutSec": 180,
       "env": [],
-      "notes": "Read-only issue3665 finding130: legacy static calculator bookmarks redirect to the guarded maintained pages with sex/age kept; Framingham/UKPDS prefills from its address and refuses an out-of-range age."
+      "notes": "Read-only check for issue #3665, finding 130. Legacy bookmarks for supported calculators keep sex and age through redirects. Both retired Framingham/UKPDS bookmarks and their shared script URL return HTTP 403."
     },
     {
       "name": "clinical-freetext",

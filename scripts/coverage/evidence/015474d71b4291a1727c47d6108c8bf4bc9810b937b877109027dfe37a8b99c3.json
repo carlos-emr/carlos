@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "75ab59331a7f87668b553ce1e832257709f939dd",
+  "comparisonSha256": "95418725df4096267607a5c48d058279b7167b1174552c21660f92a9fc47799c",
+  "baselineCommit": "66e9f86782668fe1375ae61cbacb08d8cdc75419",
+  "baselineSourceTree": "75ab59331a7f87668b553ce1e832257709f939dd",
+  "baselineReportSha256": "7aa7e5f982094c8b6d13ebe34d4c5d63a25376c901ad906bdca1d4ac1543d87c",
+  "baselineLane": "JDK 25.0.3, JaCoCo 0.8.16. Focused SOAP Maven Surefire run with 753 passing cases, plus 20 passing document and text streaming cases including the alternate JAXB provider. No skips. Packaged WAR replay passed 231 comparisons and both generated-client suites. Matching classes measured on the release changed lines. Separate from the full release union.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapDocumentOutput.java": {
+      "lines": 90.47619047619048,
+      "instructions": 91.74311926605505,
+      "branches": 80.0,
+      "executableLines": 21,
+      "sourceBlob": "5fa2ec044b2094643c0917f727e886c47d7ad251"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapEndpoint.java": {
+      "lines": 94.28571428571429,
+      "instructions": 95.26462395543176,
+      "branches": 90.47619047619048,
+      "executableLines": 70,
+      "sourceBlob": "d2b073a8bdb73b99c427d6bc67c45b2eb75ca5ff"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapOperations.java": {
+      "lines": 96.69421487603306,
+      "instructions": 96.19565217391305,
+      "branches": 89.69072164948453,
+      "executableLines": 121,
+      "sourceBlob": "19b90adff221883f439c24e63123c69237c35767"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapTextWriter.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 16,
+      "sourceBlob": "df77284c96e245580985ee009ee657151c88c47a"
+    }
+  }
+}

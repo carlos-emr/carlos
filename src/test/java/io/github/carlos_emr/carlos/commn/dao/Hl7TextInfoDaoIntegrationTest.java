@@ -44,9 +44,6 @@ import java.time.LocalDateTime;
 import java.sql.Timestamp;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
-import io.github.carlos_emr.carlos.config.CacheConfig;
-import io.github.carlos_emr.carlos.config.DaoCacheSupport;
-import org.springframework.cache.CacheManager;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.test.util.ReflectionTestUtils;
 import java.util.List;
@@ -74,7 +71,7 @@ public class Hl7TextInfoDaoIntegrationTest extends CarlosTestBase {
     private Hl7TextInfoDao hl7TextInfoDao;
 
     @Autowired
-    private CacheManager cacheManager;
+    private SystemPreferencesDao systemPreferencesDao;
 
     @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;
@@ -557,9 +554,13 @@ public class Hl7TextInfoDaoIntegrationTest extends CarlosTestBase {
     @ParameterizedTest
     @CsvSource({"serviceObservation,true", "serviceObservation,false", "receivedCreated,true", "receivedCreated,false"})
     void shouldIncludeWholeEndDay_whenInboxHasObservationAndReceivedTimestamps(String mode, boolean mixed) {
-        entityManager.createQuery("delete from SystemPreferences p where p.name = :name")
-                .setParameter("name", "inboxDateSearchType").executeUpdate();
-        entityManager.persist(new SystemPreferences("inboxDateSearchType", mode));
+        // Use the same transaction-aware preference update as the inbox. Direct fixture
+        // writes bypass eviction when another test has already read this preference.
+        var key = SystemPreferences.LAB_DISPLAY_PREFERENCE_KEYS.inboxDateSearchType;
+        systemPreferencesDao.upsertPreference(key, mode);
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(systemPreferencesDao.findPreferenceByName(key).getValue()).isEqualTo(mode);
         List<Integer> expected = new ArrayList<>();
         List<String> timestamps = List.of("2026-03-02 23:59:59", "2026-03-03", "2026-03-03 00:00:00",
                 "2026-03-05 14:30:00", "2026-03-05 23:59:59", "2026-03-06", "2026-03-06 00:00:00");
@@ -591,16 +592,10 @@ public class Hl7TextInfoDaoIntegrationTest extends CarlosTestBase {
             if (filteredIndex >= 1 && filteredIndex <= 4) expected.add(labNo);
         }
         entityManager.flush();
-        // The direct fixture write and its rollback both bypass preference DAO eviction.
-        DaoCacheSupport.evictAll(cacheManager, CacheConfig.SYSTEM_PREFERENCES);
-        try {
-            var rows = hl7TextInfoDao.findLabAndDocsViaMagic("999998", null, "Boundary", "Endday", "",
-                    "N", false, 0, 100, mixed, null, true, true,
-                    java.sql.Date.valueOf("2026-03-03"), java.sql.Date.valueOf("2026-03-05"));
-            assertThat(rows).extracting(row -> ((Number) row[1]).intValue()).containsExactlyInAnyOrderElementsOf(expected);
-        } finally {
-            DaoCacheSupport.evictAll(cacheManager, CacheConfig.SYSTEM_PREFERENCES);
-        }
+        var rows = hl7TextInfoDao.findLabAndDocsViaMagic("999998", null, "Boundary", "Endday", "",
+                "N", false, 0, 100, mixed, null, true, true,
+                java.sql.Date.valueOf("2026-03-03"), java.sql.Date.valueOf("2026-03-05"));
+        assertThat(rows).extracting(row -> ((Number) row[1]).intValue()).containsExactlyInAnyOrderElementsOf(expected);
     }
 
 }

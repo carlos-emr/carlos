@@ -22,9 +22,7 @@
  */
 package io.github.carlos_emr.carlos.webserv;
 
-import ca.ontario.health.edt.EDTDelegate;
-import io.github.carlos_emr.carlos.integration.ebs.client.ng.EdtClientBuilder;
-import io.github.carlos_emr.carlos.integration.ebs.client.ng.EdtClientBuilderConfig;
+import io.github.carlos_emr.carlos.integration.ebs.client.ng.EbsHttpsTestFixture;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 import org.apache.catalina.Context;
 import org.apache.catalina.startup.Tomcat;
@@ -52,6 +50,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -60,7 +59,7 @@ import java.util.zip.GZIPOutputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Replay requests through the production Metro servlet on a loopback-only Tomcat. */
+/** Replay requests through the production SOAP servlet on a loopback-only Tomcat. */
 @Tag("integration")
 @Tag("security")
 class SoapInboundHardeningIntegrationTest {
@@ -80,12 +79,12 @@ class SoapInboundHardeningIntegrationTest {
         Context context = tomcat.addContext("/carlos", docBase.toString());
         context.setParentClassLoader(SoapInboundHardeningIntegrationTest.class.getClassLoader());
         var beans = new DefaultListableBeanFactory();
-        MetroEndpoints.services().forEach((name, type) -> beans.registerSingleton(name, mock(type)));
+        SoapEndpoints.services().forEach((name, type) -> beans.registerSingleton(name, mock(type)));
         when(beans.getBean(SystemInfoWs.class).isAlive()).thenReturn("alive");
-        var servlet = new MetroSoapServlet(beans, mock(OscarUsernameTokenValidator.class),
-                new SoapRequestGuardInInterceptor(256));
-        Tomcat.addServlet(context, "metro", servlet).setLoadOnStartup(1);
-        context.addServletMappingDecoded("/ws/SystemInfoService", "metro");
+        var servlet = new SoapServlet(beans, mock(OscarUsernameTokenValidator.class),
+                new SoapRequestGuardInInterceptor(512));
+        Tomcat.addServlet(context, "soap", servlet).setLoadOnStartup(1);
+        context.addServletMappingDecoded("/ws/SystemInfoService", "soap");
         tomcat.start();
         port = tomcat.getConnector().getLocalPort();
     }
@@ -154,6 +153,40 @@ class SoapInboundHardeningIntegrationTest {
         assertThat(response.body()).contains("<return>alive</return>");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"http://www.w3.org/2003/05/soap-envelope", "urn:unknown"})
+    void shouldReportVersionMismatch_onlyForSoap11MediaTypes(String namespace) throws Exception {
+        byte[] body = soapEnvelope("version").replace("http://schemas.xmlsoap.org/soap/envelope/", namespace)
+                .getBytes(StandardCharsets.UTF_8);
+        var response = post("text/xml", null, body);
+        assertThat(response.statusCode()).isEqualTo(500);
+        assertThat(response.body()).contains(">soap:VersionMismatch</faultcode>");
+        assertThat(post("application/soap+xml", null, body).statusCode()).isEqualTo(415);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"text/xml", "text/xml; charset=UTF-8"})
+    void shouldReadAnXmlDeclaration_afterAUtf8ByteOrderMark(String contentType) throws Exception {
+        String xml = "\uFEFF<?xml version=\"1.0\" encoding=\"UTF-8\"?>" + soapEnvelope("utf8");
+        var response = post(contentType, null, xml.getBytes(StandardCharsets.UTF_8));
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.body()).contains("<return>alive</return>");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"UTF-16", "UTF-16LE", "UTF-16BE", "UTF_16LE", "UTF_16BE",
+            "UnicodeLittleUnmarked", "UnicodeBigUnmarked"})
+    void shouldPreserveByteOrder_whenReadingLegacyUtf16Requests(String charset) throws Exception {
+        // The generic UTF-16 encoder writes its own BOM. Legacy senders also include one
+        // when the HTTP header explicitly names the byte order.
+        Charset encoding = Charset.forName(charset);
+        String mark = StandardCharsets.UTF_16.equals(encoding) ? "" : "\uFEFF";
+        String xml = mark + "<?xml version=\"1.0\" encoding=\"" + encoding.name() + "\"?>" + soapEnvelope("legacy");
+        var response = post("text/xml; charset=" + charset, null, xml.getBytes(encoding));
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.body()).contains("<return>alive</return>");
+    }
+
     @Test
     @DisplayName("should reject oversized fixed-length SOAP POST with HTTP 413 over live HTTP")
     void shouldRejectOversizedFixedLengthSoap_withHttp413OverHttp() throws Exception {
@@ -215,25 +248,11 @@ class SoapInboundHardeningIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void shouldPreserveOutboundMtomSettingsWhileTheInboundGuardRejectsMultipart(boolean mtom) throws Exception {
-        EdtClientBuilderConfig config = new EdtClientBuilderConfig();
-        config.setLoggingRequired(false);
-        config.setMtomEnabled(mtom);
-        config.setServiceUrl("https://localhost:1/ebs");
-        config.setConformanceKey("CONF-TEST");
-        config.setAuditId("AUDIT-TEST");
-        config.setServiceId("12345");
-        config.setUserNameTokenUser("synthetic-user");
-        config.setUserNameTokenPassword("synthetic-pass");
-        config.setKeystoreUser("synthetic-ks");
-        config.setKeystorePassword("synthetic-ks-pass");
-        EDTDelegate proxy = new EdtClientBuilder(config).build(EDTDelegate.class);
-        try (var client = (java.io.Closeable) proxy) {
-            var binding = (jakarta.xml.ws.soap.SOAPBinding) ((jakarta.xml.ws.BindingProvider) proxy).getBinding();
-            assertThat(binding.isMTOMEnabled()).isEqualTo(mtom);
-            assertThat(post("multipart/related", null, new byte[1]).statusCode()).isEqualTo(415);
-            assertThat(binding.isMTOMEnabled()).isEqualTo(mtom);
-        }
+    void shouldPreserveOutboundMtomSettings_whenTheInboundGuardRejectsMultipart(
+            boolean mtom, @org.junit.jupiter.api.io.TempDir Path directory) throws Exception {
+        var formats = EbsHttpsTestFixture.uploadFormats(directory, mtom,
+                () -> assertThat(post("multipart/related", null, new byte[1]).statusCode()).isEqualTo(415));
+        assertThat(formats).containsExactly(mtom, mtom);
     }
 
     private static HttpResponse<String> post(String contentType, String contentEncoding, byte[] body) throws Exception {
@@ -257,7 +276,7 @@ class SoapInboundHardeningIntegrationTest {
             if (contentEncoding != null) {
                 req.header("Content-Encoding", contentEncoding);
             }
-            return client.send(req.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            return client.send(req.build(), HttpResponse.BodyHandlers.ofString());
         }
     }
 

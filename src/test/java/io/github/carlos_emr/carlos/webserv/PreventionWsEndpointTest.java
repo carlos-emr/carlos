@@ -118,6 +118,17 @@ class PreventionWsEndpointTest extends CarlosSoapTestBase {
     }
 
     @Test
+    void shouldReturnAnImportedPrevention_whenItsDateIsExact() {
+        var record = new Prevention();
+        markImported(record);
+        record.setDemographicId(123);
+        record.setPreventionDate(java.sql.Date.valueOf("2019-04-17"));
+        when(preventionManager.getPrevention(any(LoggedInInfo.class), eq(41))).thenReturn(record);
+        var result = createClient(PreventionPort.class).getPrevention(41);
+        assertThat(result.getPreventionDate()).isEqualTo(record.getPreventionDate());
+    }
+
+    @Test
     void shouldRefuseDateOnlyResponse_whenHistoryHasPartialTiming() {
         Prevention record = new Prevention();
         markImported(record);

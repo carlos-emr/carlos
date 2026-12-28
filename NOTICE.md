@@ -97,12 +97,13 @@ for files that cannot hold a notice of their own.
 ## Web services
 
 The [CARLOS WAR](docs/soap-wsdl-provider.md) includes
-[Metro JAX-WS 4.0.5](https://repo.maven.apache.org/maven2/com/sun/xml/ws/jaxws-rt/4.0.5/jaxws-rt-4.0.5.pom)
-for SOAP and [Jersey 3.1.12](https://repo.maven.apache.org/maven2/org/glassfish/jersey/containers/jersey-container-servlet-core/3.1.12/jersey-container-servlet-core-3.1.12.pom)
-for REST. The Metro runtime and Jersey servlet JARs retain their original
+[Spring Web MVC 7.0.11](https://repo.maven.apache.org/maven2/org/springframework/spring-webmvc/7.0.11/spring-webmvc-7.0.11.pom)
+for SOAP dispatch and [Jersey 3.1.12](https://repo.maven.apache.org/maven2/org/glassfish/jersey/containers/jersey-container-servlet-core/3.1.12/jersey-container-servlet-core-3.1.12.pom)
+for REST. The Jersey servlet JAR retains its original
 `META-INF/LICENSE.md` and `META-INF/NOTICE.md` files.
 
-The [SOAP comparison](docs/soap-metro-comparison.md) uses a separate Maven
+WSDL model tests and reference clients use [Metro JAX-WS 4.0.5](https://repo.maven.apache.org/maven2/com/sun/xml/ws/jaxws-rt/4.0.5/jaxws-rt-4.0.5.pom)
+on the test classpath. The [SOAP comparison](docs/soap-metro-comparison.md) uses a separate Maven
 project with [JAX-WS tools 4.0.3](https://repo.maven.apache.org/maven2/com/sun/xml/ws/jaxws-tools/4.0.3/jaxws-tools-4.0.3.pom)
 to generate temporary clients from the published WSDLs. The tools and
 generated comparison clients stay outside the WAR.

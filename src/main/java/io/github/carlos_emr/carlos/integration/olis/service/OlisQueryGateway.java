@@ -121,7 +121,7 @@ public class OlisQueryGateway {
      * @param credentialVaultService     OlisCredentialVaultService encrypted vault service
      * @param fhirQueryClient            OlisFhirQueryClient Transport A FHIR R4 client
      * @param hl7QueryBuilder            OlisHl7QueryBuilder HL7 query message builder
-     * @param soapTransport              OlisSoapTransport Transport B Metro SOAP client
+     * @param soapTransport              OlisSoapTransport Transport B SOAP client
      * @param auditLogService            OlisAuditLogService REQUIRES_NEW audit logger
      * @param consentOverrideCoordinator OlisConsentOverrideCoordinator consent override auditor
      * @param securityInfoManager        SecurityInfoManager RBAC privilege evaluator

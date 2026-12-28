@@ -34,10 +34,11 @@ import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
+import java.util.Objects;
+import java.util.stream.Stream;
 
 import jakarta.jws.WebParam;
 import jakarta.jws.WebService;
-import jakarta.xml.ws.WebServiceException;
 
 import io.github.carlos_emr.carlos.commn.Gender;
 import io.github.carlos_emr.carlos.commn.model.Consent;
@@ -77,6 +78,7 @@ public class DemographicWs extends AbstractWs {
 
     public DemographicTransfer[] searchDemographicByName(String searchString, int startIndex, int itemsToReturn) {
         requirePrivilege(DEMOGRAPHIC_OBJECT, "r");
+        checkSearchPage(startIndex, itemsToReturn);
         List<Demographic> demographics = demographicManager.searchDemographicByName(getLoggedInInfo(), searchString, startIndex, itemsToReturn);
         return (DemographicTransfer.toTransfers(filterReadableDemographics(demographics)));
     }
@@ -88,14 +90,26 @@ public class DemographicWs extends AbstractWs {
      */
     public DemographicTransfer[] searchDemographicsByAttributes(String hin, String firstName, String lastName, Gender gender, Calendar dateOfBirth, String city, String province, String phone, String email, String alias, int startIndex, int itemsToReturn) {
         requirePrivilege(DEMOGRAPHIC_OBJECT, "r");
+        checkSearchPage(startIndex, itemsToReturn);
+        // An empty page never queries the DAO. Otherwise at least one criterion must be supplied.
+        if (itemsToReturn > 0 && Stream.of(hin, firstName, lastName, gender, dateOfBirth, city, province, phone, email, alias)
+                .allMatch(Objects::isNull)) {
+            throw SoapServiceFaults.server("at least one parameter must be present");
+        }
         List<Demographic> demographics = demographicManager.searchDemographicsByAttributes(getLoggedInInfo(), hin, firstName, lastName, gender, dateOfBirth, city, province, phone, email, alias, startIndex, itemsToReturn);
         return (DemographicTransfer.toTransfers(filterReadableDemographics(demographics)));
+    }
+
+    private static void checkSearchPage(int startIndex, int itemsToReturn) {
+        if (startIndex < 0 || itemsToReturn < 0) {
+            throw SoapServiceFaults.server("Invalid demographic search pagination");
+        }
     }
 
     /** Keeps the SOAP operation available to existing clients so it can report retirement. */
     public Integer[] getAdmittedDemographicIdsByProgramProvider(Integer programId, String providerNo) {
         requirePrivilege(DEMOGRAPHIC_OBJECT, "r");
-        throw new WebServiceException("Legacy CAISI admissions have been retired");
+        throw SoapServiceFaults.server("Legacy CAISI admissions have been retired");
     }
 
 
@@ -196,7 +210,7 @@ public class DemographicWs extends AbstractWs {
             auditDenial(loggedInInfo, DEMOGRAPHIC_OBJECT, "r", null);
             throw new SecurityException("Patient discovery is not authorized");
         }
-        if (lastUpdate == null) throw new IllegalArgumentException("lastUpdate is required");
+        if (lastUpdate == null) throw SoapServiceFaults.server("lastUpdate is required");
         ConsentType consentType = patientConsentManager.getProviderSpecificConsent(loggedInInfo);
         if (consentType == null) return new Integer[0];
         List<Consent> consents = patientConsentManager.getConsentsByTypeAndEditDate(loggedInInfo, consentType, lastUpdate.getTime());
@@ -211,7 +225,7 @@ public class DemographicWs extends AbstractWs {
             int end = start + Math.min(io.github.carlos_emr.carlos.commn.dao.DemographicDao.MAX_SEARCH_RESULT_SIZE,
                     demoIds.size() - start);
             List<Integer> batch = demoIds.subList(start, end);
-            if (batch.contains(null)) throw new IllegalStateException("Consent discovery returned a row without a patient ID");
+            if (batch.contains(null)) throw SoapServiceFaults.server("Consent discovery returned a row without a patient ID");
             var readable = visibility.getReadableDemographicIds(loggedInInfo, batch);
             for (Integer id : batch) if (readable.contains(id)) result.add(id);
             start = end;

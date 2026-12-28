@@ -45,10 +45,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** Verify the actual Metro SOAP handler, validator, WSS4J policy and bounded failure audits. */
+/** Verify the actual SOAP handler, validator, WSS4J policy and bounded failure audits. */
 @Tag("unit")
 @Tag("security")
 class AuthenticationInWSS4JInterceptorUnitTest extends CarlosUnitTestBase {
@@ -83,20 +82,6 @@ class AuthenticationInWSS4JInterceptorUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldSkipInboundAuthenticationForOutboundReplies() throws Exception {
-        try (var authentication = new MetroSoapHandler.Authentication(new OscarUsernameTokenValidator());
-                var wsdl = getClass().getResourceAsStream("/wsdl/published/ScheduleService.wsdl")) {
-            var parser = io.github.carlos_emr.carlos.utility.XmlUtils.createSecureDocumentBuilderFactory();
-            parser.setNamespaceAware(true);
-            var handler = new MetroSoapHandler(parser.newDocumentBuilder().parse(wsdl).getDocumentElement(), authentication);
-            var context = mock(SOAPMessageContext.class);
-            when(context.get(MessageContext.MESSAGE_OUTBOUND_PROPERTY)).thenReturn(true);
-            assertThat(handler.handleMessage(context)).isTrue();
-            logActionMock.verifyNoInteractions();
-        }
-    }
-
-    @Test
     void shouldReportMissingTokenWithoutExposingDetails() throws Exception {
         var input = new SoapRequestContext(new MockHttpServletRequest(), new MockHttpServletResponse());
         var context = mock(SOAPMessageContext.class);
@@ -117,13 +102,13 @@ class AuthenticationInWSS4JInterceptorUnitTest extends CarlosUnitTestBase {
                 throw new WSSecurityException(WSSecurityException.ErrorCode.FAILED_AUTHENTICATION);
             }
         };
-        try (var authentication = new MetroSoapHandler.Authentication(validator)) {
+        try (var authentication = new SoapHandler.Authentication(validator)) {
             var failure = catchThrowableOfType(() -> SoapRequestContext.bind(input).call(() -> {
-                authentication.check(context);
+                authentication.check(context.getMessage());
                 return null;
             }), SOAPFaultException.class);
             assertThat(failure).hasMessage("A security error was encountered when verifying the message");
-            verify(context).put(MessageContext.HTTP_RESPONSE_CODE, status);
+            assertThat(input.response().getStatus()).isEqualTo(status);
             logActionMock.verify(() -> LogAction.addLogSynchronous(any(OscarLog.class)), times(1));
         }
     }
@@ -143,11 +128,11 @@ class AuthenticationInWSS4JInterceptorUnitTest extends CarlosUnitTestBase {
                 validationCount.incrementAndGet();
             }
         };
-        try (var authentication = new MetroSoapHandler.Authentication(validator)) {
+        try (var authentication = new SoapHandler.Authentication(validator)) {
             var config = (WSSConfig) ReflectionTestUtils.getField(authentication, "config");
             assertThat(config.getValidator(WSConstants.USERNAME_TOKEN)).isSameAs(validator);
             SoapRequestContext.bind(input).call(() -> {
-                authentication.check(context);
+                authentication.check(context.getMessage());
                 return null;
             });
             assertThat(ReflectionTestUtils.getField(authentication, "config")).isSameAs(config);

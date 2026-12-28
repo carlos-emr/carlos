@@ -2,12 +2,13 @@
 from contextlib import redirect_stdout
 from io import StringIO
 import json
+import os
 import tempfile
 from pathlib import Path
 import unittest
 from zipfile import BadZipFile, ZipFile
 
-from providers import EXPECTED, RETIRED, check_release, inventory, replacement_ready
+from providers import EXPECTED, METRO, MODEL_PROVIDER, RETIRED, check_release, inventory, replacement_ready
 
 
 class ProviderInventoryTest(unittest.TestCase):
@@ -42,6 +43,15 @@ class ProviderInventoryTest(unittest.TestCase):
         duplicate = self.jar("duplicate.jar", EXPECTED[0])
         self.assertFalse(replacement_ready(inventory([self.api, duplicate])))
 
+    def test_metro_only_allowed_as_a_single_test_provider(self):
+        oracle = self.jar("oracle.jar", MODEL_PROVIDER)
+        renamed = self.jar("renamed.jar", "META-INF/versions/25/" + METRO + "transport/http/HttpAdapter.class")
+        self.assertFalse(replacement_ready(inventory([self.api]), test=True))
+        self.assertTrue(replacement_ready(inventory([self.api, oracle]), test=True))
+        self.assertFalse(replacement_ready(inventory([self.api, oracle, renamed]), test=True))
+        for jar in (oracle, renamed):
+            self.assertFalse(replacement_ready(inventory([self.api, jar])))
+
     def test_release_gate_checks_lock_test_and_war_independently(self):
         web = self.root / "WEB-INF"
         (web / "classes").mkdir(parents=True)
@@ -50,16 +60,19 @@ class ProviderInventoryTest(unittest.TestCase):
         for folder in ("classes", "test-classes"):
             (self.root / "target" / folder).mkdir(parents=True)
         cp = self.root / "test.cp"
-        cp.write_text(str(self.api))
+        cp.write_text(os.pathsep.join([str(self.api), str(self.jar("oracle.jar", MODEL_PROVIDER))]))
         lock = self.root / "dependencies-lock.json"
-        for coords in (("wsdl4j", "wsdl4j", "1.6.3"), ("org.glassfish.ha", "ha-api", "3.1.13")):
+        for coords in (("wsdl4j", "wsdl4j", "1.6.3"), ("org.glassfish.ha", "ha-api", "3.1.13"),
+                       ("com.sun.xml.ws", "jaxws-rt", "4.0.5")):
             lock.write_text(json.dumps({"dependencies": [{
                 "groupId": coords[0], "artifactId": coords[1], "version": coords[2], "scope": "compile",
             }]}))
             with redirect_stdout(StringIO()), self.assertRaisesRegex(SystemExit, "Retired service dependency"):
                 check_release(cp, web, lock, self.root / "target")
         with redirect_stdout(StringIO()):
-            lock.write_text('{"dependencies":[]}')
+            lock.write_text(json.dumps({"dependencies": [{
+                "groupId": "com.sun.xml.ws", "artifactId": "jaxws-rt", "scope": "test",
+            }]}))
             check_release(cp, web, lock, self.root / "target")
             duplicate = self.root / "target/test-classes/javax/wsdl/Part.class"
             duplicate.parent.mkdir(parents=True)

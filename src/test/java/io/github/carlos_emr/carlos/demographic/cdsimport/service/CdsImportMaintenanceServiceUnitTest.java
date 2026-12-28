@@ -23,7 +23,7 @@
 package io.github.carlos_emr.carlos.demographic.cdsimport.service;
 
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsImportException;
-
+import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionState;
 import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import java.util.Properties;
 import org.junit.jupiter.api.Tag;
@@ -107,16 +107,36 @@ class CdsImportMaintenanceServiceUnitTest {
                 .hasMessage("MAINTENANCE_OWNER_FENCED");
     }
 
+    @Test
+    void shouldReleaseOnlyTheNewSession_whenLocalOwnerAlreadyExists() throws Exception {
+        var state = new CdsJdbcAdmissionState("cds_fixture");
+        var current = new CdsJdbcAdmissionState.Lease("local", 7, 41);
+        assertThat(state.install(current)).isTrue();
+        var connection = ownerConnection(new java.util.ArrayList<>(), call -> rows(42L));
+        var maintenance = service(connection, state);
+
+        assertThatThrownBy(maintenance::acquire)
+                .isInstanceOf(CdsImportException.class)
+                .hasMessage("LOCAL_MAINTENANCE_OWNER_BUSY");
+        assertThat(state.owner()).isSameAs(current);
+        var order = inOrder(connection);
+        order.verify(connection).rollback();
+        order.verify(connection).prepareStatement("SELECT RELEASE_LOCK(?)");
+        order.verify(connection).close();
+    }
+
     private CdsImportMaintenanceService service(java.sql.Connection connection) throws Exception {
+        return service(connection, new CdsJdbcAdmissionState("cds_fixture"));
+    }
+
+    private CdsImportMaintenanceService service(java.sql.Connection connection, CdsJdbcAdmissionState state)
+            throws Exception {
         Properties policy = new Properties();
         policy.setProperty("cds.import.enabled", "true");
         policy.setProperty("cds.import.clinicalZone", java.time.ZoneId.systemDefault().getId());
         policy.setProperty("cds.import.maintenanceMode", "true");
         var pool = mock(CarlosDataSource.class);
-        when(pool.getCdsAdmissionState())
-                .thenReturn(
-                        new io.github.carlos_emr.carlos.demographic.cdsimport.support
-                                .CdsJdbcAdmissionState("cds_fixture"));
+        when(pool.getCdsAdmissionState()).thenReturn(state);
         when(pool.openUnpooledCdsMaintenanceConnection()).thenReturn(connection);
         return new CdsImportMaintenanceService(pool, new CdsImportConfigurationService(policy));
     }
@@ -148,7 +168,7 @@ class CdsImportMaintenanceServiceUnitTest {
                                 when(statement.executeUpdate()).thenReturn(1);
                             } else if (sql.contains("wait_timeout")) {
                                 when(statement.executeQuery()).thenAnswer(read -> rows(31_536_000L));
-                            } else if (sql.contains("GET_LOCK")) {
+                            } else if (sql.contains("GET_LOCK") || sql.contains("RELEASE_LOCK")) {
                                 when(statement.executeQuery()).thenAnswer(read -> rows(1L));
                             } else if (sql.contains("CONNECTION_ID")) {
                                 when(statement.executeQuery()).thenAnswer(read -> rows(42L));
@@ -166,5 +186,84 @@ class CdsImportMaintenanceServiceUnitTest {
         when(rows.next()).thenReturn(true, false);
         when(rows.getLong(1)).thenReturn(value);
         return rows;
+    }
+
+    @Test
+    void shouldRollbackReleaseAndClose_whenOwnerFailsAndCleanupAlsoFails() throws Exception {
+        var failure = new AssertionError("failed owner read");
+        var closeFailure = new java.sql.SQLException("failed close");
+        var connection = ownerConnection(new java.util.ArrayList<>(), call -> rows(42L));
+        var owner = service(connection).acquire();
+        doThrow(failure).when(connection).prepareStatement(contains("FOR UPDATE"));
+        // A driver can report the original failure again during rollback.
+        doThrow(failure).when(connection).rollback();
+        doThrow(closeFailure).when(connection).close();
+
+        assertThatThrownBy(owner::close)
+                .isSameAs(failure)
+                .hasSuppressedException(closeFailure);
+        var order = inOrder(connection);
+        order.verify(connection).rollback();
+        order.verify(connection).prepareStatement("SELECT RELEASE_LOCK(?)");
+        order.verify(connection).close();
+        assertThat(owner.releaseVerified()).isFalse();
+    }
+
+    @Test
+    void shouldStillClose_whenAdvisoryReleaseThrowsError() throws Exception {
+        var connection = ownerConnection(new java.util.ArrayList<>(), call -> rows(42L));
+        var owner = service(connection).acquire();
+        var failure = new AssertionError("failed release");
+        doThrow(failure).when(connection).prepareStatement("SELECT RELEASE_LOCK(?)");
+        var gateFailure = new java.sql.SQLException("failed gate");
+        doThrow(gateFailure).when(connection).prepareStatement(contains("FOR UPDATE"));
+
+        assertThatThrownBy(owner::close)
+                .isSameAs(failure)
+                .hasSuppressedException(gateFailure);
+        verify(connection).close();
+    }
+
+    @Test
+    void shouldReleaseLockAndCloseConnection_whenAcquireThrowsError() throws Exception {
+        var released = new java.util.concurrent.atomic.AtomicBoolean();
+        var dataSource = mock(io.github.carlos_emr.carlos.utility.CarlosDataSource.class);
+        var state = new CdsJdbcAdmissionState("FAKE-lock");
+        when(dataSource.getCdsAdmissionState()).thenReturn(state);
+        var connection = mock(java.sql.Connection.class);
+        when(connection.prepareStatement(org.mockito.ArgumentMatchers.anyString()))
+                .thenAnswer(call -> {
+                    String sql = call.getArgument(0);
+                    var statement = mock(java.sql.PreparedStatement.class);
+                    if (sql.contains("FOR UPDATE")) {
+                        when(statement.executeQuery()).thenThrow(new AssertionError("synthetic maintenance error"));
+                    } else if (sql.contains("RELEASE_LOCK")) {
+                        when(statement.executeQuery()).thenAnswer(r -> {
+                            released.set(true);
+                            return rows(1L);
+                        });
+                    } else if (sql.contains("wait_timeout")) {
+                        when(statement.executeQuery()).thenAnswer(r -> rows(31_536_000L));
+                    } else if (sql.contains("GET_LOCK")) {
+                        when(statement.executeQuery()).thenAnswer(r -> rows(1L));
+                    } else {
+                        when(statement.executeQuery()).thenAnswer(r -> rows(42L));
+                    }
+                    return statement;
+                });
+        when(dataSource.openUnpooledCdsMaintenanceConnection()).thenReturn(connection);
+        var properties = new Properties();
+        properties.setProperty("cds.import.enabled", "true");
+        properties.setProperty("cds.import.clinicalZone", java.time.ZoneId.systemDefault().getId());
+        properties.setProperty("cds.import.maintenanceMode", "true");
+        var configuration = new CdsImportConfigurationService(properties);
+        var service = new CdsImportMaintenanceService(dataSource, configuration);
+
+        assertThatThrownBy(service::acquire)
+                .isInstanceOf(AssertionError.class)
+                .hasMessage("synthetic maintenance error");
+        assertThat(released).isTrue();
+        verify(connection).rollback();
+        verify(connection).close();
     }
 }

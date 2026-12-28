@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/SoapEndpoint.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 98.50299401197604,
+    "branches": 92.10526315789474,
+    "executableLines": 67,
+    "sourceBlob": "33886474d9bb97a88e0e7e743b056e30f164be74"
+  },
+  "evidenceSha256": "57ec0cbdb5ce8b625872c75bfda2241c991af6abab51403a534fd1898105659d"
+}

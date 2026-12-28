@@ -399,4 +399,78 @@ class MariaDbJdbcCompatibilityUnitTest {
         }
     }
 
+    @Test
+    void shouldRejectNegativeOrMalformedTimeouts_acrossDriverAndFactoryPaths() {
+        var driver = new MariaDbCompatibilityDriver();
+        var props = new Properties();
+        props.setProperty("connectTimeout", "0");
+        props.setProperty("socketTimeout", "-500");
+        assertThatThrownBy(() -> driver.connectPooled("jdbc:mariadb://localhost/carlos", props, 5000))
+                .isInstanceOf(SQLException.class)
+                .hasMessage("Invalid JDBC transport timeout")
+                .extracting(e -> ((SQLException) e).getSQLState())
+                .isEqualTo("08001");
+
+        var positiveConnectNegativeSocket = new Properties();
+        positiveConnectNegativeSocket.setProperty("connectTimeout", "2000");
+        positiveConnectNegativeSocket.setProperty("socketTimeout", "-500");
+        assertThatThrownBy(() -> driver.connectPooled(
+                "jdbc:mariadb://localhost/carlos", positiveConnectNegativeSocket, 5000))
+                .isInstanceOf(SQLException.class)
+                .hasMessage("Invalid JDBC transport timeout")
+                .extracting(e -> ((SQLException) e).getSQLState())
+                .isEqualTo("08001");
+        assertThatThrownBy(() -> driver.connect(
+                "jdbc:mariadb://localhost/carlos", positiveConnectNegativeSocket))
+                .isInstanceOf(SQLException.class)
+                .hasMessage("Invalid JDBC transport timeout");
+
+        var nonNumeric = new Properties();
+        nonNumeric.setProperty("connectTimeout", "not-a-number-secret");
+        assertThatThrownBy(() -> driver.connectPooled("jdbc:mariadb://localhost/carlos", nonNumeric, 5000))
+                .isInstanceOf(SQLException.class)
+                .hasMessage("Invalid JDBC transport timeout")
+                .hasNoCause();
+
+        var defaults = new Properties();
+        assertThatThrownBy(() -> driver.connectPooled("jdbc:mariadb://localhost/carlos", defaults, 0))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> driver.connect("jdbc:mariadb://localhost/carlos", defaults, -1))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "connectTimeout=2000&socketTimeout=-500,1000",
+            "socketTimeout=invalid-url-value,1000",
+            "socketTimeout=5000,invalid-property-value"
+    })
+    void shouldOmitRawOptionValues_whenNativeTimeoutParsingFails(String query, String connectTimeout) {
+        var options = new Properties();
+        options.setProperty("connectTimeout", connectTimeout);
+        var nativeFactory = new CarlosDriverConnectionFactory(
+                new org.mariadb.jdbc.Driver(), "jdbc:mariadb://127.0.0.1:1/carlos?" + query, options);
+        assertThatThrownBy(() -> nativeFactory.createConnection(5000))
+                .isInstanceOf(SQLException.class)
+                .hasMessage("Invalid native MariaDB URL or transport timeout")
+                .hasNoCause()
+                .extracting(e -> ((SQLException) e).getSQLState())
+                .isEqualTo("08001");
+    }
+
+    @Test
+    void shouldRejectCallerSuppliedCarlosLegacyPreferredTlsOption_whenParsingUrl() {
+        assertThatThrownBy(() -> MariaDbJdbcCompatibility.settings(
+                "jdbc:mariadb://localhost/carlos?sslMode=allow&carlosLegacyPreferredTls=true", new Properties()))
+                .isInstanceOf(SQLException.class)
+                .hasMessage("Invalid database connection configuration");
+
+        var props = new Properties();
+        props.setProperty("sslMode", "allow");
+        props.setProperty("carlosLegacyPreferredTls", "true");
+        assertThatThrownBy(() -> MariaDbJdbcCompatibility.settings("jdbc:mariadb://localhost/carlos", props))
+                .isInstanceOf(SQLException.class)
+                .hasMessage("Invalid database connection configuration");
+    }
+
 }

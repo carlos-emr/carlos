@@ -1,13 +1,12 @@
 #!/usr/bin/env node
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
- * Gap check (clinical): the coronary artery disease risk calculator's ANSWERS, its paste into the
- * chart note, and the Framingham/UKPDS risk calculator.
+ * Check coronary risk scoring, pasting the result into the chart note and
+ * blocking direct requests for the retired Framingham/UKPDS calculator.
  *
  * User path: Schedule ▸ Search ▸ Master Record ▸ E-Chart ▸ header "Calculators" ▸ Coronary Artery
  * Disease Risk Prediction ▸ sex, age, HDL, total cholesterol, systolic BP (treated or not), smoker,
- * diabetic ▸ Calculate ▸ Paste (writes the prediction into the open chart note); and ▸ Framingham /
- * UKPDS Risk Calculator (static page) ▸ the 10-year risk table.
+ * diabetic ▸ Calculate ▸ Paste (writes the prediction into the open chart note).
  * clinical-calculators proves the coronary calculator REFUSES bad ages and that two ages score
  * differently; it never asserts a point total for the risk factors, the risk level or the percentage,
  * and never presses Paste. These are the numbers a statin decision is read from.
@@ -17,9 +16,8 @@
  * Framingham tables (transcribed in CASES), the risk level follows the sex-specific cut-offs, the target
  * lipid levels match the level, and the printed 10-year percentage equals the percentage in the page's own
  * grid row that contains the total; Diabetic forces HIGH >= 20%; Paste closes the calculator and puts
- * the prediction text into the chart note textarea (nothing is saved). The Framingham page computes a
- * full 7x5 risk table whose values are numeric, never fall as systolic BP or the cholesterol ratio
- * rise, and are never lower for a current smoker.
+ * the prediction text into the chart note textarea (nothing is saved). Both retired
+ * bookmarks and their shared script URL must return HTTP 403.
  *
  * Fixtures: the owned FAKE-PW patient (runWorkflow); the note is typed into, never saved (the
  * draft/lock rows are removed by runWorkflow). Coverage plan §2.5 calculators.

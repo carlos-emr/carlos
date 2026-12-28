@@ -67,10 +67,8 @@ import ca.uhn.hl7v2.HL7Exception;
 class PATHL7HandlerUnitTest {
 
     static Stream<String> hl7MessageProvider() {
-        URL url = Thread.currentThread().getContextClassLoader().getResource("EXCELLERIS_test_data.zip");
-        if (url == null) {
-            return Stream.empty();
-        }
+        URL url = Thread.currentThread().getContextClassLoader().getResource("excelleris_test_lab_data.zip");
+        assertThat(url).as("Excelleris test archive").isNotNull();
 
         List<String> messages = new ArrayList<>();
         try (ZipFile zipFile = new ZipFile(url.getPath())) {

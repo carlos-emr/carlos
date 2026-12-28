@@ -58,7 +58,7 @@ class ComparisonTest(unittest.TestCase):
     def test_matching_responses_pass(self):
         self.assertTrue(self.matches())
 
-    def test_equivalent_xml_keeps_bytes_diagnostic_only_for_metro(self):
+    def test_equivalent_xml_keeps_bytes_diagnostic_only_for_soap(self):
         self.write("trial", body=b'<m:body xmlns:m="urn:test"/>', exact="false")
         self.assertTrue(self.matches())
         self.assertIn("False\tTrue\tTrue\tTrue\tTrue", (self.root / "trial/comparison.tsv").read_text())
@@ -99,13 +99,13 @@ class ComparisonTest(unittest.TestCase):
         self.assertNotEqual(compare.xml(b"<return> value </return>", "call"),
                             compare.xml(b"<return>value</return>", "call"))
 
-    def test_report_only_tolerates_only_metro_differences(self):
+    def test_report_only_tolerates_only_soap_differences(self):
         self.write("trial", profile="-")
         with self.assertRaises(SystemExit):
             compare.main([str(self.root)])
         compare.main([str(self.root), "--report-only"])
 
-    def test_metro_mismatch_does_not_hide_incomplete_compatibility_replay(self):
+    def test_soap_mismatch_does_not_hide_incomplete_compatibility_replay(self):
         self.write("trial", profile="-")
         report = self.root / "trial/compatibility.tsv"
         report.write_text(report.read_text().splitlines(keepends=True)[0])

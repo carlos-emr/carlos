@@ -20,8 +20,8 @@ const path = require('node:path');
  *
  * WHAT COUNTS AS RESOLVED. The exclusion's route, as the front door would deliver it
  * (/carlos/<route>, the context path stripped), must be one of:
- *   - for `/ws` and `/ws/*`: a registered Spring WebMVC REST resource endpoint or
- *     a Metro SOAP endpoint with an exact mapping in web.xml;
+ *   - for `/ws` and `/ws/*`: a registered Spring MVC REST resource endpoint or
+ *     a Spring MVC SOAP endpoint with an exact mapping in web.xml;
  *   - otherwise, a Struts action: an <action name="..."> in a
  *     src/main/webapp/WEB-INF/classes/struts*.xml package, joined to the package namespace
  *     (struts.action.extension is empty, so the action name IS the path); or
@@ -709,7 +709,7 @@ function registeredServiceRoutes() {
     const name = /<servlet-name>\s*([^<\s]+)\s*<\/servlet-name>/.exec(servlet[1])?.[1];
     const cls = /<servlet-class>\s*([^<\s]+)\s*<\/servlet-class>/.exec(servlet[1])?.[1];
     if (!name) continue;
-    if (cls === 'io.github.carlos_emr.carlos.webserv.MetroSoapServlet') {
+    if (cls === 'io.github.carlos_emr.carlos.webserv.SoapServlet') {
       for (const route of servletPatterns(WEB_XML, name)) {
         assert.match(route, /^\/ws\/\w+Service\/?$/);
         const contract = route.split('/')[2];
@@ -1036,7 +1036,7 @@ test('shouldResolveEveryWafExclusionRoute_toStrutsActionOrServlet', () => {
   assert.ok(resolvePrefix('ws/services/providerService/providers', routes),
     'a multi-segment class+method JAX-RS prefix must resolve against registered JAX-RS routes');
   assert.ok(resolveRoute('/ws/MeasurementService', routes),
-    'a mapped Metro SOAP service must resolve on /ws/<address>');
+    'a mapped Spring MVC SOAP service must resolve on /ws/<address>');
   assert.equal(javaBeansDecapitalize('EFormService'), 'EFormService');
   assert.equal(javaBeansDecapitalize('OscarRequestTokenService'), 'oscarRequestTokenService');
   assert.equal(javaBeansDecapitalize('X'), 'x');

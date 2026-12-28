@@ -602,12 +602,12 @@
 
     <!-- Only the published endpoints have servlet mappings. No service catalog. -->
     <servlet>
-        <servlet-name>metro</servlet-name>
-        <servlet-class>io.github.carlos_emr.carlos.webserv.MetroSoapServlet</servlet-class>
+        <servlet-name>soap</servlet-name>
+        <servlet-class>io.github.carlos_emr.carlos.webserv.SoapServlet</servlet-class>
         <load-on-startup>2</load-on-startup>
     </servlet>
     <servlet-mapping>
-        <servlet-name>metro</servlet-name>
+        <servlet-name>soap</servlet-name>
         <url-pattern>/ws/AllergyService</url-pattern>
         <url-pattern>/ws/AllergyService/</url-pattern>
         <url-pattern>/ws/BookingService</url-pattern>

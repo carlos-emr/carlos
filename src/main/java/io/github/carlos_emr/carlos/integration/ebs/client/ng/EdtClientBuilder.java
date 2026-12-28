@@ -51,7 +51,7 @@ import org.apache.wss4j.common.ext.WSSecurityException;
 import org.springframework.core.io.ClassPathResource;
 
 /**
- * Creates Metro clients for the two Ontario services. WSDL addresses are reference metadata
+ * Creates SOAP clients for the two Ontario services. WSDL addresses are reference metadata
  * only. The request always goes to the configured service URL with its own transport settings.
  */
 public class EdtClientBuilder {
@@ -90,9 +90,14 @@ public class EdtClientBuilder {
         try {
             SSLContext tls = SSLContext.getInstance("TLSv1.3");
             tls.init(clientKeyManagers(), null, null);
-            var builder = new MetroEbsClientBuilder(config, crypto(), tls.getSocketFactory());
-            return builder.build(wsdl, edt ? EDTService.SERVICE : HCValidationService.SERVICE,
-                    port, contract);
+            if (edt && EDTService.EDTPort.equals(port)) {
+                return contract.cast(new EdtPort(config, crypto(), tls.getSocketFactory()));
+            }
+            if (contract == HCValidation.class && (HCValidationService.HCValidationPort0.equals(port)
+                    || HCValidationService.HCValidationPort1.equals(port))) {
+                return contract.cast(new HcvPort(config, crypto(), tls.getSocketFactory()));
+            }
+            throw new WebServiceException("Unknown Ontario SOAP port");
         } catch (GeneralSecurityException failure) {
             throw new WebServiceException("Unable to initialize EBS TLS", failure);
         }
