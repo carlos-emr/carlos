@@ -47,6 +47,9 @@ import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
 
 public class EctImmInitConfigDeleteImmuSet2Action extends ActionSupport {
+    private static final String OPERATION_DELETE = "delete";
+    private static final String OPERATION_RESTORE = "restore";
+
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
 
@@ -65,10 +68,17 @@ public class EctImmInitConfigDeleteImmuSet2Action extends ActionSupport {
             throw new SecurityException("missing required sec object (_demographic)");
         }
 
+        // The buttons send these fixed values; their labels are translated and are never compared here.
+        boolean delete = OPERATION_DELETE.equals(operation);
+        if (!delete && !OPERATION_RESTORE.equals(operation)) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
+
         EctImmImmunizationSetData aSet = new EctImmImmunizationSetData();
 
         String[] strId = this.getChkSetId();
-        int stat = this.getAction().equals("Delete") ? 2 : 0; // 2-delete, 0-undelete
+        int stat = delete ? 2 : 0; // 2-delete, 0-undelete
         if (strId != null && strId.length > 0) {
             for (int i = 0; i < strId.length; i++) {
                 aSet.updateImmunizationSetStatus(strId[i], stat);
@@ -80,16 +90,8 @@ public class EctImmInitConfigDeleteImmuSet2Action extends ActionSupport {
         return SUCCESS;
     }
 
-    String action;
+    String operation;
     String[] chkSetId;
-
-    /**
-     * @return Returns the action.
-     */
-    public String getAction() {
-        if (action == null) action = "";
-        return action;
-    }
 
     public String[] getChkSetId() {
         if (chkSetId == null)
@@ -99,11 +101,11 @@ public class EctImmInitConfigDeleteImmuSet2Action extends ActionSupport {
     }
 
     /**
-     * @param action The action to set.
+     * @param operation {@code delete} or {@code restore}; any other value is refused
      */
     @StrutsParameter
-    public void setAction(String action) {
-        this.action = action;
+    public void setOperation(String operation) {
+        this.operation = operation;
     }
 
     @StrutsParameter

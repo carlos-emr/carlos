@@ -12,11 +12,11 @@ import java.util.List;
 import java.util.TimeZone;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
-import org.apache.cxf.Bus;
-import org.apache.cxf.BusFactory;
-import org.apache.cxf.endpoint.Server;
-import org.apache.cxf.jaxrs.JAXRSServerFactoryBean;
-import org.apache.cxf.jaxrs.client.JAXRSClientFactoryBean;
+import io.github.carlos_emr.carlos.webserv.rest.RestApplication;
+import io.github.carlos_emr.carlos.webserv.rest.RestServlet;
+import io.github.carlos_emr.carlos.test.base.RestTestClient;
+import org.springframework.mock.web.MockServletConfig;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.parallel.ResourceLock;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -25,10 +25,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("rest")
 @ResourceLock("java.util.TimeZone")
 class JsonDateProfileIntegrationTest {
-    private static final String ADDRESS = "local://json-date-profiles";
+    private static final String ADDRESS = "http://localhost/json-date-profiles";
     private static final AtomicInteger CALLS = new AtomicInteger();
-    private static Bus bus;
-    private static Server server;
+    private static RestServlet server;
     private static TimeZone previousZone;
 
     @Path("/dates")
@@ -46,24 +45,18 @@ class JsonDateProfileIntegrationTest {
         public DemographicTo1 echo(DemographicTo1 patient) { CALLS.incrementAndGet(); return patient; }
     }
 
-    @BeforeAll static void start() {
+    @BeforeAll static void start() throws Exception {
         previousZone = TimeZone.getDefault(); TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
-        bus = BusFactory.newInstance().createBus();
-        var factory = new JAXRSServerFactoryBean(); factory.setBus(bus); factory.setAddress(ADDRESS);
-        factory.setResourceClasses(Resource.class);
-        factory.setProviders(List.of(new JacksonJsonProvider(ProductionRestObjectMappers.oauthSurface())));
-        factory.getInInterceptors().add(new JsonDateProfileInInterceptor());
-        factory.getOutInterceptors().add(new JsonDateProfileOutInterceptor());
-        factory.getOutFaultInterceptors().add(new JsonDateProfileOutInterceptor());
-        server = factory.create();
+        server = new RestServlet(new RestApplication(List.of(new Resource()),
+                List.of(new JacksonJsonProvider(ProductionRestObjectMappers.oauthSurface()), new JsonDateProfileOutInterceptor()), List.of(new JsonDateProfileInInterceptor())));
+        server.init(new MockServletConfig());
     }
     @AfterAll static void stop() {
-        if (server != null) server.destroy(); if (bus != null) bus.shutdown(true); TimeZone.setDefault(previousZone);
+        if (server != null) server.destroy(); TimeZone.setDefault(previousZone);
     }
     private record Result(int status, JsonNode body, String profile, String vary) {}
     private static Result call(String profile, String input) throws Exception {
-        var factory = new JAXRSClientFactoryBean(); factory.setBus(bus); factory.setAddress(ADDRESS);
-        var client = factory.createWebClient();
+        var client = RestTestClient.local(ADDRESS, server, new MockHttpServletRequest(), List.of());
         try {
             client.path("/dates").accept("application/json");
             if (profile != null) client.header(JsonDateProfile.HEADER, profile);

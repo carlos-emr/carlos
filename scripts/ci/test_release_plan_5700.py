@@ -23,6 +23,21 @@ def native_family_selected(family, required_cases, selectors):
 
 
 class RequiredExecutionsTest(unittest.TestCase):
+    def test_form_export_skips_require_the_coordinated_export_suite(self):
+        checks = {check['id']: check for check in gate.load_plan()['checks']}
+        family = 'CdsExportDataSummaryMariaDbIntegrationTest'
+        suite = 'io.github.carlos_emr.carlos.demographic.cdsexport.service.' + family
+        route = checks['java-all']['routedSkips'][suite]
+        self.assertEqual(route['check'], 'java-cds-transfer-export')
+        self.assertIn({'name': 'shouldCaptureSupplementalNotes_onlyWithTheirPatientAndSavedRourkeRevision',
+                       'container': ''}, route['cases'])
+        self.assertIn({'name': 'shouldExportPersonalInvoiceAndAntenatalHistory_onlyForTheOwningChart',
+                       'container': ''}, route['cases'])
+        self.assertIn(family, gate.read_json(gate.ROOT / 'scripts/ci/cds-coordinated-test-classes.json'))
+        lane = checks[route['check']]
+        self.assertEqual(lane['command'][-2:], ['--coordinated-shard', 'export'])
+        self.assertGreaterEqual(lane['requiredFamilies'][family], 7)
+
     def test_permission_skips_require_a_real_covered_unprivileged_lane(self):
         plan = gate.load_plan()
         checks = {check['id']: check for check in plan['checks']}
@@ -141,7 +156,7 @@ class RequiredExecutionsTest(unittest.TestCase):
         self.assertEqual(source['check'], 'java-native-generated')
         parameterized = [case for case in source['cases'] if case['name'].endswith('(boolean)')]
         self.assertEqual(len(parameterized), 23)
-        self.assertEqual(checks['java-native-generated']['requiredFamilies']['JdbcConnectorMariaDbIntegrationTest'], 47)
+        self.assertEqual(checks['java-native-generated']['requiredFamilies']['JdbcConnectorMariaDbIntegrationTest'], 49)
         for case in parameterized:
             name = case['name']
             with self.subTest(case=name):
@@ -151,7 +166,9 @@ class RequiredExecutionsTest(unittest.TestCase):
         # A plain @Test runs once natively under its own name, so it routes without destinations.
         plain = [case for case in source['cases'] if case not in parameterized]
         self.assertEqual([(case.get('container', ''), case['name']) for case in plain],
-                         [('', 'shouldConnectAndApplyConnectorJYesNo_forLegacyBooleanOptions')])
+                         [('', 'shouldDiscardUnreadStreamingRows_whenStatementOrLeaseClosesFirst'),
+                          ('', 'shouldReplaceTheSession_whenServerIdleTimeoutExpiresDuringTheLease'),
+                          ('', 'shouldConnectAndApplyConnectorJYesNo_forLegacyBooleanOptions')])
         self.assertTrue(all('destinations' not in case for case in plain))
         self.assertIn('JdbcConnectorMariaDbIntegrationTest', ' '.join(checks['java-native-generated']['command']))
 

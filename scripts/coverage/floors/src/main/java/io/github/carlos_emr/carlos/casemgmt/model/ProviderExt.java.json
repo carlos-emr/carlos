@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/ProviderExt.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 10,
-    "lines": 80.0,
-    "instructions": 83.33,
+    "executableLines": 1,
+    "lines": 100.0,
+    "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "5760ec55a2bbd33dd23a6de4106dd726e2c7a3af"
+    "sourceBlob": "0d6d203bc20dff9a0254716fbd322d24d690e6a3"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

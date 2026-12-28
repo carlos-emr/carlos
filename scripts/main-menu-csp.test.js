@@ -30,7 +30,6 @@ const LEGACY = {
   ticklerUrl: ['/tickler/ViewTicklerMain', true, u => ['popupPage2', [u, 'ticklerPage']]],
   messengerUrl: ['/messenger/DisplayMessages?providerNo=', true, u => ['popupOscarRx', [600, 1024, u]]],
   consultationUrl: ['/encounter/IncomingConsultation?providerNo=', true, u => ['popupOscarRx', [625, 1024, u]]],
-  econsultUrl: ['/econsult', false, u => ['popupOscarRx', [625, 1024, u]]],
   documentReportUrl: ['/documentManager/ViewDocumentReport?function=providers&functionid=', true,
     u => ['popup', [700, 1024, u, 'edocView']]],
   reportIndexUrl: ['/report/ViewReportindex', true, u => ['popupPage2', [u, 'reportPage']]],

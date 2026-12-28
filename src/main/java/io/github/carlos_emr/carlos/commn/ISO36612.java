@@ -92,6 +92,18 @@ public class ISO36612 {
 
     }
 
+    /**
+     * The province as it is written in a mailing address. The province lists of the patient's chart store the
+     * subdivision code, "CA-BC"; Canada Post reads the symbol "BC".
+     *
+     * @param province the stored province, or null
+     * @return the two-letter symbol for a stored Canadian code, and any other value unchanged
+     */
+    public static String forAddress(String province) {
+        String code = province == null ? "" : province.strip();
+        return code.matches("CA-[A-Z]{2}") ? code.substring(3) : province;
+    }
+
     public String translateCodeToHumanReadableString(String code) {
         if (StringUtils.isEmpty(code)) {
             return null;

@@ -640,6 +640,74 @@ class EFormPDFServletUnitTest extends CarlosUnitTestBase {
         assertThat(response.getContentAsByteArray()).isEmpty();
     }
 
+    @Test
+    @DisplayName("should name the missing file when the layout of a page's fields is not in the image directory")
+    void shouldNameMissingLayout_whenFieldLayoutIsNotInImageDirectory() throws Exception {
+        // Without it the PDF is the bare form with none of the patient's values, and looks finished.
+        Path images = imageDirectoryWithTemplate("consult");
+        Files.writeString(images.resolve("consultPrintCfg.txt"), "patientName=left, 50, 100, 0, BaseFont.HELVETICA, 12\n");
+        allowRead("123");
+        MockHttpServletRequest request = templateRequest("consult");
+        request.setParameter("__cfgfile", "consultPrintCfg", "neverUploadedPrintCfg");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        postAsProvider(request, response);
+
+        assertThat(response.getStatus()).isEqualTo(404);
+        assertThat(response.getForwardedUrl()).isEqualTo(EFormNotice.VIEW);
+        assertThat(request.getAttribute(EFormNotice.MESSAGE_KEY)).isEqualTo("eform.pdf.layoutMissing");
+        assertThat(request.getAttribute(EFormNotice.DETAIL)).isEqualTo("neverUploadedPrintCfg.txt");
+        assertThat(response.getContentAsByteArray()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should not print without a field layout whose name leaves no file name once cleaned")
+    void shouldRefuseToPrint_whenFieldLayoutNameHasNoUsableFileName() throws Exception {
+        imageDirectoryWithTemplate("consult");
+        allowRead("123");
+        MockHttpServletRequest request = templateRequest("consult");
+        request.setParameter("__cfgfile", "../");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        postAsProvider(request, response);
+
+        assertThat(response.getStatus()).isEqualTo(404);
+        assertThat(request.getAttribute(EFormNotice.MESSAGE_KEY)).isEqualTo("eform.pdf.layoutMissing");
+        assertThat(request.getAttribute(EFormNotice.DETAIL)).as("a path is not repeated").isNull();
+        assertThat(response.getContentAsByteArray()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should print a page without fields when the layout the clinic uploaded for it is empty")
+    void shouldPrintTemplate_whenStoredFieldLayoutHasNoEntries() throws Exception {
+        Path images = imageDirectoryWithTemplate("consult");
+        Files.writeString(images.resolve("pageWithoutFields.txt"), "# this page has no fields\n");
+        allowRead("123");
+        MockHttpServletRequest request = templateRequest("consult");
+        request.setParameter("__cfgfile", "pageWithoutFields");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        postAsProvider(request, response);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentAsByteArray()).startsWith("%PDF".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+    }
+
+    @Test
+    @DisplayName("should print the template when every field layout slot is blank")
+    void shouldPrintTemplate_whenFieldLayoutSlotsAreBlank() throws Exception {
+        imageDirectoryWithTemplate("consult");
+        allowRead("123");
+        MockHttpServletRequest request = templateRequest("consult");
+        request.setParameter("__cfgfile", "", " ", null);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        postAsProvider(request, response);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentAsByteArray()).startsWith("%PDF".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+    }
+
     @ParameterizedTest(name = "layout \"{0}\"")
     @ValueSource(strings = {"../", "***", "..\\.."})
     @DisplayName("should refuse a graph layout name that leaves no file name once cleaned")

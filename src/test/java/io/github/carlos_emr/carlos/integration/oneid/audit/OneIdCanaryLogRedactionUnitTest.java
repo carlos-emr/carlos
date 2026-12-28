@@ -379,7 +379,10 @@ class OneIdCanaryLogRedactionUnitTest extends CarlosUnitTestBase {
                 .contains("id:1092")
                 .contains("id:1093")
                 .contains("id:1094")
-                .contains("ctl:auditLogParts=-ABCEFI");
+                .contains("ctl:auditEngine=Off")
+                // Match the obsolete value exactly. Native forms and FHIR also suppress part H.
+                // OneIdLogoutLifecycleAndConfigUnitTest checks each ONE ID rule independently.
+                .doesNotContainPattern("ctl:auditLogParts=-ABCEFI\\b");
 
         String webXml = Files.readString(
                 Path.of("src/main/webapp/WEB-INF/web.xml"), StandardCharsets.UTF_8);

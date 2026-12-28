@@ -82,11 +82,12 @@ public class TeleplanService {
         if (tr != null && "SUCCESS".equals(tr.getResult())) {
             return tAPI;
         }
-        //TODO: ALSO RESULT COULD BE   EXPIRED.PASSWORD   need some kind of trigger that will propmt user to change password
-
         // No reply with a result (the request failed, was cancelled at its deadline or was redirected; TeleplanAPI
         // answers a reply without a result as none): not logged on.
-        throw new TeleplanLogOnException(tr == null ? "Teleplan did not answer the log on" : tr.getMsgs());
+        if (tr == null) {
+            throw new TeleplanLogOnException("Teleplan did not answer the log on");
+        }
+        throw new TeleplanLogOnException(tr.getResult(), tr.getMsgs());
     }
 
 
@@ -140,64 +141,4 @@ public class TeleplanService {
         }
         return OptionalInt.of(findExpectedSequenceNumber(tr.getMsgs()));
     }
-
-    //////
-//    public String getSequenceNumber(){
-//    
-//        TeleplanAPI tAPI = new TeleplanAPI(); //
-//        TeleplanResponse tr = tAPI.login("ttuv6242","jgprk07");
-//        
-//        String e = "VS1V62429999999V6242OSCAR_MCMASTER           V1.1      20030930OSCAR MCMASTER                          (905) 575-1300                                                                                   ";
-//
-//        
-//        File getSequenceFile =  File.createTempFile("ddd","eee");
-//        
-//        BufferedWriter out = new BufferedWriter(new FileWriter(getSequenceFile));
-//        out.write(e);
-//        out.close();
-//        
-//        tr = tAPI.putAsciiFile(getSequenceFile);
-//        getSequenceFile.delete();
-//        log.debug(tr.toString());
-//        tr = tAPI.logoff();
-//        return findExpectedSequenceNumber(tr.toString());
-//    }
-
-    public void changePassword(TeleplanAPI tAPI, String oldpassword, String password) {
-        //TeleplanAPI tAPI = getTeleplanAPI("ttuv6242","jgprk07");
-        TeleplanResponse chgPasswordResp = tAPI.changePassword("ttuv6242", "prkjg07", "jgprk07", "jgprk07");
-
-        log.debug("RESULT " + chgPasswordResp.getResult());
-        log.debug(chgPasswordResp.toString());
-        tAPI.logoff();
-    }
-        /*
-        tr = tAPI.getLogList();
-        log.debug(tr.toString()); 
-        
-        tr = tAPI.getRemittance(true);
-        log.debug(tr.toString());
-        
-        tr = tAPI.getAsciiFile("9");
-        log.debug(tr.toString());
-        
-        tr = tAPI.checkElig("9151210456","1959","09","17","","","", true, true, true);
-        log.debug("CHECKELIG"+tr.toString());
-        
-        File f = new File("/Users/jay/sandbox/teleplanCommunication/sendMe.txt");
-        tr = tAPI.putAsciiFile(f);
-        log.debug(tr.toString());
-        
-         f = new File("/Users/jay/sandbox/teleplanCommunication/sendMe.txt");
-        tr = tAPI.putMSPFile(f);
-        log.debug(tr.toString());
-        */
-
-
-    //  tr = tAPI.logoff();
-    //  log.debug(tr.toString());
-
-    ////////
-
-
 }

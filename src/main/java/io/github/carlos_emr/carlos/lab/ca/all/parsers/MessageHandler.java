@@ -151,6 +151,17 @@ public interface MessageHandler {
                 .collect(java.util.stream.Collectors.joining("~"));
     }
 
+    /** {@link #abnormalFlags(ca.uhn.hl7v2.model.Primitive[])} for a parser that reaches only the raw OBX segment. */
+    static String abnormalFlags(Segment obx) throws HL7Exception {
+        java.util.StringJoiner flags = new java.util.StringJoiner("~");
+        for (int rep = 0; rep < obx.getField(8).length; rep++) {
+            String flag = org.apache.commons.lang3.StringUtils.trimToEmpty(
+                    ca.uhn.hl7v2.util.Terser.get(obx, 8, rep, 1, 1));
+            if (!flag.isEmpty()) flags.add(flag);
+        }
+        return flags.toString();
+    }
+
     /** Only an entirely normal set can assert normality. Mixed high/low flags remain abnormal. */
     static String effectiveFlag(String source) {
         String flags = com.google.common.base.Ascii.toUpperCase(org.apache.commons.lang3.StringUtils.trimToEmpty(source));
@@ -371,6 +382,61 @@ public interface MessageHandler {
      */
     public String getOBXName(int i, int j);
 
+    /**
+     * Whether the parser itself keeps a row without a name out of the results: a comment row, or a second
+     * copy of a result. {@link #displayName} then leaves the name blank.
+     */
+    default boolean isOBXNameWithheld(int i, int j) {
+        return false;
+    }
+
+    /** The code that stands for a missing name, for a parser whose identifier can be blank although a code was sent. */
+    default String getOBXCode(int i, int j) {
+        return getOBXIdentifier(i, j);
+    }
+
+    /**
+     * The name under which the report views show an observation, blank for a row they leave out. OBX-3.2 is
+     * optional, so a result can arrive with its test code alone, and leaving such a row out would hide a
+     * result from the clinician. {@link #getOBXName} stays what the laboratory sent, for exports and the chart.
+     *
+     * @param unnamed what to call a result that has no test code either
+     */
+    static String displayName(MessageHandler handler, int i, int j, String unnamed) {
+        String name = org.apache.commons.lang3.StringUtils.trimToEmpty(handler.getOBXName(i, j));
+        if (!name.isEmpty() || handler.isOBXNameWithheld(i, j)) return name;
+        String value = handler.getOBXResult(i, j);
+        boolean says = value != null && !value.replaceAll("(?i)<br\\s*/?>", "").isBlank()
+                || handler.isOBXEmbeddedDocument(i, j)
+                || isAbnormalFlag(effectiveFlag(handler.getOBXAbnormalFlag(i, j)));
+        for (int k = 0; !says && k < handler.getOBXCommentCount(i, j); k++) {
+            says = org.apache.commons.lang3.StringUtils.isNotBlank(handler.getOBXComment(i, j, k));
+        }
+        return says ? org.apache.commons.lang3.StringUtils.defaultIfBlank(handler.getOBXCode(i, j), unnamed) : "";
+    }
+
+    /**
+     * Whether an observation belongs to the test of the row before it, so that a view which names a test once
+     * leaves the name of this row out. Without a code only the name tells two tests apart.
+     *
+     * @param unnamed what the view calls a result that has neither name nor code
+     */
+    static boolean isSameTestAsRowBefore(MessageHandler handler, int i, int j, String unnamed) {
+        if (j == 0) return false;
+        String code = handler.getOBXCode(i, j);
+        return code.equalsIgnoreCase(handler.getOBXCode(i, j - 1))
+                && (!code.isBlank() || displayName(handler, i, j, unnamed).equals(displayName(handler, i, j - 1, unnamed)));
+    }
+
+    /**
+     * The entry of {@link #getHeaders} under which the report views list an observation. A MEDITECH order without a
+     * name of its own is listed under a heading that stands in for it, which {@link #getObservationHeader} leaves
+     * blank; compared with that, all its results would disappear.
+     */
+    static String headingOf(MessageHandler handler, int i, int j) {
+        return handler instanceof MEDITECHHandler meditech ? meditech.getHeading(i) : handler.getObservationHeader(i, j);
+    }
+
     public String getOBXNameLong(int i, int j);
 
     /**
@@ -398,6 +464,14 @@ public interface MessageHandler {
      * each header will only occur once in the list
      */
     public ArrayList<String> getHeaders();
+
+    /**
+     * Return the header under which the comments of the ith OBR group belong: that of its first
+     * observation, unless the handler puts some observations of a group under another header.
+     */
+    default String getOBRCommentHeader(int i) {
+        return headingOf(this, i, 0);
+    }
 
     /**
      * Return the number of comments (usually NTE segments) that follow ith

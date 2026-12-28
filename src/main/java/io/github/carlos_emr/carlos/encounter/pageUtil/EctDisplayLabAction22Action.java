@@ -135,7 +135,8 @@ public class EctDisplayLabAction22Action extends EctDisplayAction {
                 Date date = getServiceDate(loggedInInfo, result);
                 String formattedDate = "";
                 func = new StringBuilder("popupPage(700,960,'");
-                label = result.getLabel();
+                label = result.isAttachmentUnavailable()
+                        ? getText("oscarMDS.index.msgReportUnavailable") : result.getLabel();
 
                 if (result.isMDS()) {
                     if (label == null || label.equals("")) labDisplayName = result.getDiscipline();

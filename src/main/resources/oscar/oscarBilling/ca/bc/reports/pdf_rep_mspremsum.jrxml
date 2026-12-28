@@ -188,7 +188,7 @@
 	<columnHeader height="1" splitType="Stretch">
 		</columnHeader>
 	<detail>
-		<band height="117" splitType="Stretch">
+		<band height="153" splitType="Stretch">
 			<element kind="subreport" mode="Opaque" x="0" y="0" width="516" height="115" forecolor="#000000" backcolor="#FFFFFF" key="subreport-1" usingCache="true">
 				<parameter name="s21id">
 					<expression><![CDATA[$P{s21id}]]></expression>
@@ -201,6 +201,21 @@
 				</parameter>
 				<connectionExpression><![CDATA[$P{REPORT_CONNECTION}]]></connectionExpression>
 				<expression><![CDATA[$P{practSum}]]></expression>
+			</element>
+			<!-- The cheque also reflects adjustments for the clinic, a subscriber or a practitioner without
+			     a line above. -->
+			<element kind="subreport" positionType="Float" mode="Opaque" x="0" y="116" width="535" height="36" forecolor="#000000" backcolor="#FFFFFF" key="subreport-unlisted" usingCache="true" removeLineWhenBlank="true">
+				<parameter name="s21id">
+					<expression><![CDATA[$P{s21id}]]></expression>
+				</parameter>
+				<parameter name="payeeNo">
+					<expression><![CDATA[$F{t_payeeno}]]></expression>
+				</parameter>
+				<parameter name="unlisted">
+					<expression><![CDATA["Y"]]></expression>
+				</parameter>
+				<connectionExpression><![CDATA[$P{REPORT_CONNECTION}]]></connectionExpression>
+				<expression><![CDATA[$P{adj}]]></expression>
 			</element>
 		</band>
 	</detail>

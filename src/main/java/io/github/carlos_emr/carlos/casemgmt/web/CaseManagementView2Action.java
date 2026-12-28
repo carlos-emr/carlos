@@ -1,5 +1,7 @@
 /**
  * Copyright (c) 2005-2012. Centre for Research on Inner City Health, St. Michael's Hospital, Toronto. All Rights Reserved.
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: GPL-3.0-or-later
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
@@ -225,7 +227,8 @@ public class CaseManagementView2Action extends ActionSupport {
         // prevent a null pointer error: the legacy navigation.jsp lists the form registry from this
         // attribute. It holds no patient data. (The patient's message list is no longer kept in the
         // session: navigation.jsp loads it for the patient its own request names, issue #4673.)
-        request.getSession().setAttribute("casemgmt_newFormBeans", new ArrayList<Object>()); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep
+        // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep
+        request.getSession().setAttribute("casemgmt_newFormBeans", new ArrayList<Object>()); // NOSONAR javabugs:S2259 - getSession() never returns null
 
         String method = request.getParameter("method") != null ? request.getParameter("method") : (String) request.getAttribute("method");
 
@@ -533,7 +536,7 @@ public class CaseManagementView2Action extends ActionSupport {
         }
 
         if (tab != null && tab.equalsIgnoreCase("Search")) {
-            request.setAttribute("roles", roleMgr.getRoles());
+            publishRoleChoices();
             request.setAttribute("program_domain", CarlosProperties.getInstance().isProgramsEnabled()
                     ? programMgr.getProgramDomain(getProviderNo(request)) : List.of());
         }
@@ -673,10 +676,8 @@ public class CaseManagementView2Action extends ActionSupport {
         // apply if we are filtering on role
         logger.debug("Filter on Role");
         startTime = System.currentTimeMillis();
-        List<Secrole> roles = roleMgr.getRoles();
-        request.setAttribute("roles", roles);
-        String[] roleId = this.getFilter_roles();
-        notesToDisplay = applyRoleFilter(notesToDisplay, roleId);
+        publishRoleChoices();
+        notesToDisplay = applyRoleFilter(notesToDisplay, chosenRoles());
         logger.debug("Filter on Role {}", System.currentTimeMillis() - startTime);
 
         // filter providers
@@ -790,7 +791,7 @@ public class CaseManagementView2Action extends ActionSupport {
         // apply if we are filtering on role
         logger.debug("Filter on Role");
         startTime = System.currentTimeMillis();
-        String[] roleId = this.getFilter_roles();
+        String[] roleId = chosenRoles();
         if (roleId != null && roleId.length > 0) notes = applyRoleFilter(notes, roleId);
         logger.debug("Filter on Role {}", System.currentTimeMillis() - startTime);
 
@@ -822,7 +823,7 @@ public class CaseManagementView2Action extends ActionSupport {
                     loggedInInfo, EFormUtil.DATE, EFormUtil.CURRENT, demoNo, null);
 
             // add forms to notes list as single line items
-            ArrayList<PatientForm> allPatientForms = EctFormData.getGroupedPatientFormsFromAllTables(demographicId);
+            ArrayList<PatientForm> allPatientForms = EctFormData.getGroupedPatientFormsFromAllTables(loggedInInfo, demographicId);
 
             for (HashMap<String, ? extends Object> eform : eForms) {
                 notesToDisplay.add(new NoteDisplayNonNote(eform));
@@ -874,8 +875,26 @@ public class CaseManagementView2Action extends ActionSupport {
         Set<Provider> providers = new HashSet<Provider>(caseManagementMgr.getAllEditors(demoNo));
         request.setAttribute("providers", providers);
 
-        List<Secrole> roles = roleMgr.getRoles();
-        request.setAttribute("roles", roles);
+        publishRoleChoices();
+    }
+
+    /**
+     * Notes are filtered by role only while programs are on. Without programs the note editor saves
+     * no role (role 0), so every choice of a role would hide the notes written since.
+     */
+    private static boolean filtersNotesByRole() {
+        return CarlosProperties.getInstance().isProgramsEnabled();
+    }
+
+    /** Hands the pages the roles to choose from; they offer no role filter without them. */
+    private void publishRoleChoices() {
+        if (filtersNotesByRole()) {
+            request.setAttribute("roles", roleMgr.getRoles());
+        }
+    }
+
+    private String[] chosenRoles() {
+        return filtersNotesByRole() ? this.getFilter_roles() : null;
     }
 
     private void fetchInvoices(ArrayList<NoteDisplay> notes, String demographicNo) {
@@ -1011,6 +1030,8 @@ public class CaseManagementView2Action extends ActionSupport {
         if (!isGroupNotesEnabled()) return;
 
         List<GroupNoteLink> noteLinks = groupNoteDao.findLinksByDemographic(demographicNo);
+        Set<Long> superseded = caseManagementNoteDao.getSupersededNoteIds(
+                noteLinks.stream().map(link -> Long.valueOf(link.getNoteId())).toList());
         for (GroupNoteLink noteLink : noteLinks) {
             try {
 
@@ -1019,8 +1040,7 @@ public class CaseManagementView2Action extends ActionSupport {
 
                 // filter on issues to display
                 // filter on role based access
-                String roleName = this.roleMgr.getRole(note.getReporter_caisi_role()).getRoleName();
-                if (hasRole(roles, roleName)) {
+                if (mayReadGroupNote(roles, note)) {
                     String originaldemo = groupNoteOwnerLocation(note.getDemographic_no());
                     if (originaldemo == null) continue;
 
@@ -1031,6 +1051,7 @@ public class CaseManagementView2Action extends ActionSupport {
                     NoteDisplayLocal disp = new NoteDisplayLocal(loggedInInfo, displayNote);
                     disp.setReadOnly(true);
                     disp.setGroupNote(true);
+                    disp.setNewerRevision(superseded.contains(note.getId()));
                     // The owner ID is already known; hydration can normalize legacy nullable fields.
                     disp.setLocation(originaldemo);
                     notesToDisplay.add(disp);
@@ -1200,9 +1221,20 @@ public class CaseManagementView2Action extends ActionSupport {
             }
         }
         if (!linked) return false;
-        Secrole reporter = roleMgr.getRole(note.getReporter_caisi_role());
-        return reporter != null && reporter.getRoleName() != null
-                && hasRole(secUserRoleDao.getUserRoles(login.getLoggedInProviderNo()), reporter.getRoleName());
+        return mayReadGroupNote(secUserRoleDao.getUserRoles(login.getLoggedInProviderNo()), note);
+    }
+
+    /**
+     * With programs on, the reader needs an active assignment of the reporter's role. While programs are off a
+     * note carries no reporter role, so whoever may open the chart reads its group notes, as DefaultNoteService does.
+     */
+    private boolean mayReadGroupNote(List<SecUserRole> heldRoles, CaseManagementNote note) {
+        if (!CarlosProperties.getInstance().isProgramsEnabled()) return true;
+        String reporterRole = note.getReporter_caisi_role();
+        // 0 means that no role was recorded, and the lookup throws for it.
+        if (reporterRole == null || !reporterRole.matches("[1-9][0-9]{0,8}")) return false;
+        Secrole reporter = roleMgr.getRole(reporterRole);
+        return reporter != null && reporter.getRoleName() != null && hasRole(heldRoles, reporter.getRoleName());
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -1418,7 +1450,9 @@ public class CaseManagementView2Action extends ActionSupport {
         searchBean.setSearchEndDate(this.getSearchEndDate());
         searchBean.setSearchProgramId(this.getSearchProgramId());
         searchBean.setSearchProviderNo(this.getSearchProviderNo());
-        searchBean.setSearchRoleId(this.getSearchRoleId());
+        if (filtersNotesByRole()) {
+            searchBean.setSearchRoleId(this.getSearchRoleId());
+        }
         searchBean.setSearchStartDate(this.getSearchStartDate());
         searchBean.setSearchText(this.getSearchText());
         List<CaseManagementNote> results = caseManagementMgr.search(searchBean);
@@ -1726,6 +1760,9 @@ public class CaseManagementView2Action extends ActionSupport {
                 sb.append("Start Date:" + getNoteExt(noteId, "Start Date", noteExts));
             }
             if (prefsBean.getRiskFactorsResDate().equals("on")) {
+                if (sb.length() > 0) {
+                    sb.append(" ");
+                }
                 sb.append("Resolution Date:" + getNoteExt(noteId, "Resolution Date", noteExts));
             }
         }
@@ -1734,6 +1771,9 @@ public class CaseManagementView2Action extends ActionSupport {
                 sb.append("Start Date:" + getNoteExt(noteId, "Start Date", noteExts));
             }
             if (prefsBean.getOtherMedsResDate().equals("on")) {
+                if (sb.length() > 0) {
+                    sb.append(" ");
+                }
                 sb.append("Resolution Date:" + getNoteExt(noteId, "Resolution Date", noteExts));
             }
         }
@@ -1742,12 +1782,21 @@ public class CaseManagementView2Action extends ActionSupport {
                 sb.append("Start Date:" + getNoteExt(noteId, "Start Date", noteExts));
             }
             if (prefsBean.getFamilyHistoryResDate().equals("on")) {
+                if (sb.length() > 0) {
+                    sb.append(" ");
+                }
                 sb.append("Resolution Date:" + getNoteExt(noteId, "Resolution Date", noteExts));
             }
             if (prefsBean.getFamilyHistoryTreatment().equals("on")) {
+                if (sb.length() > 0) {
+                    sb.append(" ");
+                }
                 sb.append("Treatment:" + getNoteExt(noteId, "Treatment", noteExts));
             }
             if (prefsBean.getFamilyHistoryRelationship().equals("on")) {
+                if (sb.length() > 0) {
+                    sb.append(" ");
+                }
                 sb.append("Relationship:" + getNoteExt(noteId, "Relationship", noteExts));
             }
         }

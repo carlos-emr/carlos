@@ -73,6 +73,7 @@ import org.junit.jupiter.api.io.TempDir;
 class BcPrivateBillingCleanRoomUnitTest {
 
     private static final String VIEW_STATEMENT_JSP = "/WEB-INF/jsp/billing/CA/BC/privateBilling/viewStatement.jsp";
+    private static final String PRINT_PREVIEW_JSP = "/WEB-INF/jsp/billing/CA/BC/privateBilling/printPreview.jsp";
     private static final String BILLING_PREFS_JSP = "/WEB-INF/jsp/billing/CA/BC/billingPreferences.jsp";
     private static final String BILL_RECEIPT_JSP = "/WEB-INF/jsp/billing/CA/BC/billReceipt.jsp";
 
@@ -137,6 +138,8 @@ class BcPrivateBillingCleanRoomUnitTest {
             assertThat(container).isNotNull();
             assertThat(container.attr("data-list-url")).endsWith("/billing/CA/BC/privateBilling/Statements");
             assertThat(container.attr("data-preview-url")).endsWith("/billing/CA/BC/privateBilling/StatementPreview");
+            // The provider this list was made for, whatever the browser puts back into the select.
+            assertThat(container.attr("data-provider-id")).isEqualTo("999998");
 
             Element reprocessLink = html.selectFirst("a[href*='/billing/CA/BC/reprocessBill']");
             assertThat(reprocessLink).isNotNull();
@@ -150,6 +153,85 @@ class BcPrivateBillingCleanRoomUnitTest {
                     .doesNotContain("<script>alert(1)</script>")
                     .contains("145.50")
                     .contains("/js/bc-private-billing-statements.js");
+        }
+    }
+
+    /**
+     * A taxable service is stored with GST already in its amount, and neither the tax nor the
+     * registration number is kept. A GST column could only print zero, which tells the payer that
+     * no tax was charged.
+     */
+    @Test
+    void shouldSayAmountsIncludeGst_whenStatementIsPrinted(@TempDir Path tempDir) throws Exception {
+        Document html = printStatement(tempDir, BigDecimal.ZERO);
+
+        assertThat(html.select("th").eachText())
+                .contains("Amount", "Received", "Total:", "Balance:")
+                .doesNotContain("GST #", "GST Amount", "Subtotal:", "Total GST:", "Adjustments:");
+        assertThat(html.select("tbody td").eachText()).contains("$105.00", "FAKE Taxable Report");
+        assertThat(html.select("table").first().select("thead th"))
+                .hasSameSizeAs(html.select("table").first().select("tbody tr").first().select("td"));
+        assertThat(html.select(".statement-page").text()).contains("Amounts include GST where applicable.");
+    }
+
+    @Test
+    void shouldListAdjustmentsApartFromPayments_whenABillIsPartlyWrittenOff(@TempDir Path tempDir) throws Exception {
+        Document html = printStatement(tempDir, new BigDecimal("25.00"));
+
+        assertThat(html.select("tr:has(> th[scope=row])").eachText())
+                .contains("Payments: $0.00", "Adjustments: $25.00", "Balance: $80.00");
+    }
+
+    private static Document printStatement(Path tempDir, BigDecimal adjustments) throws Exception {
+        BcPrivateBillingLineItem taxable = new BcPrivateBillingLineItem(
+                5001, 6001, "2026-12-01", "999998", "FAKE Clinician", "", "A0001", "FAKE Taxable Report",
+                BigDecimal.ZERO, new BigDecimal("105.00"), BigDecimal.ZERO, adjustments);
+        BcPrivateBillingPreview statement = new BcPrivateBillingPreview(
+                1001, "FAKE-Pat FAKE-Patient", "", "", "", "", "",
+                new BcPrivateBillingRecipient("7", "FAKE Insurer", "200 Oak St", "Vancouver", "BC", "V6B2B2"),
+                new BcPayeeAndClinicDisplayResolver.ClinicDisplayBlock(false, "", "FAKE Clinic", "", "", ""),
+                "", true, List.of(taxable), BcPrivateBillingTotals.fromLineItems(List.of(taxable)));
+
+        try (JspRenderServer server = JspRenderServer.builder(tempDir)
+                .jsp(PRINT_PREVIEW_JSP)
+                .grantRole("doctor", "r")
+                .start()) {
+            return server.render(PRINT_PREVIEW_JSP, req -> {
+                req.getSession().setAttribute("userrole", "doctor");
+                req.getSession().setAttribute("user", "999998");
+                req.setAttribute("billIds", "[]");
+                req.setAttribute("patientBills", List.of(statement));
+            }).assertOk().document();
+        }
+    }
+
+    /**
+     * Go Back and Bill To Clinic need the provider the list was filtered to. One patient can have a statement for each
+     * payee, and each has its own comment box and label.
+     */
+    @Test
+    void shouldKeepTheProviderAndSeparateComments_whenAPatientHasTwoStatements(@TempDir Path tempDir) throws Exception {
+        BcPrivateBillingPreview statement = new BcPrivateBillingPreview(
+                1001, "FAKE-Pat FAKE-Patient", "", "", "", "", "",
+                new BcPrivateBillingRecipient("", "FAKE-Pat FAKE-Patient", "", "", "", ""),
+                new BcPayeeAndClinicDisplayResolver.ClinicDisplayBlock(false, "", "FAKE Clinic", "", "", ""),
+                "Dr. FAKE One", true, List.of(), BcPrivateBillingTotals.fromLineItems(List.of()));
+
+        try (JspRenderServer server = JspRenderServer.builder(tempDir)
+                .jsp(PRINT_PREVIEW_JSP)
+                .grantRole("doctor", "r")
+                .start()) {
+            Document html = server.render(PRINT_PREVIEW_JSP, req -> {
+                req.getSession().setAttribute("userrole", "doctor");
+                req.getSession().setAttribute("user", "999998");
+                req.setAttribute("billIds", "[]");
+                req.setAttribute("providerId", "V\"1");
+                req.setAttribute("patientBills", List.of(statement, statement));
+            }).assertOk().document();
+
+            assertThat(html.getElementById("bcPrivateBillingPreviewToolbar").attr("data-provider-id")).isEqualTo("V\"1");
+            assertThat(html.select(".statement-page textarea").eachAttr("id")).hasSize(2).doesNotHaveDuplicates()
+                    .isEqualTo(html.select(".statement-page label").eachAttr("for"));
         }
     }
 
@@ -341,10 +423,7 @@ class BcPrivateBillingCleanRoomUnitTest {
     void shouldDeclareExplicitSpringQualifiers_withCaseInsensitivePriQueries() throws Exception {
         var actionCtor = BcPrivateBillingStatement2Action.class.getDeclaredConstructors()[0];
         var actionParams = actionCtor.getParameters();
-        var demoQualifier = actionParams[3].getAnnotation(org.springframework.beans.factory.annotation.Qualifier.class);
         var prefQualifier = actionParams[4].getAnnotation(org.springframework.beans.factory.annotation.Qualifier.class);
-        assertThat(demoQualifier).isNotNull();
-        assertThat(demoQualifier.value()).isEqualTo("demographicManager");
         assertThat(prefQualifier).isNotNull();
         assertThat(prefQualifier.value()).isEqualTo("BillingPreferencesDAO");
 

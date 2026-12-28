@@ -55,6 +55,7 @@
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRourke2020Record" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib prefix="guides" tagdir="/WEB-INF/tags" %>
 <fmt:setBundle basename="oscarResources"/>
 <%-- Messages written into JavaScript strings. Each is captured here (var= writes nothing) and
      encoded where it is used: a translation may contain a quote (French "d'un sain développement"),
@@ -83,6 +84,11 @@
         growthCharts[0] = new String("GrowthChartRourke2009Boys&__cfgfile=GrowthChartRourke2009Boys3&__cfgGraphicFile=GrowthChartRourke2009BoyGraphic&__cfgGraphicFile=GrowthChartRourke2009BoyGraphic2&__cfgGraphicFile1=GrowthChartRourke2009BoyGraphic5&__cfgGraphicFile1=GrowthChartRourke2009BoyGraphic6&__numPages=2&__graphType=LENGTH&__template=GrowthChartRourke2009Boys");
         growthCharts[1] = new String("GrowthChartRourke2009Boys2&__cfgGraphicFile=GrowthChartRourke2009BoyGraphic3&__cfgGraphicFile=GrowthChartRourke2009BoyGraphic4&__graphType=HEAD_CIRC&__template=GrowthChartRourke2009Boyspg2");
     }
+
+    pageContext.setAttribute("graphPatient", demoNo);
+    pageContext.setAttribute("graphProvider", provNo);
+    pageContext.setAttribute("graphRevision", formId);
+    pageContext.setAttribute("growthCharts", growthCharts);
 
     String formTable = "formGrowth0_36";
     String formName = "Growth 0-36m";
@@ -122,16 +128,9 @@
             <div name="saveMessageDiv"></div>
         </td>
         <td align="center" nowrap="true" width="100%">
-            <% if (formId > 0) { %>
-            <a name="length" href="#"
-               onclick="onGraph('<%=request.getContextPath()%>/form/formname?submit=graph&form_class=Rourke2020&__title=Baby+Growth+Graph1&__cfgfile=<%=growthCharts[0]%>&demographic_no=<%=demoNo%>&formId=<%=formId%>&provNo=<%=provNo%>','<%= "growth1" + demoNo %>');return false;">
-                <fmt:message key="encounter.formRourke1.btnGraphLenghtWeight"/>
-            </a><br>
-            <a name="headCirc" href="#"
-               onclick="onGraph('<%=request.getContextPath()%>/form/formname?submit=graph&form_class=Rourke2020&__title=Baby+Head+Circumference&__cfgfile=<%=growthCharts[1]%>&demographic_no=<%=demoNo%>&formId=<%=formId%>&provNo=<%=provNo%>','<%= "growth2" + demoNo %>');return false;">
-                <fmt:message key="encounter.formRourke1.btnGraphHead"/>
-            </a> <% } else { %>
-            &nbsp; <% } %>
+            <guides:legacyGrowthGraphs formClass="Rourke2020" patient="${pageScope.graphPatient}"
+                                       provider="${pageScope.graphProvider}" revision="${pageScope.graphRevision}"
+                                       lengthConfig="${pageScope.growthCharts[0]}" headConfig="${pageScope.growthCharts[1]}"/>
         </td>
     </tr>
 </table>
@@ -1766,13 +1765,9 @@
             <div name="saveMessageDiv"></div>
         </td>
         <td align="center" nowrap="true" width="100%">
-            <% if (formId > 0) { %> <a name="length" href="#"
-                                       onclick="onGraph('<%=request.getContextPath()%>/form/formname?submit=graph&form_class=Rourke2020&__title=Baby+Growth+Graph1&__cfgfile=<%=growthCharts[0]%>&demographic_no=<%=demoNo%>&formId=<%=formId%>&provNo=<%=provNo%>','<%= "growth1" + demoNo %>');return false;">
-            <fmt:message key="encounter.formRourke1.btnGraphLenghtWeight"/></a><br>
-            <a name="headCirc" href="#"
-               onclick="onGraph('<%=request.getContextPath()%>/form/formname?submit=graph&form_class=Rourke2020&__title=Baby+Head+Circumference&__cfgfile=<%=growthCharts[1]%>&demographic_no=<%=demoNo%>&formId=<%=formId%>&provNo=<%=provNo%>','<%= "growth2" + demoNo %>');return false;">
-                <fmt:message key="encounter.formRourke1.btnGraphHead"/></a> <% } else { %>
-            &nbsp; <% } %>
+            <guides:legacyGrowthGraphs formClass="Rourke2020" patient="${pageScope.graphPatient}"
+                                       provider="${pageScope.graphProvider}" revision="${pageScope.graphRevision}"
+                                       lengthConfig="${pageScope.growthCharts[0]}" headConfig="${pageScope.growthCharts[1]}"/>
         </td>
     </tr>
 </table>

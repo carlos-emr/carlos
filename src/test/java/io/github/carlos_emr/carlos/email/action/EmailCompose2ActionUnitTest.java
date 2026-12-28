@@ -25,6 +25,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -85,7 +87,7 @@ class EmailCompose2ActionUnitTest extends CarlosUnitTestBase {
      */
     private static EmailAttachmentSettings draft(String patient, String fdid, boolean options, String name) {
         return new EmailAttachmentSettings(fdid, patient, new String[]{"5" + patient}, new String[]{"3" + patient},
-                null, null, null, true, options, options, options, options, options, null, null,
+                null, null, null, true, options, options, options, options, options, "FAKE password " + name, null,
                 "fake@example.com", "FAKE subject " + name, "FAKE message " + name, null, "FULL");
     }
 
@@ -337,6 +339,68 @@ class EmailCompose2ActionUnitTest extends CarlosUnitTestBase {
 
         verify(emailComposeManager).discardPreparedAttachments(eForm);
         assertShowsWindow(prepare(keyA), "10001", "20001", false, "A");
+    }
+
+    /** An eForm that sends its encrypted email by itself, with or without a password of its own. */
+    private static EmailAttachmentSettings autoSendDraft(String password, String clue, boolean encrypted) {
+        return autoSendDraft(password, clue, encrypted, encrypted, "FAKE-private text");
+    }
+
+    private static EmailAttachmentSettings autoSendDraft(String password, String clue, boolean encrypted,
+            boolean attachmentsEncrypted, String privateMessage) {
+        return new EmailAttachmentSettings("20001", "10001", null, null, null, null, null, true, false,
+                encrypted, attachmentsEncrypted, true, false, password, clue, "fake@example.com", "FAKE subject",
+                "FAKE message", privateMessage, "FULL");
+    }
+
+    @Test
+    @DisplayName("should not say how to work out the password, and leave the sending to staff, when CARLOS proposes it")
+    void shouldLeaveSendingToStaff_whenCarlosProposesThePassword() throws Exception {
+        String keyA = EmailComposeStaging.stage(session, "40001", autoSendDraft(null, null, true));
+
+        MockHttpServletRequest window = prepare(keyA);
+
+        assertThat(window.getAttribute("FAKE-result")).isEqualTo("compose");
+        assertThat((String) window.getAttribute("emailPDFPasswordClue")).isNotBlank()
+                .doesNotContainIgnoringCase("birth").doesNotContainIgnoringCase("health").doesNotContain("18");
+        assertThat(window.getAttribute("isEmailAutoSend")).isEqualTo(false);
+    }
+
+    @Test
+    @DisplayName("should send by itself when the eForm brings its own password or needs none")
+    void shouldKeepAutoSend_whenNoPasswordIsProposed() throws Exception {
+        MockHttpServletRequest ownPassword = prepare(EmailComposeStaging.stage(session, "40001",
+                autoSendDraft("FAKE-own password", "FAKE-own clue", true)));
+        assertThat(ownPassword.getAttribute("emailPDFPassword")).isEqualTo("FAKE-own password");
+        assertThat(ownPassword.getAttribute("emailPDFPasswordClue")).isEqualTo("FAKE-own clue");
+        assertThat(ownPassword.getAttribute("isEmailAutoSend")).isEqualTo(true);
+
+        MockHttpServletRequest notEncrypted = prepare(EmailComposeStaging.stage(session, "40001",
+                autoSendDraft(null, null, false)));
+        assertThat(notEncrypted.getAttribute("isEmailAutoSend")).isEqualTo(true);
+    }
+
+    @ParameterizedTest(name = "encrypt files: {0}, files: {1}, private message: [{2}], sent by itself: {3}")
+    @DisplayName("should wait for staff only when the proposed password will lock something in the email")
+    @CsvSource({
+            // The switches are on by default, also for an email that has nothing to lock.
+            "true,  false, ,                  true",
+            "true,  false, '',                true",
+            "true,  false, '  ',              true",
+            "false, true,  '',                true",
+            "true,  true,  '',                false",
+            "false, true,  FAKE-private text, false",
+            "false, false, FAKE-private text, false"})
+    void shouldWaitForStaff_onlyWhenTheProposedPasswordIsUsed(boolean encryptFiles, boolean files,
+            String privateMessage, boolean sentByItself) throws Exception {
+        when(emailComposeManager.prepareEFormAttachments(any(), any(), any(), any()))
+                .thenReturn(files ? file("A") : List.of());
+
+        MockHttpServletRequest window = prepare(EmailComposeStaging.stage(session, "40001",
+                autoSendDraft(null, null, true, encryptFiles, privateMessage)));
+
+        assertThat(window.getAttribute("FAKE-result")).isEqualTo("compose");
+        assertThat(window.getAttribute("isEmailAutoSend")).isEqualTo(sentByItself);
     }
 
     @Test

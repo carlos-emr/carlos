@@ -47,6 +47,9 @@ import java.util.Set;
  * @since 2026-11-13
  */
 public final class CdsExportDataSummaryRegistry {
+    private static final String FORM_ID_COLUMN = "form_id";
+    private static final String ROURKE_2017_TABLE = "formRourke2017";
+
     /** One exported record kind: its SubClass label and its CDS 5.2 ReportClass. */
     public enum Kind {
         ENCOUNTER_FORM("Encounter form", "Medical Records Report"),
@@ -114,7 +117,7 @@ public final class CdsExportDataSummaryRegistry {
     /**
      * A child row joins the record of {@code parent} whose {@code parentColumns} equal its
      * {@code childColumns} (exact captured text); {@code constantColumn}, when set, must hold the
-     * parent table's name. The parent is a root, or a child registered earlier (a PathNet result
+     * specified discriminator (by default the parent table name). The parent is a root, or a child registered earlier (a PathNet result
      * joins its OBR, which joins its PID, which joins the report): the row then joins whichever
      * record its parent row joined.
      */
@@ -122,8 +125,15 @@ public final class CdsExportDataSummaryRegistry {
             String parent,
             List<String> childColumns,
             List<String> parentColumns,
-            String constantColumn) {
+            String constantColumn,
+            String discriminator) {
+        public Link(String parent, List<String> childColumns, List<String> parentColumns, String constantColumn) {
+            this(parent, childColumns, parentColumns, constantColumn, constantColumn == null ? null : parent);
+        }
+
         public Link {
+            if ((constantColumn == null) != (discriminator == null))
+                throw new IllegalArgumentException("CDS_EXPORT_DATA_SUMMARY_LINK_INVALID");
             Objects.requireNonNull(parent);
             childColumns = List.copyOf(childColumns);
             parentColumns = List.copyOf(parentColumns);
@@ -134,9 +144,19 @@ public final class CdsExportDataSummaryRegistry {
 
     /**
      * The clinical date of a record: {@code dateColumn} (a date or date-time) and, when the table
-     * stores the time separately, {@code timeColumn}.
+     * stores the time separately, {@code timeColumn}. Columns hold the clinic's wall-clock time
+     * unless {@code utc} says that the date-time in {@code dateColumn} is stored in UTC.
      */
-    public record Event(String dateColumn, String timeColumn) {}
+    public record Event(String dateColumn, String timeColumn, boolean utc) {
+        Event(String dateColumn, String timeColumn) {
+            this(dateColumn, timeColumn, false);
+        }
+
+        /** A date-time column whose writer stores UTC. */
+        static Event inUtc(String column) {
+            return new Event(column, null, true);
+        }
+    }
 
     /**
      * The reviewed rule of one table. A root has no links; a child has one or more candidate
@@ -211,6 +231,7 @@ public final class CdsExportDataSummaryRegistry {
                     "formImmunAllergy",
                     "formIntakeInfo",
                     "formInternetAccess",
+                    "formInvoice",
                     "formLabReq",
                     "formLabReq07",
                     "formLabReq10",
@@ -229,7 +250,7 @@ public final class CdsExportDataSummaryRegistry {
                     "formRourke",
                     "formRourke2006",
                     "formRourke2009",
-                    "formRourke2017",
+                    ROURKE_2017_TABLE,
                     "formRourke2020",
                     "formSatisfactionScale",
                     "formSelfAdministered",
@@ -284,26 +305,54 @@ public final class CdsExportDataSummaryRegistry {
         var rules = new LinkedHashMap<String, Rule>();
         for (String form : FORMS)
             root(rules, form, Kind.ENCOUNTER_FORM, true, new Event("formCreated", null), Map.of());
+        // Forms of the generic engine: the revisions of one record are numbered together.
+        rules.put(
+                "native_form_revision",
+                new Rule(
+                        "native_form_revision",
+                        Kind.ENCOUNTER_FORM,
+                        true,
+                        List.of(),
+                        new Event("recorded_at", null),
+                        Map.of(),
+                        "instance_id"));
+        child(
+                rules,
+                "native_form_answer",
+                Kind.ENCOUNTER_FORM,
+                null,
+                new Link(
+                        "native_form_revision",
+                        List.of("demographic_no", "revision_id"),
+                        List.of("demographic_no", "revision_id"),
+                        null));
         // Children of encounter-form revisions.
         child(
                 rules,
                 "form_boolean_value",
                 Kind.ENCOUNTER_FORM,
                 null,
-                new Link("formRourke2017", List.of("form_id"), List.of("ID"), "form_name"),
-                new Link("formRourke2020", List.of("form_id"), List.of("ID"), "form_name"));
+                new Link(ROURKE_2017_TABLE, List.of(FORM_ID_COLUMN), List.of("ID"), "form_name"),
+                new Link("formRourke2020", List.of(FORM_ID_COLUMN), List.of("ID"), "form_name"));
+        child(
+                rules,
+                "native_form_note",
+                Kind.ENCOUNTER_FORM,
+                null,
+                new Link(ROURKE_2017_TABLE, List.of("demographic_no", FORM_ID_COLUMN),
+                        List.of("demographic_no", "ID"), "form_class", "Rourke2017"));
         child(
                 rules,
                 "formBCAR2020Data",
                 Kind.ENCOUNTER_FORM,
                 new Event("field_edited", null),
-                new Link("formBCAR2020", List.of("form_id"), List.of("id"), null));
+                new Link("formBCAR2020", List.of(FORM_ID_COLUMN), List.of("id"), null));
         child(
                 rules,
                 "formBCAR2020Text",
                 Kind.ENCOUNTER_FORM,
                 new Event("field_edited", null),
-                new Link("formBCAR2020", List.of("form_id"), List.of("id"), null));
+                new Link("formBCAR2020", List.of(FORM_ID_COLUMN), List.of("id"), null));
         // The annual review planner is opened from these three forms with their revision id.
         child(
                 rules,
@@ -444,25 +493,25 @@ public final class CdsExportDataSummaryRegistry {
                 Kind.EMAIL,
                 null,
                 new Link("emailLog", List.of("logId"), List.of("id"), null));
-        // Ontario eReferral / eConsult clinical records.
+        // Ontario eReferral / eConsult clinical records. Their tables store UTC.
         root(
                 rules,
                 "ereferral_request",
                 Kind.EREFERRAL,
                 false,
-                new Event("created_at", null),
+                Event.inUtc("created_at"),
                 Map.of());
         child(
                 rules,
                 "ereferral_communication",
                 Kind.EREFERRAL,
-                new Event("sent_at", null),
+                Event.inUtc("sent_at"),
                 new Link("ereferral_request", List.of("ereferral_request_id"), List.of("id"), null));
         child(
                 rules,
                 "ereferral_questionnaire_response",
                 Kind.EREFERRAL,
-                new Event("authored_at", null),
+                Event.inUtc("authored_at"),
                 new Link("ereferral_request", List.of("ereferral_request_id"), List.of("id"), null));
         root(rules, "faxes", Kind.FAX, false, new Event("stamp", null), Map.of());
         root(rules, "messagetbl", Kind.MESSAGE, false, new Event("thedate", "theime"), Map.of());

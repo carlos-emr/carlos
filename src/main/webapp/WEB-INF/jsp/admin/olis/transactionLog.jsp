@@ -78,6 +78,7 @@
                 <tr>
                     <th scope="col"><fmt:message key="olis.transactionLog.col.createdAt"/></th>
                     <th scope="col"><fmt:message key="olis.transactionLog.col.providerNo"/></th>
+                    <th scope="col"><fmt:message key="olis.transactionLog.col.requestingPractitioner"/></th>
                     <th scope="col"><fmt:message key="olis.transactionLog.col.demographicNo"/></th>
                     <th scope="col"><fmt:message key="olis.transactionLog.col.transport"/></th>
                     <th scope="col"><fmt:message key="olis.transactionLog.col.profile"/></th>
@@ -87,6 +88,7 @@
                     <th scope="col"><fmt:message key="olis.transactionLog.col.results"/></th>
                     <th scope="col"><fmt:message key="olis.transactionLog.col.durationMs"/></th>
                     <th scope="col"><fmt:message key="olis.transactionLog.col.requestId"/></th>
+                    <th scope="col"><fmt:message key="olis.transactionLog.col.olisTransactionId"/></th>
                     <th scope="col"><fmt:message key="olis.transactionLog.col.errorCategory"/></th>
                 </tr>
                 </thead>
@@ -95,6 +97,7 @@
                     <tr>
                         <td class="text-nowrap"><carlos:encode value="${tx.createdAt}"/></td>
                         <td class="font-monospace"><carlos:encode value="${tx.providerNo}"/></td>
+                        <td class="font-monospace"><carlos:encode value="${tx.requestingPractitioner}"/></td>
                         <td class="font-monospace"><carlos:encode value="${tx.demographicNo}"/></td>
                         <td><carlos:encode value="${tx.transport}"/></td>
                         <td><carlos:encode value="${tx.queryProfile}"/></td>
@@ -104,11 +107,16 @@
                         <td class="font-monospace"><carlos:encode value="${tx.resultCount}"/></td>
                         <td class="font-monospace"><carlos:encode value="${tx.durationMs}"/></td>
                         <td class="font-monospace"><carlos:encode value="${tx.XRequestId}"/></td>
+                        <td class="font-monospace">
+                            <c:if test="${not empty tx.XCorrelationId}"><div>X-Correlation-Id: <carlos:encode value="${tx.XCorrelationId}"/></div></c:if>
+                            <c:if test="${not empty tx.XGtwyTxId}"><div>X-GtwyTxId: <carlos:encode value="${tx.XGtwyTxId}"/></div></c:if>
+                            <c:if test="${not empty tx.XLobTxId}"><div>X-LobTxId: <carlos:encode value="${tx.XLobTxId}"/></div></c:if>
+                        </td>
                         <td><carlos:encode value="${tx.errorCategory}"/> <carlos:encode value="${tx.diagnosticCode}"/></td>
                     </tr>
                 </c:forEach>
                 <c:if test="${empty olisTransactions}">
-                    <tr><td colspan="12" class="text-body-secondary text-center py-3"><fmt:message key="olis.transactionLog.empty"/></td></tr>
+                    <tr><td colspan="14" class="text-body-secondary text-center py-3"><fmt:message key="olis.transactionLog.empty"/></td></tr>
                 </c:if>
                 </tbody>
             </table>

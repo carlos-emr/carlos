@@ -24,30 +24,34 @@ package io.github.carlos_emr.carlos.integration.olis.soap;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisTransportException;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.xml.DomXml;
 import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.StringReader;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.Objects;
+import java.util.regex.Pattern;
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
-import javax.xml.transform.OutputKeys;
-import javax.xml.transform.Transformer;
 import javax.xml.transform.TransformerException;
-import javax.xml.transform.TransformerFactory;
-import javax.xml.transform.dom.DOMSource;
-import javax.xml.transform.stream.StreamResult;
+import org.apache.logging.log4j.Logger;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
+import org.xml.sax.InputSource;
 import org.xml.sax.SAXException;
 
 /**
- * Hardened SOAP 1.1 {@code HIALRequest} / {@code HIALResponse} XML codec for Ontario Health
- * OLIS HL7 v2.5.1 ({@code R01.32}).
+ * Hardened SOAP 1.1 {@code HIALRequest} / {@code HIALResponse} XML codec for the HL7 interface of
+ * Ontario Health's OLIS (Interface Specification R01.33, 11.5 to 11.7).
  *
  * <p>All DOM parsers disable DOCTYPE declarations ({@code disallow-doctype-decl=true}), external
  * general/parameter entities, external DTD loading, XInclude, and entity expansion, and enforce
@@ -60,7 +64,10 @@ public final class OlisSoapEnvelopeCodec {
     /** SOAP 1.1 envelope XML namespace. */
     public static final String SOAP_11_NS = "http://schemas.xmlsoap.org/soap/envelope/";
 
-    /** Ontario Health HIAL SOAP XML namespace. */
+    /** Namespace of the OLIS web service operation; it differs from {@link #HIAL_NS} by the closing slash. */
+    static final String SERVICE_NS = "http://www.ssha.ca/2005/HIAL/";
+
+    /** Namespace of the messages inside the operation. */
     public static final String HIAL_NS = "http://www.ssha.ca/2005/HIAL";
 
     /** Required SOAP 1.1 {@code SOAPAction} header for OLIS requests. */
@@ -72,21 +79,45 @@ public final class OlisSoapEnvelopeCodec {
     /** Hard ceiling for inbound SOAP response payload size (25 MiB). */
     public static final int HARD_MAX_RESPONSE_BYTES = 25 * 1024 * 1024;
 
+    private static final Logger LOGGER = MiscUtils.getLogger();
+
+    private static final Pattern ERROR_NUMBER = Pattern.compile("[0-9]{1,9}");
+
+    /** The severity of an entry in the error list that leaves the answer valid; the other one is {@code Error}. */
+    private static final String WARNING = "Warning";
+
+    private static final Pattern UTF_16_DECLARATION =
+            Pattern.compile("encoding\\s*=\\s*[\"'](?i:utf-16)");
+
     private OlisSoapEnvelopeCodec() {
     }
 
     /**
-     * Builds an unsigned SOAP 1.1 DOM {@link Document} containing the {@code HIALRequest} body
-     * ready for WSS4J X.509 signing.
+     * Writes the {@code Request} message that is signed (specification R01.33, 11.7.2). The specification requires
+     * the CDATA section.
      *
-     * @param request OlisSoapRequest outbound metadata and HL7 v2.5.1 ER7 payload
+     * @param hl7 String HL7 query
+     * @return byte[] XML in UTF-8
+     */
+    static byte[] requestMessage(String hl7) {
+        String text = stripIllegalXml10Chars(hl7).replace("]]>", "]]]]><![CDATA[>");
+        return ("<?xml version=\"1.0\" encoding=\"UTF-8\"?><Request xmlns=\"" + HIAL_NS + "\"><Content><![CDATA["
+                + text + "]]></Content></Request>").getBytes(StandardCharsets.UTF_8);
+    }
+
+    /**
+     * Builds the SOAP 1.1 request of the web service description (specification R01.33, 11.7.1): the elements
+     * inside {@code HIALRequest} are in no namespace.
+     *
+     * @param clientTransactionId String transaction ID, equal to MSH-10 of the query
+     * @param signedRequest       byte[] PKCS#7 signed data around the {@code Request} message
      * @return Document SOAP 1.1 DOM document
      */
-    public static Document buildSoap11RequestDocument(OlisSoapRequest request) {
-        Objects.requireNonNull(request, "request");
+    static Document buildSoap11RequestDocument(String clientTransactionId, byte[] signedRequest) {
         Document doc = newHardenedDocumentBuilder().newDocument();
         Element envelope = doc.createElementNS(SOAP_11_NS, "soapenv:Envelope");
         envelope.setAttributeNS(XMLConstants.XMLNS_ATTRIBUTE_NS_URI, "xmlns:soapenv", SOAP_11_NS);
+        envelope.setAttributeNS(XMLConstants.XMLNS_ATTRIBUTE_NS_URI, "xmlns:olis", SERVICE_NS);
         envelope.setAttributeNS(XMLConstants.XMLNS_ATTRIBUTE_NS_URI, "xmlns:hial", HIAL_NS);
         doc.appendChild(envelope);
 
@@ -96,35 +127,29 @@ public final class OlisSoapEnvelopeCodec {
         Element body = doc.createElementNS(SOAP_11_NS, "soapenv:Body");
         envelope.appendChild(body);
 
+        Element operation = doc.createElementNS(SERVICE_NS, "olis:OLISRequest");
+        body.appendChild(operation);
         Element hialRequest = doc.createElementNS(HIAL_NS, "hial:HIALRequest");
-        body.appendChild(hialRequest);
+        operation.appendChild(hialRequest);
 
-        appendChildText(doc, hialRequest, "hial:ClientTransactionID", request.clientTransactionId());
-        appendChildText(doc, hialRequest, "hial:SubmitterID", defaultEmpty(request.submitterId()));
-        appendChildText(doc, hialRequest, "hial:SubmitterFullName", defaultEmpty(request.submitterFullName()));
-        appendChildText(doc, hialRequest, "hial:SubmitterRole", defaultEmpty(request.submitterRole()));
-        appendChildText(doc, hialRequest, "hial:SubmitterOrganization", defaultEmpty(request.submitterOrganization()));
-        appendChildText(doc, hialRequest, "hial:Payload", request.hl7Payload());
+        Element signed = doc.createElementNS(null, "SignedRequest");
+        hialRequest.appendChild(signed);
+        appendChildText(doc, signed, "SignedData", Base64.getEncoder().encodeToString(signedRequest));
+        appendChildText(doc, hialRequest, "ClientTransactionID", clientTransactionId);
 
         return doc;
     }
 
     /**
-     * Parses an inbound SOAP 1.1 response XML payload using a hardened, XXE-proof DOM parser
-     * while enforcing the configured payload byte cap (never exceeding {@value #HARD_MAX_RESPONSE_BYTES}).
+     * Reads the outer layer of a SOAP 1.1 answer using a hardened, XXE-proof DOM parser while enforcing the
+     * configured payload byte cap (never exceeding {@value #HARD_MAX_RESPONSE_BYTES}).
      *
      * @param rawBytes         byte[] raw SOAP XML bytes
      * @param maxResponseBytes int caller-configured byte ceiling (bounded to hard cap)
-     * @param httpStatus       Integer HTTP status code if available
-     * @param durationMs       long elapsed milliseconds
-     * @return OlisSoapResponse parsed response or SOAP fault
-     * @throws OlisTransportException if payload exceeds cap, contains DOCTYPE/XXE, or is malformed XML
+     * @return OlisSoapReply SOAP fault or still unchecked signed message
+     * @throws OlisTransportException if payload exceeds cap, contains DOCTYPE/XXE, is malformed XML, or is neither
      */
-    @SuppressFBWarnings(
-            value = "XXE_DOCUMENT",
-            justification = "newHardenedDocumentBuilder() disables DOCTYPE, external entities, and external DTD/schema")
-    public static OlisSoapResponse parseSoap11Response(
-            byte[] rawBytes, int maxResponseBytes, Integer httpStatus, long durationMs) {
+    public static OlisSoapReply parseSoap11Response(byte[] rawBytes, int maxResponseBytes) {
         int effectiveCap = maxResponseBytes <= 0
                 ? DEFAULT_MAX_RESPONSE_BYTES
                 : Math.min(maxResponseBytes, HARD_MAX_RESPONSE_BYTES);
@@ -133,71 +158,141 @@ public final class OlisSoapEnvelopeCodec {
                     "OLIS SOAP response body was empty");
         }
         if (rawBytes.length > effectiveCap) {
-            throw new OlisTransportException("SOAP_RESPONSE_TOO_LARGE", "RESPONSE_TOO_LARGE",
+            throw new OlisTransportException(OlisFailureCause.RESPONSE_TOO_LARGE, "RESPONSE_TOO_LARGE",
                     "OLIS SOAP response exceeded configured size cap");
         }
 
+        return readBoundedResponse(new InputSource(new ByteArrayInputStream(rawBytes)));
+    }
+
+    /** Read only after the HTTP entity has passed the byte cap, without reserializing Metro's SOAP envelope. */
+    @SuppressFBWarnings(
+            value = "XXE_DOCUMENT",
+            justification = "newHardenedDocumentBuilder() disables DOCTYPE, external entities, and external DTD/schema")
+    static OlisSoapReply readBoundedResponse(InputSource response) {
         Document doc;
         try {
-            DocumentBuilder builder = newHardenedDocumentBuilder();
-            doc = builder.parse(new ByteArrayInputStream(rawBytes));
+            doc = newHardenedDocumentBuilder().parse(response);
         } catch (SAXException | IOException ex) {
             throw new OlisTransportException("SOAP_XML_PARSE_ERROR", "XML_PARSE_ERROR",
                     "OLIS SOAP XML response could not be parsed safely", ex);
         }
 
         Element root = doc.getDocumentElement();
-        if (root == null || !"Envelope".equals(root.getLocalName())) {
+        if (root == null || !"Envelope".equals(root.getLocalName()) || !SOAP_11_NS.equals(root.getNamespaceURI())) {
             throw new OlisTransportException("SOAP_INVALID_ENVELOPE", "INVALID_ENVELOPE",
-                    "OLIS SOAP response root element is not Envelope");
+                    "Expected an OLIS SOAP 1.1 Envelope");
         }
 
-        Element body = findFirstElementByLocalName(root, "Body");
-        if (body == null) {
+        NodeList bodies = root.getElementsByTagNameNS(SOAP_11_NS, "Body");
+        if (bodies.getLength() != 1 || bodies.item(0).getParentNode() != root) {
             throw new OlisTransportException("SOAP_MISSING_BODY", "MISSING_BODY",
-                    "OLIS SOAP response is missing Body element");
+                    "Expected one SOAP 1.1 Body directly inside the OLIS Envelope");
         }
+        Element body = (Element) bodies.item(0);
 
         Element fault = findFirstElementByLocalName(body, "Fault");
         if (fault != null) {
             String faultCode = extractTextByLocalName(fault, "faultcode");
-            String normalizedCode = sanitizeNonPhiToken(faultCode, "SOAP_FAULT");
-            return new OlisSoapResponse(
-                    false,
-                    httpStatus,
-                    null,
-                    null,
-                    normalizedCode,
-                    "SOAP_FAULT",
-                    durationMs);
+            return new OlisSoapReply(sanitizeNonPhiToken(
+                    faultCode == null ? null : faultCode.substring(faultCode.lastIndexOf(':') + 1),
+                    OlisFailureCause.SOAP_FAULT), null, null);
         }
 
-        String serverTxId = sanitizeNonPhiToken(
-                extractTextByLocalName(body, "ServerTransactionID"),
-                sanitizeNonPhiToken(extractTextByLocalName(body, "TransactionID"), null));
-        String hl7Payload = extractTextByLocalName(body, "Payload");
-        if (hl7Payload == null) {
-            hl7Payload = extractTextByLocalName(body, "Content");
+        Element hialResponse = findFirstElementByLocalName(body, "HIALResponse");
+        if (hialResponse == null) {
+            throw missingPayload();
         }
-        if (hl7Payload == null) {
-            hl7Payload = extractTextByLocalName(body, "HL7Message");
-        }
-        if (hl7Payload == null || hl7Payload.isBlank()) {
-            throw new OlisTransportException("SOAP_MISSING_PAYLOAD", "MISSING_PAYLOAD",
-                    "OLIS SOAP HIALResponse did not contain an HL7 payload");
-        }
-        return new OlisSoapResponse(
-                true,
-                httpStatus,
-                serverTxId,
-                hl7Payload,
-                null,
-                null,
-                durationMs);
+        return new OlisSoapReply(null,
+                extractTextByLocalName(hialResponse, "ClientTransactionID"),
+                extractTextByLocalName(hialResponse, "SignedData"));
     }
 
     /**
-     * Serializes a DOM {@link Document} to UTF-8 XML bytes using a secure {@link TransformerFactory}.
+     * Reads the {@code Response} message that was inside the signature (specification R01.33, 11.7.7).
+     *
+     * @param message byte[] XML whose signature was checked
+     * @return String HL7 message with carriage returns between its segments, as OLIS wrote it
+     * @throws OlisTransportException when OLIS reports an error, or when there is no HL7 message
+     */
+    @SuppressFBWarnings(
+            value = "XXE_DOCUMENT",
+            justification = "newHardenedDocumentBuilder() disables DOCTYPE, external entities, and external DTD/schema")
+    static String hl7Of(byte[] message) {
+        Element response;
+        try {
+            // newHardenedDocumentBuilder() refuses DOCTYPE and external entities (XXE_DOCUMENT).
+            response = newHardenedDocumentBuilder().parse(sourceOf(message)).getDocumentElement();
+        } catch (SAXException | IOException ex) {
+            throw new OlisTransportException("SOAP_XML_PARSE_ERROR", "XML_PARSE_ERROR",
+                    "The signed message of OLIS could not be parsed safely", ex);
+        }
+        // The errors decide: the content beside them may be the query that OLIS sends back. A warning decides nothing.
+        NodeList errors = response.getElementsByTagNameNS("*", "Error");
+        for (int i = 0; i < errors.getLength(); i++) {
+            Element error = (Element) errors.item(i);
+            String severity = extractTextByLocalName(error, "Severity");
+            if (severity == null || !WARNING.equals(severity.trim())) {
+                throw reported(error);
+            }
+            LOGGER.warn("OLIS answered with a warning: code={}", codeOf(error));
+        }
+        String content = extractTextByLocalName(response, "Content");
+        if (content == null || !content.stripLeading().startsWith("MSH")) {
+            throw errors.getLength() > 0 ? reported((Element) errors.item(0)) : missingPayload();
+        }
+        // An XML reader turns every line end into a line feed; HL7 separates segments with a carriage return.
+        return content.strip().replace("\r\n", "\r").replace('\n', '\r') + "\r";
+    }
+
+    /** Whether {@code MSA-2} names the query with the given {@code MSH-10}; the field is mandatory in every answer. */
+    static boolean acknowledges(String hl7, String messageControlId) {
+        for (String segment : hl7.split("\r")) {
+            if (segment.startsWith("MSA|")) {
+                String[] fields = segment.split("\\|", -1);
+                return fields.length > 2 && messageControlId.equals(fields[2].trim());
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The specification prints an XML declaration that names UTF-16. A text that was written as UTF-8 may still carry
+     * it, and an XML reader that gets the bytes believes the declaration, so the text is decoded here.
+     */
+    private static InputSource sourceOf(byte[] message) throws CharacterCodingException {
+        if (message.length > 1 && (message[0] == 0 || message[1] == 0
+                || (message[0] == (byte) 0xFE && message[1] == (byte) 0xFF)
+                || (message[0] == (byte) 0xFF && message[1] == (byte) 0xFE))) {
+            Charset utf16 = message[1] == 0 ? StandardCharsets.UTF_16LE : StandardCharsets.UTF_16;
+            return new InputSource(new StringReader(new String(message, utf16)));
+        }
+        String start = new String(message, 0, Math.min(message.length, 80), StandardCharsets.ISO_8859_1);
+        if (!UTF_16_DECLARATION.matcher(start).find()) {
+            return new InputSource(new ByteArrayInputStream(message));
+        }
+        String text = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(message)).toString();
+        return new InputSource(new StringReader(text.startsWith("\uFEFF") ? text.substring(1) : text));
+    }
+
+    private static OlisTransportException reported(Element error) {
+        return new OlisTransportException(
+                OlisFailureCause.OLIS_ERROR, codeOf(error), "OLIS reported an error with the message");
+    }
+
+    private static String codeOf(Element error) {
+        String number = extractTextByLocalName(error, "Number");
+        return number != null && ERROR_NUMBER.matcher(number.trim()).matches()
+                ? "OLIS_" + number.trim() : "OLIS_UNNUMBERED";
+    }
+
+    private static OlisTransportException missingPayload() {
+        return new OlisTransportException("SOAP_MISSING_PAYLOAD", "MISSING_PAYLOAD",
+                "The answer of OLIS did not contain an HL7 message");
+    }
+
+    /**
+     * Serializes a DOM {@link Document} to UTF-8 XML bytes in the CARLOS wire format.
      *
      * @param document Document DOM document to serialize
      * @return byte[] UTF-8 XML bytes
@@ -205,16 +300,7 @@ public final class OlisSoapEnvelopeCodec {
     public static byte[] serializeDocument(Document document) {
         Objects.requireNonNull(document, "document");
         try {
-            TransformerFactory tf = TransformerFactory.newInstance();
-            tf.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
-            tf.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
-            tf.setAttribute(XMLConstants.ACCESS_EXTERNAL_STYLESHEET, "");
-            Transformer transformer = tf.newTransformer();
-            transformer.setOutputProperty(OutputKeys.ENCODING, StandardCharsets.UTF_8.name());
-            transformer.setOutputProperty(OutputKeys.OMIT_XML_DECLARATION, "no");
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            transformer.transform(new DOMSource(document), new StreamResult(out));
-            return out.toByteArray();
+            return DomXml.utf8(document, false);
         } catch (TransformerException ex) {
             throw new OlisTransportException("SOAP_XML_SERIALIZE_ERROR", "XML_SERIALIZE_ERROR",
                     "Failed to serialize OLIS SOAP XML document", ex);
@@ -245,8 +331,8 @@ public final class OlisSoapEnvelopeCodec {
         }
     }
 
-    private static void appendChildText(Document doc, Element parent, String qName, String text) {
-        Element el = doc.createElementNS(HIAL_NS, qName);
+    private static void appendChildText(Document doc, Element parent, String name, String text) {
+        Element el = doc.createElementNS(null, name);
         el.appendChild(doc.createTextNode(stripIllegalXml10Chars(text)));
         parent.appendChild(el);
     }
@@ -287,10 +373,6 @@ public final class OlisSoapEnvelopeCodec {
     private static String extractTextByLocalName(Element parent, String localName) {
         Element el = findFirstElementByLocalName(parent, localName);
         return el == null ? null : el.getTextContent();
-    }
-
-    private static String defaultEmpty(String value) {
-        return value == null ? "" : value;
     }
 
     static String sanitizeNonPhiToken(String raw, String fallback) {

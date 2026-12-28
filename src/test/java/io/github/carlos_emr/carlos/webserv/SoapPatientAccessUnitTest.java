@@ -99,7 +99,7 @@ class SoapPatientAccessUnitTest {
         var readable = SoapPatientAccess.<Integer>patientRows(policy, caller, "_rx", id -> id);
 
         assertThatThrownBy(() -> readable.test(11))
-                .isInstanceOf(org.apache.cxf.binding.soap.SoapFault.class)
+                .isInstanceOf(jakarta.xml.ws.soap.SOAPFaultException.class)
                 .hasMessage("Patient access could not be verified");
         verify(policy, org.mockito.Mockito.never()).isAllowedAccessToPatientRecord(caller, 11);
     }

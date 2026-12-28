@@ -38,7 +38,8 @@ import java.math.BigDecimal;
  * @param description service description
  * @param gstAmount GST component of the line amount
  * @param amount total billed line amount
- * @param received total payment amount received for this line
+ * @param received total payment amount received for this line, without the clinic's own adjustments
+ * @param adjustments what the clinic wrote off (positive) or added (negative) itself on this line
  * @since 2026-12-19
  */
 public record BcPrivateBillingLineItem(
@@ -52,5 +53,6 @@ public record BcPrivateBillingLineItem(
         String description,
         BigDecimal gstAmount,
         BigDecimal amount,
-        BigDecimal received) {
+        BigDecimal received,
+        BigDecimal adjustments) {
 }

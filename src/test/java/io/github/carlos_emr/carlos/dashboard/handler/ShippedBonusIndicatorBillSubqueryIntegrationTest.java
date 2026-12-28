@@ -95,7 +95,8 @@ class ShippedBonusIndicatorBillSubqueryIntegrationTest {
         connection = DriverManager.getConnection("jdbc:h2:mem:bonus_bill_" + UUID.randomUUID()
                 + ";MODE=MySQL;DATABASE_TO_UPPER=false", "sa", "");
         try (Statement ddl = connection.createStatement()) {
-            ddl.execute("CREATE TABLE billing_on_cheader1 (id INT PRIMARY KEY, demographic_no INT NOT NULL)");
+            ddl.execute("CREATE TABLE billing_on_cheader1 (id INT PRIMARY KEY, demographic_no INT NOT NULL,"
+                    + " status CHAR(1))");
             ddl.execute("CREATE TABLE billing_on_item (id INT PRIMARY KEY, ch1_id INT NOT NULL,"
                     + " service_code VARCHAR(20) NOT NULL, service_date DATE NOT NULL, status CHAR(1))");
         }
@@ -138,16 +139,29 @@ class ShippedBonusIndicatorBillSubqueryIntegrationTest {
     }
 
     @Test
-    @DisplayName("should still count a deleted latest bill, as the sibling templates do")
-    void shouldCountDeletedBill_whenItIsTheLatest() throws Exception {
+    @DisplayName("should pass over a deleted latest bill and report the one before it")
+    void shouldIgnoreDeletedBill_whenItIsTheLatest() throws Exception {
+        // Patient 201: the whole latest claim is deleted. Patient 202: only its item is.
         header(1, 201);
         item(1, 1, "G840A", "2025-01-10", "S");
-        header(2, 201);
+        header(2, 201, "D");
         item(2, 2, "G538A", "2025-07-01", "D");
+        header(3, 202);
+        item(3, 3, "G841A", "2025-01-10", "S");
+        header(4, 202);
+        item(4, 4, "G848A", "2025-07-01", "D");
+        item(5, 4, "A007A", "2025-07-01", "S");
+        // Patient 203: a deleted item beside the live one of the same claim. Patient 204: nothing else billed.
+        header(5, 203);
+        item(6, 5, "G848A", "2025-07-01", "D");
+        item(7, 5, "G538A", "2025-07-01", "S");
+        header(6, 204, "D");
+        item(8, 6, "G538A", "2025-07-01", "S");
 
         Map<Integer, String> codes = runBillSubquery();
 
-        assertThat(codes).containsExactly(Map.entry(201, "G538A"));
+        assertThat(codes).containsExactly(
+                Map.entry(201, "G840A"), Map.entry(202, "G841A"), Map.entry(203, "G538A"));
     }
 
     private Map<Integer, String> runBillSubquery() throws Exception {
@@ -209,10 +223,15 @@ class ShippedBonusIndicatorBillSubqueryIntegrationTest {
     }
 
     private void header(int id, int demographicNo) throws SQLException {
+        header(id, demographicNo, "S");
+    }
+
+    private void header(int id, int demographicNo, String status) throws SQLException {
         try (PreparedStatement insert = connection.prepareStatement(
-                "INSERT INTO billing_on_cheader1 (id, demographic_no) VALUES (?, ?)")) {
+                "INSERT INTO billing_on_cheader1 (id, demographic_no, status) VALUES (?, ?, ?)")) {
             insert.setInt(1, id);
             insert.setInt(2, demographicNo);
+            insert.setString(3, status);
             insert.executeUpdate();
         }
     }

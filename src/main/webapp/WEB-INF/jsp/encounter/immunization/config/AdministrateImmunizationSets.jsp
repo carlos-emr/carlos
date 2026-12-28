@@ -147,10 +147,10 @@
                 <table width="50%" border=0 cellspacing=1>
                     <tr>
                         <td>
-                            <% if (deletedList == true) { %> <input type="submit" name="action"
-                                                                    value="<fmt:message key="encounter.immunization.config.administrativeImmunizationSets.btnRestore"/>">
-                            <% } else { %> <input type="submit" name="action"
-                                                  value="<fmt:message key="encounter.immunization.config.administrativeImmunizationSets.btnDelete"/>">
+                            <% if (deletedList == true) { %> <button type="submit" name="operation" value="restore"><fmt:message
+                                    key="encounter.immunization.config.administrativeImmunizationSets.btnRestore"/></button>
+                            <% } else { %> <button type="submit" name="operation" value="delete"><fmt:message
+                                    key="encounter.immunization.config.administrativeImmunizationSets.btnDelete"/></button>
                             <% } %>
                         </td>
                         <td align="right"><input type="button" name="Button"

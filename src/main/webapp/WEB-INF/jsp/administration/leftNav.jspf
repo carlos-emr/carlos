@@ -1,4 +1,5 @@
 <%--
+    SPDX-License-Identifier: GPL-3.0-or-later
 
     Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
     This software is published under the GPL GNU General Public License.
@@ -119,8 +120,11 @@ Properties oscarVariables = CarlosProperties.getInstance();
 					<li><a href='javascript:void(0);'
 						class="xlink" rel="${ctx}/billing/CA/ON/ManageBillingform"><fmt:message key="admin.admin.ManageBillFrm"/></a></li>
 					</security:oscarSec>
+					<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_billing" rights="r">
 					<li><a href='javascript:void(0);'
 						class="xlink" rel="${ctx}/billing/CA/BC/ViewBillingPrivateCodeAdjust"><fmt:message key="admin.admin.ManagePrivFrm"/></a></li>
+					<li><a href='javascript:void(0);'
+						class="xlink" rel="${ctx}/billing/CA/BC/privateBilling/Statements"><fmt:message key="admin.admin.PrivateBillingStatement"/></a></li>
 					<oscar:oscarPropertiesCheck property="BC_BILLING_CODE_MANAGEMENT"
 						value="yes">
 						<li><a href='javascript:void(0);'
@@ -128,21 +132,30 @@ Properties oscarVariables = CarlosProperties.getInstance();
 					</oscar:oscarPropertiesCheck>
 					<li><a href='javascript:void(0);'
 						class="xlink" rel="${ctx}/billing/CA/BC/showServiceCodeAssocs"><fmt:message key="admin.admin.ManageServiceDiagnosticCodeAssoc"/></a></li>
+					</security:oscarSec>
+					<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_billing" rights="w">
 					<li><a href='javascript:void(0);'
 						class="xlink" rel="${ctx}/billing/CA/BC/supServiceCodeAssocAction"><fmt:message key="admin.admin.ManageProcedureFeeCodeAssoc"/></a></li>
+					</security:oscarSec>
 
+					<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_billing" rights="r">
 					<li><a href="${ctx}/billing/CA/BC/ViewBillingManageReferralDoc" class="contentLink defaultManageReferralDoc"><fmt:message key="admin.admin.ManageReferralDoc"/></a></li>
+					</security:oscarSec>
 
+					<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_billing" rights="w">
 					<li>
 						<a href="javascript:void(0);" class="xlink" rel="${ ctx }/quickBillingBC" >
 							<fmt:message key="admin.admin.bcQuickBilling"/>
 						</a>
 					</li>
+					</security:oscarSec>
 
 					<li><a href='javascript:void(0);'
 						class="xlink" rel="${ctx}/billing/CA/BC/GenerateTeleplanFile"><fmt:message key="admin.admin.genTeleplanFile2"/></a></li>
+					<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_billing" rights="r">
 					<li><a href='javascript:void(0);'
 						class="xlink" rel="${ctx}/billing/CA/BC/SimulateTeleplanFile"><fmt:message key="admin.admin.simulateSubFile2"/></a></li>
+					</security:oscarSec>
 					<li><a href='javascript:void(0);'
 						class="xlink" rel="${ctx}/billing/CA/BC/ManageTeleplan"><fmt:message key="admin.admin.manageTeleplan"/></a></li>
 					<li><a href='javascript:void(0);'
@@ -151,10 +164,12 @@ Properties oscarVariables = CarlosProperties.getInstance();
 						class="xlink" rel="${ctx}/billing/CA/BC/ViewReconcileReports"><fmt:message key="admin.admin.reconciliationReports"/></a></li>
 					<li><a href='javascript:void(0);'
 						class="xlink" rel="${ctx}/billing/CA/BC/ViewBillingAccountReports"><fmt:message key="admin.admin.AccountingRpts"/></a></li>
+					<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_billing" rights="w">
 					<li><a href='javascript:void(0);'
 						class="xlink" rel="${ctx}/billing/CA/BC/reprocessBill"><fmt:message key="admin.admin.editInvoices"/></a></li>
 					<li><a href='javascript:void(0);'
 						class="xlink" rel="${ctx}/billing/CA/BC/ViewSettleBG"><fmt:message key="admin.admin.settlePaidClaims"/></a></li>
+					</security:oscarSec>
 					</oscar:oscarPropertiesCheck>
 			
 					<oscar:oscarPropertiesCheck property="billregion" value="ON">
@@ -179,16 +194,22 @@ Properties oscarVariables = CarlosProperties.getInstance();
 						class="xlink" rel="${ctx}/billing/CA/ON/ManageBillingform"><fmt:message key="admin.admin.btnManageBillingForm"/></a></li>
 					</security:oscarSec>
 
+					<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_billing" rights="r">
 					<li><a href="${ctx}/billing/CA/ON/ViewBillingOHIPsimulation?html=" class="contentLink"><fmt:message key="admin.admin.btnSimulationOHIPDiskette"/></a></li>
 
 					<li><a href='javascript:void(0);'
 						class="xlink" rel="${ctx}/billing/CA/ON/ViewBillingOHIPreport"><fmt:message key="admin.admin.btnGenerateOHIPDiskette"/></a></li>
+					</security:oscarSec>
+					<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_billing" rights="w">
 					<li><a href='javascript:void(0);'
 						class="xlink" rel="${ctx}/billing/CA/ON/ViewBillingCorrection?admin&billing_no="><fmt:message key="admin.admin.btnBillingCorrection"/></a></li>
 					<li><a href='javascript:void(0);'
 						class="xlink" rel="${ctx}/billing/CA/ON/BatchBill?service_code=all"><fmt:message key="admin.admin.btnBatchBilling"/></a></li>
+					</security:oscarSec>
+					<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_billing" rights="r">
 					<li><a href='javascript:void(0);'
 						class="xlink" rel="${ctx}/billing/CA/ON/ViewInrReportINR?provider_no=all"><fmt:message key="admin.admin.btnINRBatchBilling"/></a></li>
+					</security:oscarSec>
 					<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.billing" rights="w" reverse="<%=false%>">
 					<li><a href='javascript:void(0);'
 						class="xlink" rel="${ctx}/billing/CA/ON/BillingONUpload"><fmt:message key="admin.admin.uploadMOHFile"/></a></li>
@@ -214,13 +235,17 @@ Properties oscarVariables = CarlosProperties.getInstance();
 						</a>
 					</li>
 					</oscar:oscarPropertiesCheck>
+					<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_billing" rights="r">
 					<li><a href='javascript:void(0);'
 						class="xlink" rel="${ctx}<%= oscarVariables.getProperty("RA_FORWORD", "/billing/CA/ON/ViewGenRA") %>"><fmt:message key="admin.admin.btnBillingReconciliation"/></a></li>
+					</security:oscarSec>
 					<!--  li><a href='javascript:void(0);' onclick ='popupPage(600,1000,"${ctx}/billing/CA/ON/billingOBECEA.jsp");return false;'><fmt:message key="admin.admin.btnEDTBillingReportGenerator"/></a></li-->
+					<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_billing" rights="r">
 					<li><a href='javascript:void(0);'
 						class="xlink" rel="${ctx}/billing/CA/ON/ViewBillStatus"><fmt:message key="admin.admin.invoiceRpts"/></a></li>
 		                        <li><a href='javascript:void(0);'
 		                                class="xlink" rel="${ctx}/billing/CA/ON/endYearStatement"><fmt:message key="admin.admin.endYearStatement"/></a></li>
+					</security:oscarSec>
 					
 					<oscar:oscarPropertiesCheck property="rma_enabled" value="true" defaultVal="false">
 						<li>
@@ -234,7 +259,9 @@ Properties oscarVariables = CarlosProperties.getInstance();
 		               
 		                <oscar:oscarPropertiesCheck property="billregion" value="ON">             	
 		                        <li><a href='javascript:void(0);' class="xlink" rel='${ctx}/billing/CA/ON/BillingONPayment'><fmt:message key="admin.admin.paymentReceived"/></a></li>
+		                        <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_billing" rights="w">
 		                        <li><a href='javascript:void(0);' class="xlink" rel='${ctx}/billing/CA/ON/managePaymentType'><fmt:message key="admin.admin.managePaymentType"/></a></li>
+		                        </security:oscarSec>
 		                </oscar:oscarPropertiesCheck>
 
                     <li><a href='javascript:void(0);' class="xlink" rel='${ctx}/admin/BillingSettings'><fmt:message key="admin.admin.billingSettings"/></a></li>
@@ -291,6 +318,7 @@ Properties oscarVariables = CarlosProperties.getInstance();
 			<div class="accordion-body">
 			<ul>
 					<li><a href="${ctx}/form/setupSelect" class="contentLink"><fmt:message key="admin.admin.btnSelectForm"/></a></li>
+					<li><a href="javascript:void(0);" class="xlink" rel="${ctx}/form/nativeHandlers"><fmt:message key="form.engine.report.title"/></a></li>
 					
 						<security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.eform" rights="w" reverse="<%=false%>">
 						<li><a href="${ctx}/form/formXmlUpload" class="contentLink"><fmt:message key="admin.admin.btnImportFormData"/></a></li>
@@ -872,9 +900,6 @@ Properties oscarVariables = CarlosProperties.getInstance();
 						class="xlink" rel="${ctx}/admin/UpdateDemographicProvider"><fmt:message key="admin.admin.btnUpdatePatientProvider"/></a></li>
 						<li><a href='javascript:void(0);'
 						class="xlink" rel="${ctx}/admin/FixRolesOnNotes"><fmt:message key="admin.admin.btnFixNotes"/></a></li>
-						
-					<li><a href='javascript:void(0);'
-						class="xlink" rel="${ctx}/admin/AuditLogPurge"><fmt:message key="admin.admin.btnAuditLogPurge"/></a></li>
 				</ul>
 				</div>
 				</div>
@@ -887,7 +912,7 @@ Properties oscarVariables = CarlosProperties.getInstance();
 
 <!-- #Ontario ONE ID -->
 <oscar:oscarPropertiesCheck property="billregion" value="ON">
-	<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.oneid.config,_admin.oneid.audit,_admin.oneid.recovery" rights="r" reverse="<%=false%>">
+	<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin.oneid.config,_admin.oneid.audit,_admin.oneid.recovery" rights="r" reverse="false">
 			<div class="accordion-item">
 			<h2 class="accordion-header">
 			<button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseOneId" aria-expanded="false" aria-controls="collapseOneId">
@@ -897,15 +922,15 @@ Properties oscarVariables = CarlosProperties.getInstance();
 			<div id="collapseOneId" class="accordion-collapse collapse" data-bs-parent="#adminNav">
 			<div class="accordion-body">
 			<ul>
-				<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.oneid.config" rights="r" reverse="<%=false%>">
+				<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin.oneid.config" rights="r" reverse="false">
 					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/oneId/settings"><fmt:message key="oneid.admin.nav.settings"/></a></li>
 					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/oneId/uao"><fmt:message key="oneid.admin.nav.uao"/></a></li>
 				</security:oscarSec>
-				<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.oneid.audit" rights="r" reverse="<%=false%>">
+				<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin.oneid.audit" rights="r" reverse="false">
 					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/oneId/audit"><fmt:message key="oneid.admin.nav.audit"/></a></li>
 					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/oneId/gatewayLog"><fmt:message key="oneid.admin.nav.gatewayLog"/></a></li>
 				</security:oscarSec>
-				<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.oneid.recovery" rights="w" reverse="<%=false%>">
+				<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin.oneid.recovery" rights="w" reverse="false">
 					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/oneId/recovery"><fmt:message key="oneid.admin.nav.recovery"/></a></li>
 				</security:oscarSec>
 			</ul>
@@ -977,6 +1002,7 @@ Properties oscarVariables = CarlosProperties.getInstance();
 			<h2 class="accordion-header">
 			<button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseHrmAdmin" aria-expanded="false" aria-controls="collapseHrmAdmin">
 			<fmt:message key="hrm.admin.nav.title"/>
+			<c:if test="${hrmOpenAlertCount gt 0}"><span class="badge text-bg-danger ms-2 hrm-open-alerts"><fmt:message key="hrm.admin.nav.openAlerts"><fmt:param value="${hrmOpenAlertCount}"/></fmt:message></span></c:if>
 			</button>
 			</h2>
 			<div id="collapseHrmAdmin" class="accordion-collapse collapse" data-bs-parent="#adminNav">
@@ -992,38 +1018,50 @@ Properties oscarVariables = CarlosProperties.getInstance();
 </oscar:oscarPropertiesCheck>
 <!-- #Ontario HRM v4.3 Administration END -->
 
-<!-- #Ontario SMART-on-FHIR & eReferral/eConsult Administration (expression form preserves pinned scriptlet baseline) -->
-<oscar:oscarPropertiesCheck property="billregion" value="ON">
+<!-- SMART-on-FHIR in all regions. Ontario also has eReferral and eConsult. -->
 	<c:set var="canSeeEReferralNav" value="${false}" />
+	<c:set var="canViewEReferralWorkqueue" value="${false}" />
+	<c:set var="ontarioReferralNav" value="${false}" />
 	<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin.smart" rights="r"><c:set var="canSeeEReferralNav" value="${true}" /></security:oscarSec>
+<oscar:oscarPropertiesCheck property="billregion" value="ON">
 	<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin.ereferral" rights="r"><c:set var="canSeeEReferralNav" value="${true}" /></security:oscarSec>
-	<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_con" rights="r"><c:set var="canSeeEReferralNav" value="${true}" /></security:oscarSec>
-	<c:if test="${canSeeEReferralNav}">
+	<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_con" rights="r"><c:set var="canViewEReferralWorkqueue" value="${true}" /></security:oscarSec>
+	<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_ereferral" rights="r"><c:set var="canViewEReferralWorkqueue" value="${true}" /></security:oscarSec>
+    <c:set var="ontarioReferralNav" value="${true}" />
+</oscar:oscarPropertiesCheck>
+	<c:if test="${canSeeEReferralNav or canViewEReferralWorkqueue}">
 			<div class="accordion-item">
 			<h2 class="accordion-header">
 			<button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseEReferralAdmin" aria-expanded="false" aria-controls="collapseEReferralAdmin">
-			<fmt:message key="ereferral.admin.nav.title"/>
-			</button>
-			</h2>
+            <c:choose>
+                <c:when test="${ontarioReferralNav}"><fmt:message key="ereferral.admin.nav.title"/></c:when>
+                <c:otherwise><fmt:message key="smart.admin.nav.title"/></c:otherwise>
+            </c:choose>
+            </button>
+            </h2>
 			<div id="collapseEReferralAdmin" class="accordion-collapse collapse" data-bs-parent="#adminNav">
 			<div class="accordion-body">
 			<ul>
 				<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin.smart" rights="r" reverse="${false}">
 					<li><a href='javascript:void(0);' class="xlink" rel="${carlos:forHtmlAttribute(ctx)}/admin/smart/viewClients"><fmt:message key="ereferral.admin.nav.smartClients"/></a></li>
 				</security:oscarSec>
+                <c:if test="${ontarioReferralNav}">
 				<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin.ereferral" rights="r" reverse="${false}">
 					<li><a href='javascript:void(0);' class="xlink" rel="${carlos:forHtmlAttribute(ctx)}/admin/ereferral/viewSettings"><fmt:message key="ereferral.admin.nav.settings"/></a></li>
 				</security:oscarSec>
-				<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_con" rights="r" reverse="${false}">
-					<li><a href='javascript:void(0);' class="xlink" rel="${carlos:forHtmlAttribute(ctx)}/ereferral/viewWorkqueue"><fmt:message key="ereferral.admin.nav.workqueue"/></a></li>
+				<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin.ereferral,_admin.smart" rights="r" reverse="${false}">
+					<li><a href='javascript:void(0);' class="xlink" rel="${carlos:forHtmlAttribute(ctx)}/admin/ereferral/viewAuditLog"><fmt:message key="ereferral.admin.nav.auditLog"/></a></li>
 				</security:oscarSec>
+				<c:if test="${canViewEReferralWorkqueue}">
+					<li><a href='javascript:void(0);' class="xlink" rel="${carlos:forHtmlAttribute(ctx)}/ereferral/viewWorkqueue"><fmt:message key="ereferral.admin.nav.workqueue"/></a></li>
+				</c:if>
+                </c:if>
 			</ul>
 			</div>
 			</div>
 			</div>
 	</c:if>
-</oscar:oscarPropertiesCheck>
-<!-- #Ontario SMART-on-FHIR & eReferral/eConsult Administration END -->
+
 
 	</div> <!-- ACCORDION END -->
 	

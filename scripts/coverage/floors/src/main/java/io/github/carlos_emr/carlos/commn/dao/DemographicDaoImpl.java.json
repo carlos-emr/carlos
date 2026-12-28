@@ -3,11 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicDaoImpl.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 1337,
     "lines": 88.32684824902724,
     "instructions": 86.61016949152543,
     "branches": 73.64016736401673,
-    "sourceBlob": "29b6dac1e472c79cc7ac6e814caaa48764af4451"
+    "sourceBlob": "f75210251d86f799b2e27387bf8b55c5cc63d87d"
   },
-  "evidenceSha256": "7ab2295f0933eae426272258060315faba1cc92780398032b4d6a3ed5ecf415d"
+  "evidenceSha256": "f74f903b53f6190f6e609ff99ce051ff277c89b5e96a9f3986d3a1b1f1fbb206"
 }

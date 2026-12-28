@@ -143,7 +143,7 @@ class OneIdConnect2ActionUnitTest {
             action(scenario).execute();
 
             assertThat(scenario.response.getHeader("Location"))
-                    .isEqualTo("/carlos/oneId/status?code=UAO_NOT_AUTHORIZED&ref=fake-ref");
+                    .isEqualTo("/carlos/oneId/status?reason=UAO_NOT_AUTHORIZED&ref=fake-ref");
         }
     }
 

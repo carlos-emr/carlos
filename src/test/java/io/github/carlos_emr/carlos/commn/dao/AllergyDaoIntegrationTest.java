@@ -85,6 +85,35 @@ public class AllergyDaoIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldListSevereFirstAndArchivedLast_whenSeverityCodesAreMixed() {
+        Allergy inactive = createAllergy(DEMO_1, true);
+        inactive.setSeverityOfReaction("3");
+        for (String code : List.of("5", "4", "1", "2", "3")) {
+            createAllergy(DEMO_1, false).setSeverityOfReaction(code);
+        }
+        entityManager.flush();
+        assertThat(allergyDao.findActiveAllergies(DEMO_1)).extracting(Allergy::getSeverityOfReaction)
+                .containsExactly("3", "2", "1", "4", "5");
+        List<Allergy> all = allergyDao.findAllergies(DEMO_1);
+        assertThat(all).extracting(Allergy::getSeverityOfReaction).containsExactly("3", "2", "1", "4", "5", "3");
+        assertThat(all.getLast()).isEqualTo(inactive);
+    }
+
+    @Test
+    void shouldShowSevereAllergiesFirst_whenRecordsWereMerged() {
+        var archived = createAllergy(DEMO_1, true);
+        var mild = createAllergy(DEMO_1, false);
+        var severe = createAllergy(DEMO_2, false);
+        severe.setSeverityOfReaction("3");
+        MergedClinicHistoryFixture.link(entityManager, DEMO_1, DEMO_2);
+        entityManager.flush();
+        var merged = new AllergyMergedDemographicDaoImpl();
+        merged.entityManager = entityManager;
+        assertThat(merged.findAllergies(DEMO_1)).containsExactly(severe, mild, archived);
+        assertThat(merged.findActiveAllergies(DEMO_1)).containsExactly(severe, mild);
+    }
+
+    @Test
     void mergedAllergyChangesReadEachLinkedPatientsOwnRowsAfterTheCutoff() {
         var first = createAllergy(DEMO_1, false);
         var second = createAllergy(DEMO_2, false);

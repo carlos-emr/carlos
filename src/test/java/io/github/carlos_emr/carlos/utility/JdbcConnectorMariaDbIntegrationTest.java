@@ -88,8 +88,8 @@ class JdbcConnectorMariaDbIntegrationTest {
         }
     }
 
-    private OscarTrackingBasicDataSource source(boolean legacy, String options) {
-        var source = new OscarTrackingBasicDataSource();
+    private CarlosDataSource source(boolean legacy, String options) {
+        var source = new CarlosDataSource();
         source.setDriverClassName(legacy ? "com.mysql.cj.jdbc.Driver" : "org.mariadb.jdbc.Driver");
         String configured = server + database + "?connectionCollation=utf8mb4_general_ci&" + options;
         source.setUrl(legacy ? configured.replace("jdbc:mariadb:", "jdbc:mysql:") : configured);
@@ -97,6 +97,60 @@ class JdbcConnectorMariaDbIntegrationTest {
         source.setPassword(credentials.getProperty("password"));
         source.setConnectionInitSqls(java.util.List.of("SET SESSION sql_mode=''"));
         return source;
+    }
+
+    @Test
+    void shouldDiscardUnreadStreamingRows_whenStatementOrLeaseClosesFirst() throws Exception {
+        try (var pool = source(false, "")) {
+            pool.setMaxTotal(1);
+            for (boolean returnLease : new boolean[]{false, true}) {
+                try (var lease = pool.getConnection(); var statement = lease.createStatement()) {
+                    statement.setFetchSize(1);
+                    try (var rows = statement.executeQuery("SELECT seq FROM seq_1_to_2500")) {
+                        assertThat(rows.next()).isTrue();
+                        var stream = rows.unwrap(org.mariadb.jdbc.client.result.StreamingResult.class);
+                        if (returnLease) lease.close();
+                        else statement.close();
+                        // The pinned driver retains every buffered packet in Result.data.
+                        // A small stream detects eager draining without risking heap exhaustion.
+                        assertThat(org.springframework.test.util.ReflectionTestUtils.getField(stream, "dataSize"))
+                                .isEqualTo(1);
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    void shouldReplaceTheSession_whenServerIdleTimeoutExpiresDuringTheLease() throws Exception {
+        verifyIdleSession(false);
+        verifyIdleSession(true);
+    }
+
+    private void verifyIdleSession(boolean repeatedBorrows) throws Exception {
+        try (var pool = source(false, "")) {
+            pool.setMaxTotal(1);
+            try (var lease = pool.getConnection()) {
+                try (var statement = lease.createStatement()) {
+                    statement.execute("SET SESSION wait_timeout=1");
+                }
+                if (!repeatedBorrows) Thread.sleep(2_000);
+            }
+            if (repeatedBorrows) {
+                for (int i = 0; i < 6; i++) {
+                    Thread.sleep(250);
+                    try (var lease = pool.getConnection()) {
+                        // Connector/J reads this flag locally. No SQL resets the server's idle timer.
+                        assertThat(lease.getAutoCommit()).isTrue();
+                    }
+                }
+            }
+            // Reborrow immediately, inside Hikari's validation bypass window.
+            try (var next = pool.getConnection(); var statement = next.createStatement();
+                    var rows = statement.executeQuery("SELECT 1")) {
+                assertThat(rows.next()).isTrue();
+            }
+        }
     }
 
     @ParameterizedTest

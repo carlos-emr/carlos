@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/FrmchfRecord.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 29,
-    "lines": 96.55172413793103,
-    "instructions": 98.59154929577464,
-    "branches": 76.47058823529412,
-    "sourceBlob": "d94b071740c767714965373a8d07267762526981"
+    "executableLines": 26,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "ad6ad42f74842d6ce2126e61a1f593ece20779d0"
   },
-  "evidenceSha256": "07046fd54bb3c91b794adbaf847dde05724738ef822c917734d56a42d1763bcc"
+  "evidenceSha256": "fc90a17503c50cfc95996769383799d447d1c0a639c84567966432a2ae43b0be"
 }

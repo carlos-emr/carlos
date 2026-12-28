@@ -34,14 +34,15 @@ import java.time.LocalDate;
  * @param name            String c: the brand name, else the generic name, else the custom name
  * @param genericName     String the generic name, for sorting and filtering, or {@code null}
  * @param strength        String d: the strength with its unit
- * @param dose            String e: the amount taken, with the dosage form as what is taken
+ * @param dose            String e: the amount taken, with the dosage form as what is taken; with no
+ *                        numeric amount, the imported dose text or the written directions
  * @param frequency       String f: the frequency, with PRN
  * @param duration        String g: the duration with its unit
  * @param quantity        String g: the quantity with its dispensing unit
  * @param repeats         Integer h: the repeats
  * @param refillDuration  Integer i: the refill duration in days
  * @param refillQuantity  String i: the refill quantity with its dispensing unit
- * @param prescriber      String j: the prescriber's name, or the recorded outside prescriber
+ * @param prescriber      String j: the recorded outside prescriber, else the provider's name
  * @param current         boolean whether the prescription is current
  * @param archived        boolean whether the prescription is archived
  * @since 2026-12-08

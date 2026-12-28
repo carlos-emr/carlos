@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "e4096cbc6e57d8f55c58bff122df724274270043",
+  "comparisonSha256": "878138335e162b09ab7a005d81b40b12c74f5d8c7e9c204f3e2c1633206b104d",
+  "baselineCommit": "8697ee970bf31127780444e6183047250ee308d2",
+  "baselineSourceTree": "e4096cbc6e57d8f55c58bff122df724274270043",
+  "baselineTestSourceTree": "d5d05fc8eec635b93fb2eb16718ad6d21e5ad701",
+  "baselineReportSha256": "980e1ea74f8eb40d426842e3ed365189a651c633935f0fa1139f1df52d9d2860",
+  "baselineTestReportsSha256": "e8d3e372152b5cb9c2fc396e479cc5ae734d371d90f7a86decfac816f789c6d9",
+  "baselineTestCounts": {
+    "tests": 1552,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineLane": "PR #7585 focused JDK 25 form, demographic and JSP policy tests with JaCoCo. Changed lines against the release coverage base. Higher existing floors retained.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Demographic.java": {
+      "executableLines": 35,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f8a5305f9dbbd9ca59d10d7b28c0181a363f6bb7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/ClinicalFormService.java": {
+      "executableLines": 464,
+      "lines": 98.49137931034483,
+      "instructions": 99.10031488978858,
+      "branches": 77.77777777777777,
+      "sourceBlob": "fc75c587ddf20ce923d9b6f7740325f607670d3f"
+    }
+  }
+}

@@ -1,4 +1,6 @@
 /**
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
  * Copyright (c) 2024. Magenta Health. All Rights Reserved.
  * Copyright (c) 2005-2012. Centre for Research on Inner City Health, St. Michael's Hospital, Toronto. All Rights Reserved.
@@ -66,6 +68,7 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicExt;
 import io.github.carlos_emr.carlos.demographic.data.DobSearchPattern;
 import io.github.carlos_emr.carlos.demographic.data.DemographicMergeSearch;
+import io.github.carlos_emr.carlos.demographic.data.DemographicIdentitySearch;
 import io.github.carlos_emr.carlos.demographic.data.DemographicListSearch;
 import io.github.carlos_emr.carlos.demographic.dto.DemographicHeaderDTO;
 import io.github.carlos_emr.carlos.commn.dao.projection.DemographicName;
@@ -824,6 +827,65 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
         var query = entityManager().createQuery(queryString, Demographic.class);
         parameters.forEach(query::setParameter);
         return query.setFirstResult(search.offset()).setMaxResults(search.limit() + 1).getResultList();
+    }
+
+    @Override
+    // The fragments contain fixed identifiers and parameter names; all patient values are bound.
+    @SuppressWarnings("java:S2077")
+    public List<Integer> findNumbersByIdentity(DemographicIdentitySearch search) {
+        if (search.asksNothing() || (search.among() != null && search.among().isEmpty())) {
+            return List.of();
+        }
+        Map<String, Object> parameters = new HashMap<>();
+        String queryString = "SELECT d.demographicNo FROM Demographic d WHERE 1=1"
+                + nameBeginnings("d.lastName", FIELD_LAST_NAME, search.lastNames(), parameters)
+                + nameBeginnings("d.firstName", "firstName", search.firstNames(), parameters)
+                + birthDateAlternatives(search.birthDates(), parameters);
+        if (search.among() == null) {
+            queryString += EXCLUDE_MERGED_JPQL;
+        } else {
+            queryString += " AND d.demographicNo IN (:among)";
+            parameters.put("among", search.among());
+        }
+        queryString += " ORDER BY d.lastName, d.firstName, d.demographicNo";
+        var query = entityManager().createQuery(queryString, Integer.class);
+        parameters.forEach(query::setParameter);
+        return query.getResultList();
+    }
+
+    private static String nameBeginnings(
+            String column, String parameter, List<String> beginnings, Map<String, Object> parameters) {
+        List<String> alternatives = new ArrayList<>();
+        for (String beginning : beginnings) {
+            String name = parameter + parameters.size();
+            parameters.put(name, escapeLike(beginning) + "%");
+            alternatives.add(column + " LIKE :" + name + " ESCAPE '!'");
+        }
+        return alternatives.isEmpty() ? "" : " AND (" + String.join(" OR ", alternatives) + ")";
+    }
+
+    private static String birthDateAlternatives(
+            List<DemographicIdentitySearch.BirthDate> birthDates, Map<String, Object> parameters) {
+        List<String> alternatives = new ArrayList<>();
+        for (DemographicIdentitySearch.BirthDate date : birthDates) {
+            String year = "year" + parameters.size();
+            parameters.put(year, "%04d".formatted(date.year()));
+            alternatives.add("(d.yearOfBirth = :" + year
+                    + twoDigits("d.monthOfBirth", PARAM_MONTH, date.month(), parameters)
+                    + twoDigits("d.dateOfBirth", "day", date.day(), parameters) + ")");
+        }
+        return alternatives.isEmpty() ? "" : " AND (" + String.join(" OR ", alternatives) + ")";
+    }
+
+    /** Some charts hold a month or a day without the leading zero. */
+    private static String twoDigits(
+            String column, String parameter, Integer number, Map<String, Object> parameters) {
+        if (number == null) {
+            return "";
+        }
+        String name = parameter + parameters.size();
+        parameters.put(name, List.of(String.valueOf(number), "%02d".formatted(number)));
+        return " AND " + column + " IN (:" + name + ")";
     }
 
     private static String patientListPredicate(DemographicListSearch search, java.util.Map<String, Object> parameters) {
@@ -2446,6 +2508,38 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
         return rs;
     }
 
+    @Override
+    public List<Demographic> searchByNormalizedHealthCard(String hin) {
+        if (hin == null || hin.isBlank()) {
+            return List.of();
+        }
+        // Match the identifier projected by the FHIR Patient mapper, including legacy formatted cards.
+        return entityManager().createQuery("""
+                FROM Demographic d
+                WHERE d.fhirHin = :hin
+                ORDER BY d.demographicNo
+                """, Demographic.class)
+                .setParameter("hin", hin.toUpperCase(java.util.Locale.ROOT))
+                .getResultList();
+    }
+
+    @Override
+    public List<Demographic> findOntarioHealthCardCandidates(String digits) {
+        if (digits == null || !digits.matches("[0-9]{10}")) {
+            return List.of();
+        }
+        // The generated key removes separators. A prefix range also finds the optional
+        // two-letter version. The referral service validates the original HIN on each candidate.
+        return entityManager().createQuery("""
+                FROM Demographic d
+                WHERE d.fhirHin LIKE :prefix ESCAPE '!'
+                  AND upper(trim(d.hcType)) IN ('ON', 'CA-ON', 'ONTARIO')
+                ORDER BY d.demographicNo
+                """, Demographic.class)
+                .setParameter("prefix", digits + "%")
+                .getResultList();
+    }
+
     @SuppressWarnings("unchecked")
     @Override
     public List<Demographic> getDemographicWithLastFirstDOB(String lastname, String firstname, String year_of_birth,
@@ -2956,20 +3050,23 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
             fieldname = "d.hin";
         }
 
+        String lastNamePredicate = "";
         if (searchRequest.getMode() == SEARCHMODE.Name) {
             if (searchRequest.getKeyword().indexOf(",") == -1) {
-                fieldname = "lower(d.last_name)";
+                fieldname = "d.last_name";
             } else if (searchRequest.getKeyword().indexOf(",") == (searchRequest.getKeyword().length() - 1)) {
-                fieldname = "lower(d.last_name)";
+                fieldname = "d.last_name";
                 params.put(PARAM_KEYWORD,
                     searchRequest.getKeyword().substring(0, searchRequest.getKeyword().length() - 1).trim());
             } else if (searchRequest.getKeyword().indexOf(",") == 0) {
-                fieldname = "lower(d.first_name)";
+                fieldname = "d.first_name";
                 params.put(PARAM_KEYWORD, searchRequest.getKeyword().substring(1).trim());
             } else {
-                params.put("extraKeyword", searchRequest.getKeyword().split(",")[0].trim());
-                params.put(PARAM_KEYWORD, searchRequest.getKeyword().split(",")[1].trim());
-                fieldname = "lower(d.last_name) " + regularexp + " :extraKeyword" + " and lower(d.first_name) ";
+                String[] names = searchRequest.getKeyword().split(",", 3);
+                params.put("extraKeyword", names[0].trim());
+                params.put(PARAM_KEYWORD, names[1].trim());
+                lastNamePredicate = keywordPredicate("d.last_name", regularexp, "extraKeyword", params) + " and ";
+                fieldname = "d.first_name";
             }
         }
 
@@ -3020,7 +3117,40 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
         orderBy = "count(*)".equals(select) ? "" : " ORDER BY " + orderBy + ",d.demographic_no asc";
         return "select " + select
             + " from demographic d left join provider p on d.provider_no = p.provider_no left join demographic_merged dm on d.demographic_no = dm.demographic_no where "
-            + fieldname + " " + regularexp + " :keyword " + ptstatusexp + domainRestriction + orderBy;
+            + lastNamePredicate + keywordPredicate(fieldname, regularexp, PARAM_KEYWORD, params)
+            + ptstatusexp + domainRestriction + orderBy;
+    }
+
+    /**
+     * Use LIKE for the index range only. MariaDB's accent-insensitive collations can
+     * match É for E in LIKE, so REGEXP must still decide which rows qualify.
+     */
+    private static String keywordPredicate(String field, String operator, String parameter, Map<String, Object> params) {
+        String predicate = field + " " + operator + " :" + parameter;
+        if ("regexp".equals(operator) && params.get(parameter) instanceof String pattern && isAnchoredLiteralRegex(pattern)) {
+            String prefix = parameter + "Prefix";
+            params.put(prefix, pattern.substring(1) + "%");
+            return field + " like :" + prefix + " and " + predicate;
+        }
+        return predicate;
+    }
+
+    static boolean isAnchoredLiteralRegex(String pattern) {
+        if (pattern == null || pattern.length() < 2 || pattern.charAt(0) != '^') {
+            return false;
+        }
+        for (int i = 1; i < pattern.length(); i++) {
+            char c = pattern.charAt(i);
+            switch (c) {
+                case '.', '*', '+', '?', '[', ']', '(', ')', '{', '}', '|', '\\', '$', '^', '%', '_' -> {
+                    return false;
+                }
+                default -> {
+                    // literal character
+                }
+            }
+        }
+        return true;
     }
 
     @Override

@@ -76,10 +76,14 @@ public class FaxClientLogDaoImpl extends AbstractDaoImpl<FaxClientLog> implement
     /** {@inheritDoc} */
     @Override
     public List<ConsultationFaxRow> findConsultationFaxRows(int requestId) {
+        // requestId also holds eForm, document and prescription numbers. Rows without a type are
+        // consultation faxes from before the type was stored.
         return entityManager.createQuery("select new io.github.carlos_emr.carlos.consultation.dto.ConsultationFaxRow("
                 + "job.destination, job.recipient, job.status, log.startTime) "
                 + "from FaxClientLog log join FaxJob job on job.id = log.faxId "
-                + "where log.requestId = :requestId order by log.startTime desc",
+                + "where log.requestId = :requestId "
+                + "and (log.transactionType = 'CONSULTATION' or log.transactionType is null) "
+                + "order by log.startTime desc, log.id desc",
                 ConsultationFaxRow.class)
                 .setParameter("requestId", requestId).getResultList();
     }

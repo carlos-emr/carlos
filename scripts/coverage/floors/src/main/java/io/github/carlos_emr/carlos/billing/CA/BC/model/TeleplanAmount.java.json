@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/model/TeleplanAmount.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 42,
+    "executableLines": 44,
     "lines": 100.0,
     "instructions": 100.0,
-    "branches": 98.08,
-    "sourceBlob": "a3b066425b47f0647bc7cdc70ec45030582458b4"
+    "branches": 98.14814814814815,
+    "sourceBlob": "2dbba0090cee009b01c28ef7fd5417efec1eace7"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

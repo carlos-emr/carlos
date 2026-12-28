@@ -159,11 +159,10 @@ class RxLookupServiceUnitTest extends CarlosUnitTestBase {
         product.addComponent(ingredient);
         product.setComponentDataComplete(true);
         when(mockDrugLookUpManager.details("42")).thenReturn(product);
-        var message = new org.apache.cxf.message.MessageImpl();
-        new org.apache.cxf.message.ExchangeImpl().setInMessage(message);
-        message.put(org.apache.cxf.message.Message.QUERY_STRING, query);
-        try (var chain = org.mockito.Mockito.mockStatic(org.apache.cxf.phase.PhaseInterceptorChain.class)) {
-            chain.when(org.apache.cxf.phase.PhaseInterceptorChain::getCurrentMessage).thenReturn(message);
+        var message = new org.springframework.mock.web.MockHttpServletRequest();
+        message.setQueryString(query);
+        try (var chain = org.mockito.Mockito.mockStatic(RestRequestContext.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
+            chain.when(RestRequestContext::current).thenReturn(message);
             var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
             var json = mapper.readTree(mapper.writeValueAsBytes(service.details("42"))).path("drugs").get(0);
             var component = json.path("components").get(0);

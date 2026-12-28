@@ -1,5 +1,6 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
@@ -14,7 +15,6 @@ package io.github.carlos_emr.carlos.decision;
 
 import io.github.carlos_emr.carlos.utility.LogSafe;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.StringReader;
 import java.nio.ByteBuffer;
@@ -33,11 +33,7 @@ import java.util.regex.Pattern;
 
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.ParserConfigurationException;
-import javax.xml.transform.OutputKeys;
-import javax.xml.transform.Transformer;
 import javax.xml.transform.TransformerException;
-import javax.xml.transform.dom.DOMSource;
-import javax.xml.transform.stream.StreamResult;
 
 import org.apache.logging.log4j.Logger;
 
@@ -54,6 +50,7 @@ import org.xml.sax.SAXParseException;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
+import io.github.carlos_emr.carlos.utility.xml.DomXml;
 
 /**
  * Validates and atomically stores the editable antenatal risk configuration.
@@ -61,8 +58,8 @@ import io.github.carlos_emr.carlos.utility.XmlUtils;
  * <p>The legacy editor copied the request body directly to a shared XML file.
  * This service instead parses with external resources and DTDs disabled,
  * validates the small document grammar consumed by
- * {@link DesAntenatalPlannerRisksHandler_99_12}, and serializes the DOM with an
- * XML transformer. The replacement is an atomic rename of a fully-written
+ * {@link DesAntenatalPlannerRisksHandler_99_12}, and serializes the DOM with
+ * {@link DomXml}. The replacement is an atomic rename of a fully-written
  * same-directory temporary file, so readers never observe a partial document.
  *
  * @since 2026-08-11
@@ -144,16 +141,10 @@ public final class AntenatalRiskConfigService {
      * CDATA sections (which {@code validateTextOnly} accepts), is rewritten into
      * this serializer's representation. Every save after that is a fixed point.
      *
-     * <p>{@code INDENT=yes} only reindents cleanly if the serializer discards the
-     * indentation the previous save already wrote. Saxon — the implementation
-     * {@code TransformerFactory.newInstance()} picks up from the WAR — does that
-     * for us, but the JDK's built-in serializer does not: it layers new
-     * indentation on top of the old, so the stock 51-line document reaches 134
-     * lines after four saves and grows toward {@link #MAX_XML_BYTES}. Pinning
-     * the normalization here keeps the round trip a fixed point without
-     * depending on which serializer wins on the classpath. The grammar has no
-     * mixed content — a container holds elements, a leaf holds text — so
-     * whitespace between elements carries no meaning.
+     * <p>Remove existing indentation before the CARLOS DOM serializer adds three spaces
+     * per level. Otherwise repeated editing can grow a file toward {@link #MAX_XML_BYTES}.
+     * The grammar has no mixed content. Containers hold elements and leaves hold text,
+     * so whitespace between elements carries no meaning.
      */
     private static void dropIgnorableWhitespace(Node parent) {
         boolean elementContent = false;
@@ -351,14 +342,7 @@ public final class AntenatalRiskConfigService {
 
     private static byte[] serialize(Document document, boolean indent) throws InvalidConfigurationException {
         try {
-            Transformer transformer = XmlUtils.createSecureTransformerFactory().newTransformer();
-            transformer.setOutputProperty(OutputKeys.ENCODING, StandardCharsets.UTF_8.name());
-            transformer.setOutputProperty(OutputKeys.INDENT, indent ? "yes" : "no");
-            transformer.setOutputProperty(OutputKeys.METHOD, "xml");
-
-            ByteArrayOutputStream output = new ByteArrayOutputStream();
-            transformer.transform(new DOMSource(document), new StreamResult(output));
-            return output.toByteArray();
+            return DomXml.utf8(document, indent);
         } catch (TransformerException | IllegalArgumentException e) {
             throw new InvalidConfigurationException("The validated risk-list XML could not be serialized safely.", e);
         }

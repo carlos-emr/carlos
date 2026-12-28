@@ -28,6 +28,7 @@
 package io.github.carlos_emr.carlos.commn.model;
 
 import io.github.carlos_emr.carlos.commn.model.converter.AppointmentBookingSourceConverter;
+import io.github.carlos_emr.carlos.utility.TimeOfDay;
 import jakarta.persistence.*;
 import org.hibernate.annotations.Generated;
 import org.hibernate.generator.EventType;
@@ -153,7 +154,7 @@ public class Appointment extends AbstractModel<Integer> implements Serializable,
     }
 
     public void setStartTime(Date startTime) {
-        this.startTime = startTime;
+        this.startTime = TimeOfDay.of(startTime);
     }
 
     public Date getEndTime() {
@@ -161,7 +162,7 @@ public class Appointment extends AbstractModel<Integer> implements Serializable,
     }
 
     public void setEndTime(Date endTime) {
-        this.endTime = endTime;
+        this.endTime = TimeOfDay.of(endTime);
     }
 
     public String getDuration() {

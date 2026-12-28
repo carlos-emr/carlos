@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/utility/EmailSendingException.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 8,
-    "lines": 25.0,
-    "instructions": 25.0,
+    "executableLines": 21,
+    "lines": 66.66666666666667,
+    "instructions": 74.66666666666667,
     "branches": 100.0,
-    "sourceBlob": "87b605a60f4a0072cb0c4b34dce5a2546a087e92"
+    "sourceBlob": "37ae1aa480673920f4e85afe8daec649ca6f8901"
   },
-  "evidenceSha256": "18ce80fd384d94223750e1a263dd2e9cf706fa1de2fe00ff8221073c28b666fa"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

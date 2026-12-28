@@ -74,6 +74,7 @@ class FakeElement {
     this.height = 0;
     this.naturalWidth = 0;
     this.naturalHeight = 0;
+    this.complete = true; // As a browser reports an image that has no src yet.
     this.dataset = {};
     this.attrs = {};
     this.children = [];
@@ -202,8 +203,9 @@ class FakeElement {
     }
     if (s === 'input[type="hidden"]') return this.tagName === 'INPUT' && this.type === 'hidden';
     if (s === '.carlos-split-page-btn') return this.classList.contains('carlos-split-page-btn');
+    if (s === '.carlos-split-page-select') return this.classList.contains('carlos-split-page-select');
     if (s === '.carlos-split-page-controls') return this.classList.contains('carlos-split-page-controls');
-    if (s === 'li:not(#carlos-split-close)') return this.tagName === 'LI' && this.id !== 'carlos-split-close';
+    if (s === 'button:not(#carlos-split-close)') return this.tagName === 'BUTTON' && this.id !== 'carlos-split-close';
     return false;
   }
   querySelectorAll(selector) {
@@ -240,11 +242,20 @@ class FakeElement {
   }
 }
 
-function setupWorkspace({ revision = VALID_REV, queueId = '3', patientName = 'FAKE Patient' } = {}) {
+/** Gives a page its picture, as the image loader does. */
+function loadPicture(img, page) {
+  img.naturalWidth = 200;
+  img.naturalHeight = 300;
+  img.src = `blob:page-${page}`;
+  img.setAttribute('data-document-image-blob', `blob:page-${page}`);
+  img.dispatch('load');
+}
+
+function setupWorkspace({ revision = VALID_REV, queueId = '3', patientName = 'FAKE Patient', loaded = true } = {}) {
   const root = new FakeElement('body');
   const workspace = new FakeElement('main');
   workspace.id = 'carlos-split-workspace';
-  workspace.dataset = { documentId: '42', queueId, patientName };
+  workspace.dataset = { documentId: '42', queueId, patientName, unsavedPagesLabel: 'FAKE unsaved pages?' };
   root.appendChild(workspace);
 
   const csrfInput = new FakeElement('input');
@@ -278,9 +289,11 @@ function setupWorkspace({ revision = VALID_REV, queueId = '3', patientName = 'FA
   const buttons = {};
   for (const id of ['tool_add', 'tool_remove', 'tool_rotate', 'tool_savecontinue', 'carlos-split-close']) {
     const li = new FakeElement('li');
-    li.id = id;
+    const button = new FakeElement('button');
+    button.id = id;
+    li.appendChild(button);
     toolbarList.appendChild(li);
-    buttons[id] = li;
+    buttons[id] = button;
   }
 
   const picker = new FakeElement('ul');
@@ -291,10 +304,7 @@ function setupWorkspace({ revision = VALID_REV, queueId = '3', patientName = 'FA
     const li = new FakeElement('li');
     const img = new FakeElement('img');
     img.className = 'page';
-    img.naturalWidth = 200;
-    img.naturalHeight = 300;
-    img.src = `blob:page-${i}`;
-    img.setAttribute('data-document-image-blob', `blob:page-${i}`);
+    if (loaded) loadPicture(img, i);
     li.appendChild(img);
     picker.appendChild(li);
   }
@@ -306,6 +316,7 @@ function setupWorkspace({ revision = VALID_REV, queueId = '3', patientName = 'FA
   let nextFetchHandler = null;
   let closed = false;
   let confirmResult = true;
+  const questions = [];
   const windowListeners = {};
 
   const documentObj = {
@@ -361,7 +372,8 @@ function setupWorkspace({ revision = VALID_REV, queueId = '3', patientName = 'FA
       openedPopups.push({ url, name, features });
       return { focus() {} };
     },
-    confirm() {
+    confirm(question) {
+      questions.push(question);
       return confirmResult;
     },
     close() {
@@ -416,6 +428,13 @@ function setupWorkspace({ revision = VALID_REV, queueId = '3', patientName = 'FA
     openedPopups,
     fetchCalls,
     windowListeners,
+    questions,
+    /** Whether the browser would ask before it leaves the page. */
+    asksBeforeUnload() {
+      let asked = false;
+      for (const fn of windowListeners.beforeunload) fn({ preventDefault() { asked = true; } });
+      return asked;
+    },
     setFetchHandler(fn) {
       nextFetchHandler = fn;
     },
@@ -441,12 +460,16 @@ test('sorter wraps picker images with semantic controls, updates selected global
   assert.equal(pickerWrappers.length, 2);
   assert.equal(pickerWrappers[0].querySelector('span.num').textContent, '1');
   assert.equal(pickerWrappers[1].querySelector('span.num').textContent, '2');
-  assert.equal(pickerWrappers[0].querySelectorAll('.carlos-split-page-btn').length, 3);
+  assert.equal(pickerWrappers[0].querySelectorAll('.carlos-split-page-btn').length, 4);
+  const selectBtn = pickerWrappers[0].querySelector('.carlos-split-page-select');
+  assert.equal(selectBtn.getAttribute('aria-label'), 'Select page 1');
+  assert.equal(selectBtn.getAttribute('aria-pressed'), 'false');
 
   // Single-click and Shift-click selection updates global `selected`
   pickerWrappers[0].dispatch('click', { shiftKey: false });
   assert.equal(env.context.selected.length, 1);
   assert.equal(env.context.selected[0].querySelector('span.num').textContent, '1');
+  assert.equal(selectBtn.getAttribute('aria-pressed'), 'true');
 
   pickerWrappers[1].dispatch('click', { shiftKey: true });
   assert.equal(env.context.selected.length, 2);
@@ -457,7 +480,8 @@ test('sorter wraps picker images with semantic controls, updates selected global
   assert.equal(env.picker.children.length, 0);
 
   const secondBuilderWrap = env.builder.children[1].querySelector('div[rotate]');
-  const moveEarlierBtn = secondBuilderWrap.querySelectorAll('.carlos-split-page-btn')[0];
+  const moveEarlierBtn = secondBuilderWrap.querySelectorAll('.carlos-split-page-btn')
+    .find((button) => button.getAttribute('aria-label') === 'Move page earlier');
   moveEarlierBtn.dispatch('click');
   assert.equal(env.builder.children[0].querySelector('span.num').textContent, '2');
   assert.equal(env.builder.children[1].querySelector('span.num').textContent, '1');
@@ -591,4 +615,99 @@ test('sorter preserves builder and switches status to role=alert on rejection or
   assert.equal(env.fetchCalls.length, 1, 'tampered revision must abort before transport');
   assert.equal(statusEl.getAttribute('role'), 'alert');
   assert.equal(env.builder.children.length, 1);
+});
+
+test('sorter keeps a page image that is still loading and shows it rotated once it has loaded', () => {
+  const env = setupWorkspace({ loaded: false });
+  const [first, second] = env.picker.querySelectorAll('div[rotate]');
+  const image = first.querySelector('img.page');
+  first.dispatch('click');
+  second.dispatch('click', { shiftKey: true });
+
+  env.buttons.tool_rotate.dispatch('click');
+  env.buttons.tool_rotate.dispatch('click');
+  assert.equal(first.querySelector('img.page'), image, 'the loader gives up on an image that leaves the page');
+  assert.equal(first.querySelector('canvas.page'), null);
+  assert.equal(first.getAttribute('rotate'), '180', 'the rotation asked for is saved');
+
+  loadPicture(image, 1);
+  const canvas = first.querySelector('canvas.page');
+  assert.equal(canvas.angle, 180);
+  assert.deepEqual([canvas.width, canvas.height], [200, 300]);
+  assert.equal(canvas.canvasOps.find((op) => op[0] === 'drawImage')[1], image);
+  assert.deepEqual(env.retainedCalls.map(({ from, to }) => [from, to]), [[image, canvas]]);
+  assert.equal(second.querySelector('canvas.page'), null, 'the other page is still loading');
+
+  env.buttons.tool_rotate.dispatch('click');
+  assert.equal(first.querySelector('canvas.page').angle, 270);
+  assert.equal(second.getAttribute('rotate'), '270');
+});
+
+test('sorter leaves the image alone when it loads after being turned all the way round', () => {
+  const env = setupWorkspace({ loaded: false });
+  const wrapper = env.picker.querySelectorAll('div[rotate]')[0];
+  const image = wrapper.querySelector('img.page');
+  wrapper.dispatch('click');
+  for (let i = 0; i < 4; i++) env.buttons.tool_rotate.dispatch('click');
+
+  loadPicture(image, 1);
+  assert.equal(wrapper.getAttribute('rotate'), '0');
+  assert.equal(wrapper.querySelector('img.page'), image);
+});
+
+test('sorter asks before arranged pages are lost, and only once', () => {
+  const env = setupWorkspace();
+  env.picker.querySelectorAll('div[rotate]')[0].dispatch('click');
+  assert.equal(env.asksBeforeUnload(), false, 'nothing is lost while no page is arranged');
+  env.buttons.tool_add.dispatch('click');
+  assert.equal(env.asksBeforeUnload(), true);
+
+  env.setConfirmResult(false);
+  env.buttons['carlos-split-close'].dispatch('click');
+  assert.deepEqual(env.questions, ['FAKE unsaved pages?']);
+  assert.equal(env.wasClosed(), false);
+  assert.equal(env.asksBeforeUnload(), true, 'the pages are still protected after the user chose to stay');
+
+  env.setConfirmResult(true);
+  env.buttons['carlos-split-close'].dispatch('click');
+  assert.equal(env.wasClosed(), true);
+  assert.equal(env.asksBeforeUnload(), false, 'the browser does not ask a second time');
+});
+
+test('sorter closes without a question when no page is arranged', () => {
+  const env = setupWorkspace();
+  const [wrapper] = env.picker.querySelectorAll('div[rotate]');
+  wrapper.dispatch('click');
+  env.buttons.tool_add.dispatch('click');
+  wrapper.dispatch('click');
+  env.buttons.tool_remove.dispatch('click');
+  env.buttons['carlos-split-close'].dispatch('click');
+  assert.deepEqual(env.questions, []);
+  assert.equal(env.wasClosed(), true);
+});
+
+test('sorter closes without a question once the arranged pages are saved', async () => {
+  const env = setupWorkspace();
+  env.picker.querySelectorAll('div[rotate]')[0].dispatch('click');
+  env.buttons.tool_add.dispatch('click');
+  env.buttons.tool_savecontinue.dispatch('click');
+  await new Promise(setImmediate);
+  await new Promise(setImmediate);
+  assert.equal(env.builder.children.length, 0);
+  assert.equal(env.asksBeforeUnload(), false);
+  env.buttons['carlos-split-close'].dispatch('click');
+  assert.deepEqual(env.questions, []);
+  assert.equal(env.wasClosed(), true);
+});
+
+test('sorter says that a save is still running when the window is closed during it', async () => {
+  const env = setupWorkspace();
+  env.picker.querySelectorAll('div[rotate]')[0].dispatch('click');
+  env.buttons.tool_add.dispatch('click');
+  env.setFetchHandler(() => new Promise(() => {}));
+  env.buttons.tool_savecontinue.dispatch('click');
+  env.setConfirmResult(false);
+  env.buttons['carlos-split-close'].dispatch('click');
+  assert.deepEqual(env.questions, ['A document split is still in progress. Close this window anyway?']);
+  assert.equal(env.asksBeforeUnload(), true);
 });

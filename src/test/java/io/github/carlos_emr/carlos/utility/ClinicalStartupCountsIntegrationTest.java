@@ -34,8 +34,14 @@ import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.daos.security.SecroleDao;
+import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionGuard;
+import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionState;
 import io.github.carlos_emr.carlos.model.security.Secrole;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.util.List;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Tag;
@@ -43,11 +49,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.jdbc.datasource.DelegatingDataSource;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
 @Tag("integration")
 @Isolated("Captures the clinical startup logger")
-class ClinicalStartupCountsIntegrationTest {
+public class ClinicalStartupCountsIntegrationTest {
     private static final String COUNTS_LOG = ContextStartupListener.class.getName() + ".linkCounts";
 
     @Test void shouldKeepUnqualifiedAttachmentsUnresolved_evenWithOnePatientRoute() {
@@ -128,15 +135,72 @@ class ClinicalStartupCountsIntegrationTest {
         }
     }
 
+    /** The operator guide has every import start with the maintenance guard on and a restart. */
+    @Test void shouldImportRourkeAnswers_whileTheCdsMaintenanceGuardIsInstalled() {
+        try (var db = new StartupDatabase(); var log = LogCapture.forLogger(COUNTS_LOG)) {
+            db.guard();
+            db.start(); // No OSCAR 19 import here: only the schema check reads the metadata.
+            db.jdbc.execute("CREATE TABLE formRourke2017(ID INT PRIMARY KEY, import_archived_ID INT)");
+            db.jdbc.execute("CREATE TABLE form_boolean_value(form_name VARCHAR(50), form_id INT, "
+                    + "field_name VARCHAR(50), value BOOLEAN, PRIMARY KEY(form_name, form_id, field_name))");
+            db.jdbc.execute("CREATE TABLE property(name VARCHAR(255), value VARCHAR(50), provider_no VARCHAR(6))");
+            db.jdbc.execute("CREATE TABLE import_archived_form_boolean_value AS SELECT * FROM form_boolean_value");
+            db.jdbc.update("INSERT INTO formRourke2017 VALUES (15, 15)");
+            db.jdbc.update("INSERT INTO import_archived_form_boolean_value VALUES ('formRourke2017',15,'checked',1)");
+            db.start();
+            assertThat(db.jdbc.queryForList("SELECT field_name FROM form_boolean_value", String.class))
+                    .containsExactly("checked");
+            assertThat(db.jdbc.queryForList("SELECT value FROM property", String.class)).containsExactly("done");
+            assertThat(log.messages()).hasSize(2);
+        }
+    }
+
+    /** H2 stand-in for the guard's lock probe (H2 needs a public class): nobody holds the lock. */
+    public static Long lockOwner(String name) {
+        return null;
+    }
+
     private static final class StartupDatabase implements AutoCloseable {
         private final SingleConnectionDataSource source = new SingleConnectionDataSource("jdbc:h2:mem:;MODE=MariaDB;NON_KEYWORDS=VALUE", true);
         private final JdbcTemplate jdbc = new JdbcTemplate(source);
         private final ContextStartupListener listener = new ContextStartupListener();
+        private DataSource startupSource = source;
 
         StartupDatabase() {
             jdbc.execute("CREATE TABLE EFormDocs(id INT, fdid INT, document_no INT, doctype CHAR, "
                     + "deleted CHAR, lab_type VARCHAR(10))");
             jdbc.execute("CREATE TABLE DHIRSubmissionLog(status VARCHAR(255))");
+        }
+
+        /** Startup sees the same guarded connections as with cds.import.maintenanceGuardEnabled=true. */
+        void guard() {
+            jdbc.execute("CREATE ALIAS IS_USED_LOCK FOR '" + ClinicalStartupCountsIntegrationTest.class.getName()
+                    + ".lockOwner'");
+            jdbc.execute("CREATE TABLE cds_import_patient(held BOOLEAN)");
+            jdbc.execute("CREATE TABLE cds_import_admission(id VARCHAR(64), maintenance_active BOOLEAN, "
+                    + "maintenance_owner_token VARCHAR(64), maintenance_generation BIGINT, maintenance_connection_id BIGINT)");
+            jdbc.update("INSERT INTO cds_import_admission VALUES (?, FALSE, NULL, 0, NULL)", CdsJdbcAdmissionState.ROW);
+            var state = new CdsJdbcAdmissionState("startup");
+            startupSource = new DelegatingDataSource(source) {
+                @Override public Connection getConnection() throws SQLException {
+                    return CdsJdbcAdmissionGuard.wrap(withoutShareMode(super.getConnection()), state);
+                }
+            };
+        }
+
+        /** H2 has no LOCK IN SHARE MODE; the guard's own admission read is the only user of it here. */
+        private static Connection withoutShareMode(Connection h2) {
+            return (Connection) Proxy.newProxyInstance(Connection.class.getClassLoader(), new Class<?>[] {Connection.class},
+                    (ignored, method, args) -> {
+                        if (method.getName().equals("prepareStatement")) {
+                            args[0] = ((String) args[0]).replace("LOCK IN SHARE MODE", "");
+                        }
+                        try {
+                            return method.invoke(h2, args);
+                        } catch (InvocationTargetException failure) {
+                            throw failure.getCause();
+                        }
+                    });
         }
 
         List<String> sources() {
@@ -166,8 +230,8 @@ class ClinicalStartupCountsIntegrationTest {
                 spring.when(() -> SpringUtils.getBean(ProgramProviderDAO.class)).thenReturn(providers);
                 spring.when(() -> SpringUtils.getBean(SecroleDao.class)).thenReturn(roles);
                 spring.when(() -> SpringUtils.getBean(SiteDao.class)).thenReturn(sites);
-                spring.when(() -> SpringUtils.getBean(DataSource.class)).thenReturn(source);
-                listener.initializeDefaultData(new DataSourceTransactionManager(source));
+                spring.when(() -> SpringUtils.getBean(DataSource.class)).thenReturn(startupSource);
+                listener.initializeDefaultData(new DataSourceTransactionManager(startupSource));
             }
         }
 

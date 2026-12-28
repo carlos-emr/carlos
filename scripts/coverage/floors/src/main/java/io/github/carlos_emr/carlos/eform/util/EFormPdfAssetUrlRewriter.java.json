@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormPdfAssetUrlRewriter.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 213,
-    "lines": 83.33,
-    "instructions": 83.14,
-    "branches": 52.56,
-    "sourceBlob": "59864f26620ab179f649a3ea11937f7fa87798c3"
+    "executableLines": 279,
+    "lines": 89.96415770609319,
+    "instructions": 92.7616050354052,
+    "branches": 78.2442748091603,
+    "sourceBlob": "7d8693847169afd9c41ceeee3e6b81d6267b5063"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

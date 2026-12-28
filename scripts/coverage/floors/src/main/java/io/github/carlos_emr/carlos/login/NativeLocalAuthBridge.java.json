@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/login/NativeLocalAuthBridge.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 75,
-    "lines": 72.0,
-    "instructions": 75.77,
-    "branches": 48.31,
-    "sourceBlob": "373a9b9bba1dc26439d1266a07b99805beaa9809"
+    "executableLines": 74,
+    "lines": 72.97297297297297,
+    "instructions": 76.16580310880829,
+    "branches": 50.0,
+    "sourceBlob": "c82f8faae91b1868d16b76f54b67ad808ea5e7c7"
   },
-  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

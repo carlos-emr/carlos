@@ -377,6 +377,31 @@ class RecordBlockLoadersUnitTest {
         }
 
         @Test
+        @DisplayName("should show the date the hospital gave and sort by the stored one")
+        void shouldSortByTheStoredDate_whenTheHospitalGaveNoFullDate() {
+            when(security.hasPrivilege(info, "_hrm", "r", null)).thenReturn(true);
+            Map<String, Object> year = report("4", "Year only", "2018");
+            year.put("report_date_order", "2018-01-01 00:00:00");
+            Map<String, Object> undated = report("5", "Undated", "Unknown date");
+            undated.put("report_date_order", "2026-12-23 20:46:18");
+            HrmBlockLoader loader = new HrmBlockLoader(security, new HrmBlockLoader.HrmReads() {
+                @Override
+                public List<? extends Map<String, ?>> reports(LoggedInInfo who, String patient) {
+                    return List.of(report("6", "Oldest", "2016-05-05 00:00:00"), year, undated,
+                            report("7", "Newest", "2026-12-24 00:00:00"));
+                }
+
+                @Override
+                public java.util.Set<String> readReports(String providerNo, java.util.Collection<String> reportIds) {
+                    return java.util.Set.of();
+                }
+            });
+
+            assertThat(loader.load(info, 2).items()).extracting(row -> row.title() + " " + row.date())
+                    .containsExactly("Newest 2026-12-24", "Undated Unknown date", "Year only 2018", "Oldest 2016-05-05");
+        }
+
+        @Test
         @DisplayName("should answer no access without _hrm")
         void shouldAnswerNoAccess_withoutHrm() {
             HrmBlockLoader.HrmReads reads = mock(HrmBlockLoader.HrmReads.class);

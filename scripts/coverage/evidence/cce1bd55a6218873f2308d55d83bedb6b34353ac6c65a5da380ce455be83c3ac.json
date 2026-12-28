@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "3c9782d9bf0deb89e97ed1d1d3877eb3ff0ebcf3",
+  "comparisonSha256": "3ecfdb7f86222029c91d17f5fae6463971eadb0180ed43c28b0761f36efa9f52",
+  "baselineCommit": "ddad2fe46e2719572bb7263cfcc1063404b55475",
+  "baselineSourceTree": "3c9782d9bf0deb89e97ed1d1d3877eb3ff0ebcf3",
+  "baselineReportSha256": "5bc6e31ca1beb67e51bede47790c9cca267fb0d82d5eb1ed4a2a9ee60945e5b2",
+  "baselineLane": "H2 unit and integration tests (Metro SOAP webserv suite)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/webserv/MetroEndpoints.java": {
+      "executableLines": 105,
+      "lines": 96.19047619047619,
+      "instructions": 95.64459930313589,
+      "branches": 87.5,
+      "sourceBlob": "958074a161a4ffa09265f6c31a58aea1b3ac298d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/MetroServletConnection.java": {
+      "executableLines": 102,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 94.44444444444444,
+      "sourceBlob": "e6e932b8c7c2154e9df924b4a27ae3b630a1540f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/MetroSoapServlet.java": {
+      "executableLines": 150,
+      "lines": 96.0,
+      "instructions": 96.78407350689127,
+      "branches": 95.45454545454545,
+      "sourceBlob": "44073b97bd51cb0f712d804a033444495cbf6f37"
+    }
+  }
+}

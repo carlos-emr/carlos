@@ -47,9 +47,9 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.DemographicTransfer;
 
 /**
- * SOAP-level endpoint tests for {@link DemographicWs} using CXF local transport.
+ * SOAP-level endpoint tests for {@link DemographicWs} using Metro.
  *
- * <p>These tests verify the full CXF JAX-WS pipeline for demographic operations:
+ * <p>These tests verify the full Metro JAX-WS pipeline for demographic operations:
  * SOAP envelope marshalling/unmarshalling, WSDL processing, and response
  * serialization of {@link DemographicTransfer} arrays.</p>
  *
@@ -144,6 +144,27 @@ class DemographicWsEndpointTest extends CarlosSoapTestBase {
                 .getConsentsByTypeAndEditDate(any(), any(), any());
         org.mockito.Mockito.verify(visibility, org.mockito.Mockito.never())
                 .getReadableDemographicIds(any(), org.mockito.ArgumentMatchers.anyCollection());
+    }
+
+    @Test
+    void shouldReturnOnlyPatientsWhoAgreed_whenOthersRefused() {
+        when(visibility.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"),
+                org.mockito.ArgumentMatchers.isNull())).thenReturn(true);
+        when(visibility.getReadableDemographicIds(any(LoggedInInfo.class), org.mockito.ArgumentMatchers.anyCollection()))
+                .thenAnswer(call -> new java.util.LinkedHashSet<>(call.<java.util.Collection<Integer>>getArgument(1)));
+        var type = new io.github.carlos_emr.carlos.commn.model.ConsentType();
+        when(patientConsentManager.getProviderSpecificConsent(any(LoggedInInfo.class))).thenReturn(type);
+        var refused = new io.github.carlos_emr.carlos.commn.model.Consent();
+        refused.setDemographicNo(101);
+        refused.setOptout(true);
+        var agreed = new io.github.carlos_emr.carlos.commn.model.Consent();
+        agreed.setDemographicNo(202);
+        when(patientConsentManager.getConsentsByTypeAndEditDate(any(), eq(type), any()))
+                .thenReturn(List.of(refused, agreed));
+        DemographicWs proxy = createClient(DemographicWs.class);
+
+        assertThat(proxy.getConsentedDemographicIdsAfter(new java.util.GregorianCalendar(2026, 0, 2)))
+                .containsExactly(202);
     }
 
     @Test

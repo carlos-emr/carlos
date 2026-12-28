@@ -29,6 +29,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -233,7 +234,7 @@ final class CdsExportDataSummaryPlanner {
         /** The CDS SubClass: the record kind, the form and its revision (at most 60 characters). */
         String subClass() {
             if (detached) return kind.label() + ": " + table + " record";
-            if (revisions > 0) return table + " revision " + revision + " of " + revisions;
+            if (revisions > 0) return history() + " revision " + revision + " of " + revisions;
             return kind.label();
         }
 
@@ -253,12 +254,17 @@ final class CdsExportDataSummaryPlanner {
                 return "CARLOS data summary: "
                         + kind.label()
                         + " "
-                        + table
+                        + history()
                         + " ("
                         + revisionLabel().substring(0, 1).toLowerCase(java.util.Locale.ROOT)
                         + revisionLabel().substring(1)
                         + ")";
             return "CARLOS data summary: " + kind.label();
+        }
+
+        /** The table whose revisions this one is counted with: its own, or the original one that it continues. */
+        private String history() {
+            return rows.isEmpty() ? table : Objects.requireNonNullElse(continued(root()), table);
         }
 
         /**
@@ -275,8 +281,8 @@ final class CdsExportDataSummaryPlanner {
         /**
          * The stored time this revision was saved, as stored (a local wall-clock value), or null:
          * {@code formEdited} of an encounter form, {@code timeStamp} of a legacy encounter,
-         * {@code save_date} of an immunization schedule and {@code lastUpdateDate} of an archived
-         * consultation request version.
+         * {@code save_date} of an immunization schedule, {@code lastUpdateDate} of an archived
+         * consultation request version and {@code recorded_at} of a revision of the form engine.
          */
         String saved() {
             if (rows.isEmpty()) return null;
@@ -313,9 +319,26 @@ final class CdsExportDataSummaryPlanner {
             Map.of(
                     "eChart", "timeStamp",
                     "immunizations", "save_date",
-                    "consultationRequestsArchive", "lastUpdateDate");
+                    "consultationRequestsArchive", "lastUpdateDate",
+                    "native_form_revision", "recorded_at");
+
+    /**
+     * Column that names the original table whose records a row continues. A site can freeze the table
+     * of an original form; every later revision is then a row of the form engine. Both are one
+     * history: counted apart, the last row of the original table would be exported as the newest.
+     */
+    private static final Map<String, String> CONTINUES = Map.of("native_form_revision", "source_key");
 
     private CdsExportDataSummaryPlanner() {}
+
+    /** The registered table that the row continues, or null. */
+    private static String continued(Row row) {
+        String column = CONTINUES.get(row.table());
+        String original = column == null ? null : row.text(column);
+        if (original == null || !CdsExportDataSummaryRegistry.tables().contains(original)) return null;
+        var rule = CdsExportDataSummaryRegistry.rule(original);
+        return rule.revisioned() && rule.revisionGroup() == null ? original : null;
+    }
 
     /**
      * The columns of a table that planning reads, in name order: its identity, the columns its own
@@ -337,6 +360,7 @@ final class CdsExportDataSummaryPlanner {
             for (var link : CdsExportDataSummaryRegistry.rule(other).links())
                 if (link.parent().equals(table)) result.addAll(link.parentColumns());
         if (rule.revisionGroup() != null) result.add(rule.revisionGroup());
+        if (CONTINUES.containsKey(table)) result.add(CONTINUES.get(table));
         if (rule.event() != null) {
             result.add(rule.event().dateColumn());
             if (rule.event().timeColumn() != null) result.add(rule.event().timeColumn());
@@ -455,6 +479,8 @@ final class CdsExportDataSummaryPlanner {
         for (String table : rows.keySet()) CdsExportDataSummaryRegistry.rule(table);
         var roots = new LinkedHashMap<String, Map<String, Builder>>();
         var detached = new ArrayList<Builder>();
+        // Revisions that are numbered together, by table and value of the rule's revision group.
+        var sequences = new LinkedHashMap<List<String>, List<Builder>>();
         for (String table : CdsExportDataSummaryRegistry.tables()) {
             var rule = CdsExportDataSummaryRegistry.rule(table);
             if (!rule.root()) continue;
@@ -467,24 +493,27 @@ final class CdsExportDataSummaryPlanner {
                     throw new IllegalStateException("CDS_EXPORT_DATA_SUMMARY_IDENTITY_DUPLICATE");
             }
             if (rule.revisioned()) {
-                // One sequence for the table, or one per value of the rule's revision group.
-                var sequences = new LinkedHashMap<String, List<Builder>>();
+                // One sequence for the table, or one per value of the rule's revision group. What
+                // continues an original table comes after the rows of that table, which is
+                // registered before it and never written again.
                 for (var builder : byId.values()) {
+                    String original = continued(builder.root);
                     String group =
-                            rule.revisionGroup() == null
+                            rule.revisionGroup() == null || original != null
                                     ? ""
                                     : String.valueOf(builder.root.text(rule.revisionGroup())) + '\0';
-                    sequences.computeIfAbsent(group, ignored -> new ArrayList<>()).add(builder);
-                }
-                for (var sequence : sequences.values()) {
-                    int n = 0;
-                    for (var builder : sequence) {
-                        builder.revision = ++n;
-                        builder.revisions = sequence.size();
-                    }
+                    sequences.computeIfAbsent(List.of(original == null ? table : original, group), ignored -> new ArrayList<>())
+                            .add(builder);
                 }
             }
             roots.put(table, byId);
+        }
+        for (var sequence : sequences.values()) {
+            int n = 0;
+            for (var builder : sequence) {
+                builder.revision = ++n;
+                builder.revisions = sequence.size();
+            }
         }
         // Every placed row of each table with the record it joined: a root row is its own record,
         // a child row the record it joined or its own detached record. A child registered later
@@ -508,7 +537,7 @@ final class CdsExportDataSummaryPlanner {
                 var matches = new java.util.LinkedHashSet<Builder>();
                 for (var link : rule.links()) {
                     if (link.constantColumn() != null
-                            && !link.parent().equals(row.text(link.constantColumn()))) continue;
+                            && !link.discriminator().equals(row.text(link.constantColumn()))) continue;
                     var key = values(row, link.childColumns());
                     if (key == null) continue;
                     var index =
@@ -585,7 +614,8 @@ final class CdsExportDataSummaryPlanner {
     /**
      * The record's clinical date at its true precision: a valid date stays a date; a local
      * date-time becomes an offset date-time in the clinic's zone, or stays a date when that local
-     * time is ambiguous or skipped. A missing or zero date gives no date (never an invented one).
+     * time is ambiguous or skipped; a date-time stored in UTC is that instant on the clinic's clock.
+     * A missing or zero date gives no date (never an invented one).
      */
     static CdsExportDateDto event(Row row, CdsExportDataSummaryRegistry.Event event, ZoneId zone) {
         if (event == null) return null;
@@ -606,10 +636,23 @@ final class CdsExportDataSummaryPlanner {
             }
             if (!date.matches("[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,6})?"))
                 return null;
-            return clock(LocalDateTime.parse(date.substring(0, 19).replace(' ', 'T')), zone);
+            var stored = LocalDateTime.parse(date.substring(0, 19).replace(' ', 'T'));
+            return event.utc() ? instant(stored, zone) : clock(stored, zone);
         } catch (DateTimeException invalid) {
             return null;
         }
+    }
+
+    /** A time stored in UTC is exact, so it needs no fallback to a date; without a zone it stays UTC. */
+    private static CdsExportDateDto instant(LocalDateTime stored, ZoneId zone) {
+        if (stored.getYear() < 1) return null;
+        var utc = stored.atOffset(ZoneOffset.UTC);
+        var local = zone == null ? utc : utc.atZoneSameInstant(zone).toOffsetDateTime();
+        // An XML offset has no seconds; only the local mean times of long ago would need them.
+        return new CdsExportDateDto(
+                CdsExportDateDto.Precision.DATE_TIME,
+                DateTimeFormatter.ISO_OFFSET_DATE_TIME.format(
+                        local.getOffset().getTotalSeconds() % 60 == 0 ? local : utc));
     }
 
     private static CdsExportDateDto clock(LocalDateTime local, ZoneId zone) {

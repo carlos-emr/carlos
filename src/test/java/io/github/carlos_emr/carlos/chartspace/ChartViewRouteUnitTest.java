@@ -1,6 +1,7 @@
 /**
- * Copyright (c) 2026. CARLOS EMR Project. All Rights Reserved.
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
  * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
  * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Affero General Public License
@@ -81,6 +82,22 @@ class ChartViewRouteUnitTest {
         request.setParameter("chartContext", "Older_1." + "x".repeat(43));
         assertThat(ChartViewRoute.legacyUrl("", 7, request, issued))
                 .endsWith("&chartContext=" + issued).doesNotContain("Older_1.");
+    }
+
+    @Test
+    @DisplayName("should carry the note, program and queue context the legacy entry links send")
+    void shouldCarryNoteAndProgramContext_toChartSpace() {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/encounter/IncomingEncounter");
+        request.setParameter("noteId", "55");
+        request.setParameter("selectId", "7");
+        request.setParameter("programId", "10016");
+        request.setParameter("casetoEncounter", "true");
+        request.setParameter("updateParent", "false");
+        request.setParameter("userName", "FAKE-First FAKE-Last");
+
+        assertThat(ChartViewRoute.chartSpaceUrl("/carlos", 7, request))
+                .isEqualTo("/carlos/encounter/chartspace?demographicNo=7&noteId=55&selectId=7&userName=FAKE-First+FAKE-Last"
+                        + "&programId=10016&casetoEncounter=true&updateParent=false");
     }
 
     @Test

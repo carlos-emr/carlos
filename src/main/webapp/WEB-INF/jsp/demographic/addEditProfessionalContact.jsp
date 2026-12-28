@@ -1,5 +1,5 @@
 <%--
-
+    SPDX-License-Identifier: GPL-3.0-or-later
     Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
@@ -57,7 +57,7 @@
     <head>
         <%@ include file="record-policy.jspf" %>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js" integrity="sha384-h817gA2qqzZn0X4k+9mCnwEHyMZV1+vd4xYqH1xAfYTWsp7dFcg+RtSTf0wA/aYC"></script>
+        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js" integrity="sha384-fN13EUrYXZkbgbPSDU5hWZG8zBI2EHSoHj5OJGWyMTO+MqbTug8sZw1T1UfHsWAq"></script>
         <title><fmt:message key="demographic.profContactForm.title"/></title>
         <script src="${pageContext.request.contextPath}/js/demographic/professional-contact-editor.js" integrity="sha384-DHpicjVJShRyhi1Sky51ZIxtsxHmMsRkk3Ha4Vh56iBA5aAA+PSkN4Iq5MRXlS6D"
                 data-keyword="${carlos:forHtmlAttribute(param.keyword)}"
@@ -247,11 +247,18 @@
                         <%-- Determine which specialty value to use for selection: contactRole (from DemographicContact) or pcontact.specialty --%>
                         <c:set var="selectedSpecialty" value="${ not empty requestScope.contactRole ? requestScope.contactRole : pcontact.specialty }"/>
                         <select id="pcontact.specialty" name="pcontact.specialty">
+                            <%-- The role may be text, as the Contacts editor writes it: compare as text and keep a role the list does not hold. --%>
+                            <c:set var="specialtyListed" value="${ empty selectedSpecialty }"/>
                             <c:forEach items="${ specialties }" var="specialtyType">
-                                <option value="${ specialtyType.id }" ${ specialtyType.id == selectedSpecialty ? 'selected' : '' } >
+                                <c:set var="specialtyId" value="${ '' += specialtyType.id }"/>
+                                <c:if test="${ specialtyId eq selectedSpecialty }"><c:set var="specialtyListed" value="${ true }"/></c:if>
+                                <option value="${ specialtyId }" ${ specialtyId eq selectedSpecialty ? 'selected' : '' } >
                                     ${carlos:forHtml(specialtyType.specialty)}
                                 </option>
                             </c:forEach>
+                            <c:if test="${ not specialtyListed }">
+                                <option value="${carlos:forHtmlAttribute(selectedSpecialty)}" selected>${carlos:forHtmlContent(selectedSpecialty)}</option>
+                            </c:if>
                         </select>
                     </oscar:oscarPropertiesCheck>
                     <oscar:oscarPropertiesCheck property="DEMOGRAPHIC_PATIENT_HEALTH_CARE_TEAM" value="false">

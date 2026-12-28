@@ -20,13 +20,15 @@ const { getLaunchOptions } = require('./lib/playwright-harness');
     const page = await context.newPage();
     await page.goto('https://hrm.invalid/carlos/');
     await page.setContent(`<!doctype html>
-      <script>function popupPage(url) { window.open(url, '_blank'); }</script>
-      <a onclick="popupPage('/carlos/hospitalReportManager/Display?id=45&demographicNo=7')">Outside list</a>
+      <script>function openHrmReportWindow(url) { window.open(url, '_blank'); return false; }</script>
+      <a href="/carlos/hospitalReportManager/Display?id=45&amp;demographicNo=7">Outside list</a>
       <table id="tblHRM"><tbody>
-        <tr><td><a href="#" ONCLICK="popupPage('/carlos/hospitalReportManager/Display?id=450&demographicNo=7', 'HRM Report'); return false;">Other report</a></td></tr>
-        <tr><td><a href="#" ONCLICK="popupPage('/carlos/hospitalReportManager/Display?id=45&demographicNo=7', 'HRM Report'); return false;">Owned report</a></td></tr>
+        <tr><td><a href="/carlos/hospitalReportManager/Display?id=450&amp;demographicNo=7"
+          onclick="return openHrmReportWindow('\\/carlos\\/hospitalReportManager\\/Display?id=450\\x26demographicNo=7');">Other report</a></td></tr>
+        <tr><td><a href="/carlos/hospitalReportManager/Display?id=45&amp;demographicNo=7"
+          onclick="return openHrmReportWindow('\\/carlos\\/hospitalReportManager\\/Display?id=45\\x26demographicNo=7');">Owned report</a></td></tr>
       </tbody></table>`);
-    assert.equal(await page.locator('#tblHRM a[onclick*="Display?id=45\'"]').count(), 0,
+    assert.equal(await page.locator('#tblHRM a[onclick*="Display?id=45&"]').count(), 0,
       'Negative control: the former selector cannot find the current link');
     const owned = hrmReportLink(page, '45');
     assert.equal(await owned.count(), 1, 'Select exactly the owned report within the list');

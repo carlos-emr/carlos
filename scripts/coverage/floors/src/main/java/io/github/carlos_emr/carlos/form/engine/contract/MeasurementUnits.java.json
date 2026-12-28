@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/contract/MeasurementUnits.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 97.36842105263158,
+    "missedLines": [],
+    "missedBranchLines": [
+      102,
+      109,
+      117,
+      122
+    ],
+    "executableLines": 54,
+    "sourceBlob": "d2ff94c9ce68b80d406198852dd330945e559464"
+  },
+  "evidenceSha256": "4da0f024fd88d4e525b3d32572b8bed69f9f253de598122344c715784c5c6273"
+}

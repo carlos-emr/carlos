@@ -2,6 +2,9 @@
 # Copyright (C) 2026 CARLOS Contributors
 # Modified by the CARLOS EMR Project in 2026 to preserve the missing Date
 # Received on documents imported from OSCAR 19.
+# CREDENTIAL_TABLES and the comments on OAuth grants and the client lifetime column, by
+# José Martínez Ríos (#5395), were contributed under AGPL-3.0-only and stay under it.
+# See docs/legal/relicensing/outside-authors-2026-12-24.md.
 """Hand-curated schema-manifest overlay for the OSCAR 19 importer.
 
 generate_manifests.py deep-merges this over its mechanical O19/CARLOS schema
@@ -45,8 +48,15 @@ ran those updates they surface through preflight's unknown-table flow (B2,
 archive-by-default).
 """
 
-# Earlier imports may already have archived a table we now copy live.
-SCHEMA_MAP_VERSION = "o19map-11"
+# Format 8 copies the native form histories (Rourke 2017 with its answers,
+# BC-AR 2020 and the Personal Invoice) verbatim on either province, and the
+# tables below that OSCAR's stable branch added go to live tables. An earlier
+# import may already have archived some of these rows: do not resume one.
+# Format 9 preserves nullable Rourke 2009 flags in both provinces. Never
+# resume a copy that substituted zeros or omitted the BC-only columns.
+# Schema and properties tokens share this base. The generator appends
+# a separate digest for each province's schema and the properties rules.
+SCHEMA_MAP_VERSION = "o19map-14"
 
 # Additional source tables from upstream stable (#7152). These have empty
 # live targets and are optional on older dumps. Keep SystemPreferences on
@@ -390,10 +400,9 @@ FK_REMAP = {
 
 # Preserve established OAuth 1.0a grants across a clinic migration. Browser/security
 # sessions and unfinished authorization handshakes still stay in the archive.
-# Keep the complete checkbox set in its verified archive. At clinical
-# startup only rows tied to an imported 2017 parent enter form_boolean_value.
-# Other editions can reuse the very same ID for another patient.
-ARCHIVE_SHARED = {"SecurityToken", "ServiceRequestToken", "form_boolean_value"}
+# form_boolean_value is not here since format 8: the pinned carlos-ctl copies
+# it verbatim and first checks that every answer has its Rourke 2017 parent.
+ARCHIVE_SHARED = {"SecurityToken", "ServiceRequestToken"}
 
 # Copied verbatim, including access-token secrets. The existing carry-credentials
 # acknowledgement covers these; migration does not rotate or renew credentials.
@@ -627,29 +636,6 @@ BY_PROVINCE = {
         # BC rehearsal. Tolerated here for the same reason `log` is: a
         # row count the deploy produces and no static count can predict.
         "PRISTINE_TOLERATED_TABLES": {"serviceSpecialists"},
-        # Requirement B puts every dropped column on the live table as
-        # `import_archived_<col>`. formRourke2009 is the one table where
-        # that is physically impossible: OSCAR 19's BC Rourke form
-        # (rourke2009_from_oscarinit_bc.sql) carries 288 columns CARLOS's
-        # does not, on a table CARLOS already defines with 1227 -- and a
-        # MyISAM table definition tops out well before 1515 columns
-        # ("ERROR 1117: Table definition is too large", measured on
-        # MariaDB 10.11, which took 169 of the 288 before refusing).
-        #
-        # So this table's dropped columns are preserved in o19_archive
-        # ONLY: the `<table>__dropped` shadow capture holds every row
-        # whose value is not the column default, with the row's
-        # identifying columns beside it, and the archive CSV export is
-        # rendered from it. A row where all 288 held their default
-        # carries nothing to preserve. Nothing is lost --
-        # what is lost is the convenience of reading those values beside
-        # the live row, and the import says so in its report rather than
-        # leaving the operator to notice the twins are missing.
-        #
-        # It is a RULING, not a fallback: the ETL probes the server
-        # before P4 and refuses any OTHER table whose twins will not fit,
-        # rather than quietly demoting it to shadow-only.
-        "ARCHIVE_TWINS_EXEMPT": {"formRourke2009"},
         # CARLOS ships these only in the Ontario migration set while
         # OSCAR 19 defines them in its COMMON schema, so a BC clinic's
         # dump carries them and the CARLOS BC schema has no home for
@@ -1043,16 +1029,14 @@ CARLOSDOC_SEED_DELETES = [
 # synthesizes for them (SQL over the staging row alias `s`). The ETL
 # pre-check aborts naming any such column that lacks an entry here.
 # The CLI keeps these original values in import_archived_<column> as well
-# as writing the curated expression. The parent ID proves which Rourke
-# rows came from this import, even if a later form reuses a missing ID.
+# as writing the curated expression. A native form history takes neither
+# (generate_manifests.NATIVE_FORM_TABLES): its columns are copied verbatim.
 PRESERVE_EXPRESSION_INPUTS = {
-    "formRourke2017": {"ID"},
     "erefer_attachment": {"archived"},
     "DHIRSubmissionLog": {"status"},
 }
 
 VALUE_EXPRS = {
-    "formRourke2017": {"ID": "s.`ID`"},
     # Never deliver a source referral's documents with a new Ocean referral.
     "erefer_attachment": {"archived": "1"},
     # OSCAR persisted Error + bundleId after HTTP 201, then recorded the

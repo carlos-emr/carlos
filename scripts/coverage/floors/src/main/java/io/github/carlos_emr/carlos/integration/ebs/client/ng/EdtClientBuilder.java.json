@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EdtClientBuilder.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 165,
+    "executableLines": 71,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "d3ce92b1cdfb27b2313177f861416c209caaa31c"
+    "sourceBlob": "2b6ef4775a993701b6882c9ffbf4af0793030e46"
   },
-  "evidenceSha256": "18ce80fd384d94223750e1a263dd2e9cf706fa1de2fe00ff8221073c28b666fa"
+  "evidenceSha256": "6050684aed4900493fa57f9970a64be33e04ed0136abae4cda1940f06a5d3fbf"
 }

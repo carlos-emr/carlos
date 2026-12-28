@@ -112,6 +112,23 @@ class LabDataControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldOpenStoredReferral_inTheHl7Viewer() {
+        createAndRegisterMock(PatientLabRoutingDao.class);
+        createAndRegisterMock(ProviderLabRoutingDao.class);
+        createAndRegisterMock(QueueDocumentLinkDao.class);
+        createAndRegisterMock(SecurityInfoManager.class);
+        LabResultData referral = report("10", "Patient A", "F");
+        referral.discipline = "REF_I12";
+        referral.resultStatus = "F";
+
+        // The consultation page has no local patient for a lab number and shows an empty form.
+        assertThat(new LabDataController().getLabLink(new ArrayList<>(List.of(referral)),
+                new InboxhubQuery(), "/carlos", "999998"))
+                .singleElement().asString().startsWith("/carlos/lab/CA/ALL/ViewLabDisplay?")
+                .contains("segmentID=10", "showLatest=false");
+    }
+
+    @Test
     void shouldExcludeReportWhenOneStoredPatientIsLockedOrTheDisplayedPatientIsMissing() {
         var links = createAndRegisterMock(PatientLabRoutingDao.class);
         var security = createAndRegisterMock(SecurityInfoManager.class);
@@ -210,6 +227,7 @@ class LabDataControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldWrapSqlExceptionAsIllegalStateException_whenCategoryDataPopulationFails() {
+        createAndRegisterMock(io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService.class);
         InboxhubQuery query = new InboxhubQuery();
         query.setSearchProviderNo("-1");
         query.setDemographicNo("0");
@@ -228,6 +246,7 @@ class LabDataControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldReturnPopulatedCountsWithoutPatientRule_whenNoLoginIsGiven() throws Exception {
+        createAndRegisterMock(io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService.class);
         InboxhubQuery query = emptyPatientQuery();
         try (var categoryData = mockConstruction(io.github.carlos_emr.carlos.mds.data.CategoryData.class)) {
             var result = new LabDataController().getCategoryData(query);
@@ -240,6 +259,7 @@ class LabDataControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldLimitHrmCountsToReadablePatients_whenALoginIsGiven() throws Exception {
+        createAndRegisterMock(io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService.class);
         createAndRegisterMock(SecurityInfoManager.class);
         InboxhubQuery query = emptyPatientQuery();
         try (var categoryData = mockConstruction(io.github.carlos_emr.carlos.mds.data.CategoryData.class)) {
@@ -248,6 +268,7 @@ class LabDataControllerUnitTest extends CarlosUnitTestBase {
             // The HRM counts and patient list are filtered by what this login may open, before they are read.
             var order = org.mockito.Mockito.inOrder(result);
             order.verify(result).setHrmPatientReadable(org.mockito.ArgumentMatchers.notNull());
+            order.verify(result).setHrmVersions(org.mockito.ArgumentMatchers.notNull());
             order.verify(result).populateCountsAndPatients();
         }
     }

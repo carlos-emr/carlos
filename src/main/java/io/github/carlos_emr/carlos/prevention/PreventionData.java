@@ -223,6 +223,12 @@ public class PreventionData {
         preventionExtDao.persist(preventionExt);
     }
 
+    /**
+     * The stored extension values of a prevention, by key. A vaccine without a {@code name} of its
+     * own answers the name a CDS import stored under {@code cdsName}. The import keeps the two keys
+     * apart because the CDS export refuses a row that stores both, so the name is filled in here,
+     * for the screens and the printout, and is not written back.
+     */
     public static Map<String, String> getPreventionKeyValues(String preventionId) {
         Map<String, String> h = new HashMap<String, String>();
 
@@ -236,6 +242,9 @@ public class PreventionData {
             for (PreventionExt preventionExt : preventionExts) {
                 h.put(preventionExt.getkeyval(), preventionExt.getVal());
             }
+        }
+        if (StringUtils.isBlank(h.get("name")) && StringUtils.isNotBlank(h.get("cdsName"))) {
+            h.put("name", h.get("cdsName"));
         }
         return h;
     }
@@ -302,18 +311,30 @@ public class PreventionData {
         }
     }
 
+    /** The type that active prevention {@code id} is recorded as, or null when missing or deleted. */
+    public static String storedPreventionType(int id) {
+        Prevention prevention = preventionDao.find(id);
+        return prevention == null || prevention.isDeleted() ? null : prevention.getPreventionType();
+    }
+
+    /** The owning patient demographic id of active prevention {@code id}, or null when missing or deleted. */
+    public static Integer storedPreventionDemographicId(int id) {
+        Prevention prevention = preventionDao.find(id);
+        return prevention == null || prevention.isDeleted() ? null : prevention.getDemographicId();
+    }
+
     /**
-     * Throws unless prevention {@code id} is recorded as {@code preventionType}. prevention/AddPrevention
+     * Throws unless prevention {@code id} is active and recorded as {@code preventionType}. prevention/AddPrevention
      * accepts the RH form's type though no Preventions-page item lists it (issue #4992); an RH edit or
      * delete must reach only an RH record, never another type's record in the same chart.
      *
      * @param id             int: the prevention record id
      * @param preventionType String: the type the request was posted as
-     * @throws IllegalArgumentException when the record is missing or of another type
+     * @throws IllegalArgumentException when the record is missing, deleted, or of another type
      */
     public static void requirePreventionType(int id, String preventionType) {
         Prevention prevention = preventionDao.find(id);
-        if (prevention == null || !Objects.equals(prevention.getPreventionType(), preventionType)) {
+        if (prevention == null || prevention.isDeleted() || !Objects.equals(prevention.getPreventionType(), preventionType)) {
             throw new IllegalArgumentException("Prevention record is not of the posted type");
         }
     }
@@ -581,6 +602,8 @@ public class PreventionData {
                 h.put("prevention_date_no_time", blankIfNull(d2));
                 h.put("prevention_date_info", date);
                 h.put("cds_imported", prevention.isCdsImported());
+                // A dose given or a test done, not a refusal, an ineligible patient or "never remind".
+                h.put("complete", prevention.isComplete());
 
                 h.put("comments", "");
                 String age = date.isExact() ? "N/A" : "Unknown";

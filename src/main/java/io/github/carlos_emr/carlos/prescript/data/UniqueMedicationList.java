@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
+ * modify it under the terms of the GNU Affero General Public License
  * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -25,6 +26,7 @@ package io.github.carlos_emr.carlos.prescript.data;
 
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.utility.DoseText;
+import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.ArrayList;
@@ -87,12 +89,10 @@ public final class UniqueMedicationList {
             }
             // Imported NEW/SUSPENDED/UNKNOWN history stays visible in its category/history view,
             // but must not become a "Current Medications" line through the legacy fallback.
-            if (drug.getCdsCurrentness() != null
-                    && (!"CURRENT".equals(drug.getCdsCurrentness()) || drug.isArchived())) {
+            if (drug.getCdsCurrentness() != null && !isActive(drug)) {
                 continue;
             }
-            // An unidentified product is its own entry: equal blanks do not make two drugs the same.
-            Object key = hasProductIdentity(drug) ? Entry.from(drug) : new Object();
+            Object key = regimenKey(drug);
             Drug current = chosen.get(key);
             if (current == null || (!isActive(current) && isActive(drug))) {
                 chosen.put(key, drug);
@@ -104,20 +104,55 @@ public final class UniqueMedicationList {
         return result;
     }
 
+    /** One current row per regimen without the inactive history fallback. */
+    public static List<Drug> currentForDisplay(List<Drug> drugs) {
+        return select(drugs).stream().filter(UniqueMedicationList::isActive).toList();
+    }
+
+    /** An explicit import keeps separate products and sites even if their rendered directions overlap. */
+    public static List<String> currentImportLines(List<Drug> drugs) {
+        record Line(Object regimen, String directions) {}
+        Map<Line, Drug> lines = new LinkedHashMap<>();
+        for (Drug drug : drugs) {
+            if (!isActive(drug)) continue;
+            String text = MedicationDisplay.text(drug);
+            if (text.isBlank()) continue;
+            // A renewal can change the quantity without changing the directions. Keep the newest
+            // written line, including its dispensing details, for each distinct set of directions.
+            Line key = new Line(regimenKey(drug), directionsWithoutQuantity(text));
+            lines.merge(key, drug, (first, next) -> first.getId() >= next.getId() ? first : next);
+        }
+        return lines.values().stream().map(MedicationDisplay::importLine).toList();
+    }
+
+    private static String directionsWithoutQuantity(String special) {
+        return Arrays.stream(special.split("\\R"))
+                .map(String::trim)
+                .filter(line -> !line.isEmpty() && !DISPENSE_LINE.matcher(line).matches())
+                .collect(Collectors.joining("\n"));
+    }
+
+    /** Text for chart views, including legacy records without written instructions. */
+    public static String displayText(Drug drug) {
+        return MedicationDisplay.text(drug);
+    }
+
+    /** Whether the chart and prescribing views should treat this row as current. */
+    public static boolean isActive(Drug drug) {
+        return MedicationActivity.isActive(drug);
+    }
+
+    /** An unidentified product is its own entry. Equal blanks do not make two drugs the same. */
+    private static Object regimenKey(Drug drug) {
+        return hasProductIdentity(drug) ? Entry.from(drug) : new Object();
+    }
+
     private static boolean hasProductIdentity(Drug drug) {
         return gcn(drug) != null
                 || StringUtils.isNotBlank(drug.getCustomName())
                 || StringUtils.isNotBlank(drug.getBrandName())
                 || StringUtils.isNotBlank(drug.getGenericName())
                 || StringUtils.isNotBlank(drug.getRegionalIdentifier());
-    }
-
-    /** Unarchived, and long-term or not yet past its end date. */
-    private static boolean isActive(Drug drug) {
-        if (drug.getCdsCurrentness() != null) {
-            return !drug.isArchived() && "CURRENT".equals(drug.getCdsCurrentness());
-        }
-        return !drug.isArchived() && (drug.isLongTerm() || drug.isCurrent());
     }
 
     /** GCN {@code 0} is the "no code" value custom and drugref entries carry. */
@@ -144,18 +179,18 @@ public final class UniqueMedicationList {
         /**
          * The written instructions, when they are the only record of the regimen. Parsed
          * instructions also hold free-text duration and the prescriber's wording, which change
-         * between renewals of one regimen, so they count only when nothing was parsed. The
+         * between renewals of one regimen, so they count only when nothing was parsed or the course has multiple steps. The
          * quantity line is dispensing detail and is dropped either way.
          */
         private static String freeTextRegimen(Drug drug) {
-            if (!drug.isCustomInstructions() && StringUtils.isNotBlank(drug.getFreqCode())) {
-                return null;
-            }
             String special = StringUtils.defaultString(drug.getSpecial());
-            String instructions = Arrays.stream(special.split("\\R"))
-                    .map(String::trim)
-                    .filter(line -> !line.isEmpty() && !DISPENSE_LINE.matcher(line).matches())
-                    .collect(Collectors.joining("\n"));
+            // Parsed fields describe only the first step of a taper.
+            if (!drug.isCustomInstructions() && StringUtils.isNotBlank(drug.getFreqCode())) {
+                if (!RxUtil.hasMultipleDosingSteps(special)) return null;
+                special = RxUtil.renewalDirections(drug);
+                if (!RxUtil.hasMultipleDosingSteps(special)) return null;
+            }
+            String instructions = directionsWithoutQuantity(special);
             return instructions.isEmpty() ? null : instructions;
         }
 

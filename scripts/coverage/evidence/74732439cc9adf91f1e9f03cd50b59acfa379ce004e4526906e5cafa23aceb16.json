@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "0f4e881a8e369dfba9ff730ca2a44db164820263",
+  "comparisonSha256": "8ea763acb950d8b0d0b88fa370e2505d89d4019a596465ff41c7fd527aefdf2d",
+  "baselineCommit": "80b0cb71588c87b26402128b95ed449ad8ea3043",
+  "baselineSourceTree": "0f4e881a8e369dfba9ff730ca2a44db164820263",
+  "baselineReportSha256": "2d61ae3123a0f72b9ff8f1e9e6928bdaf6235e6e9e3ab41db35b6ed3974958ba",
+  "baselineLane": "Focused OpenJDK 25 H2 JaCoCo 0.8.16 run for CaseManagementView2Action after merging release/2026.08 c16b6cd12",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementView2Action.java": {
+      "executableLines": 1106,
+      "lines": 66.2748643761302,
+      "instructions": 65.61094819159335,
+      "branches": 51.73501577287066,
+      "sourceBlob": "cc63951304a7de716974f4f0512a9ce3e002571c"
+    }
+  }
+}

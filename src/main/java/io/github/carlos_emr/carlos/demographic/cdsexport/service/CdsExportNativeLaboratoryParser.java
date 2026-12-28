@@ -27,6 +27,7 @@ import ca.uhn.hl7v2.parser.PipeParser;
 import ca.uhn.hl7v2.util.Terser;
 import ca.uhn.hl7v2.validation.impl.ValidationContextImpl;
 import io.github.carlos_emr.carlos.demographic.cdsexport.support.CdsExportMappingReviewException;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisHl7Layout;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.*;
@@ -50,8 +51,10 @@ final class CdsExportNativeLaboratoryParser {
      * @param observations every result value, mapped to LaboratoryResults
      * @param documents every embedded document (OBX-2 {@code ED}, one per value repetition),
      *     exported as a Reports entry linked to the report by its accession number
-     * @param blockedMessage the laboratory marked the whole message "do not disclose" with the MDS
-     *     ZPD-3 = Y indicator, as MDSHandler.isTestResultBlocked reads it
+     * @param blockedMessage the whole message is marked "do not disclose": ZPD-3 = Y, which MDS uses
+     *     (MDSHandler.isTestResultBlocked) and with which OLIS says that the patient blocked everything
+     * @param blockedSegments the OBR of every OLIS test request, and the OBX of every single result,
+     *     that the patient blocked
      * @param selection which part of the stored message is this chart's ({@link Selection})
      */
     record Parsed(
@@ -59,6 +62,7 @@ final class CdsExportNativeLaboratoryParser {
             List<Observation> observations,
             List<Observation> documents,
             boolean blockedMessage,
+            Set<Segment> blockedSegments,
             Raw raw,
             Selection selection) {
         Parsed {
@@ -73,7 +77,14 @@ final class CdsExportNativeLaboratoryParser {
                 List<Observation> documents,
                 boolean blockedMessage,
                 Raw raw) {
-            this(message, observations, documents, blockedMessage, raw, Selection.WHOLE);
+            this(message, observations, documents, blockedMessage, Set.of(), raw, Selection.WHOLE);
+        }
+
+        /** Whether this result must not reach a receiver as an ordinary unrestricted one. */
+        boolean blocked(Observation observation) {
+            return blockedMessage
+                    || observation.order() != null && blockedSegments.contains(observation.order())
+                    || blockedSegments.contains(observation.result());
         }
 
         @Override
@@ -239,8 +250,6 @@ final class CdsExportNativeLaboratoryParser {
     }
 
     /** {@link #parse(String, Chart, Runnable)}, asking for the chart only when it is needed. */
-    // FindSecBugs IMPROPER_UNICODE: Matches the one-letter HL7 do-not-disclose indicator Y or y; only y and Y fold to it, and a match blocks the message, so folding can only withhold.
-    @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "matches the one-letter HL7 do-not-disclose indicator Y or y; only y and Y fold to it, and a match blocks the message, so folding can only withhold")
     Parsed parse(String encoded, Charts charts, Runnable checkpoint) throws IOException {
         Objects.requireNonNull(charts);
         try {
@@ -302,6 +311,8 @@ final class CdsExportNativeLaboratoryParser {
             var documents = new ArrayList<Observation>();
             int orders = 0, results = 0;
             boolean blockedMessage = false;
+            var layout = layout(text);
+            Set<Segment> blockedSegments = Collections.newSetFromMap(new IdentityHashMap<>());
             // An order without results (a pending, cancelled or fee-only test: the CML samples
             // end with one) is not a result: it adds no observation, and its OBR and NTE
             // segments travel in the complete source message. A result the laboratory sent
@@ -367,10 +378,32 @@ final class CdsExportNativeLaboratoryParser {
                         // Message-level comments remain in the complete supporting context.
                     }
                     case "ZPD" -> {
-                        // MDS "do not disclose" indicator; the segment also stays in the
-                        // complete supporting context.
-                        if ("Y".equalsIgnoreCase(Terser.get(segment, 3, 0, 1, 1)))
+                        // The "do not disclose" indicator of MDS and OLIS; the segment also stays
+                        // in the complete supporting context. In an earlier CARLOS copy of an OLIS
+                        // report ZPD-3 says that an override was applied, and ZPD-2 is the block.
+                        if (marked(segment, layout == OlisHl7Layout.EARLIER_CARLOS_COPY ? 2 : 3))
                             blockedMessage = true;
+                    }
+                    case "ZBR" -> {
+                        // OLIS Test Request Blocking Indicator. Earlier copies kept a set id there.
+                        if (order != null && marked(segment, 1)) blockedSegments.add(order);
+                    }
+                    case "ZBX" -> {
+                        // Published ZBX-3 has another meaning; an earlier copy kept the block there.
+                        if (layout == OlisHl7Layout.EARLIER_CARLOS_COPY && marked(segment, 3)) {
+                            boolean request = "REQ_BLOCK".equals(Terser.get(segment, 2, 0, 1, 1));
+                            var target = request || result == null ? order : result;
+                            if (target != null) blockedSegments.add(target);
+                        }
+                    }
+                    case OlisHl7Layout.CONSENT_STATE_SEGMENT -> {
+                        // Only a CARLOS copy may say so; its first flag is the block, the second
+                        // the override that released the value here.
+                        if (layout == OlisHl7Layout.CARLOS_COPY && marked(segment, 2)) {
+                            if (result != null) blockedSegments.add(result);
+                            else if (order != null) blockedSegments.add(order);
+                            else blockedMessage = true;
+                        }
                     }
                     default -> {
                         /* Every other segment remains in the exact supporting context. */
@@ -394,12 +427,36 @@ final class CdsExportNativeLaboratoryParser {
                     observations,
                     documents,
                     blockedMessage,
+                    blockedSegments,
                     raw(text, segments),
                     selection);
         } catch (HL7Exception | IllegalArgumentException | CharacterCodingException failure) {
             review("CDS_EXPORT_NATIVE_LAB_MESSAGE_REQUIRES_REVIEW");
             return null;
         }
+    }
+
+    // FindSecBugs IMPROPER_UNICODE: Matches the one-letter HL7 do-not-disclose indicator Y or y; only y and Y fold to it, and a match marks the result as blocked, so folding can only withhold.
+    @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "matches the one-letter HL7 do-not-disclose indicator Y or y; only y and Y fold to it, and a match marks the result as blocked, so folding can only withhold")
+    private static boolean marked(Segment segment, int field) throws HL7Exception {
+        return "Y".equalsIgnoreCase(Terser.get(segment, field, 0, 1, 1));
+    }
+
+    /**
+     * The field positions of the segments that carry a patient's block. Only a message that names
+     * OLIS as its sending application can be a CARLOS copy; every other one has the published
+     * positions.
+     *
+     * @param text the message with one carriage return after each segment, MSH first
+     */
+    private static OlisHl7Layout layout(String text) {
+        int end = text.indexOf('\r');
+        var header = Raw.split(end < 0 ? text : text.substring(0, end), text.charAt(3));
+        // MSH-1 is the separator itself, so MSH-n is at index n - 1.
+        if (header.size() < 12 || !Raw.split(header.get(2), text.charAt(4)).contains("OLIS"))
+            return OlisHl7Layout.PUBLISHED;
+        return OlisHl7Layout.of(
+                header.get(8), header.get(11), header.size() > 20 ? header.get(20) : "");
     }
 
     /** The part of a stored message that is read, and the text of it. */

@@ -161,6 +161,7 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
     @BeforeEach
     void setUpSecurityDefaults() {
         createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.DemographicExtDao.class);
+        createAndRegisterMock(org.springframework.transaction.PlatformTransactionManager.class);
         var existing = createTestDemographic(42, "Existing", "Patient");
         existing.setSin("FAKE-SIN"); existing.setHin("FAKE-HIN");
         org.mockito.Mockito.lenient().when(updateRecords.findForUpdate(42)).thenReturn(existing);

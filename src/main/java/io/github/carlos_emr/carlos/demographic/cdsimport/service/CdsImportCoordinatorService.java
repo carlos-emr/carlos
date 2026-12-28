@@ -1,18 +1,18 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
- *
- * This software is published under the GPL GNU General Public License.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
+ * modify it under the terms of the GNU Affero General Public License
  * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -25,7 +25,7 @@ import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsImportExcept
 
 import io.github.carlos_emr.carlos.commn.dao.CdsImportCoordinatorDao;
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsImportControlDto;
-import io.github.carlos_emr.carlos.utility.OscarTrackingBasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import java.sql.SQLException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -47,7 +47,7 @@ public class CdsImportCoordinatorService {
     }
 
     /** Compatibility for existing explicitly constructed runtimes; Spring injects the DAO. */
-    public CdsImportCoordinatorService(OscarTrackingBasicDataSource dataSource) {
+    public CdsImportCoordinatorService(CarlosDataSource dataSource) {
         this(new CdsImportCoordinatorDao(dataSource));
     }
 

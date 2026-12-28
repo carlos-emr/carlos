@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "702083133eadf22f3e0e46b43ca8066dcf1d2383",
+  "comparisonSha256": "6343ff76795e1af6f1a75130985f0c97c4536e493c93a0e181d7060ba8aea25d",
+  "baselineCommit": "575a9eb2ad824d561586ea315663d1f36684e8b1",
+  "baselineSourceTree": "702083133eadf22f3e0e46b43ca8066dcf1d2383",
+  "baselineReportSha256": "515722a7ad0773594939669b7e58c29b123ce7213a2f038428f2ec40b311d982",
+  "baselineLane": "JDK 25 focused Rx, flowsheet, consultation and summary suites (433 tests)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": {
+      "executableLines": 1478,
+      "lines": 82.00270635994588,
+      "instructions": 82.0783373301359,
+      "branches": 61.08870967741935,
+      "sourceBlob": "114e8b5302840989238e7702de155e0b98d868dd"
+    }
+  }
+}

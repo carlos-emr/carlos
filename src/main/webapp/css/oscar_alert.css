@@ -54,3 +54,10 @@
 .oscar-alert-host {
     display: contents;
 }
+
+/* A browser prints a fixed box on every page, over the form. */
+@media print {
+    .oscar-alert-host {
+        display: none;
+    }
+}

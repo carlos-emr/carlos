@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.app;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import org.owasp.csrfguard.CsrfGuard;
 import org.owasp.csrfguard.CsrfValidator;
 import org.owasp.csrfguard.http.InterceptRedirectResponse;
@@ -41,6 +42,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.util.Locale;
+import java.util.Set;
 
 /**
  * CARLOS CSRF Guard filter for CSRFGuard 4.5.
@@ -67,6 +69,11 @@ import java.util.Locale;
  * (such as {@code /logout} and {@code /ws/*}) pass straight through with the original
  * {@link HttpServletRequest} unwrapped.</p>
  *
+ * <p>One refusal is not an error page. The login page's ONE ID button posts the token of an
+ * anonymous session that lives for minutes, while a login page may stand open all night. When that
+ * session is gone, the press from CARLOS's own page is answered with a fresh login page that says
+ * so. The sign-in itself is not started.</p>
+ *
  * <p>Replaces the legacy {@code OscarCsrfGuardFilter} (deleted in the CSRFGuard 4.5 migration)
  * which used CSRFGuard 3.1.0 APIs.</p>
  *
@@ -75,6 +82,12 @@ import java.util.Locale;
 public class CarlosCsrfGuardFilter implements Filter {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(CarlosCsrfGuardFilter.class);
+
+    /** The login page, told by a fixed value to say that it had been open for too long. */
+    private static final String EXPIRED_ONE_ID_LOGIN_PAGE = "/index?login=oneIdExpired";
+
+    /** Logout routes exempt from CSRF token generation so clinicians on shared workstations can always sign out. */
+    private static final Set<String> LOGOUT_PATHS = Set.of("/logout", "/logoutPage");
 
     @Override
     public void init(FilterConfig filterConfig) throws ServletException {
@@ -86,8 +99,9 @@ public class CarlosCsrfGuardFilter implements Filter {
      *
      * <p>Flow: wraps multipart requests with {@link MultiReadHttpServletRequest} for dual-read
      * support, delegates token validation to {@link CsrfValidator#isValid}, generates tokens
-     * if absent for the current session via {@code TokenService}, then continues the filter
-     * chain on success.</p>
+     * if absent for the current session via {@code TokenService} (failing closed with HTTP 503
+     * on genuine token-generation errors, skipping on concurrent session invalidation and
+     * CSRF-exempt logout routes), then continues the filter chain on success.</p>
      *
      * @param request      the servlet request
      * @param response     the servlet response
@@ -168,6 +182,9 @@ public class CarlosCsrfGuardFilter implements Filter {
         try {
             InterceptRedirectResponse interceptResponse = new InterceptRedirectResponse(httpResponse, httpRequest, csrfGuard);
 
+            // Asked before the validation, which may create a session.
+            boolean loginPageExpired = isExpiredOneIdLoginPage(httpRequest);
+
             // Validate the request (CsrfValidator logs violations and invokes configured actions)
             boolean valid;
             try {
@@ -191,22 +208,44 @@ public class CarlosCsrfGuardFilter implements Filter {
                 // Actions such as Log have already been executed by CsrfValidator.
                 // Send 403 explicitly unless another action already committed the response.
                 if (!httpResponse.isCommitted()) {
-                    httpResponse.sendError(HttpServletResponse.SC_FORBIDDEN);
+                    if (loginPageExpired) {
+                        httpResponse.setStatus(HttpServletResponse.SC_SEE_OTHER);
+                        httpResponse.setHeader("Location",
+                                ContainerRequestPath.localPath(httpRequest, EXPIRED_ONE_ID_LOGIN_PAGE));
+                    } else {
+                        httpResponse.sendError(HttpServletResponse.SC_FORBIDDEN);
+                    }
                 }
                 return;
             }
 
-            // Generate session/page tokens if not yet created for this request
-            try {
-                LogicalSession logicalSession = csrfGuard.getLogicalSessionExtractor().extract(httpRequest);
-                if (logicalSession != null) {
-                    csrfGuard.getTokenService().generateTokensIfAbsent(
-                            logicalSession.getKey(), httpRequest.getMethod(), httpRequest.getRequestURI());
+            // Generate session/page tokens if not yet created for this request.
+            // Logout routes (/logout, /logoutPage) are CSRF-exempt and must stay reachable during a
+            // token-service outage so clinicians on shared workstations can always sign out.
+            if (!isLogoutPath(httpRequest)) {
+                HttpSession sessionBefore = null;
+                try {
+                    sessionBefore = httpRequest.getSession(false);
+                    LogicalSession logicalSession = csrfGuard.getLogicalSessionExtractor().extract(httpRequest);
+                    if (logicalSession != null) {
+                        csrfGuard.getTokenService().generateTokensIfAbsent(
+                                logicalSession.getKey(), httpRequest.getMethod(), httpRequest.getRequestURI());
+                    }
+                } catch (Exception e) {
+                    if (e instanceof IllegalStateException && isSessionInvalidated(httpRequest, sessionBefore)) {
+                        LOGGER.warn("Session ended during CSRF token generation for validated {} request — "
+                                + "skipping token generation",
+                                LogSafe.sanitize(httpRequest.getMethod()), e);
+                    } else {
+                        LOGGER.error("Failed to generate CSRF tokens for validated {} request — "
+                                + "rejecting with 503 so the failure is visible immediately",
+                                LogSafe.sanitize(httpRequest.getMethod()), e);
+                        if (!httpResponse.isCommitted()) {
+                            httpResponse.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+                        }
+                        return;
+                    }
                 }
-            } catch (Exception e) {
-                LOGGER.error("Failed to generate CSRF tokens for validated {} request — "
-                        + "continuing without token generation (next POST from this page WILL fail validation)",
-                        httpRequest.getMethod(), e);
             }
 
             // Validation passed — continue the filter chain
@@ -216,6 +255,23 @@ public class CarlosCsrfGuardFilter implements Filter {
                 multiRead.deleteParts();
             }
         }
+    }
+
+    /**
+     * Reports whether the request is the ONE ID button of CARLOS's own login page, pressed after
+     * the page's session had ended. Only the browser's {@code Sec-Fetch-Site} header is asked where
+     * it comes from: behind {@code Referrer-Policy: no-referrer} a form post carries
+     * {@code Origin: null} and no {@code Referer}.
+     */
+    // FindSecBugs SERVLET_HEADER: the header only chooses between two refusals, an error page and
+    // the login page; it never lets a request through.
+    @SuppressFBWarnings(value = "SERVLET_HEADER",
+            justification = "chooses between two refusals (error page or login page); never lets a request through")
+    private static boolean isExpiredOneIdLoginPage(HttpServletRequest request) {
+        return "POST".equals(request.getMethod())
+                && "/oneId/login".equals(ContainerRequestPath.of(request))
+                && "same-origin".equals(request.getHeader("Sec-Fetch-Site"))
+                && request.getSession(false) == null;
     }
 
     /**
@@ -256,6 +312,18 @@ public class CarlosCsrfGuardFilter implements Filter {
     }
 
     /**
+     * Reports whether the container-resolved request path is one of the CSRF-exempt logout routes
+     * ({@code /logout} or {@code /logoutPage}) that must remain reachable during token-service
+     * failures.
+     *
+     * @param request the current request
+     * @return {@code true} for {@code /logout} or {@code /logoutPage}
+     */
+    private static boolean isLogoutPath(HttpServletRequest request) {
+        return LOGOUT_PATHS.contains(ContainerRequestPath.of(request));
+    }
+
+    /**
      * Reports whether the request belongs to a logged-in session, by the rule {@code LoginFilter}
      * applies: a session whose {@code user} attribute is present and, when text, not blank.
      * Never creates a session.
@@ -270,6 +338,31 @@ public class CarlosCsrfGuardFilter implements Filter {
         }
         Object user = session.getAttribute("user");
         return user instanceof String name ? !name.isBlank() : user != null;
+    }
+
+    /**
+     * Reports whether the request's HTTP session was invalidated concurrently (for example, by a
+     * logout in another tab between CSRF validation and token generation). Per the Jakarta Servlet
+     * specification, accessing metadata on an invalidated {@link HttpSession} throws
+     * {@link IllegalStateException}, whereas {@link HttpServletRequest#getSession(boolean)} with
+     * {@code false} returns {@code null} once Tomcat marks the session invalid. Checking the
+     * {@code sessionBefore} reference captured before token generation handles both behaviors.
+     *
+     * @param request       the current request
+     * @param sessionBefore the session present before token generation, or {@code null} if none was obtained
+     * @return {@code true} if the container reports the session is invalidated
+     */
+    private static boolean isSessionInvalidated(HttpServletRequest request, HttpSession sessionBefore) {
+        try {
+            HttpSession session = sessionBefore != null ? sessionBefore : request.getSession(false);
+            if (session == null) {
+                return false;
+            }
+            session.getCreationTime();
+            return false;
+        } catch (IllegalStateException _) {
+            return true;
+        }
     }
 
     /**

@@ -33,8 +33,8 @@ import java.util.Properties;
 public final class PackagedConfigurationPreflight {
     private static final String MODERN = "AbandonOldChart";
     private static final String KEY = "encryption.util.secret.key";
-    private static final byte[] ENTRY = ("\n\n# Mandatory modern-chart cutover; retain this on rollback (#4793).\n"
-            + "AbandonOldChart=true\n").getBytes(StandardCharsets.ISO_8859_1);
+    private static final String CHART_ENTRY = "\n\n# Mandatory modern-chart cutover; retain this on rollback (#4793).\n"
+            + "AbandonOldChart=true\n";
     private static final Duration LOCK_TIMEOUT = Duration.ofSeconds(10);
 
     private PackagedConfigurationPreflight() {
@@ -119,7 +119,7 @@ public final class PackagedConfigurationPreflight {
             if (requireRootOwnership) {
                 requireRootControlled(configured, path);
             }
-            // A persisted true needs only read access, including on read-only mounts.
+            // Already compatible files need only read access, including on read-only mounts.
             try (FileChannel channel = FileChannel.open(path, StandardOpenOption.READ);
                  FileLock lock = acquire(channel, true, deadline)) {
                 Properties stored = read(channel);
@@ -145,12 +145,24 @@ public final class PackagedConfigurationPreflight {
                     }
                     // Append under the same POSIX record lock used by Java startup.
                     // Never rename: an existing key writer may be waiting on this inode.
-                    channel.position(channel.size());
-                    ByteBuffer entry = ByteBuffer.wrap(ENTRY);
-                    while (entry.hasRemaining()) {
-                        channel.write(entry);
+                    long originalSize = channel.size();
+                    channel.position(originalSize);
+                    ByteBuffer entry = ByteBuffer.wrap(CHART_ENTRY.getBytes(StandardCharsets.ISO_8859_1));
+                    try {
+                        while (entry.hasRemaining()) {
+                            channel.write(entry);
+                        }
+                        channel.force(true);
+                    } catch (IOException failure) {
+                        // Restore the original bytes before releasing the exclusive lock.
+                        try {
+                            channel.truncate(originalSize);
+                            channel.force(true);
+                        } catch (IOException rollback) {
+                            if (failure != rollback) failure.addSuppressed(rollback);
+                        }
+                        throw failure;
                     }
-                    channel.force(true);
                 }
                 if (sameFile(configured, identity)) {
                     return;

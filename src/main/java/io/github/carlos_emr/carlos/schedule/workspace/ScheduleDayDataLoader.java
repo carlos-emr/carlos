@@ -166,8 +166,9 @@ public class ScheduleDayDataLoader {
      * {@code _prevention r} for the patient, by a right of the patient's own or else the general one,
      * as the prevention pages do. The rights come from the
      * snapshot and the patient from the batch already read, so no patient is looked up again and no
-     * stateful check runs. A right that could not be read warns: a stop sign left out without a word
-     * would look like nothing is due.
+     * stateful check runs. A stop sign left out without a word would look like nothing is due, so a
+     * right that could not be read warns, and so does one the caller lacks ({@code preventionsHidden}),
+     * which reading again does not bring back.
      */
     private Map<Integer, String> loadPreventions(SecurityInfoManager.PrivilegeSnapshot access,
                                                  Map<Integer, Demographic> demographics, Set<String> warnings) {
@@ -179,8 +180,11 @@ public class ScheduleDayDataLoader {
                 }
             });
             // A clinic that turned preventions off is silent; one whose setting cannot be read says so.
-            if (permitted.isEmpty() || preventionManager.isDisabled()) {
+            if (demographics.isEmpty() || preventionManager.isDisabled()) {
                 return Map.of();
+            }
+            if (permitted.size() < demographics.size()) {
+                warnings.add("preventionsHidden");
             }
         } catch (RuntimeException failure) {
             warn("preventions", failure, warnings);
@@ -267,7 +271,8 @@ public class ScheduleDayDataLoader {
      *                          empty list when none of a patient's ticklers has one, and no entry without ticklers
      * @param preventions       raw prevention warning text by patient
      * @param doctorColours     MRP colours by provider number
-     * @param warnings          tokens of the sources that could not be read
+     * @param warnings          tokens of the sources that could not be read, or that the caller may not
+     *                          read for some patient ({@code preventionsHidden})
      */
     public record ScheduleDayData(Map<Integer, Demographic> demographics, Map<Integer, DemographicCust> custom,
                                   Map<TicklerKey, List<String>> ticklers, Map<Integer, String> preventions,

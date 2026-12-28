@@ -1,10 +1,10 @@
 /**
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (c) 2023. Magenta Health. All Rights Reserved.
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -91,6 +91,11 @@ public interface DocumentAttachmentManager {
     /** Compare the picker's original lab keys under the save transaction's locks before replacement. */
     void requireUnchangedEFormLabs(LoggedInInfo info, int fdid, int patient, Set<String> shown);
 
+    /** The source contains a form link that the clinician could not review on this rendering. */
+    final class UnresolvedFormLinksException extends IllegalArgumentException {
+        private static final long serialVersionUID = 1L;
+    }
+
     /** A picker key cannot identify which of several historical links to copy or detach. */
     final class AmbiguousLabLinksException extends IllegalArgumentException {
         private static final long serialVersionUID = 1L;
@@ -100,6 +105,15 @@ public interface DocumentAttachmentManager {
 
         public AmbiguousLabLinksException() {
             super(REVIEW_MESSAGE);
+        }
+    }
+
+    /** Ocean takes HL7 labs only: its queue keeps no lab source, and numbers repeat between sources. */
+    final class OceanLabSourceException extends IllegalArgumentException {
+        private static final long serialVersionUID = 1L;
+
+        public OceanLabSourceException() {
+            super("Ocean lab export supports HL7 attachments only");
         }
     }
 
@@ -127,7 +141,7 @@ public interface DocumentAttachmentManager {
         void copyTo(int newFdid);
     }
 
-    /** Lock the source, verify the displayed selection and prepare only retained imported markers. */
+    /** Lock the source, verify the displayed form and lab links and prepare only retained imported lab markers. */
     List<RetainedLabMarker> prepareLabCopy(LoggedInInfo info, EFormSubmissionGuard.CopySource source,
                                          Integer patient, Integer fid, String[] selected);
 
@@ -233,6 +247,24 @@ public interface DocumentAttachmentManager {
      */
     public void verifyConsultAttachments(LoggedInInfo loggedInInfo, Integer requestId, Integer demographicNo,
                                          Map<DocumentType, String[]> attachmentsByType);
+
+    /**
+     * The same check for {@link #attachToConsult(LoggedInInfo, DocumentType, String[], String, Integer, Integer, Boolean)}:
+     * with {@code editOnOcean} it also applies what that call applies for Ocean, so that nothing is
+     * refused there that passed here.
+     *
+     * @param loggedInInfo the current user's session information
+     * @param requestId the consultation being edited, or {@code null} for one not yet saved
+     * @param demographicNo the consultation's patient
+     * @param attachmentsByType submitted attachment ids grouped by type
+     * @param editOnOcean whether the attachments also go to Ocean
+     * @throws SecurityException if the user may not attach these records to this consultation
+     * @throws OceanLabSourceException if a lab for Ocean is not from HL7
+     * @throws IllegalArgumentException if an id is malformed, unknown, ambiguous or not the patient's
+     * @since 2026-12-25
+     */
+    void verifyConsultAttachments(LoggedInInfo loggedInInfo, Integer requestId, Integer demographicNo,
+                                  Map<DocumentType, String[]> attachmentsByType, Boolean editOnOcean);
 
     /**
      * Attaches documents to an electronic form (eForm).

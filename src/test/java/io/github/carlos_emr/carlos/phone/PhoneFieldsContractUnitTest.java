@@ -236,6 +236,8 @@ class PhoneFieldsContractUnitTest {
                 .extracting(PhoneField::kind).isEqualTo(PhoneFieldKind.FAX);
         assertThat(PhoneFields.find("formSF36", "Q6Moderately")).get()
                 .extracting(PhoneField::category).isEqualTo(Category.NOT_A_PHONE);
+        assertThat(PhoneFields.find("formRourke2009", "p4_retellsStoryNo")).get()
+                .extracting(PhoneField::category).isEqualTo(Category.NOT_A_PHONE);
         assertThat(PhoneFields.find("demographic", "last_name")).isEmpty();
         assertThat(PhoneFields.find("demographicExt", "phone_preference")).get()
                 .extracting(PhoneField::category).isEqualTo(Category.SETTING);
@@ -248,6 +250,7 @@ class PhoneFieldsContractUnitTest {
         assertThat(PhoneFields.isContactKey("demographicExt", "phoneComment")).isFalse();
         assertThat(PhoneFields.isContactKey("property", "pref.fax")).isTrue();
         assertThat(PhoneFields.isContactKey("property", "invoice_payee_info")).isFalse();
+        assertThat(PhoneFields.isContactKey("property", null)).isFalse();
         assertThat(PhoneFields.isContactKey("demographic", "phone")).isFalse();
     }
 

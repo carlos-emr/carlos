@@ -704,7 +704,13 @@ class RxPatientWriteAuthorizationUnitTest {
         request.setParameter("ltDrugId", "77");
         request.setParameter("isLongTerm", "true");
         request.setParameter("reRxDrugId", "55");
-        request.setParameter("action", "removeFromReRxDrugIdList");
+        // Use each real card request so the test reaches its patient-level check.
+        // An unrelated action would be refused as a stale form before dispatch.
+        if ("updateReRxDrug".equals(dispatch)) {
+            request.setParameter("action", "removeFromReRxDrugIdList");
+        } else if ("updateDrug".equals(dispatch)) {
+            request.setParameter("action", "parseInstructions");
+        }
         request.setParameter("customName", "custom");
         request.setParameter("name", "custom");
         request.setParameter("drugId", "5");

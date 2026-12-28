@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
- * Unique medication list (#4420): the E-Chart Medications panel, a new consultation's "Current Medications" and
- * the REST medication summary list each current product and regimen once, and agree with each other.
+ * Unique medication list (#4420): the E-Chart Medications panel, a new consultation, the Diabetes Flowsheet
+ * and the REST summary list each current product and regimen once. A recent stop or dose change must already
+ * agree with the Rx profile, even if the replacement was subsequently deleted (#7479).
  * User path: Schedule ▸ Search ▸ Master Record ▸ E-Chart (Medications module) ▸ Consultations "+" (new request).
  * The REST summary is the one the chart's record UI reads (GET /ws/rs/recordUX/{demo}/fullSummary/meds).
  *
@@ -13,7 +14,7 @@
  * line; two concurrent regimens of one product (10 mg and 20 mg) give one line each (#4270); a newer archived copy
  * does not hide its current sibling. The consultation lists each current product once; the REST summary lists the
  * same entries as the E-Chart panel. Every seeded drug row is still in the database afterwards (read-only views).
- * Fixtures: the owned FAKE-PW patient with one SQL-seeded prescription row and ten drug rows; cleanup deletes the
+ * Fixtures: the owned FAKE-PW patient with one SQL-seeded prescription row and fifteen drug rows; cleanup deletes the
  * patient's drugs and prescription rows and asserts them gone. Nothing is saved from the consultation form.
  * Operator prerequisite: CONSULTATION_AUTO_INCLUDE_MEDICATIONS=true in carlos.properties (the packaged default is false;
  * the form's Import button uses another path), then restart. Export the same variable as true to confirm this setup;
@@ -48,7 +49,7 @@ async function workflow(s) {
       quantity,\`repeat\`,special,archived,archived_reason,archived_date,script_no,position,dispenseInternal,create_date,lastUpdateDate)
     VALUES(${q(provider)},${patient},DATE_SUB(CURDATE(),INTERVAL ${start} DAY),DATE_ADD(CURDATE(),INTERVAL ${end} DAY),
       DATE_SUB(CURDATE(),INTERVAL ${start} DAY),${q(`${marker}-${name}`)},0,${q(`${marker}-${name}`)},${q(String(dose))},'mg',1,1,'OD',
-      '30','D','30',0,${q(`${marker}-${name} ${dose} mg daily`)},${archived ? 1 : 0},${q(archived)},${archived ? 'NOW()' : 'NULL'},
+      '30','D','30',0,${q(`${marker}-${name} ${dose} mg daily`)},${archived ? 1 : 0},${q(archived)},${archived ? 'DATE_SUB(NOW(), INTERVAL 1 HOUR)' : 'NULL'},
       ${script},0,0,NOW(),NOW())`);
   drug('RENEWED', { start: 120, end: -90 });
   drug('RENEWED', { start: 20, end: 10 });
@@ -60,18 +61,24 @@ async function workflow(s) {
   drug('RERX');
   drug('STATUS');
   drug('STATUS', { archived: 'other' });
+  drug('STOPPED', { archived: 'noLongerNecessary' });
+  drug('CHANGED', { dose: 10, archived: 'represcribed' });
+  drug('CHANGED', { dose: 20 });
+  drug('GONE', { dose: 10, archived: 'represcribed' });
+  drug('GONE', { dose: 20, archived: 'deleted' });
   const seeded = sql.value(`SELECT COUNT(*) FROM drugs WHERE demographic_no=${patient}`);
-  h.assert(seeded === '10', `Expected 10 seeded drug rows, found ${seeded}`);
+  h.assert(seeded === '15', `Expected 15 seeded drug rows, found ${seeded}`);
 
   // One line per product, except the two regimens of TWOREG, which keep one line each.
-  const expected = { RENEWED: 1, OVERLAP: 1, RERX: 1, STATUS: 1, 'TWOREG 10 mg': 1, 'TWOREG 20 mg': 1 };
+  const recent = { STOPPED: 0, 'CHANGED 10 mg': 0, 'CHANGED 20 mg': 1, GONE: 0 };
+  const expected = { ...recent, RENEWED: 1, OVERLAP: 1, RERX: 1, STATUS: 1, 'TWOREG 10 mg': 1, 'TWOREG 20 mg': 1 };
   const counts = lines => Object.fromEntries(Object.keys(expected).map(key => {
     const [name, ...dose] = key.split(' ');
     const needle = `${marker}-${name}`;
     return [key, lines.filter(line => line.includes(needle) && (!dose.length || line.includes(` ${dose.join(' ')}`))).length];
   }));
-  const assertCounts = (where, actual) => {
-    for (const [key, times] of Object.entries(expected)) {
+  const assertCounts = (where, actual, required = expected) => {
+    for (const [key, times] of Object.entries(required)) {
       h.assert(actual[key] === times, `${where} lists ${key} ${actual[key]} time(s), expected ${times} (${JSON.stringify(actual)})`);
     }
   };
@@ -103,6 +110,33 @@ async function workflow(s) {
     }
   });
 
+  await s.step('Rx shows the new dose without the stopped, replaced or deleted prescriptions', async () => {
+    const page = await s.context.newPage();
+    try {
+      await h.gotoApp(page, s.config.baseUrl, `/rx/choosePatient?demographicNo=${patient}`);
+      await page.locator('#drugProfile[aria-busy="false"]').waitFor({ state: 'attached' });
+      // Rx shows individual prescriptions. Compare the recent changes, not the overlapping copies.
+      const lines = await page.locator('#drugProfile [id^="prescrip_"]').allTextContents();
+      assertCounts('The Rx profile', counts(lines), recent);
+    } finally {
+      await page.close();
+    }
+  });
+
+  await s.step('the flowsheet Current Patients Rx List contains only current regimens', async () => {
+    const page = await s.context.newPage();
+    try {
+      await h.gotoApp(page, s.config.baseUrl,
+        `/encounter/oscarMeasurements/ViewTemplateFlowSheet?demographic_no=${patient}&template=diab2`);
+      const entries = page.locator('#rxFullListing li[title]');
+      await entries.first().waitFor({ state: 'attached' });
+      const lines = await entries.evaluateAll(items => items.map(item => item.title));
+      assertCounts('The flowsheet', counts(lines));
+    } finally {
+      await page.close();
+    }
+  });
+
   await s.step('the REST medication summary lists the same entries as the E-Chart panel', async () => {
     const url = h.appUrl(s.config.baseUrl, `/ws/rs/recordUX/${patient}/fullSummary/meds`);
     const response = await s.context.request.get(url, { headers: { Accept: 'application/json' } });
@@ -115,7 +149,7 @@ async function workflow(s) {
 
   await s.step('viewing the lists changed no drug row', async () => {
     h.assert(sql.value(`SELECT COUNT(*) FROM drugs WHERE demographic_no=${patient}`) === seeded, 'A drug row was added or removed');
-    h.assert(sql.value(`SELECT COUNT(*) FROM drugs WHERE demographic_no=${patient} AND archived=1`) === '2',
+    h.assert(sql.value(`SELECT COUNT(*) FROM drugs WHERE demographic_no=${patient} AND archived=1`) === '6',
       'A drug row was archived or restored');
   });
 }

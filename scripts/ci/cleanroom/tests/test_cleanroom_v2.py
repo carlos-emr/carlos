@@ -972,6 +972,106 @@ class Wave3aCleanroomHardeningTest(unittest.TestCase):
         self.assertEqual(tree_entries, [("A", sha, "src/A.java ")])
         self.assertEqual(prov_entries, [(sha, "docs/spec.md ")])
 
+    def test_p1_61_spdx_expression_parser_and_shipped_file_types(self):
+        # Standalone GPL-2.0 / GPL-2.0-only and AND-joined compound expressions fail closed
+        for bad_expr in (
+            "GPL-2.0",
+            "GPL-2.0-only",
+            "GPL-2.0-only WITH Classpath-exception-2.0",
+            "MIT AND GPL-2.0-only",
+            "(Apache-2.0 AND GPL-2.0)",
+            "(MIT OR BSD-3-Clause) AND GPL-2.0-only",
+            "GPL-2.0 OR GPL-2.0-only",
+        ):
+            self.assertTrue(
+                compliance.spdx_expression_requires_gpl2_only(bad_expr),
+                f"expected fail-closed for SPDX '{bad_expr}'",
+            )
+            self.assertEqual(
+                compliance.classify_file(
+                    "src/main/java/Test.java",
+                    f"// SPDX-License-Identifier: {bad_expr}\nclass Test {{}}\n".encode("utf-8"),
+                ),
+                "spdx-gpl-2.0-only",
+                bad_expr,
+            )
+
+        # Permissive disjunctive OR or GPL-2.0-or-later / GPL-2.0+ / LGPL-2.0-only pass
+        for ok_expr in (
+            "GPL-2.0-or-later",
+            "GPL-2.0+",
+            "MIT AND GPL-2.0-or-later",
+            "MIT OR GPL-2.0-only",
+            "GPL-2.0-only OR Apache-2.0",
+            "AGPL-3.0-or-later",
+            "LGPL-2.0-only",
+        ):
+            self.assertFalse(
+                compliance.spdx_expression_requires_gpl2_only(ok_expr),
+                f"unexpected failure for SPDX '{ok_expr}'",
+            )
+            self.assertIsNone(
+                compliance.classify_file(
+                    "src/main/java/Clean.java",
+                    f"// SPDX-License-Identifier: {ok_expr}\nclass Clean {{}}\n".encode("utf-8"),
+                ),
+                ok_expr,
+            )
+
+        # Shipped file types previously skipped are now scanned
+        for rel_path, content in (
+            ("src/main/resources/rules/sample.drl", b"// SPDX-License-Identifier: GPL-2.0\nrule \"r\"\n"),
+            ("src/main/resources/reports/sample.jrxml", b"<!-- SPDX-License-Identifier: MIT AND GPL-2.0-only -->\n<jasperReport/>\n"),
+            ("src/main/resources/xsd/sample.xsd", b"<!-- SPDX-License-Identifier: GPL-2.0-only -->\n<schema/>\n"),
+            ("src/main/resources/wsdl/sample.wsdl", b"<!-- Licensed under GPLv2 only -->\n<definitions/>\n"),
+            ("src/REUSE.toml", b'SPDX-License-Identifier = "GPL-2.0-only"\n'),
+            ("debian/assets/systemd/sample.service", b"# SPDX-License-Identifier: GPL-2.0\n[Unit]\n"),
+            ("debian/carlos-emr.postinst", b"#!/bin/sh\n# SPDX-License-Identifier: GPL-2.0-only\n"),
+            (".devcontainer/custom/Dockerfile", b"# SPDX-License-Identifier: GPL-2.0\nFROM ubuntu:24.04\n"),
+            ("debian/rules", b"#!/usr/bin/make -f\n# SPDX-License-Identifier: GPL-2.0-only\n"),
+        ):
+            self.assertIsNotNone(
+                compliance.classify_file(rel_path, content),
+                f"expected violation on shipped file type {rel_path}",
+            )
+
+    def test_p1_61_well_emr_multiline_dual_header_and_below_line_80(self):
+        multiline_well = (
+            b"/*\n"
+            b" * Copyright (c) 2024 WELL EMR Group Inc.\n"
+            b" * This software is published under the terms of the GNU\n"
+            b" * General Public License, Version 2.\n"
+            b" */\n"
+            b"class WellMulti {}\n"
+        )
+        self.assertEqual(
+            compliance.classify_file("src/main/java/WellMulti.java", multiline_well),
+            "well-emr-gplv2",
+        )
+
+        # Combined with a separate GPL-2.0-or-later notice MUST still fail closed
+        dual_well = (
+            b"/* SPDX-License-Identifier: GPL-2.0-or-later */\n"
+            + multiline_well
+        )
+        self.assertEqual(
+            compliance.classify_file("src/main/java/WellDual.java", dual_well),
+            "well-emr-gplv2",
+        )
+
+        # Appearing below line 80 MUST still fail closed
+        late_well = (b"// filler line\n" * 100) + multiline_well
+        self.assertEqual(
+            compliance.classify_file("src/main/java/WellLate.java", late_well),
+            "well-emr-gplv2",
+        )
+
+    def test_p3_117_tier_b_stub_header_license_consistency(self):
+        self.assertNotIn("Affero", tier_b_abi.STUB_HEADER)
+        self.assertIn("GNU General Public License", tier_b_abi.STUB_HEADER)
+        self.assertIn("either version 2", tier_b_abi.STUB_HEADER)
+        self.assertIn("SPDX-License-Identifier: GPL-2.0-or-later", tier_b_abi.STUB_HEADER)
+
 
 if __name__ == "__main__":
     unittest.main()

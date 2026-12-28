@@ -31,7 +31,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
 import javax.sql.DataSource;
-import org.apache.commons.dbcp2.BasicDataSource;
+import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import org.junit.jupiter.api.*;
 import org.springframework.context.annotation.*;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -57,7 +57,7 @@ class CdsExportDocumentReadMariaDbIntegrationTest {
     @EnableTransactionManagement(proxyTargetClass = true)
     static class Config {}
 
-    private BasicDataSource source;
+    private CarlosDataSource source;
     private AnnotationConfigApplicationContext context;
     private JdbcTemplate sql;
     private TransactionTemplate read;
@@ -82,7 +82,7 @@ class CdsExportDocumentReadMariaDbIntegrationTest {
                 || !settings.getProperty("jdbcUrl", "")
                         .matches("jdbc:mariadb://[^/]+/cds_export_test(?:\\?.*)?"))
             throw new IllegalArgumentException("Owned disposable care database required");
-        source = new BasicDataSource();
+        source = new CarlosDataSource();
         source.setMaxTotal(4);
         source.setUrl(settings.getProperty("jdbcUrl"));
         source.setUsername(settings.getProperty("jdbcUser"));
@@ -370,9 +370,21 @@ class CdsExportDocumentReadMariaDbIntegrationTest {
                         + " and document_no=?",
                 patient,
                 patient + 7);
+        // An imported eConsult keeps the digest of its import in docxml; its content is its file.
+        String digest = "<otn-import sha256=\"" + "0a".repeat(32) + "\"/>";
+        sql.update(
+                "update document set docxml=? where document_no=? and doctype=?",
+                digest,
+                patient + 8,
+                marker);
+        sql.update(
+                "update document set docxml=? where document_no=? and doctype=?",
+                digest + "<p>Stored HTML</p>",
+                patient + 9,
+                marker);
         read.executeWithoutResult(
                 status -> {
-                    assertThat(documents.countCdsExportFileRows(patient)).isEqualTo(4);
+                    assertThat(documents.countCdsExportFileRows(patient)).isEqualTo(5);
                     var rows = documents.findCdsExportFileRowsAfter(patient, null, 32);
                     assertThat(rows)
                             .extracting(io.github.carlos_emr.carlos.commn.dto.CdsExportRawRowDto::id)
@@ -380,7 +392,8 @@ class CdsExportDocumentReadMariaDbIntegrationTest {
                                     (long) patient + 1,
                                     (long) patient + 2,
                                     (long) patient + 6,
-                                    (long) patient + 7);
+                                    (long) patient + 7,
+                                    (long) patient + 8);
                     assertThat(rows.getFirst().cells().keySet())
                             .containsExactly("docfilename", "document_no");
                     assertThat(
@@ -992,8 +1005,9 @@ class CdsExportDocumentReadMariaDbIntegrationTest {
 
     @Test
     void shouldRefuseAnUnknownColumnInAnOtherwiseOperationalTable_beforeExcludingItsValues() {
-        String column = "cds_export_probe_" + patient;
-        sql.execute("alter table AppDefinition add column `" + column + "` varchar(8) null");
+        String column = "cds_export_probe", value = "FAKE" + patient;
+        sql.execute("alter table AppDefinition add column `" + column + "` varchar(32) null");
+        sql.update("insert into AppDefinition(name,`" + column + "`) values('FAKE probe',?)", value);
         try (var log =
                 io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(
                         "carlos.cds.safeTechnical")) {
@@ -1006,9 +1020,11 @@ class CdsExportDocumentReadMariaDbIntegrationTest {
                                                             status -> catalogue.readSourceSchema()))
                                     .hasMessage("CDS_EXPORT_CLINIC_SOURCE_UNREVIEWED"));
             assertThat(log.messages())
-                    .anyMatch(message -> message.contains("\"tables\":[\"AppDefinition\"]"))
-                    .noneMatch(message -> message.contains(column) || message.contains(Integer.toString(patient)));
+                    .anyMatch(message -> message.contains("\"tables\":[\"AppDefinition\"]")
+                            && message.contains("\"columns\":[\"AppDefinition." + column + "\"]"))
+                    .noneMatch(message -> message.contains(Integer.toString(patient)));
         } finally {
+            sql.update("delete from AppDefinition where name='FAKE probe'");
             sql.execute("alter table AppDefinition drop column `" + column + "`");
         }
     }
@@ -1016,9 +1032,7 @@ class CdsExportDocumentReadMariaDbIntegrationTest {
     private io.github.carlos_emr.carlos.demographic.cdsexport.support.CdsExportSourceReadLock
             legacyLock() throws java.sql.SQLException {
         return io.github.carlos_emr.carlos.demographic.cdsexport.support.CdsExportSourceReadLock
-                .acquireUnpooled(
-                        java.sql.DriverManager.getConnection(
-                                source.getUrl(), source.getUsername(), source.getPassword()));
+                .acquireUnpooled(source.openUnpooledCdsMaintenanceConnection());
     }
 
     private void stableLegacy(Runnable work) {
@@ -1231,9 +1245,7 @@ class CdsExportDocumentReadMariaDbIntegrationTest {
 
     /** One writer's update of the legacy row, given one second to get the table. */
     private int legacyWrite(String created) throws java.sql.SQLException {
-        try (var connection =
-                        java.sql.DriverManager.getConnection(
-                                source.getUrl(), source.getUsername(), source.getPassword());
+        try (var connection = source.openUnpooledCdsMaintenanceConnection();
                 var statement =
                         connection.prepareStatement(
                                 "update formRourke2009 set formCreated=? where ID=? and"
@@ -1259,10 +1271,7 @@ class CdsExportDocumentReadMariaDbIntegrationTest {
                         .guard(
                                 () -> {
                                     opened.incrementAndGet();
-                                    return java.sql.DriverManager.getConnection(
-                                            source.getUrl(),
-                                            source.getUsername(),
-                                            source.getPassword());
+                                    return source.openUnpooledCdsMaintenanceConnection();
                                 })) {
             // The guard of a capture locks nothing until a reader reads the table, and it has
             // no deadline: a writer is not held for the length of a capture.
@@ -1317,11 +1326,7 @@ class CdsExportDocumentReadMariaDbIntegrationTest {
                 pending =
                         writer.submit(
                                 () -> {
-                                    try (var connection =
-                                                    java.sql.DriverManager.getConnection(
-                                                            source.getUrl(),
-                                                            source.getUsername(),
-                                                            source.getPassword());
+                                    try (var connection = source.openUnpooledCdsMaintenanceConnection();
                                             var id = connection.createStatement();
                                             var ids = id.executeQuery("select CONNECTION_ID()")) {
                                         assertThat(ids.next()).isTrue();
@@ -1381,9 +1386,7 @@ class CdsExportDocumentReadMariaDbIntegrationTest {
     @Test
     void shouldRefuseAConnectionLostDuringTheLegacyReadLock_beforeItCanQualifySourceAbsence()
             throws Exception {
-        var connection =
-                java.sql.DriverManager.getConnection(
-                        source.getUrl(), source.getUsername(), source.getPassword());
+        var connection = source.openUnpooledCdsMaintenanceConnection();
         var held =
                 io.github.carlos_emr.carlos.demographic.cdsexport.support.CdsExportSourceReadLock
                         .acquireUnpooled(connection);

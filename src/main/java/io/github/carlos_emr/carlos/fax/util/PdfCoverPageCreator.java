@@ -55,8 +55,8 @@ import io.github.carlos_emr.carlos.utility.ClinicLogoUtility;
  *
  * <p>The cover page is a fixed-height document (US Letter, 792pt) composed of a nested table
  * layout: letterhead with optional logo, title line ("Fax Transmittal" + "CONFIDENTIAL"),
- * sender/recipient info, memo body, and a confidentiality statement footer. Long notes are
- * truncated to fit the fixed memo area (491pt).</p>
+ * sender/recipient info, memo body, and a confidentiality statement footer. The memo area has a
+ * fixed height, so a longer note is not printed in full: ask {@link #noteFits()} before faxing.</p>
  *
  * <p>This class should be accessed through {@code FaxDocumentManager} rather than
  * instantiated directly, to ensure proper sender/recipient resolution.</p>
@@ -69,6 +69,10 @@ import io.github.carlos_emr.carlos.utility.ClinicLogoUtility;
  * @since 2014-08-29
  */
 public class PdfCoverPageCreator {
+
+    /** The memo area: the page between its margins of 36 points, and the height left for the note. */
+    private static final float MEMO_WIDTH = PageSize.LETTER.getWidth() - 72f;
+    private static final float MEMO_HEIGHT = 491f;
 
     private String note;
 
@@ -127,8 +131,8 @@ public class PdfCoverPageCreator {
     /**
      * Generates the fax cover page as a PDF byte array.
      *
-     * <p>The cover page has a fixed US Letter height (792pt). Long note information will be
-     * truncated to fit the fixed memo area. Layout sections:</p>
+     * <p>The cover page has a fixed US Letter height (792pt). What does not fit the fixed memo area
+     * is not printed, see {@link #noteFits()}. Layout sections:</p>
      * <ul>
      *   <li>Letterhead with optional clinic logo (70pt)</li>
      *   <li>Title line ("Fax Transmittal" / "CONFIDENTIAL")</li>
@@ -182,12 +186,8 @@ public class PdfCoverPageCreator {
 
             // memo
             PdfPTable memoTable = new PdfPTable(1);
-            cell = new PdfPCell(PdfFonts.phrase(note, body));
-            cell.setPaddingTop(10);
-            cell.setPaddingBottom(10);
-            cell.setBorder(0);
-            cell.setColspan(1);
-            cell.setFixedHeight(491f);
+            cell = createMemoCell();
+            cell.setFixedHeight(MEMO_HEIGHT);
             memoTable.addCell(cell);
             appendSection(maintable, memoTable);
 
@@ -212,6 +212,28 @@ public class PdfCoverPageCreator {
         }
 
         return bytearray;
+    }
+
+    /**
+     * Tells whether the memo area shows the whole note. The note is laid out as on the page, because
+     * no count of characters or lines says how much room a text takes.
+     *
+     * @return boolean false when the end of the note would be missing from the cover page
+     */
+    public boolean noteFits() {
+        PdfPTable memoTable = new PdfPTable(1);
+        memoTable.setTotalWidth(MEMO_WIDTH);
+        memoTable.addCell(createMemoCell());
+        return memoTable.calculateHeights(true) <= MEMO_HEIGHT;
+    }
+
+    private PdfPCell createMemoCell() {
+        PdfPCell cell = new PdfPCell(PdfFonts.phrase(note, body));
+        cell.setPaddingTop(10);
+        cell.setPaddingBottom(10);
+        cell.setBorder(0);
+        cell.setColspan(1);
+        return cell;
     }
 
     /**

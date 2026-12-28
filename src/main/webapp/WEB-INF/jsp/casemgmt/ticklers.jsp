@@ -64,16 +64,13 @@
     <tr>
             <%int index=0;
 			String bgcolor;
-			String view_image;
 		%>
         <c:forEach var="tickler" items="${ticklers}">
                 <%
 				if(index++%2!=0) {
 					bgcolor="white";
-					view_image="details.gif";
 				} else {
 					bgcolor="#EEEEFF";
-					view_image="details2.gif";
 				}
 			%>
     <tr bgcolor="<%=bgcolor %>" align="center">

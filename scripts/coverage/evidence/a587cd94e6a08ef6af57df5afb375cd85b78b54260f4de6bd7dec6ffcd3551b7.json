@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "f93c80fceb43039d19a4bfc53b9eacb86b6734d8",
+  "comparisonSha256": "648c8321bd2d7851933549c689f6adf4c49ca082f7527cad34ab4e96e65d0afc",
+  "baselineCommit": "89383d3f324ce469d8ea76827630723ba3b42d4f",
+  "baselineSourceTree": "f93c80fceb43039d19a4bfc53b9eacb86b6734d8",
+  "baselineReportSha256": "becef2b62fbd97ee15a7d75c692f857f703fa60e7cf559ae77d8e62cc55821b5",
+  "baselineLane": "JDK 25 focused allergy unit and integration, Rx links and drug data, supplemental CDS selection. 16 conditional skips.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/AllergyDaoImpl.java": {
+      "executableLines": 67,
+      "lines": 53.73134328358209,
+      "instructions": 52.11267605633803,
+      "branches": 100.0,
+      "sourceBlob": "c92da41aa3792473b08463524799f5800330c41b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Allergy.java": {
+      "executableLines": 146,
+      "lines": 46.57534246575342,
+      "instructions": 44.13145539906103,
+      "branches": 28.88888888888889,
+      "sourceBlob": "7ca16ffd6df028042cb4e15b577b9d1248a4eae9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/medication/AllergyAlerts.java": {
+      "executableLines": 12,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "0fba4f6e2307f78dadb08502da5193590c34b785"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxDrugData.java": {
+      "executableLines": 397,
+      "lines": 41.813602015113354,
+      "instructions": 47.09497206703911,
+      "branches": 57.638888888888886,
+      "sourceBlob": "5cbd12ed4ac535773b5c32e50aec0990d65c4bf8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxShowAllergy2Action.java": {
+      "executableLines": 150,
+      "lines": 54.666666666666664,
+      "instructions": 59.83026874115983,
+      "branches": 48.19277108433735,
+      "sourceBlob": "7dd593befd3b0c9eb0dbd41d0de48cf0e108d592"
+    }
+  }
+}

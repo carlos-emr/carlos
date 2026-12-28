@@ -340,33 +340,33 @@ test('upgrade verifier rejects a deleted lab filter when the skeleton lacks the 
   assert.match(result.stdout, /FAIL cfg.carlos.properties.sha changed/);
 });
 
-test('upgrade verifier accepts only the removal of the stock report lease override', t => {
+test('upgrade verifier preserves retired pool options even with an old migration marker', t => {
   const fixture = setup(t);
   const props = path.join(fixture.env.CARLOS_ETC_DIR, 'carlos.properties');
-  fs.writeFileSync(props, 'db_remove_abandoned_timeout = 15\nclinic=keep\n');
+  const retired = 'db_remove_abandoned = true\ndb_remove_abandoned_timeout = 15\ndb_log_abandoned = true\n';
+  fs.writeFileSync(props, retired + 'clinic=keep\n');
   fixture.baseline();
+  const preserved = fixture.run('deb-upgrade-verify.sh');
+  assert.equal(preserved.status, 0, preserved.stdout + preserved.stderr);
+  assert.ok(fs.readFileSync(props, 'utf8').includes(retired));
   fs.writeFileSync(path.join(fixture.env.CARLOS_STATE_DIR, '.report-lease-default-migrated'), '');
-  fs.writeFileSync(props, 'clinic=keep\n');
-  const migrated = fixture.run('deb-upgrade-verify.sh');
-  assert.equal(migrated.status, 0, migrated.stdout + migrated.stderr);
-  assert.match(migrated.stdout, /adopted the packaged report lease timeout/);
-  fs.writeFileSync(props, 'clinic=changed\n');
+  fs.writeFileSync(props, fs.readFileSync(props, 'utf8').replace('db_remove_abandoned_timeout = 15\n', ''));
   const overwritten = fixture.run('deb-upgrade-verify.sh');
-  assert.notEqual(overwritten.status, 0);
+  assert.equal(overwritten.status, 1, overwritten.stdout + overwritten.stderr);
   assert.match(overwritten.stdout, /FAIL cfg.carlos.properties.sha changed/);
 });
 
 for (const second of ['clinic second', String.raw`cl\u0069nic=second`]) {
-  test(`the report lease migration preserves duplicate property precedence for ${second}`, t => {
+  test(`upgrade verifier preserves duplicate property precedence for ${second}`, t => {
     const fixture = setup(t);
     const props = path.join(fixture.env.CARLOS_ETC_DIR, 'carlos.properties');
-    fs.writeFileSync(props, `db_remove_abandoned_timeout=15\nclinic=first\nsite=kept\n${second}\n`);
+    fs.writeFileSync(props, `clinic=first\nsite=kept\n${second}\n`);
     fixture.baseline();
-    fs.writeFileSync(path.join(fixture.env.CARLOS_STATE_DIR, '.report-lease-default-migrated'), '');
+    // Moving an unrelated key is safe. Changing which definition wins is not.
     fs.writeFileSync(props, `site=kept\nclinic=first\n${second}\n`);
-    const migrated = fixture.run('deb-upgrade-verify.sh');
-    assert.equal(migrated.status, 0, migrated.stdout + migrated.stderr);
-    assert.match(migrated.stdout, /adopted the packaged report lease timeout/);
+    const preserved = fixture.run('deb-upgrade-verify.sh');
+    assert.equal(preserved.status, 0, preserved.stdout + preserved.stderr);
+    assert.match(preserved.stdout, /every active setting is preserved/);
     fs.writeFileSync(props, `site=kept\n${second}\nclinic=first\n`);
     const reordered = fixture.run('deb-upgrade-verify.sh');
     assert.equal(reordered.status, 1, reordered.stdout + reordered.stderr);
@@ -695,6 +695,42 @@ exit 0
   });
 }
 
+
+test('upgrade verifier preserves escaped, duplicate and retired pool settings across chart cutover', t => {
+  const fixture = setup(t);
+  const props = path.join(fixture.env.CARLOS_ETC_DIR, 'carlos.properties');
+  const original = 'db_max_active=4\ndb_max_\\u0061ctive : -1\ndb_max_wait=2\\\n 49 \ndb_max_idle=11\n';
+  fs.writeFileSync(props, original);
+  fixture.baseline();
+  const result = fixture.run('deb-upgrade-verify.sh');
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const migrated = fs.readFileSync(props, 'utf8');
+  assert.equal(migrated, original + '\n\n# Mandatory modern-chart cutover; retain this on rollback (#4793).\nAbandonOldChart=true\n');
+  for (const [before, after] of [['db_max_active=4', 'db_max_active=5'], ['db_max_idle=11', 'db_max_idle=9'],
+    ['49 ', '50 ']]) {
+    fs.writeFileSync(props, migrated.replace(before, after));
+    const changed = fixture.run('deb-upgrade-verify.sh');
+    assert.equal(changed.status, 1, changed.stdout + changed.stderr);
+    assert.match(changed.stdout, /FAIL cfg.carlos.properties.sha changed/);
+  }
+});
+
+test('upgrade verifier rejects appending runtime pool defaults to a site file', t => {
+  const fixture = setup(t);
+  const props = path.join(fixture.env.CARLOS_ETC_DIR, 'carlos.properties');
+  const original = '# Operator limits for rollback\nAbandonOldChart=true\ndb_max_wait=0\ndb_max_active=-1\n';
+  fs.writeFileSync(props, original);
+  fixture.baseline();
+  const result = fixture.run('deb-upgrade-verify.sh');
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.equal(fs.readFileSync(props, 'utf8'), original);
+  for (const added of ['db_max_wait=20000\n', 'db_max_active=32\n']) {
+    fs.writeFileSync(props, original + added);
+    const reset = fixture.run('deb-upgrade-verify.sh');
+    assert.equal(reset.status, 1, reset.stdout + reset.stderr);
+    assert.match(reset.stdout, /FAIL cfg.carlos.properties.sha changed/);
+  }
+});
 
 test('upgrade verifier accepts only the mandatory appended cutover while preserving prior chart flags', t => {
   const fixture = setup(t);

@@ -466,7 +466,7 @@ class MrpRoutingServiceUnitTest extends CarlosUnitTestBase {
             givenPatientWithMrp("0");
 
             assertThat(service.routeMatchedHrmToMrp(7, PATIENT, "999998")).isFalse();
-            verify(hrmRouting, never()).assignProvider(anyInt(), anyString());
+            verify(hrmRouting, never()).assignProvider(anyInt(), anyString(), any());
         }
     }
 

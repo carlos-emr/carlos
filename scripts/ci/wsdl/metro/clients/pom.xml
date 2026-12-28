@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later -->
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+    <modelVersion>4.0.0</modelVersion>
+    <groupId>io.github.carlos_emr</groupId>
+    <artifactId>published-soap-client-probe</artifactId>
+    <version>1</version>
+    <packaging>pom</packaging>
+    <dependencies>
+        <!-- Intentionally independent of the candidate SOAP server runtime. -->
+        <dependency>
+            <groupId>com.sun.xml.ws</groupId>
+            <artifactId>jaxws-tools</artifactId>
+            <version>4.0.3</version>
+        </dependency>
+    </dependencies>
+</project>

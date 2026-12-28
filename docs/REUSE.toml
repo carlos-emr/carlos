@@ -1,9 +1,13 @@
+# SPDX-FileCopyrightText: 2026 CARLOS Contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
 version = 1
 
 # Documentation written since February 2026: pages, screenshots and result tables.
 # Code, JSON and older documents under docs/ are not listed, nor is material from other
 # organizations, such as the Ministry of Health manuals in billing/. A new page can carry its
 # own notice instead of being added here; see copyright-header-carlos.md.
+# oauth-o19-compatibility.md is left out on purpose, so do not add a pattern that matches it: CARLOS
+# has no agreement of its author to CC BY 4.0. See legal/relicensing/outside-authors-2026-12-24.md.
 [[annotations]]
 path = [
   "account-access-revocation.md",
@@ -14,7 +18,6 @@ path = [
   "architecture/**",
   "archive/caisi-*.md",
   "archive/legacy-tests/README.md",
-  "audit-log-purge.md",
   "audit/httpclient-4-to-5-migration.md",
   "billing-ontario-module.md",
   "billing/oma-uninsured-fees-2026.md",
@@ -67,8 +70,9 @@ path = [
   "migration/ebs-without-jasypt.md",
   "mobile-oauth.md",
   "modern-chart-cutover.md",
-  "o*.md",
-  "oauth-*.md",
+  "native-forms/**/*.md",
+  "o19-*.md",
+  "oauth-configuration-contracts.md",
   "oneid-identity-profile.md",
   "opencode-workflow.md",
   "oscar*.md",
@@ -85,7 +89,6 @@ path = [
   "report-query-boundaries.md",
   "response-filter-lifecycle.md",
   "rest-*.md",
-  "REUSE.toml",
   "rich-text-letter-eform.md",
   "rourke2020-pdf-fonts.md",
   "rx-*.md",
@@ -186,25 +189,55 @@ precedence = "override"
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
 
-# Review and release records in JSON, which cannot hold a comment.
+# CARLOS test metadata used by the release verification scripts and CI.
 [[annotations]]
 path = [
-  "cds-export-spec-review.json",
-  "cds-spec-review.json",
-  "testing/issue-5721-native-xml-cases.json",
-  "testing/issue-5721-native-xml-dispositions.json",
+  "cds-spec-crosswalk.json",
   "testing/release-2026.08-ci-browser-fixtures.json",
-  "testing/release-2026.08-current-head-findings.json",
-  "testing/release-2026.08-known-outcomes.json",
   "testing/release-2026.08-lifecycle-baselines.json",
-  "testing/release-2026.08-main-release-api-extended-findings.json",
-  "testing/release-2026.08-main-release-api-findings.json",
-  "testing/release-2026.08-main-release-browser-findings.json",
   "testing/release-2026.08-node-cases.json",
   "testing/release-2026.08-verification.json",
 ]
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+# The CARLOS CDS mapping and new review use AGPL-3.0-or-later. The existing
+# review notes, including Ben Heerema's #6139 notes, retain CC-BY-4.0.
+# https://github.com/carlos-emr/carlos/blob/f0a011ddae2/docs/cds-spec-review.json
+[[annotations]]
+path = "cds-spec-review.json"
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later AND CC-BY-4.0"
+
+# Review and release records in JSON, which cannot hold a comment.
+[[annotations]]
+path = [
+  "cds-export-spec-review.json",
+  "native-forms/browser-results.json",
+  "native-forms/evidence/*.json",
+  "native-forms/storage/results.json",
+  "testing/issue-5721-native-xml-cases.json",
+  "testing/issue-5721-native-xml-dispositions.json",
+  "testing/release-2026.08-current-head-findings.json",
+  "testing/release-2026.08-known-outcomes.json",
+  "testing/release-2026.08-main-release-api-extended-findings.json",
+  "testing/release-2026.08-main-release-api-findings.json",
+  "testing/release-2026.08-main-release-browser-findings.json",
+]
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
 SPDX-License-Identifier = "CC-BY-4.0"
+
+# CARLOS form profiles, authored examples and review tools.
+[[annotations]]
+path = [
+  "native-forms/examples/*.json",
+  "native-forms/fhir/*.json",
+  "native-forms/review/*.sql",
+  "native-forms/storage/*.py",
+  "native-forms/storage/optional-invoice.sql",
+]
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
 
 # The Schedule Workspace's screenshots cannot carry a notice. Its plan carries one, and quotes others
 # in its text. This entry comes after the first one, which matches both, so it is the one that counts.
@@ -217,11 +250,27 @@ precedence = "override"
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
 
+# Standalone CARLOS 2026 HTML layout examples, ChartSpace UI mockup (chartspace-mockup.html pins
+# chartspace-mockup.js by SHA-384 integrity hash, so neither file's bytes are modified), and
+# phone-number normalization prototype code/requirements. README.md in that prototype directory stays
+# covered by the CC-BY-4.0 superpowers/**/*.md entry above.
+[[annotations]]
+path = [
+  "CARLOS_bootstrap_layout_Example.html",
+  "chartspace/chartspace-mockup.html",
+  "chartspace/chartspace-mockup.js",
+  "superpowers/specs/2026-12-10-phone-number-normalization-prototype/*.py",
+  "superpowers/specs/2026-12-10-phone-number-normalization-prototype/browser/**",
+  "superpowers/specs/2026-12-10-phone-number-normalization-prototype/requirements.txt",
+]
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
 # API documentation artifacts in binary/JSON formats written for Magenta Health in 2025.
 [[annotations]]
 path = "postman-soap-collection.json"
 SPDX-FileCopyrightText = "2025 Magenta Health"
-SPDX-License-Identifier = "GPL-2.0-or-later"
+SPDX-License-Identifier = "GPL-3.0-or-later"
 
 [[annotations]]
 path = [
@@ -232,7 +281,7 @@ SPDX-FileCopyrightText = [
   "2025 Magenta Health",
   "2026 CARLOS Contributors",
 ]
-SPDX-License-Identifier = "GPL-2.0-or-later"
+SPDX-License-Identifier = "GPL-3.0-or-later"
 
 # Pre-fork January 2026 UI test screenshots that cannot carry inline comment headers.
 [[annotations]]
@@ -246,4 +295,4 @@ path = [
   "ui-tests/test-1/screenshots/test-1-07-demographic-patient2.png",
 ]
 SPDX-FileCopyrightText = "2026 Magenta Health"
-SPDX-License-Identifier = "GPL-2.0-or-later"
+SPDX-License-Identifier = "GPL-3.0-or-later"

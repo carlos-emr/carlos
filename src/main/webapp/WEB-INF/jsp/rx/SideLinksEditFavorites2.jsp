@@ -94,18 +94,7 @@
                onclick="javascript:window.location.href='<%= request.getContextPath() %>/rx/showAllergy?demographicNo=<carlos:encode value='<%= String.valueOf(bean2.getDemographicNo()) %>' context="javaScriptAttribute"/>';"
                style="width: 200px">+</a>
         </p>
-        <p class="PropSheetMenuItemLevel1">
-                    <%
-
-        for (int j=0; j<allergies.length; j++){%>
-
-        <p class="PropSheetMenuItemLevel1"><a
-                title="<carlos:encode value='<%= allergies[j].getDescription() %>' context="htmlAttribute"/> - <carlos:encode value='<%= allergies[j].getReaction() %>' context="htmlAttribute"/>">
-            <carlos:encode value='<%= allergies[j].getShortDesc(13, 8, "...") %>' context="html"/>
-        </a></p>
-        <%}%>
-
-
+        <%@ include file="activeAllergies.jspf" %>
     </security:oscarSec>
     <% } %>
 

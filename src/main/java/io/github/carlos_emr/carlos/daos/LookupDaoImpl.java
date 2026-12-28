@@ -43,6 +43,9 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.dao.AbstractJpaDao;
+import io.github.carlos_emr.carlos.config.DaoCacheSupport;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.CacheManager;
 import org.springframework.transaction.annotation.Transactional;
 
 import io.github.carlos_emr.MyDateFormat;
@@ -65,6 +68,13 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 @Transactional
 public class LookupDaoImpl extends AbstractJpaDao implements LookupDao {
+
+    private CacheManager cacheManager;
+
+    @Autowired(required = false)
+    public void setCacheManager(CacheManager cacheManager) {
+        this.cacheManager = cacheManager;
+    }
 
     private static final Logger log = MiscUtils.getLogger();
 
@@ -535,6 +545,13 @@ public class LookupDaoImpl extends AbstractJpaDao implements LookupDao {
             if (prp.getProperty(prpCd.getDescription()) != null)
                 prp.remove(prpCd.getDescription());
             prp.setProperty(prpCd.getDescription(), prpCd.getBuf1().toLowerCase());
+            DaoCacheSupport.evictAll(cacheManager,
+                    io.github.carlos_emr.carlos.config.CacheConfig.PROPERTIES);
+        }
+        if ("ROL".equals(tableId)) {
+            DaoCacheSupport.evictAll(cacheManager,
+                    io.github.carlos_emr.carlos.config.CacheConfig.SEC_ROLES,
+                    io.github.carlos_emr.carlos.config.CacheConfig.SEC_USER_ROLES);
         }
         return id;
     }

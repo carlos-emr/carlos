@@ -71,7 +71,7 @@
 <%@page import="io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.UserProperty" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.IsPropertiesOn" %>
-<%@ page import="io.github.carlos_emr.MyDateFormat" %>
+<%@ page import="io.github.carlos_emr.carlos.log.LogAction,io.github.carlos_emr.carlos.log.LogConst" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
 <%@ page import="io.github.carlos_emr.carlos.security.AccountAccessRevocationService" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
@@ -215,7 +215,7 @@
                     p.setSpecialty(request.getParameter("specialty"));
                     p.setTeam(request.getParameter("team"));
                     p.setSex(request.getParameter("sex"));
-                    p.setDob(MyDateFormat.getSysDate(request.getParameter("dob")));
+                    p.setDob(phoneForm.dateOfBirth());
                     p.setAddress(request.getParameter("address"));
                     p.setEmail(request.getParameter("email"));
                     p.setOhipNo(request.getParameter("ohip_no"));
@@ -255,6 +255,8 @@
                     }
 
                     if (providerUpdated) {
+                        LogAction.addLog((String) session.getAttribute("user"), LogConst.UPDATE, "adminUpdateUser",
+                                p.getProviderNo(), request.getRemoteAddr());
                         if ("0".equals(statusBefore) != "0".equals(p.getStatus())) {
                             // Status toggle already triggered AccountAccessRevocationService inside phoneForm.save;
                             // withdraw the interceptor notice so ONE ID is not invalidated twice.

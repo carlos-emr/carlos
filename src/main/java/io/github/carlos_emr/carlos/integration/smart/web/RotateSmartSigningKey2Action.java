@@ -23,8 +23,8 @@
 package io.github.carlos_emr.carlos.integration.smart.web;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
+import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAdminService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -39,7 +39,8 @@ import org.apache.struts2.interceptor.parameter.StrutsParameter;
 
 /**
  * {@code POST /admin/smart/rotateKey}: POST-only admin mutator rotating CARLOS's active
- * SMART-on-FHIR OIDC signing JWK ({@code ES384} or {@code RS384}, {@code _admin.smart w}).
+ * SMART-on-FHIR OIDC signing JWK ({@code ES384} or {@code RS384}) or immediately deactivating a
+ * compromised signing key ({@code _admin.smart w}).
  *
  * @since 2026-12-21
  */
@@ -48,23 +49,32 @@ public class RotateSmartSigningKey2Action extends ActionSupport {
     private static final long serialVersionUID = 1L;
 
     private final transient SecurityInfoManager securityInfoManager;
-    private final transient SmartFeatureAvailability availability;
     private final transient SmartAdminService adminService;
 
-    private String algorithm = "ES384";
+    private String algorithm;
+    private String deactivateKid;
+    private String actionMode;
 
     public RotateSmartSigningKey2Action(
             SecurityInfoManager securityInfoManager,
-            SmartFeatureAvailability availability,
             SmartAdminService adminService) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
-        this.availability = Objects.requireNonNull(availability, "availability");
         this.adminService = Objects.requireNonNull(adminService, "adminService");
     }
 
     @StrutsParameter
     public void setAlgorithm(String algorithm) {
         this.algorithm = algorithm;
+    }
+
+    @StrutsParameter
+    public void setDeactivateKid(String deactivateKid) {
+        this.deactivateKid = deactivateKid;
+    }
+
+    @StrutsParameter
+    public void setActionMode(String actionMode) {
+        this.actionMode = actionMode;
     }
 
     @Override
@@ -81,23 +91,50 @@ public class RotateSmartSigningKey2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
-        if (!availability.isOntarioBillingRegion()) {
-            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+
+        boolean deactivated = false;
+        try {
+            if ("deactivate".equals(actionMode)) {
+                if (deactivateKid == null || deactivateKid.isBlank()) {
+                    response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                    return NONE;
+                }
+                adminService.deactivateSigningKey(loggedInInfo, deactivateKid);
+                deactivated = true;
+            } else if ("rotate".equals(actionMode)) {
+                if (deactivateKid != null && !deactivateKid.isBlank()) {
+                    response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                    return NONE;
+                }
+                String selected = algorithm == null || algorithm.isBlank() ? "RS256" : algorithm.trim();
+                if (!"ES384".equals(selected) && !"RS256".equals(selected)) {
+                    response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                    return NONE;
+                }
+                adminService.rotateSigningKey(loggedInInfo, selected);
+            } else {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                return NONE;
+            }
+        } catch (SmartProtocolException invalid) {
+            response.sendError(invalid.getHttpStatus());
+            return NONE;
+        } catch (IllegalArgumentException invalid) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
 
-        adminService.rotateSigningKey(loggedInInfo, algorithm);
-
-        redirectToClients(request, response);
+        redirectToClients(request, response, deactivated ? "deactivated=1" : "rotated=1");
         return NONE;
     }
 
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT",
             justification = "Same-application context-relative redirect to fixed SMART admin clients route validated by RedirectValidationUtils")
-    private static void redirectToClients(HttpServletRequest request, HttpServletResponse response)
+    private static void redirectToClients(
+            HttpServletRequest request, HttpServletResponse response, String queryParam)
             throws IOException {
         String ctx = request.getContextPath() != null ? request.getContextPath() : "";
-        String target = ctx + "/admin/smart/viewClients?rotated=1";
+        String target = ctx + "/admin/smart/viewClients?" + queryParam;
         if (!RedirectValidationUtils.isValidRelativeRedirect(target)) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return;

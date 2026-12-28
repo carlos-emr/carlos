@@ -22,20 +22,25 @@
  */
 package io.github.carlos_emr.carlos.casemgmt.service;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.CaseManagementTmpSaveDao;
 import io.github.carlos_emr.carlos.commn.model.CaseManagementTmpSave;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import java.util.Date;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.MockedStatic;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -81,5 +86,36 @@ class CaseManagementTmpSaveRestoreUnitTest extends CarlosUnitTestBase {
         when(dao.find("999998", 1001, 10016, cutoff)).thenReturn(draft);
         assertThat(manager.restoreTmpSave("999998", "1001", "10016", cutoff)).isSameAs(draft);
         verify(dao).find("999998", 1001, 10016, cutoff);
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {"1001,NULL", "1001,''", "1001,invalid", "NULL,10016", "'',10016", "invalid,10016"}, nullValues = "NULL")
+    void shouldFindNoDraftOfTheNote_whenPatientOrProgramIsMissingOrInvalid(String patient, String program) {
+        assertThat(manager.getTmpSaveOfNote("999998", patient, program, 4711)).isNull();
+        verifyNoInteractions(dao);
+    }
+
+    /** An ordinary restore removes a draft that holds only the note's heading; it must not hide the words before it. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldPassOverADraftOfTheNoteWithoutContent_whenTheClinicRemovesEmptyDrafts(boolean removesEmptyDrafts) {
+        CaseManagementTmpSave words = draftOfNote(1, 4711);
+        CaseManagementTmpSave heading = draftOfNote(2, 4711);
+        when(dao.findInProgram("999998", 1001, 10016)).thenReturn(List.of(words, heading));
+        when(dao.noteHasContent(1)).thenReturn(true);
+        CarlosProperties properties = mock(CarlosProperties.class);
+        when(properties.isPropertyActive("encounter.remove_empty_tmp_notes")).thenReturn(removesEmptyDrafts);
+        try (MockedStatic<CarlosProperties> configuration = mockStatic(CarlosProperties.class)) {
+            configuration.when(CarlosProperties::getInstance).thenReturn(properties);
+
+            assertThat(manager.getTmpSaveOfNote("999998", "1001", "10016", 4711)).isSameAs(removesEmptyDrafts ? words : heading);
+        }
+    }
+
+    private static CaseManagementTmpSave draftOfNote(int id, int noteId) {
+        CaseManagementTmpSave draft = new CaseManagementTmpSave();
+        draft.setId(id);
+        draft.setNoteId(noteId);
+        return draft;
     }
 }

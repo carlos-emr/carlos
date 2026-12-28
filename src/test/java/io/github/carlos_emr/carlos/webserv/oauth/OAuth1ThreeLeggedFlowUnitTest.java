@@ -25,10 +25,6 @@ import io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptor;
 
 import jakarta.ws.rs.core.Response;
 
-import org.apache.cxf.interceptor.Fault;
-import org.apache.cxf.message.Message;
-import org.apache.cxf.message.MessageImpl;
-import org.apache.cxf.transport.http.AbstractHTTPDestination;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -347,16 +343,14 @@ class OAuth1ThreeLeggedFlowUnitTest extends CarlosUnitTestBase {
         return request;
     }
 
-    private Fault authenticate(MockHttpServletRequest request) {
-        Message message = new MessageImpl();
-        message.put(AbstractHTTPDestination.HTTP_REQUEST, request);
-        return catchThrowableOfType(() -> interceptor.handleMessage(message), Fault.class);
+    private OAuth1Exception authenticate(MockHttpServletRequest request) {
+        return catchThrowableOfType(() -> interceptor.filter(request, null), OAuth1Exception.class);
     }
 
     private void assertRefused(MockHttpServletRequest call) {
-        Fault fault = authenticate(call);
+        OAuth1Exception fault = authenticate(call);
         assertThat(fault).as("the call must be refused").isNotNull();
-        assertThat(fault.getStatusCode()).isEqualTo(401);
+        assertThat(fault.getHttpCode()).isEqualTo(401);
         assertThat(call.getAttribute(LOGGED_IN_INFO_KEY)).isNull();
     }
 

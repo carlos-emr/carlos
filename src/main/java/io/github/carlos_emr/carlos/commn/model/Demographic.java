@@ -1,4 +1,6 @@
 /**
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
  * Copyright (c) 2005-2012. Centre for Research on Inner City Health, St. Michael's Hospital, Toronto. All Rights Reserved.
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
@@ -57,7 +59,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * This is the object class that relates to the demographic table. Any customizations belong here.
  */
 @Entity
-@Table(name = "demographic")
+@Table(name = "demographic", indexes = @jakarta.persistence.Index(
+        name = "idx_demographic_fhir_hin", columnList = "fhir_hin"))
 @jakarta.persistence.Access(jakarta.persistence.AccessType.PROPERTY)
 public class Demographic extends AbstractModel<Integer> implements Serializable {
 
@@ -141,6 +144,11 @@ public class Demographic extends AbstractModel<Integer> implements Serializable 
     private String rosterStatus = "";
     private String providerNo;
     private String hin;
+    /** Database-maintained search key for formatted cards. The issuer and raw HIN remain authoritative. */
+    @jakarta.persistence.Access(jakarta.persistence.AccessType.FIELD)
+    @jakarta.persistence.Column(name = "fhir_hin", insertable = false, updatable = false,
+            columnDefinition = "varchar(20) generated always as (upper(regexp_replace(hin, '(?-i)[^0-9A-Za-z]', '')))")
+    private String fhirHin;
     /** Indexed search normalization; original HIN remains unchanged and independently auditable. */
     @jakarta.persistence.Access(jakarta.persistence.AccessType.FIELD)
     @jakarta.persistence.Column(name = "cds_identity_hin", length = 20, insertable = false, updatable = false)
@@ -714,6 +722,16 @@ public class Demographic extends AbstractModel<Integer> implements Serializable 
         String normalized = StringUtils.trimToNull(province);
         // Retain the deployment locale used by the existing explicit setter.
         return normalized == null ? null : normalized.toUpperCase(Locale.getDefault());
+    }
+
+    /**
+     * Returns the mapped province for legacy form addresses that distinguish blank text from SQL NULL.
+     * Use {@link #getProvince()} for the normalized province.
+     *
+     * @return the field value without trimming or case conversion, or null
+     */
+    public String provinceAsStored() {
+        return province;
     }
 
     /**

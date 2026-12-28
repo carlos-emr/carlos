@@ -45,12 +45,14 @@ import io.github.carlos_emr.carlos.commn.model.EReferAttachmentData;
 @Repository
 public class JpaEReferAttachmentDao extends AbstractDaoImpl<EReferAttachment> implements EReferAttachmentDao {
 
-    private static final String JPQL_RECENT_BY_DEMOGRAPHIC =
-            "SELECT a FROM EReferAttachment a "
-                    + "WHERE a.demographicNo = :demographicNo "
+    private static final String JPQL_WAITING =
+            "WHERE a.demographicNo = :demographicNo "
                     + "AND a.archived = false "
-                    + "AND a.created > :expiry "
-                    + "ORDER BY a.created DESC, a.id DESC";
+                    + "AND a.created > :expiry ";
+    private static final String JPQL_NEWEST_FIRST =
+            "SELECT a FROM EReferAttachment a " + JPQL_WAITING + "ORDER BY a.created DESC, a.id DESC";
+    private static final String JPQL_OLDEST_FIRST =
+            "SELECT a FROM EReferAttachment a " + JPQL_WAITING + "ORDER BY a.created ASC, a.id ASC";
 
     /**
      * Constructs the repository bound to {@link EReferAttachment}.
@@ -61,12 +63,26 @@ public class JpaEReferAttachmentDao extends AbstractDaoImpl<EReferAttachment> im
 
     @Override
     public EReferAttachment getRecentByDemographic(Integer demographicNo, Date expiry) {
-        return findRecentByDemographic(demographicNo, expiry, null);
+        return findFirstWaiting(JPQL_NEWEST_FIRST, demographicNo, expiry, null);
     }
 
     @Override
     public EReferAttachment lockRecentByDemographic(Integer demographicNo, Date expiry) {
-        return findRecentByDemographic(demographicNo, expiry, LockModeType.PESSIMISTIC_WRITE);
+        return findFirstWaiting(JPQL_NEWEST_FIRST, demographicNo, expiry, LockModeType.PESSIMISTIC_WRITE);
+    }
+
+    @Override
+    public EReferAttachment lockOldestByDemographic(Integer demographicNo, Date expiry) {
+        return findFirstWaiting(JPQL_OLDEST_FIRST, demographicNo, expiry, LockModeType.PESSIMISTIC_WRITE);
+    }
+
+    @Override
+    @Transactional
+    public int archiveWaiting(Integer demographicNo, Date expiry) {
+        return entityManager.createQuery("UPDATE EReferAttachment a SET a.archived = true " + JPQL_WAITING)
+                .setParameter("demographicNo", demographicNo)
+                .setParameter("expiry", expiry)
+                .executeUpdate();
     }
 
     @Override
@@ -102,12 +118,12 @@ public class JpaEReferAttachmentDao extends AbstractDaoImpl<EReferAttachment> im
         }
     }
 
-    private EReferAttachment findRecentByDemographic(Integer demographicNo, Date expiry, LockModeType lockMode) {
+    private EReferAttachment findFirstWaiting(String jpql, Integer demographicNo, Date expiry, LockModeType lockMode) {
         if (demographicNo == null || expiry == null) {
             return null;
         }
         TypedQuery<EReferAttachment> query = entityManager.createQuery(
-                JPQL_RECENT_BY_DEMOGRAPHIC, EReferAttachment.class);
+                jpql, EReferAttachment.class);
         query.setParameter("demographicNo", demographicNo);
         query.setParameter("expiry", expiry);
         query.setMaxResults(1);
@@ -118,10 +134,10 @@ public class JpaEReferAttachmentDao extends AbstractDaoImpl<EReferAttachment> im
         if (results == null || results.isEmpty()) {
             return null;
         }
-        EReferAttachment latest = results.get(0);
-        if (latest != null) {
-            Hibernate.initialize(latest.getAttachments());
+        EReferAttachment first = results.get(0);
+        if (first != null) {
+            Hibernate.initialize(first.getAttachments());
         }
-        return latest;
+        return first;
     }
 }

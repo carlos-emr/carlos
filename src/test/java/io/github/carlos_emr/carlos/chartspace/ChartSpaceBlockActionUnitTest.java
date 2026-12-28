@@ -248,6 +248,7 @@ class ChartSpaceBlockActionUnitTest {
         assertThat(LegacyNavbarCommands.gateObject(MedicationBlockLoader.BLOCK_ID)).contains("_rx");
         assertThat(LegacyNavbarCommands.gateObject(DecisionSupportBlockLoader.BLOCK_ID)).contains("_guidelines");
         assertThat(LegacyNavbarCommands.gateObject(FamilyDoctorBlockLoader.BLOCK_ID)).contains("_fdoc");
+        assertThat(LegacyNavbarCommands.gateObject(EconsultBlockLoader.BLOCK_ID)).contains("_econsult");
         assertThat(LegacyNavbarCommands.gateObject(ChartSpaceCppBlocks.SOCIAL_HISTORY)).isEmpty();
         assertThat(LegacyNavbarCommands.gateObject(null)).isEmpty();
         // Every built block is gated, except the history boxes, which check "_" + issue code themselves.

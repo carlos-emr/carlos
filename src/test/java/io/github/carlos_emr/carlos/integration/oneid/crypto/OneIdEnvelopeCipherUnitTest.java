@@ -32,6 +32,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.SecureRandom;
 import java.util.Base64;
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -218,6 +219,59 @@ class OneIdEnvelopeCipherUnitTest {
                 .isInstanceOf(OneIdEnvelopeException.class)
                 .extracting("reason")
                 .isEqualTo(OneIdEnvelopeException.Reason.KEY_UNAVAILABLE);
+    }
+
+    @Test
+    @DisplayName("should go on reading what was saved without a key file after a key file is set")
+    void shouldReadWhatTheDerivedKeySealed_afterAKeyFileIsSet(@TempDir Path folder) throws Exception {
+        String applicationSecret = "synthetic-master-key-material";
+        String savedBefore = new OneIdEnvelopeCipher(OneIdKeyringLoader.load(null, null, applicationSecret))
+                .seal(sampleContext(), "saved-before");
+        Path withoutKey1 = keyFile(folder, "without-1.keyring", 2);
+        Path withItsOwnKey1 = keyFile(folder, "own-1.keyring", 1);
+
+        for (Path file : List.of(withoutKey1, withItsOwnKey1)) {
+            OneIdKeyring keyring = OneIdKeyringLoader.load(file.toString(), folder, applicationSecret);
+            OneIdEnvelopeCipher cipher = new OneIdEnvelopeCipher(keyring);
+            assertThat(cipher.open(sampleContext(), savedBefore)).as(file.getFileName().toString())
+                    .isEqualTo("saved-before");
+
+            String savedAfter = cipher.seal(sampleContext(), "saved-after");
+            assertThat(cipher.open(sampleContext(), savedAfter)).isEqualTo("saved-after");
+            OneIdEnvelopeCipher fileOnly = new OneIdEnvelopeCipher(OneIdKeyringLoader.loadFromFile(file, folder));
+            assertThat(fileOnly.open(sampleContext(), savedAfter)).as("only the key file seals from now on")
+                    .isEqualTo("saved-after");
+        }
+    }
+
+    @Test
+    @DisplayName("should read nothing that a different application secret sealed, with or without a key file")
+    void shouldRefuseWhatAnotherSecretSealed_whenAKeyFileIsSet(@TempDir Path folder) throws Exception {
+        String savedBefore = new OneIdEnvelopeCipher(OneIdKeyringLoader.load(null, null, "synthetic-earlier-secret"))
+                .seal(sampleContext(), "saved-before");
+        Path withoutKey1 = keyFile(folder, "without-1.keyring", 2);
+        Path withItsOwnKey1 = keyFile(folder, "own-1.keyring", 1);
+
+        for (Path file : List.of(withoutKey1, withItsOwnKey1)) {
+            OneIdEnvelopeCipher cipher = new OneIdEnvelopeCipher(
+                    OneIdKeyringLoader.load(file.toString(), folder, "synthetic-later-secret"));
+            assertThatThrownBy(() -> cipher.open(sampleContext(), savedBefore))
+                    .isInstanceOf(OneIdEnvelopeException.class)
+                    .extracting("reason")
+                    .isEqualTo(OneIdEnvelopeException.Reason.AUTHENTICATION_FAILED);
+        }
+        OneIdEnvelopeCipher withoutSecret = new OneIdEnvelopeCipher(
+                OneIdKeyringLoader.load(withoutKey1.toString(), folder, " "));
+        assertThatThrownBy(() -> withoutSecret.open(sampleContext(), savedBefore))
+                .extracting("reason")
+                .isEqualTo(OneIdEnvelopeException.Reason.KEY_UNAVAILABLE);
+    }
+
+    private static Path keyFile(Path folder, String name, int onlyKeyId) throws Exception {
+        byte[] key = new byte[32];
+        RANDOM.nextBytes(key);
+        return Files.writeString(folder.resolve(name), "currentKeyId=" + onlyKeyId + "\nkey." + onlyKeyId + "="
+                + Base64.getEncoder().encodeToString(key) + "\n");
     }
 
     @Test

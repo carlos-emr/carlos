@@ -104,6 +104,7 @@ public final class EFormProseCarrier {
             "carlos-image-link",
             EFormDataUriCarrier.PARAMETER,
             EFormDataUriCarrier.NONCE_PARAMETER,
+            EFormChoiceState.PARAMETER,
             PARAMETER,
             NONCE_PARAMETER
     );

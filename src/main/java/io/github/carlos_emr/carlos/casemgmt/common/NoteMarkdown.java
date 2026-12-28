@@ -125,7 +125,10 @@ public final class NoteMarkdown {
     private static final Pattern CONTINUATION = Pattern.compile("\\s{2,}\\S");
     // A line of hyphens or equals signs after a paragraph line, which CommonMark would read as a
     // setext heading underline instead of a clinical negative sign or divider ("-" / "---" / "===").
-    private static final Pattern SETEXT_UNDERLINE = Pattern.compile("^(\\s{0,3})(-+|=+)(\\s*)$");
+    // Any indentation counts: inside a list item CommonMark measures it from the item's own text, so
+    // the depth at which a sign would be lost grows with the item's number and nesting. Where the
+    // line is no underline the added escape shows nothing.
+    private static final Pattern SETEXT_UNDERLINE = Pattern.compile("^(\\s*)(-+|=+)(\\s*)$");
     // The start of a link or image target that is an address: a scheme browsers act on ("https:",
     // and "javascript:", "data:" or "vbscript:", which safeUrl drops), any scheme followed by "//",
     // or a path, query or fragment. Anything else in "[label](...)" is a value, "PT:INR" included.

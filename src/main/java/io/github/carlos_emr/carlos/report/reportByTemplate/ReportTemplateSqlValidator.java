@@ -63,7 +63,12 @@ public final class ReportTemplateSqlValidator {
         if (report == null) {
             return null;
         }
-        String query = report.getChildText("query");
+        XmlElement queryElement = report.getChild("query");
+        String tagRefusal = queryElement == null ? null : tagRefusal(queryElement);
+        if (tagRefusal != null) {
+            return "Error: The <query> was refused: " + tagRefusal;
+        }
+        String query = queryElement == null ? null : queryElement.getText();
         if ((query == null || query.isBlank()) && runsAsSql(report)) {
             // SQLReporter refuses a missing or blank statement at run time; refuse it here too
             // rather than store a SQL template that can never run. (ReportManager's own check
@@ -84,11 +89,14 @@ public final class ReportTemplateSqlValidator {
             }
         }
         for (XmlElement param : report.getChildren("param")) {
-            String paramQuery = param.getChildText("param-query");
+            XmlElement paramQuery = param.getChild("param-query");
             if (paramQuery == null) {
                 continue;
             }
-            String refusal = refusalFor(paramQuery, properties);
+            String refusal = tagRefusal(paramQuery);
+            if (refusal == null) {
+                refusal = refusalFor(paramQuery.getText(), properties);
+            }
             if (refusal != null) {
                 String id = param.getAttributeValue("id");
                 return "Error: The <param-query> of parameter '" + (id == null ? "" : id)
@@ -96,6 +104,15 @@ public final class ReportTemplateSqlValidator {
             }
         }
         return null;
+    }
+
+    /** Why a statement cannot be stored whole, or null. Its text is kept raw and ends at its closing tag. */
+    private static String tagRefusal(XmlElement sql) {
+        if (!sql.getChildren().isEmpty()) {
+            return "It contains tags, so part of the statement would be lost";
+        }
+        String closingTag = "</" + sql.getName() + ">";
+        return sql.getText().contains(closingTag) ? "It cannot contain the text " + closingTag : null;
     }
 
     /** Returns the runtime JDBC statement shape, or null for an unclosed placeholder. */

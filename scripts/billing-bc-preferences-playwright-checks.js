@@ -9,15 +9,16 @@
  * tab) ▸ default billing provider, referral type, billing form, service location, payee, payee information, the two
  * boxes ▸ Save (POST saveBillingPreferencesAction, which shows the page again) ▸ reopen from Preferences ▸ change only
  * the referral ▸ Save ▸ then the master record's Create Invoice (the BC bill form) for an owned BC patient.
- * Asserted: the page opens for the throwaway; with nothing saved it offers Clinic Default and no payee (not the first
- * provider listed), ticks "Display Clinic Information Under Payee" and posts no provider number; Save stores every
+ * Asserted: the page opens for the throwaway; with nothing saved it stores nothing by itself, offers Clinic Default,
+ * no payee (not the first provider listed) and no default referral type (the bill form has none either), ticks
+ * "Display Clinic Information Under Payee" and posts no provider number; Save stores every
  * choice in billing_preferences and the throwaway's property rows and writes no property row without a provider (a
  * clinic-wide setting); reopening shows every saved value; a Save that changes only the referral keeps every other
  * preference; the next bill form shows the saved billing form and service location.
  *
  * Fixtures: the throwaway login and the workflow's own FAKE patient, made a BC patient. Cleanup deletes the
- * throwaway's billing_preferences row (the page creates one on first open), then the fixture removes its property
- * rows and the login. A property row without a provider written during the run fails it and is left for a look.
+ * throwaway's billing_preferences row, then the fixture removes its property rows and the login. A property
+ * row without a provider written during the run fails it and is left for a look.
  *
  * Expected (see the manifest notes): on 2026.08 the first step fails until #4938 (issue #4936) merges: the page's
  * script throws on every open (it looks for a warning element by the wrong id). Behind it, the form posts an empty
@@ -142,7 +143,8 @@ async function workflow(s) {
     h.assert(view.billingProvider === 'clinicdefault', `The default billing provider shows ${view.billingProvider}, not Clinic Default`);
     h.assert(view.payee === 'NONE', `The default payee shows ${view.payee}, not none`);
     h.assert(view.form === 'clinicdefault' && view.location === 'clinicdefault', 'The billing form or service location is not Clinic Default');
-    h.assert(view.referral === '1', `The referral type shows ${view.referral}, not Refer To`);
+    h.assert(view.referral === '3', `The referral type shows ${view.referral}, not Neither`);
+    h.assert(stored().pref.length === 0, 'Opening the page stored billing preferences, which switches on a default referral type');
     h.assert(view.clinicInfo && view.clinicInfo.tag === 'INPUT' && view.clinicInfo.type === 'checkbox' && view.clinicInfo.checked,
       '"Display Clinic Information Under Payee" is not a ticked checkbox');
     h.assert(view.autoPopulate && view.autoPopulate.type === 'checkbox' && !view.autoPopulate.checked, 'The auto-populate box is missing or ticked');

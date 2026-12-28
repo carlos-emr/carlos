@@ -63,6 +63,7 @@ import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.mds.data.CategoryData;
 import io.github.carlos_emr.carlos.mds.data.PatientInfo;
+import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -88,6 +89,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.MockedStatic;
 import org.springframework.dao.DataRetrievalFailureException;
@@ -105,6 +107,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 @Tag("unit")
 @Tag("cleanroom")
 @DisplayName("Batch 6b oscarMDS inbox UI and CategoryData characterization")
+@ExtendWith(MockInvocationReleaseExtension.class)
 class Batch6bCharacterizationTest extends CarlosUnitTestBase {
 
     private static final String STRUTS_DOCUMENT_XML = "struts-document.xml";
@@ -146,6 +149,8 @@ class Batch6bCharacterizationTest extends CarlosUnitTestBase {
         registerMock(OscarLogDao.class, mock(OscarLogDao.class));
         registerMock(SystemPreferencesDao.class, systemPreferencesDao);
         registerMock(DemographicManager.class, mock(DemographicManager.class));
+        registerMock(io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService.class, new io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService(
+                mock(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao.class), mock(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao.class), securityInfoManager));
 
         request = new MockHttpServletRequest();
         request.setContextPath("/carlos");

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/hl7/OlisHl7QueryBuilder.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 184,
-    "lines": 89.13,
-    "instructions": 89.57,
-    "branches": 68.32,
-    "sourceBlob": "6323bec7d7cddf3d3d2deab9499988f3b970edcf"
+    "executableLines": 194,
+    "lines": 96.90721649484536,
+    "instructions": 96.05411499436302,
+    "branches": 89.4308943089431,
+    "sourceBlob": "6691614d83efbd28a7985bf7e9146db73a0f5546"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

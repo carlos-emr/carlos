@@ -43,6 +43,7 @@ Calendar._TT["TIME"] = "Heure:";
 Calendar._TT["CLOSE"] = "Fermer";
 Calendar._TT["TODAY"] = "Aujourd'hui";
 Calendar._TT["CHOOSE_DATE"] = "Choisir une date";
+Calendar._TT["INVALID_DATE"] = "Cette date est illisible. Écrivez-la comme {0} ou choisissez-la dans le calendrier.";
 
 Calendar._flatpickrLocale = "fr";
 

@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
+ * modify it under the terms of the GNU Affero General Public License
  * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -24,6 +25,7 @@ package io.github.carlos_emr.carlos.demographic.cdsexport.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.commn.dao.CdsExportO19ArchiveReadSupport;
 import io.github.carlos_emr.carlos.commn.dto.CdsExportTableSchemaDto;
+import io.github.carlos_emr.carlos.demographic.cdsexport.support.CdsExportSourceReadLock;
 import java.io.IOException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -131,6 +133,10 @@ public final class CdsExportSourceSchemaValidator {
 
     private static final CdsExportTableSchemaDto.Column LOCAL_PROGRAM_INDEX =
             new CdsExportTableSchemaDto.Column("program_id", "int(11)", "NO", null, null, null);
+    private static final CdsExportTableSchemaDto.Column FHIR_HIN_INDEX =
+            new CdsExportTableSchemaDto.Column(
+                    "fhir_hin", "varchar(20)", "YES", "utf8mb4", "utf8mb4_bin",
+                    "ucase(regexp_replace(`hin`,'(?-i)[^0-9A-Za-z]',''))");
 
     public String verify(String scope, CdsExportTableSchemaDto actual, Set<String> columns)
             throws IOException {
@@ -147,6 +153,8 @@ public final class CdsExportSourceSchemaValidator {
 
     private String verifyUncached(String scope, CdsExportTableSchemaDto actual, Set<String> columns)
             throws IOException {
+        // The captured fields and digest stay identical across the OSCAR copy.
+        if (actual != null) actual = CdsExportO19ArchiveReadSupport.nativeSchema(actual);
         if (dataSummary(scope)) return verifyDataSummary(scope, actual, columns);
         if (scope == null
                 || actual == null
@@ -160,15 +168,15 @@ public final class CdsExportSourceSchemaValidator {
             if (bytes.length > 1_048_576) invalid();
         }
         var expected = JSON.readValue(bytes, CdsExportTableSchemaDto.class);
-        if (scope.equals("demographic") && actual.columns().contains(LOCAL_PROGRAM_INDEX)) {
-            // Check the exact installed column and keep the pre-upgrade capture digest valid.
+        if (scope.equals("demographic")) {
+            // Only these exact local index definitions may be omitted. The original HIN is
+            // captured, and its virtual search key must not change the recovery digest.
             var portableColumns = new java.util.ArrayList<>(actual.columns());
             portableColumns.remove(LOCAL_PROGRAM_INDEX);
+            portableColumns.remove(FHIR_HIN_INDEX);
             actual = new CdsExportTableSchemaDto(
                     actual.table(), actual.engine(), portableColumns, actual.primaryKeyColumns());
         }
-        // The captured fields and digest stay identical across the OSCAR copy.
-        actual = CdsExportO19ArchiveReadSupport.nativeSchema(actual);
         var allColumns =
                 Set.copyOf(
                         actual.columns().stream()
@@ -237,7 +245,7 @@ public final class CdsExportSourceSchemaValidator {
 
     /**
      * Every schema digest a capture of this scope may legitimately carry. A data-summary table has
-     * one per pinned profile that has it (the legacy formRourke2009 differs only by engine) and
+     * one per pinned profile with that exact set of columns and
      * one for its absence from a profile that lacks it; any other scope has exactly one.
      */
     public Set<String> acceptedSha256(String table, Set<String> columns) throws IOException {
@@ -253,8 +261,11 @@ public final class CdsExportSourceSchemaValidator {
     private Set<String> deriveAcceptedSha256(String table, Set<String> columns) throws IOException {
         if (!dataSummary(table)) return Set.of(expectedSha256(table, columns));
         var accepted = new java.util.TreeSet<String>();
-        for (var candidate : dataSummaryCandidates(table))
+        for (var candidate : dataSummaryCandidates(table)) {
+            if (CdsExportSourceReadLock.TABLE.equals(table) && !allColumns(candidate, columns)) continue;
             accepted.add(verifyDataSummary(table, candidate, columns));
+        }
+        if (accepted.isEmpty()) invalid();
         return Set.copyOf(accepted);
     }
 
@@ -311,6 +322,11 @@ public final class CdsExportSourceSchemaValidator {
         return java.util.List.copyOf(result);
     }
 
+    private static boolean allColumns(CdsExportTableSchemaDto schema, Set<String> columns) {
+        return columns != null && columns.size() == schema.columns().size()
+                && schema.columns().stream().allMatch(c -> columns.contains(c.name()));
+    }
+
     private static String verifyDataSummary(
             String table, CdsExportTableSchemaDto actual, Set<String> columns) throws IOException {
         var candidates = dataSummaryCandidates(table);
@@ -319,14 +335,13 @@ public final class CdsExportSourceSchemaValidator {
                         .current()
                         .physical(table)
                         .orElse(null);
+        // Rourke 2009 has two exact sets of columns. Its engine and complete
+        // column definitions must belong to the same pinned profile.
+        if (CdsExportSourceReadLock.TABLE.equals(table)) physical = actual;
         if (actual == null
                 || !candidates.contains(actual)
                 || physical == null
-                || !columns.equals(
-                        Set.copyOf(
-                                physical.columns().stream()
-                                        .map(CdsExportTableSchemaDto.Column::name)
-                                        .toList()))) invalid();
+                || !allColumns(physical, columns)) invalid();
         try {
             return HexFormat.of()
                     .formatHex(

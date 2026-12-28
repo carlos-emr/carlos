@@ -37,12 +37,13 @@ import jakarta.servlet.ServletResponse;
 
 import org.apache.logging.log4j.Logger;
 
+import io.github.carlos_emr.carlos.config.DaoCacheSupport;
 import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
 
 /**
  * Request-end safety net for legacy JDBC: after the request finishes, successfully or not, it
  * releases any {@link LegacyJdbcQuery} resources a caller left open and every connection still tracked by
- * {@link OscarTrackingBasicDataSource} for the thread.
+ * {@link CarlosDataSource} for the thread.
  *
  * <p>The cleanup only works where the filter is mapped (issue #5305). {@code web.xml} maps it as
  * the first application filter, for the REQUEST dispatcher only, so it encloses every other
@@ -66,7 +67,7 @@ public class DbConnectionFilter implements jakarta.servlet.Filter {
     }
 
     public void doFilter(ServletRequest tmpRequest, ServletResponse tmpResponse, FilterChain chain) throws IOException, ServletException {
-        try {
+        try (var _ = DaoCacheSupport.openRequestScope()) {
             chain.doFilter(tmpRequest, tmpResponse);
         } catch (Exception e) {
             if (ClientAbort.isClientAbort(e)) {
@@ -94,7 +95,7 @@ public class DbConnectionFilter implements jakarta.servlet.Filter {
     /** Releases legacy resources for this request or background worker after its transactions finish. */
     public static void releaseAllThreadDbResources() {
         releaseThreadResource("legacy JDBC query resources", LegacyJdbcQuery::releaseThreadResources);
-        releaseThreadResource("tracking data source connections", OscarTrackingBasicDataSource::releaseThreadConnections);
+        releaseThreadResource("tracking data source connections", CarlosDataSource::releaseThreadConnections);
     }
 
     private static void releaseThreadResource(String resourceName, Runnable cleanup) {

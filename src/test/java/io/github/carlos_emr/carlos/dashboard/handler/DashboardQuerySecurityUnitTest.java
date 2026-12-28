@@ -104,7 +104,6 @@ class DashboardQuerySecurityUnitTest extends CarlosUnitTestBase {
         List<Path> templates = new ArrayList<>();
         try (Stream<Path> files = Files.list(TEMPLATE_DIR)) {
             files.filter(p -> p.getFileName().toString().endsWith(".xml"))
-                    .filter(p -> !p.getFileName().toString().equals("IndicatorXMLTemplate.xml"))
                     .sorted()
                     .forEach(templates::add);
         }

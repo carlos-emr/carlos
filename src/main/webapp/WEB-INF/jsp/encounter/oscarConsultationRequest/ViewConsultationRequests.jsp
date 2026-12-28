@@ -94,6 +94,7 @@
 <%@ page import="io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctViewConsultationRequestsUtil" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.IsPropertiesOn" %>
 
+<%@ page import="io.github.carlos_emr.CarlosProperties" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ page import="io.github.carlos_emr.carlos.consultation.dto.ConsultationListFilterDto" %>
 <%@ page import="io.github.carlos_emr.carlos.consultation.dto.ConsultationMrpOptionDto" %>
@@ -613,6 +614,13 @@
                 <fmt:message key="ectViewConsultationRequests.title"/>
             </h4>
             <div>
+                <% if (CarlosProperties.getInstance().isOntarioBillingRegion()) { %>
+                <a id="ereferralWorkqueueLink" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/ereferral/viewWorkqueue"
+                   class="btn btn-secondary btn-sm" target="_blank" rel="noopener">
+                    <i class="fas fa-share me-1"></i>
+                    <fmt:message key="ereferral.admin.nav.workqueue"/>
+                </a>
+                <% } %>
                 <a href="javascript:popupOscarConsultationConfig(700,960,'<%=request.getContextPath()%>/encounter/oscarConsultationRequest/config/ViewShowAllServices')"
                    class="btn btn-secondary btn-sm">
                     <i class="fas fa-cog me-1"></i>

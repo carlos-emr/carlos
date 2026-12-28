@@ -169,7 +169,14 @@ final class CdsExportDataSummaryHtmlComposer {
                     withheld(html, entry.getKey());
                     continue;
                 }
-                field(html, entry.getKey(), entry.getValue(), rule.binaries().get(entry.getKey()));
+                field(
+                        html,
+                        entry.getKey(),
+                        entry.getValue(),
+                        rule.binaries().get(entry.getKey()),
+                        rule.event() != null
+                                && rule.event().utc()
+                                && rule.event().dateColumn().equals(entry.getKey()));
             }
         }
         html.append("<p class=\"state\">")
@@ -200,7 +207,8 @@ final class CdsExportDataSummaryHtmlComposer {
             StringBuilder html,
             String column,
             CdsExportDataSummaryPlanner.Value value,
-            CdsExportDataSummaryRegistry.BinaryPresentation presentation) {
+            CdsExportDataSummaryRegistry.BinaryPresentation presentation,
+            boolean utc) {
         html.append("<div class=\"field\"><span class=\"name\">")
                 .append(SafeEncode.forHtmlContent(column))
                 .append("</span> <span class=\"state\">");
@@ -210,7 +218,9 @@ final class CdsExportDataSummaryHtmlComposer {
                 if (value.text().isEmpty()) html.append("empty</span>");
                 else {
                     html.append(value.text().codePointCount(0, value.text().length()))
-                            .append(" characters</span><div class=\"value\">")
+                            .append(" characters")
+                            .append(utc ? ", date and time in UTC" : "")
+                            .append("</span><div class=\"value\">")
                             .append(SafeEncode.forHtmlContent(value.text()))
                             .append("</div>");
                 }

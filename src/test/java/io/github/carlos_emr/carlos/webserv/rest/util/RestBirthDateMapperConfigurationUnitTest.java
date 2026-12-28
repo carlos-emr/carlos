@@ -50,15 +50,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("rest")
 class RestBirthDateMapperConfigurationUnitTest extends CarlosUnitTestBase {
 
-    // Each surface has its own mapper/provider ids: applicationContextREST.xml is loaded into the
-    // same root context as spring_ws.xml, so it cannot reuse spring_ws.xml's ids (issue #3446).
+    // Each surface has its own mapper/provider ids in the shared root context (issue #3446).
     @ParameterizedTest
     @CsvSource({
-            "spring_ws.xml,jacksonObjectMapper,jsonProvider,1980-06-15",
+            "applicationContextREST.xml,jacksonObjectMapper,jsonProvider,1980-06-15",
             "applicationContextREST.xml,oauthJacksonObjectMapper,oauthJsonProvider,1980-06-15",
-            "spring_ws.xml,jacksonObjectMapper,jsonProvider,1970-01-01",
+            "applicationContextREST.xml,jacksonObjectMapper,jsonProvider,1970-01-01",
             "applicationContextREST.xml,oauthJacksonObjectMapper,oauthJsonProvider,1970-01-01",
-            "spring_ws.xml,jacksonObjectMapper,jsonProvider,NULL",
+            "applicationContextREST.xml,jacksonObjectMapper,jsonProvider,NULL",
             "applicationContextREST.xml,oauthJacksonObjectMapper,oauthJsonProvider,NULL"
     })
     void shouldHonorDateOnlyBirthDate_whenUsingProductionMapper(String resourceName, String mapperId,
@@ -71,7 +70,7 @@ class RestBirthDateMapperConfigurationUnitTest extends CarlosUnitTestBase {
             document = parser.newDocumentBuilder().parse(stream);
         }
         // Load the real mapper/provider graph, without starting unrelated services.
-        // Copying the test-base mapper here would hide drift in spring_ws.xml.
+        // Copying the test-base mapper here would hide drift in applicationContextREST.xml.
         Element root = document.getDocumentElement();
         Set<String> selectedBeans = Set.of(mapperId, providerId);
         for (Node child = root.getFirstChild(); child != null; ) {

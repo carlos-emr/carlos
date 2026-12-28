@@ -31,6 +31,8 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 
 /**
  * JPA implementation of {@link OneIdConsumedTokenJtiDao}.
@@ -65,8 +67,8 @@ public class OneIdConsumedTokenJtiDaoImpl extends AbstractDaoImpl<OneIdConsumedT
                 .setParameter("issuer", OneIdExactBytes.copy(issuerExact))
                 .setParameter("tokenUse", tokenUse)
                 .setParameter("jti", OneIdExactBytes.copy(jtiExact))
-                .setParameter("consumedAt", java.sql.Timestamp.from(consumedAt))
-                .setParameter("expiresAt", java.sql.Timestamp.from(expiresAt))
+                .setParameter("consumedAt", LocalDateTime.ofInstant(consumedAt, ZoneOffset.UTC))
+                .setParameter("expiresAt", LocalDateTime.ofInstant(expiresAt, ZoneOffset.UTC))
                 .executeUpdate();
         return inserted == 1;
     }

@@ -46,6 +46,7 @@ function run(script, cards) {
     const context = {
         document: { getElementById(id) { return id === 'rxText' ? pane : (byId[id] || null); } },
         jQuery(selector) { return { remove() { const el = byId[selector.slice(1)]; if (el) el.remove(); } }; },
+        afterRxChecks: { beginRemoval: () => () => {} },
         CarlosAjax: { request(url, options) { requests.push({url, options}); } },
         ctx: '/carlos',
         jsMsg: { removeRefused: 'Removal failed' },
@@ -244,6 +245,7 @@ test('complete reset keeps cards and ReRx selection until the server accepts it'
     let focused = false;
     const context = {
         ctx: '/carlos', selectedReRxIDs: [42],
+        afterRxChecks: { beginRemoval: () => () => {} },
         document: {
             getElementById(id) { return id === 'rxText' ? pane : { focus() { focused = true; } }; },
             querySelectorAll() { return [checkbox]; },
@@ -398,5 +400,25 @@ for (const phase of ['opening', 'shown', 'already dismissed']) {
         element.showing = true;
         element.emit('shown.bs.modal');
         assert.equal(element.showing, true);
+    });
+}
+
+for (const [move, direction] of [['moveDrugDown', 'down'], ['moveDrugUp', 'up']]) {
+    test(`${move} shows the new order and leaves the staged cards alone`, () => {
+        const requests = [];
+        let refreshed = 0;
+        const context = {
+            CarlosAjax: { request(url, options) { requests.push({ url, options }); } },
+            refreshDrugProfile() { refreshed++; },
+            resetStash() { assert.fail('the staged prescriptions are not part of the saved list'); },
+        };
+        vm.runInNewContext(slice('function moveDrugDown(', 'function showPreviousPrints(')
+            .replaceAll('${carlos:forJavaScript(ctx)}', '/carlos'), context);
+        context[move](41, 42, 7);
+        assert.equal(requests[0].url, '/carlos/rx/reorderDrug');
+        assert.deepEqual({ ...requests[0].options.parameters },
+            { method: 'update', direction, drugId: 41, swapDrugId: 42, demographicNo: 7 });
+        requests[0].options.onSuccess({ status: 200 });
+        assert.equal(refreshed, 1);
     });
 }

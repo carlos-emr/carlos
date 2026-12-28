@@ -112,16 +112,18 @@ public interface EmailLogDao extends AbstractDao<EmailLog> {
      * @param errorMessage String the error message for failed deliveries; null for successful deliveries
      * @param timestamp Date the timestamp of the transport outcome; ignored for RESOLVED to preserve stored send time
      * @return int 1 if updated; 0 if the ID is missing or a RESOLVED transition was rejected
-     *         because the stored status is not FAILED
+     *         because the stored status is neither FAILED nor UNCONFIRMED older than
+     *         {@link EmailLog#SENDING_TIME}
      */
     public int updateEmailStatus(Integer id, EmailLog.EmailStatus status, String errorMessage, Date timestamp);
 
     /**
      * Returns the current stored log, bypassing a stale persistence-context snapshot.
      * <p>
-     * The implementation selects the row under a pessimistic read lock and refreshes it within
-     * the same DAO transaction, so the result reflects stored state rather than an earlier
-     * first-level cache snapshot. The DAO starts or joins the transaction for this read.
+     * The implementation evicts any first-level cached {@link EmailLog} for the ID and selects the
+     * row directly under a pessimistic read lock within the same DAO transaction, so the result
+     * reflects the latest committed state without locking joined patient rows. The DAO starts or
+     * joins the transaction for this read.
      * </p>
      *
      * @param id Integer the unique identifier of the email log record to reload

@@ -18,6 +18,9 @@ install -m 0755 debian/assets/bin/carlos-emr-config-preflight /usr/lib/carlos-em
 helper=/usr/lib/carlos-emr/carlos-emr-config-preflight
 config=/etc/carlos-emr/carlos.properties
 printf 'encryption.util.secret.key=AAAAAAAAAAAAAAAAAAAAAA==\nAbandonOldChart=false\n' > "$config"
+printf 'db_max_active=-1\ndb_max_wait=0\ndb_validationQuery=select 1\n' >> "$config"
+cp "$config" "$temporary/expected"
+printf '\n\n# Mandatory modern-chart cutover; retain this on rollback (#4793).\nAbandonOldChart=true\n' >> "$temporary/expected"
 chown root:carlos "$config"
 chmod 0640 "$config"
 before_inode=$(stat -c %i "$config")
@@ -27,16 +30,18 @@ exec 9>/var/lib/carlos-emr/.finish-install.lock
 flock -x 9
 JAVA_TOOL_OPTIONS=-invalid-option "$helper" reconcile 2> "$temporary/root.log"
 grep -q 'overriding the stored AbandonOldChart' "$temporary/root.log"
+cmp "$config" "$temporary/expected"
 test "$(stat -c %i "$config")" = "$before_inode"
 runuser -u carlos -- "$helper" verify
 sha256sum "$config" > "$temporary/unchanged"
 "$helper" reconcile
 sha256sum --check "$temporary/unchanged"
 test "$(stat -c '%U:%G %a' "$config")" = 'root:carlos 640'
-# A managed read-only file that already contains true needs no write access.
+# Legacy pool limits must survive restart on a read-only managed file.
 chmod 0440 "$config"
 "$helper" reconcile
 runuser -u carlos -- "$helper" verify
+cmp "$config" "$temporary/expected"
 chmod 0640 "$config"
 cp "$config" "$temporary/original"
 # Root never follows a service-user-controlled legacy home file for repairs.

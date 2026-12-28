@@ -196,7 +196,7 @@
         Security security = null;
         if (results.size() > 0) security = results.get(0);
 
-        LogAction.addLog((String) session.getAttribute("user"), LogConst.UPDATE, "adminUpdateUser",
+        LogAction.addLog((String) session.getAttribute("user"), LogConst.READ, "adminUpdateUser",
                 request.getParameter("keyword"), request.getRemoteAddr());
     %>
     <center>
@@ -284,6 +284,16 @@
                             <option value="admin"
                                     <% if ("admin".equals(provider.getProviderType())) { %>
                                     SELECTED <%}%>><fmt:message key="admin.provider.formType.optionAdmin"/></option>
+                            <%
+                                // Without its own option an unlisted type (a migrated record, the system account)
+                                // would leave the first option chosen, and any save would store that instead.
+                                String storedType = provider.getProviderType() == null ? "" : provider.getProviderType();
+                                if (!List.of("receptionist", "doctor", "nurse", "resident", "midwife", "admin").contains(storedType)) {
+                            %>
+                            <option value="<carlos:encode value='<%= storedType %>' context="htmlAttribute"/>" SELECTED><carlos:encode value='<%= storedType %>' context="html"/></option>
+                            <%
+                                }
+                            %>
                         </select>
                         <%-- Removed: unused commented-out provider_type input (XSS vector via stored providerType) --%>
                     </td>
@@ -342,9 +352,9 @@
                     <tr>
                         <td align="right"><fmt:message key="admin.provider.formDOB"/>:
                         </td>
-                        <td><input type="text" name="dob"
+                        <td><input type="date" name="dob"
                                    value="<%= MyDateFormat.getMyStandardDate(provider.getDob()) %>"
-                                   maxlength="11"></td>
+                                   max="9999-12-31"></td>
                     </tr>
                     <tr>
                         <td align="right"><fmt:message key="admin.provider.formAddress"/>:

@@ -36,7 +36,8 @@ import org.apache.struts2.ServletActionContext;
 
 /**
  * Struts 7 POST-only action serving {@code POST admin/TriggerHrmPoll} to invoke an
- * audited manual HRM SFTP poll cycle via {@link HrmSftpPollingOrchestrator}.
+ * audited manual HRM SFTP poll cycle via {@link HrmSftpPollingOrchestrator}. With
+ * {@code retrySkipped=true} the poll also fetches the files that earlier polls could not process.
  *
  * @since 2026-12-20
  */
@@ -89,7 +90,9 @@ public class TriggerHrmPoll2Action extends ActionSupport {
             return NONE;
         }
 
-        HrmPollRun run = pollingOrchestrator.triggerManualPoll(loggedInInfo);
+        HrmPollRun run = "true".equals(request.getParameter("retrySkipped"))
+                ? pollingOrchestrator.retrySkippedFiles(loggedInInfo)
+                : pollingOrchestrator.triggerManualPoll(loggedInInfo);
         String status = run != null && run.getStatus() != null ? run.getStatus().trim() : "FAILED";
         HrmAdminSupport.redirectSeeOther(
                 request, response, "/admin/ViewHrmConfig?outcome=POLL_COMPLETED&pollStatus=" + status);

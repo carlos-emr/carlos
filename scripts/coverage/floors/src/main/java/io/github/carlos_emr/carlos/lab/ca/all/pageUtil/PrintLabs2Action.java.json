@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/pageUtil/PrintLabs2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 45,
-    "lines": 57.78,
-    "instructions": 62.62,
+    "executableLines": 9,
+    "lines": 66.66666666666667,
+    "instructions": 66.0377358490566,
     "branches": 100.0,
-    "sourceBlob": "6f01a28ab5d9015adb3e809e877b26723c2a69d6"
+    "sourceBlob": "2008ee281803240c05629e720d19a9c7e5e2c959"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
 }

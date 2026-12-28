@@ -26,9 +26,11 @@ package io.github.carlos_emr.carlos.integration.hrm.ingest;
  * Immutable bundle of OSCAR 19-compatible deduplication MD5 digests and SHA-256 audit
  * digest computed for a validated OntarioMD HRM XML document.
  *
- * @param fullReportMd5      String 32-char lowercase hex MD5 of full XML document bytes
+ * @param fullReportMd5      String 32-char lowercase hex MD5 of the full XML document without the
+ *                           Message Unique ID value
  * @param transactionFreeMd5 String 32-char lowercase hex MD5 excluding {@code <TransactionInformation>}
- * @param demographicFreeMd5 String 32-char lowercase hex MD5 excluding {@code <Demographics>}
+ * @param demographicFreeMd5 String 32-char lowercase hex MD5 excluding {@code <Demographics>} and the
+ *                           Message Unique ID value
  * @param payloadSha256      String 64-char lowercase hex SHA-256 of full XML document bytes
  *
  * @since 2026-12-20

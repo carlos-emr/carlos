@@ -132,8 +132,7 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
         try (var data = mockConstruction(RxPrescriptionData.class, (mock, context) -> {
             when(mock.getFavorite(42)).thenReturn(favorite);
             when(mock.newPrescription("999998", 1, favorite)).thenReturn(prescription);
-        }); var util = mockStatic(RxUtil.class)) {
-            util.when(() -> RxUtil.isRxUniqueInStash(bean, prescription)).thenReturn(true);
+        }); var _ = mockStatic(RxUtil.class)) {
             assertThat(useFavorite(true, "42")).isEqualTo("useFav2");
             assertThat(response.getStatus()).isEqualTo(200);
             verify(prescription).setRandomId(99L);
@@ -195,7 +194,6 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
             when(mock.getFavorite(42)).thenReturn(favorite);
             when(mock.newPrescription("999998", 1, favorite)).thenReturn(prescription);
         }); var util = mockStatic(RxUtil.class)) {
-            util.when(() -> RxUtil.isRxUniqueInStash(bean, prescription)).thenReturn(true);
             util.when(() -> RxUtil.trimSpecial(prescription)).thenReturn("Synthetic instructions");
             assertThat(useFavorite(ajax, "42")).isEqualTo(ajax ? "useFav2" : "success");
             assertThat(response.getStatus()).isEqualTo(200);

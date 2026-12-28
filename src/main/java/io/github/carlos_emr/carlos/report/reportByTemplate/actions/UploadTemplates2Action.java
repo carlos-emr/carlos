@@ -135,10 +135,10 @@ public class UploadTemplates2Action extends ActionSupport implements UploadedFil
         // An empty xml means nothing readable was uploaded: keep the message set above instead
         // of handing an empty document to the parser.
         if (!xml.isBlank() && "add".equals(action)) {
-            message = reportManager.addTemplate(null, xml, loggedInInfo);
+            message = reportManager.saveUploadedTemplate(null, xml, loggedInInfo);
         } else if (!xml.isBlank() && "edit".equals(action)) {
             String templateId = request.getParameter("templateid");
-            message = reportManager.updateTemplate(null, templateId, xml, loggedInInfo);
+            message = reportManager.saveUploadedTemplate(templateId, xml, loggedInInfo);
         }
         request.setAttribute("message", message);
         request.setAttribute("action", action);

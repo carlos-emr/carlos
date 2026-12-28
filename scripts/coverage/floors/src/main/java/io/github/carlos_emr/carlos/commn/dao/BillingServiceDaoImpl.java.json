@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/BillingServiceDaoImpl.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 233,
+    "executableLines": 328,
     "lines": 87.87878787878788,
     "instructions": 86.29441624365482,
     "branches": 66.67,
-    "sourceBlob": "28f353a74a89523cae1a87832bb21753a11e7207"
+    "sourceBlob": "ef9c2a271c1b65263ef8ab615fe50c5ec14a236e"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "41a12f87db8aca9a8704e778f17fc9bf1bc0d2e049212e381f85c428df5f9ccc"
 }

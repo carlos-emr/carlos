@@ -48,20 +48,7 @@ import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 
-/**
- * Guards the coexistence of the session REST context ({@code spring_ws.xml}, {@code /ws/rs}) and the
- * OAuth REST context ({@code applicationContextREST.xml}, {@code /ws/oauth} and {@code /ws/services})
- * in one Spring root context.
- *
- * <p>Issue #3446 made {@code OscarSpringContextLoader} load the OAuth file on every deployment, after
- * {@code applicationContext.xml} and the {@code spring_ws.xml} it imports. Spring allows bean-definition overriding, so any bean id the two files
- * shared was silently replaced by the OAuth file's definition. Before the fix the OAuth file declared
- * {@code jaxb}, {@code jacksonObjectMapper} and {@code jsonProvider} again, and loading it switched the
- * session surface's JSON dates from epoch milliseconds to {@code yyyy-MM-dd} strings. A deployed
- * {@code /ws/rs/demographics/{id}} showed this for {@code patientStatusDate} and {@code dateJoined}.
- *
- * @since 2026-10-08
- */
+/** Checks both mapper graphs in the same root context used by the production servlets. */
 @DisplayName("OAuth REST context isolation Tests")
 @Tag("unit")
 @Tag("rest")
@@ -69,7 +56,6 @@ class OAuthRestContextIsolationUnitTest {
 
     /** The core context OscarSpringContextLoader reads first; it imports spring_ws.xml. */
     private static final String ROOT_CONFIG = "applicationContext.xml";
-    private static final String SESSION_CONFIG = "spring_ws.xml";
     private static final String OAUTH_CONFIG = "applicationContextREST.xml";
 
     /** The session surface's JSON provider bean, referenced by {@code jaxrServer} at {@code /rs}. */
@@ -93,7 +79,7 @@ class OAuthRestContextIsolationUnitTest {
         // Only definitions are registered; nothing is instantiated, so no database or
         // servlet container is needed. The root file itself keeps production's rule.
         reader.loadBeanDefinitions(new ClassPathResource(ROOT_CONFIG));
-        assertThat(factory.containsBeanDefinition(SESSION_JSON_PROVIDER))
+        assertThat(factory.containsBeanDefinition("oscarOAuthDataProvider"))
                 .as("%s must bring in spring_ws.xml's beans for this check to mean anything", ROOT_CONFIG)
                 .isTrue();
 
@@ -108,15 +94,15 @@ class OAuthRestContextIsolationUnitTest {
     @Test
     @DisplayName("should keep epoch-millisecond dates on /ws/rs and smart dates on /ws/services")
     void shouldKeepEachSurfaceDateFormat_whenBothContextsShareOneFactory() throws Exception {
-        Document session = parse(SESSION_CONFIG);
         Document oauth = parse(OAUTH_CONFIG);
-        String oauthJsonProvider = jsonProviderOf(oauth, "/services");
+        assertThat(jsonProviderOf(oauth, "jaxrServer")).isEqualTo(SESSION_JSON_PROVIDER);
+        String oauthJsonProvider = jsonProviderOf(oauth, "restServices");
+        assertThat(oauthJsonProvider).isNotEqualTo(SESSION_JSON_PROVIDER);
 
         DefaultListableBeanFactory factory = new DefaultListableBeanFactory();
         XmlBeanDefinitionReader reader = new XmlBeanDefinitionReader(factory);
         try {
             // Production order and production overriding rules (overriding allowed).
-            reader.registerBeanDefinitions(keepJsonGraph(session), new ClassPathResource(SESSION_CONFIG));
             reader.registerBeanDefinitions(keepJsonGraph(oauth), new ClassPathResource(OAUTH_CONFIG));
             // Runs the MethodInvokingFactoryBean that registers SmartDateModule, as the root context does.
             factory.preInstantiateSingletons();
@@ -149,7 +135,7 @@ class OAuthRestContextIsolationUnitTest {
     }
 
     /**
-     * Returns the id of the {@code JacksonJsonProvider} bean the {@code <jaxrs:server>} at the given
+     * Returns the id of the {@code JacksonJsonProvider} bean the application with the given
      * address references, resolved through the file's top-level bean classes.
      */
     private static String jsonProviderOf(Document doc, String serverAddress) {
@@ -161,19 +147,11 @@ class OAuthRestContextIsolationUnitTest {
                 classById.put(bean.getAttribute("id"), bean.getAttribute("class"));
             }
         }
-        NodeList servers = doc.getElementsByTagNameNS("*", "server");
-        for (int i = 0; i < servers.getLength(); i++) {
-            Element server = (Element) servers.item(i);
-            if (!serverAddress.equals(server.getAttribute("address"))) {
-                continue;
-            }
-            NodeList refs = server.getElementsByTagNameNS("*", "ref");
-            for (int j = 0; j < refs.getLength(); j++) {
-                String id = ((Element) refs.item(j)).getAttribute("bean");
-                if (JacksonJsonProvider.class.getName().equals(classById.get(id))) {
-                    return id;
-                }
-            }
+        var providers = RestConfiguration.entries(RestConfiguration.application(doc, serverAddress), "providers");
+        NodeList refs = providers.getElementsByTagName("ref");
+        for (int j = 0; j < refs.getLength(); j++) {
+            String id = ((Element) refs.item(j)).getAttribute("bean");
+            if (JacksonJsonProvider.class.getName().equals(classById.get(id))) return id;
         }
         throw new AssertionError("no JacksonJsonProvider is referenced by the server at " + serverAddress);
     }

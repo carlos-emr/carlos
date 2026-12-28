@@ -147,4 +147,70 @@ public class DocumentResultsDaoIntegrationTest extends CarlosTestBase {
                         tuple(String.valueOf(whitespaceDescription), null, "consult"),
                         tuple(String.valueOf(literalDescription), "  FAKE <report> & follow-up  ", "consult"));
     }
+
+    @org.junit.jupiter.api.Test
+    @DisplayName("should batch-load demographics and honor all status and provider predicate branches")
+    void shouldBatchLoadDemographicsAndHonorPredicates_acrossDocumentResultBuilders() {
+        io.github.carlos_emr.carlos.commn.model.Demographic demo = new io.github.carlos_emr.carlos.commn.model.Demographic();
+        demo.setFirstName("FAKE-Jamie");
+        demo.setLastName("FAKE-Patient");
+        demo.setHin("1234567890");
+        demo.setSex("F");
+        demo.setPatientStatus("AC");
+        entityManager.persist(demo);
+        entityManager.flush();
+
+        int matchedDoc = routeDocument("lab", "FAKE matched doc");
+        int unmatchedDoc = routeDocument("lab", "FAKE unmatched doc");
+
+        io.github.carlos_emr.carlos.commn.model.CtlDocument linked = new io.github.carlos_emr.carlos.commn.model.CtlDocument();
+        linked.setId(new io.github.carlos_emr.carlos.commn.model.CtlDocumentPK("demographic", demo.getDemographicNo(), matchedDoc));
+        linked.setStatus("A");
+        entityManager.persist(linked);
+
+        io.github.carlos_emr.carlos.commn.model.CtlDocument unassignedLink = new io.github.carlos_emr.carlos.commn.model.CtlDocument();
+        unassignedLink.setId(new io.github.carlos_emr.carlos.commn.model.CtlDocumentPK("demographic", -1, unmatchedDoc));
+        unassignedLink.setStatus("A");
+        entityManager.persist(unassignedLink);
+
+        // Second routing row for matchedDoc exercises duplicate documentNo deduplication in batch lookup
+        ProviderLabRoutingModel secondRoute = new ProviderLabRoutingModel();
+        secondRoute.setProviderNo("0");
+        secondRoute.setLabNo(matchedDoc);
+        secondRoute.setLabType("DOC");
+        secondRoute.setStatus("N");
+        secondRoute.setTimestamp(new Date());
+        entityManager.persist(secondRoute);
+        entityManager.flush();
+
+        // Status branches: empty, single literal, '%', '_', '\\', ' ', multi-char
+        for (String status : List.of("", "N", "%", "_", "\\", " ", "NF")) {
+            List<LabResultData> allRows = documentResultsDao.populateDocumentResultsDataOfAllProviders(PROVIDER_NO, null, status);
+            List<LabResultData> linkedRows = documentResultsDao.populateDocumentResultsDataLinkToProvider(PROVIDER_NO, null, status);
+            List<LabResultData> providerRows = documentResultsDao.populateDocumentResultsData(PROVIDER_NO, null, status);
+            if (status.isEmpty() || "N".equals(status) || "%".equals(status) || "_".equals(status)) {
+                assertThat(allRows).anyMatch(r -> String.valueOf(matchedDoc).equals(r.segmentID)
+                        && r.isMatchedToPatient
+                        && "FAKE-Patient, FAKE-Jamie".equals(r.patientName));
+                assertThat(linkedRows).anyMatch(r -> String.valueOf(matchedDoc).equals(r.segmentID) && r.isMatchedToPatient);
+                assertThat(providerRows).anyMatch(r -> String.valueOf(unmatchedDoc).equals(r.segmentID) && !r.isMatchedToPatient);
+            } else {
+                assertThat(allRows).noneMatch(r -> String.valueOf(matchedDoc).equals(r.segmentID));
+            }
+        }
+
+        // Provider branches in populateDocumentResultsData: empty, exact, '%', '_', '\\', trailing space, and empty result set
+        assertThat(documentResultsDao.populateDocumentResultsData("", null, "N"))
+                .anyMatch(r -> String.valueOf(matchedDoc).equals(r.segmentID));
+        assertThat(documentResultsDao.populateDocumentResultsData("999%", null, "N"))
+                .anyMatch(r -> String.valueOf(matchedDoc).equals(r.segmentID));
+        assertThat(documentResultsDao.populateDocumentResultsData("999_02", null, "N"))
+                .anyMatch(r -> String.valueOf(matchedDoc).equals(r.segmentID));
+        assertThat(documentResultsDao.populateDocumentResultsData("999\\02", null, "N"))
+                .anyMatch(r -> String.valueOf(matchedDoc).equals(r.segmentID));
+        assertThat(documentResultsDao.populateDocumentResultsData(PROVIDER_NO + " ", null, "N"))
+                .anyMatch(r -> String.valueOf(matchedDoc).equals(r.segmentID));
+        assertThat(documentResultsDao.populateDocumentResultsData("777777", null, "Z")).isEmpty();
+        assertThat(documentResultsDao.populateDocumentResultsData(PROVIDER_NO, "123", "N")).isEmpty();
+    }
 }
