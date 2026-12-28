@@ -103,7 +103,9 @@ public class CMLHandler implements MessageHandler {
                 if (field instanceof FT note && wire.contains(".br")) {
                     // Keep display markers out of the original message and its encoded form.
                     var displayed = new FT(note.getMessage());
-                    super.parse(displayed, noteBreaks(wire, encoding.getEscapeCharacter()), encoding);
+                    // The display marker itself can contain a sender's field delimiters.
+                    String marker = getParserConfiguration().getEscaping().escape("<br />", encoding);
+                    super.parse(displayed, noteBreaks(wire, encoding.getEscapeCharacter(), marker), encoding);
                     displayedNotes.put(note, displayed.getValue());
                 }
             }
@@ -116,7 +118,7 @@ public class CMLHandler implements MessageHandler {
      * Read whole escape sequences before HAPI decodes them. A literal {@code \.br\}
      * entered in a note arrives as {@code \E\.br\E\}, two escaped backslashes.
      */
-    private static String noteBreaks(String wire, char escape) {
+    private static String noteBreaks(String wire, char escape, String marker) {
         var text = new StringBuilder(wire.length());
         int copied = 0;
         int start = wire.indexOf(escape);
@@ -124,7 +126,7 @@ public class CMLHandler implements MessageHandler {
             int end = wire.indexOf(escape, start + 1);
             if (end < 0) break;
             if (end == start + 4 && wire.startsWith(".br", start + 1)) {
-                text.append(wire, copied, start).append("<br />");
+                text.append(wire, copied, start).append(marker);
                 copied = end + 1;
             }
             start = wire.indexOf(escape, end + 1);
