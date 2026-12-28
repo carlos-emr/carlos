@@ -122,6 +122,7 @@ class AppointmentDaySheetJspIntegrationTest {
     /** Whether the viewer has the general rights to patient records and ticklers. */
     private static boolean generalRights;
     private static boolean ticklerPolicyFailure;
+    private static boolean alertPolicyFailure;
     private static String viewerLastName;
 
     @BeforeAll
@@ -256,6 +257,7 @@ class AppointmentDaySheetJspIntegrationTest {
         clearInvocations(AUDIT, PROVIDERS);
         generalRights = true;
         ticklerPolicyFailure = false;
+        alertPolicyFailure = false;
         viewerLastName = "FAKE-Viewer";
     }
 
@@ -421,6 +423,22 @@ class AppointmentDaySheetJspIntegrationTest {
                 .isEqualTo("Prevention warnings could not be loaded.");
         assertThat(cellOf(page, 13).select(".prevention-warning-unavailable")).isEmpty();
         assertThat(tooltipOf(page, 13)).containsPattern("Openchart, Fay - 4\\d ").contains("FAKE flu vaccine due");
+    }
+
+    @Test
+    void shouldWarnOnceAndRecover_whenPatientAlertAccessCannotBeChecked() throws Exception {
+        visit(15, 504, patient(504, "Openchart"), "t", "09:00", "09:29");
+        visit(13, 503, patient(503, "Second"), "t", "11:00", "11:14");
+        alertPolicyFailure = true;
+        Document failed = open("viewall", "0");
+        var warnings = failed.select(".patient-alerts-unavailable[role=alert]");
+        assertThat(warnings).hasSize(1);
+        assertThat(warnings.text()).isEqualTo("Patient alerts and notes could not be loaded.");
+        assertThat(failed.select(".tickler-warning-unavailable")).isEmpty();
+        assertThat(tooltipOf(failed, 15)).contains("Openchart, Fay");
+
+        alertPolicyFailure = false;
+        assertThat(open("viewall", "0").select(".patient-alerts-unavailable")).isEmpty();
     }
 
     @Test
@@ -638,7 +656,8 @@ class AppointmentDaySheetJspIntegrationTest {
         when(security.hasPrivilege(any(), any(), any(), nullable(String.class))).thenAnswer(right);
         when(security.hasPrivilegeReadOnly(any(), any(), any(), nullable(String.class))).thenAnswer(right);
         when(security.hasPrivilegeReadOnlyOrThrow(any(), any(), any(), nullable(String.class))).thenAnswer(call -> {
-            if (ticklerPolicyFailure && "_tickler".equals(call.getArgument(1))) {
+            if ((ticklerPolicyFailure && "_tickler".equals(call.getArgument(1)))
+                    || (alertPolicyFailure && "_demographic".equals(call.getArgument(1)) && call.getArgument(3) == null)) {
                 throw new IllegalStateException("policy read unavailable");
             }
             return right.answer(call);

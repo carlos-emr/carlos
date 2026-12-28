@@ -199,7 +199,17 @@ public class LegacyScheduleDayPreloader {
         Set<Integer> readablePatients = displayedDemographicNos.isEmpty() ? Set.of()
                 : securityInfoManager.getReadableDemographicIds(loggedInInfo, displayedDemographicNos);
         Map<Integer, Demographic> demographics = loadDemographics(readablePatients);
-        Map<Integer, DemographicCust> demographicCusts = loadDemographicCusts(loggedInInfo, readablePatients, hasUnassignedDisplayed);
+        Map<Integer, DemographicCust> demographicCusts;
+        boolean patientAlertsUnavailable = false;
+        try {
+            demographicCusts = loadDemographicCusts(loggedInInfo, readablePatients, hasUnassignedDisplayed);
+        } catch (PatientDirectiveException directive) {
+            throw directive;
+        } catch (RuntimeException failure) {
+            LOGGER.error("Unable to load patient alerts for the schedule: {}", LogSafe.exceptionTrace(failure));
+            demographicCusts = Map.of();
+            patientAlertsUnavailable = true;
+        }
         Map<Integer, List<Tickler>> ticklersByDemo;
         boolean ticklersUnavailable = false;
         try {
@@ -226,6 +236,7 @@ public class LegacyScheduleDayPreloader {
                 Set.copyOf(readablePatients),
                 demographics,
                 demographicCusts,
+                patientAlertsUnavailable,
                 ticklersByDemo,
                 ticklersUnavailable,
                 preventionWarnings,
@@ -382,15 +393,12 @@ public class LegacyScheduleDayPreloader {
                                                                boolean hasUnassignedDisplayed) {
         // As in DemographicManager.getDemographicCust, patient-specific access alone is insufficient.
         if ((readablePatients.isEmpty() && !hasUnassignedDisplayed)
-                || !securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, "_demographic", SecurityInfoManager.READ, null)) {
+                || !securityInfoManager.hasPrivilegeReadOnlyOrThrow(loggedInInfo, "_demographic", SecurityInfoManager.READ, null)) {
             return Map.of();
         }
         Map<Integer, DemographicCust> custs = new HashMap<>();
         if (!readablePatients.isEmpty()) {
-            Map<Integer, DemographicCust> batch = demographicCustDao.findByDemographicNos(readablePatients);
-            if (batch != null) {
-                custs.putAll(batch);
-            }
+            custs.putAll(demographicCustDao.findByDemographicNos(readablePatients));
         }
         if (hasUnassignedDisplayed) {
             DemographicCust unassigned = demographicCustDao.find(0);
@@ -639,6 +647,7 @@ public class LegacyScheduleDayPreloader {
      * @param readablePatients     Set&lt;Integer&gt; displayed patients whose appointments may show identifying details
      * @param demographics         Map&lt;Integer, Demographic&gt; authorized displayed demographics
      * @param demographicCusts     Map&lt;Integer, DemographicCust&gt; alerts and notes by demographic number
+     * @param patientAlertsUnavailable true if alert permissions or notes could not be read
      * @param ticklersByDemo       Map&lt;Integer, List&lt;Tickler&gt;&gt; active ticklers up to max displayed date
      * @param ticklersUnavailable  true if tickler permissions or notes could not be read
      * @param preventionWarnings   evaluated patients only. An empty string means none due, an empty Optional means unavailable
@@ -649,6 +658,7 @@ public class LegacyScheduleDayPreloader {
                                     Set<Integer> readablePatients,
                                     Map<Integer, Demographic> demographics,
                                     Map<Integer, DemographicCust> demographicCusts,
+                                    boolean patientAlertsUnavailable,
                                     Map<Integer, List<Tickler>> ticklersByDemo,
                                     boolean ticklersUnavailable,
                                     Map<Integer, Optional<String>> preventionWarnings,
@@ -660,7 +670,8 @@ public class LegacyScheduleDayPreloader {
          * @return PreloadedSchedule empty snapshot
          */
         public static PreloadedSchedule empty() {
-            return new PreloadedSchedule(Map.of(), Map.of(), Set.of(), Map.of(), Map.of(), Map.of(), false, Map.of(), Map.of());
+            return new PreloadedSchedule(Map.of(), Map.of(), Set.of(), Map.of(), Map.of(),
+                    false, Map.of(), false, Map.of(), Map.of());
         }
 
         /**

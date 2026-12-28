@@ -290,7 +290,7 @@ class LegacyScheduleDayPreloaderUnitTest {
         when(appointmentDao.findByProvidersAndDateRange(anyCollection(), any(), any(), eq(0), isNull()))
                 .thenReturn(List.of(last, after, walkIn, laterDay, other));
         when(securityInfoManager.getReadableDemographicIds(loggedInInfo, Set.of(41, 43, 44))).thenReturn(Set.of(41, 43, 44));
-        when(securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, "_demographic", SecurityInfoManager.READ, null)).thenReturn(true);
+        when(securityInfoManager.hasPrivilegeReadOnlyOrThrow(loggedInInfo, "_demographic", SecurityInfoManager.READ, null)).thenReturn(true);
         when(securityInfoManager.readOnlySnapshot(eq(loggedInInfo), anyCollection()))
                 .thenReturn(mock(SecurityInfoManager.PrivilegeSnapshot.class));
 
@@ -338,7 +338,7 @@ class LegacyScheduleDayPreloaderUnitTest {
         // Only patient 43 is within 08:00-17:59 (overnight 23:00-01:00 is outside 08:00-17:59 too)
         // Use startHour=0, endHour=23 to verify overnight bucketing + displayed patient loading
         when(securityInfoManager.getReadableDemographicIds(loggedInInfo, Set.of(42, 43, 99))).thenReturn(Set.of(42, 43, 99));
-        when(securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, "_demographic", SecurityInfoManager.READ, null)).thenReturn(true);
+        when(securityInfoManager.hasPrivilegeReadOnlyOrThrow(loggedInInfo, "_demographic", SecurityInfoManager.READ, null)).thenReturn(true);
         Demographic demo42 = demographic(42, "ab12 ");
         Demographic demo43 = demographic(43, "ÁB12");
         Demographic demo99 = demographic(99, "100");
@@ -431,7 +431,7 @@ class LegacyScheduleDayPreloaderUnitTest {
         when(appointmentDao.findByProvidersAndDateRange(anyCollection(), any(), any(), eq(0), isNull()))
                 .thenReturn(List.of(outOfHours, hiddenSite, unassigned));
 
-        when(securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, "_demographic", SecurityInfoManager.READ, null)).thenReturn(true);
+        when(securityInfoManager.hasPrivilegeReadOnlyOrThrow(loggedInInfo, "_demographic", SecurityInfoManager.READ, null)).thenReturn(true);
         DemographicCust cust0 = new DemographicCust();
         cust0.setAlert("Unassigned alert");
         when(demographicCustDao.find(0)).thenReturn(cust0);
@@ -495,7 +495,7 @@ class LegacyScheduleDayPreloaderUnitTest {
         when(appointmentDao.findByProvidersAndDateRange(anyCollection(), any(), any(), eq(0), isNull()))
                 .thenReturn(List.of(closed, open));
         when(securityInfoManager.getReadableDemographicIds(loggedInInfo, Set.of(777, 888))).thenReturn(Set.of(888));
-        when(securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, "_demographic", SecurityInfoManager.READ, null)).thenReturn(true);
+        when(securityInfoManager.hasPrivilegeReadOnlyOrThrow(loggedInInfo, "_demographic", SecurityInfoManager.READ, null)).thenReturn(true);
         Demographic patient = demographic(888, "100");
         when(demographicDao.getDemographics(List.of(888))).thenReturn(List.of(patient, demographic(777, "100")));
         when(preventionManager.getWarningsForPatients(anyCollection())).thenThrow(new IllegalStateException("unavailable"));
@@ -518,6 +518,34 @@ class LegacyScheduleDayPreloaderUnitTest {
         assertThat(result.preventionWarningUnavailable(888)).isTrue();
         assertThat(result.preventionWarningUnavailable(777)).isFalse();
         verify(securityInfoManager, never()).hasDemographicReadPrivileges(any(), anyCollection());
+    }
+
+    @Test
+    void shouldDistinguishDeniedAlertsFromReadFailuresAndRespectPatientDirectives() {
+        LocalDate day = LocalDate.of(2026, 8, 6);
+        var visit = appointment(1, "100", day, LocalTime.of(9, 0), LocalTime.of(9, 14), 777, "");
+        when(appointmentDao.findByProvidersAndDateRange(anyCollection(), any(), any(), eq(0), isNull()))
+                .thenReturn(List.of(visit));
+        when(securityInfoManager.getReadableDemographicIds(loggedInInfo, Set.of(777))).thenReturn(Set.of(777));
+        when(securityInfoManager.readOnlySnapshot(eq(loggedInInfo), anyCollection()))
+                .thenReturn(mock(SecurityInfoManager.PrivilegeSnapshot.class));
+        when(securityInfoManager.hasPrivilegeReadOnlyOrThrow(loggedInInfo, "_demographic", SecurityInfoManager.READ, null))
+                .thenReturn(false)
+                .thenThrow(new IllegalStateException("policy unavailable"))
+                .thenReturn(true)
+                .thenThrow(new io.github.carlos_emr.carlos.commn.exception.PatientDirectiveException());
+        when(demographicCustDao.findByDemographicNos(Set.of(777))).thenThrow(new IllegalStateException("read failed"));
+        java.util.function.Supplier<PreloadedSchedule> load = () -> preloader.preload(loggedInInfo,
+                List.of(new ColumnRequest(0, "100", day)), 0, true, 0, 8, 17, false, 15,
+                false, null, Map.of(), true, false);
+        assertThat(load.get().patientAlertsUnavailable()).isFalse();
+        var policyFailure = load.get();
+        assertThat(policyFailure.patientAlertsUnavailable()).isTrue();
+        assertThat(policyFailure.demographicCusts()).isEmpty();
+        org.mockito.Mockito.verifyNoInteractions(demographicCustDao);
+        assertThat(load.get().patientAlertsUnavailable()).isTrue();
+        org.assertj.core.api.Assertions.assertThatThrownBy(load::get)
+                .isInstanceOf(io.github.carlos_emr.carlos.commn.exception.PatientDirectiveException.class);
     }
 
     @Test

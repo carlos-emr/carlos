@@ -1621,8 +1621,12 @@
                                     CurrentSiteMap,
                                     isPreventionWarningDisabled,
                                     loadDoctorColors);
+                            pageContext.setAttribute("patientAlertsUnavailable", preloadedSchedule.patientAlertsUnavailable());
                             pageContext.setAttribute("ticklersUnavailable", preloadedSchedule.ticklersUnavailable());
                 %>
+                <c:if test="${patientAlertsUnavailable}">
+                    <div class="patient-alerts-unavailable" role="alert"><fmt:message key="schedule.workspace.warning.patientAlerts"/></div>
+                </c:if>
                 <c:if test="${ticklersUnavailable}">
                     <div class="tickler-warning-unavailable" role="alert"><fmt:message key="schedule.workspace.warning.ticklers"/></div>
                 </c:if>
