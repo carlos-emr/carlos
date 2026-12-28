@@ -51,7 +51,8 @@ async function waitForCalculation(rx, key, result) {
 /** Wait for the acknowledgement so the next edit uses the version that accepted this quantity. */
 async function typeQuantity(rx, key, text) {
   const field = rx.locator(`#quantity_${key}`);
-  await field.fill(text);
+  if (text === undefined) await field.focus();
+  else await field.fill(text);
   const [response] = await Promise.all([
     rx.waitForResponse(r => isRxActionPost(r, '/rx/WriteScript', 'updateQty')
       && new URLSearchParams(r.request().postData()).get('randomId') === String(key)),
@@ -136,6 +137,10 @@ async function workflow(s) {
     await waitForCalculation(rx, key, counted);
     await checkDose(rx, key, counted, directions, 1, '', true);
     h.assert(/directions come to 14/.test(counted.quantityNotice), 'The count for the cleared field was lost');
+    const echoed = await typeQuantity(rx, key);
+    h.assert(echoed.quantityNotice === counted.quantityNotice
+      && await rx.locator(`#rxCalculationStatus_${key}`).textContent() === counted.quantityNotice,
+    'Leaving the unchanged quantity field cleared the discrepancy');
   });
 
   // The dose text used to render 1000 as "1,000", which made the quantity update throw; the
@@ -164,6 +169,10 @@ async function workflow(s) {
     await waitForCalculation(rx, key, counted);
     await checkDose(rx, key, counted, directions, 1, '45', true);
     h.assert(/directions come to 14/.test(counted.quantityNotice), 'The typed amount has no comparison to the count');
+    const echoed = await typeQuantity(rx, key);
+    h.assert(echoed.quantityNotice === counted.quantityNotice
+      && await rx.locator(`#rxCalculationStatus_${key}`).textContent() === counted.quantityNotice,
+    'Leaving the unchanged quantity field cleared the discrepancy');
   });
 
   // A separate card still belongs to the calculator. Leave the manually owned card alongside it until Save.

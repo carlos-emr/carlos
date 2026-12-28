@@ -425,6 +425,18 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRetainTheDiscrepancy_whenASecondBlurEchoesAnExplicitBlank() throws Exception {
+        request.setParameter("quantityTyped", "true");
+        calculate("updateQty", "quantity", "");
+        var parsed = calculate("parseInstructions", "instruction", "Take 1 tablet BID x 7 days");
+        assertThat(parsed.path("quantityNotice").asText()).contains("14");
+        var echoed = calculate("updateQty", "quantity", "");
+        assertThat(echoed.path("quantityNotice").asText()).isEqualTo(parsed.path("quantityNotice").asText());
+        assertThat(card.isQuantityTyped()).isTrue();
+        assertThat(card.getRecordedQuantity()).isNull();
+    }
+
+    @Test
     void shouldKeepAQuantityTypedOverASuggestion_whenItsOwnRequestIsStillOnTheWay() throws Exception {
         card.suggestDefaultQuantity("30");
         request.setParameter("quantityTyped", "true");

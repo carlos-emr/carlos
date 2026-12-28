@@ -11,6 +11,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 @Tag("prescription")
 class PrescriptionDispensingFooterUnitTest extends CarlosUnitTestBase {
@@ -54,6 +55,21 @@ class PrescriptionDispensingFooterUnitTest extends CarlosUnitTestBase {
         assertThat(PrescriptionDispensingFooter.isDispensingLine("  " + footer)).isTrue();
         assertThat(PrescriptionDispensingFooter.isDispensingLine("Take daily " + footer)).isFalse();
         assertThat(PrescriptionDispensingFooter.stripSummaryFooter("Take daily  " + footer)).isEqualTo("Take daily");
+    }
+
+    @Test
+    void shouldDistinguishRefillWordingFromADosingInstruction() {
+        assertThat(PrescriptionDispensingFooter.singleField("Repeats: none")).isNotNull();
+        assertThat(PrescriptionDispensingFooter.singleField("Repeats: 2 hours after first dose")).isNull();
+    }
+
+    @Test
+    void shouldRejectUnverifiedInlineFields_whenUpdatingAnEchoedPrescription() {
+        var conflict = catchThrowableOfType(PrescriptionDispensingFooter.ConflictingInstructionsException.class,
+                () -> PrescriptionDispensingFooter.updateEchoed(
+                        "If symptoms recur Qty:30 Repeats:0", "30", null, 0, "60", null, 1));
+        assertThat(conflict).isNotNull();
+        assertThat(conflict.hasUnconfirmedUnit()).isFalse();
     }
 
     @Test

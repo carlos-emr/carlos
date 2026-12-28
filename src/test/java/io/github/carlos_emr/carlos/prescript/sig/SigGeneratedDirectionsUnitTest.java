@@ -241,6 +241,36 @@ class SigGeneratedDirectionsUnitTest {
         assertThat(result.saveBlocker() != null).isEqualTo(!reason.isEmpty());
     }
 
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "1 drop OU now then 1 drop OD and 2 drops OS twice daily x 7 days | OPHTHALMIC SOLUTION | 44",
+            "1 tab now then 1 tab QAM and 2 tabs QHS x 7 days                 | TABLET              | 22"
+    })
+    void shouldNotApplyALaterScheduleToTheOpeningDose_whenTheAmountsDiffer(String text, String form, int count) {
+        ParsedSig result = SigParser.parse(text, ProductContext.ofForm(form));
+        assertThat(result.suggestedQuantity()).isEqualTo(count);
+        assertThat(result.frequencyCode()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "1 tab daily x 7 days and 1 extra tab if needed",
+            "1 tab BID x 7 days, 1 tab extra if pain"
+    })
+    void shouldWithholdForAnUnboundedExtraDose(String text) {
+        ParsedSig result = SigParser.parse(text, ProductContext.ofForm("TABLET"));
+        assertThat(result.suggestedQuantityText()).isEmpty();
+        assertThat(result.noQuantityReason()).isEqualTo(NoQuantityReason.MAY_CHANGE);
+    }
+
+    @Test
+    void shouldNotBorrowAScheduleFollowingANewStepForTheSecondEye() {
+        ParsedSig result = SigParser.parse("1 drop OD BID and OS then 1 drop OU BID x 7 days",
+                ProductContext.ofForm("OPHTHALMIC SOLUTION"));
+        assertThat(result.suggestedQuantityText()).isEmpty();
+        assertThat(result.noQuantityReason()).isEqualTo(NoQuantityReason.STEP_INCOMPLETE);
+    }
+
     @Test
     void shouldWithholdForAConflictingFraction_beforeAParentheticalRemark() {
         ParsedSig result = SigParser.parse("Take 1 tab BID x 7 days. Disp 0.5 tab (take with food)",

@@ -188,7 +188,7 @@ public final class StagedSigCalculator {
         if (normalizedQuantity.isBlank() && !(carriedDispensing && displayedQuantity.isEmpty())) {
             // The page echoes a blank after an unsuccessful calculation. A real edit has already
             // claimed ownership on input or is clearing a previously visible amount.
-            if (rx.isQuantityBlank() && rx.isQuantitySuggested()) {
+            if (rx.isQuantityBlank() && (rx.isQuantitySuggested() || rx.isQuantityTyped())) {
                 return;
             }
             // An emptied field is the prescriber's choice of no quantity: nothing is printed and nothing comes back.
