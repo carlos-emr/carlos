@@ -1141,6 +1141,13 @@ The wait includes opening the first connection after a restart. A very
 short wait can expire during pool startup. Check the combined capacity of
 all application instances and restart the service after changing limits.
 
+Configured reports, connection-backed Jasper fills and BC remittance CSV use
+independent application-account sessions. Set db_report_max_active per node
+(default 2, valid range 1 to 64). Reserve that many database connections in
+addition to db_max_active, including overlap during upgrades. The same number
+of reports may queue within their existing deadlines. Excess work is refused.
+Allow separate capacity for restricted reports, maintenance and administration.
+
 The package leaves pool definitions in the managed file and any legacy home
 override intact. A read-only file needs no write for these settings. Keep
 AbandonOldChart=true and the original encryption key in place on rollback.

@@ -35,7 +35,7 @@ def check(path):
         if expected is None or bindings(sources[0]) != bindings(expected):
             raise ValueError('JDBC property bindings differ from the packaged Spring configuration')
         for name in ('CarlosDataSource', 'CarlosConnectionFactory', 'CarlosDriverConnectionFactory',
-                     'CarlosConnectionCheckout', 'CarlosHikariPoolBridge', 'ForwardingConnection',
+                     'CarlosConnectionCheckout', 'CarlosHikariPoolBridge', 'ReportConnectionGate', 'ForwardingConnection',
                      'ForwardingStatement', 'ForwardingPreparedStatement', 'ForwardingCallableStatement',
                      'ForwardingDatabaseMetaData', 'ForwardingResultSet'):
             if CLASSES + UTILITY + name + '.class' not in names:
