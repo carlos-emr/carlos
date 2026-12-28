@@ -30,6 +30,7 @@
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
@@ -950,7 +951,7 @@ public final class RxWriteScript2Action extends ActionSupport {
             rx.setRxDate(tod);
             rx.setWrittenDate(tod);
 
-            request.setAttribute("listRxDrugs", listRxDrugs);
+            setRenderedCards(request, bean, listRxDrugs);
         } catch (Exception e) {
             logger.error("Error ({})", e.getClass().getSimpleName());
         }
@@ -1093,7 +1094,7 @@ public final class RxWriteScript2Action extends ActionSupport {
             rx.setRxDate(tod);
             rx.setWrittenDate(tod);
 
-            request.setAttribute("listRxDrugs", listRxDrugs);
+            setRenderedCards(request, bean, listRxDrugs);
         } catch (Exception e) {
             logger.error("Error ({})", e.getClass().getSimpleName());
         }
@@ -1150,10 +1151,26 @@ public final class RxWriteScript2Action extends ActionSupport {
             }
             customRx.copyDraftFieldsTo(normalRx);
             bean.setStashItem(stashIndex, normalRx);
-            request.setAttribute("listRxDrugs", List.of(normalRx));
+            setRenderedCards(request, bean, List.of(normalRx));
             return "newRx";
         }
         return reportInvalidDraft();
+    }
+
+    /**
+     * The JSP runs after the action releases the workspace lock. Capture the displayed values,
+     * draft revision and calculation sequence together so another window's edit cannot give
+     * an older set of directions a current acknowledgement. Renewal batches also enter here.
+     */
+    @SuppressWarnings("java:S2445") // Same workspace monitor used by calculation and save.
+    static void setRenderedCards(HttpServletRequest request, RxSessionBean bean,
+                                 List<RxPrescriptionData.Prescription> cards) {
+        if (CarlosRxFilter.isWorkspace(request)) {
+            synchronized (bean) {
+                cards = cards.stream().map(RxPrescriptionData.Prescription::copyForCalculation).toList();
+            }
+        }
+        request.setAttribute("listRxDrugs", cards);
     }
 
     /**
@@ -1371,7 +1388,7 @@ public final class RxWriteScript2Action extends ActionSupport {
             rx.setWrittenDate(tod);
 			rx.setDiscontinuedLatest(RxUtil.checkDiscontinuedBefore(rx)); // check and set if rx was discontinued before.
             // Last, so that a failure above leaves no card in the draft that the page does not show.
-            request.setAttribute("listRxDrugs", stageNewCard(request, loggedInInfo, bean, rx));
+            setRenderedCards(request, bean, stageNewCard(request, loggedInInfo, bean, rx));
         } catch (Exception e) {
             logger.error("Error ({})", e.getClass().getSimpleName());
             // Fail loud: prescribe.jsp renders this notice in the staging pane rather
@@ -1654,14 +1671,12 @@ public final class RxWriteScript2Action extends ActionSupport {
         if (bean == null) {
             return null;
         }
-        List<RxPrescriptionData.Prescription> listP = Arrays.asList(bean.getStash());
-        if (listP.size() == 0) {
-            return null;
-        } else {
-            request.setAttribute("listRxDrugs", listP);
-            return "newRx";
+        synchronized (bean) {
+            var cards = Arrays.asList(bean.getStash());
+            if (cards.isEmpty()) return null;
+            setRenderedCards(request, bean, cards);
         }
-
+        return "newRx";
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -1732,7 +1747,7 @@ public final class RxWriteScript2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        val = val.trim();
+        val = elem.startsWith("instructions_") ? val.replace("\r\n", "\n").replace('\r', '\n') : val.trim();
         String[] strArr = elem.split("_");
         if (strArr.length > 1) {
             String num = strArr[1];
@@ -1842,6 +1857,20 @@ public final class RxWriteScript2Action extends ActionSupport {
                         rx.setRepeat(updatedRepeat);
                         clinicalFieldUpdated = true;
                     }
+                }
+            } else if (elem.equals("instructions_" + num)) {
+                // A Limited Use annotation must not reparse the dose or replace a reviewed quantity.
+                // Ordinary directions changes still go through parseInstructions.
+                String previous = Objects.toString(current.editableDirections(), "").replace("\r\n", "\n").replace('\r', '\n');
+                if (!previous.equals(val)) {
+                    String prefix = previous + " LU Code: ";
+                    if (!val.startsWith(prefix) || val.substring(prefix.length()).isBlank()) {
+                        refuseStaleStash();
+                        return NONE;
+                    }
+                    rx.setSpecial(val);
+                    rx.retainStructuredDirections();
+                    clinicalFieldUpdated = true;
                 }
             } else if (elem.equals("siInput_" + num)) {
                 String instruction = specialInstructionValue(val);
@@ -2043,7 +2072,7 @@ public final class RxWriteScript2Action extends ActionSupport {
             }
         }
 
-        if (!validateSubmittedStash(bean, randNum)) {
+        if (!validateSubmittedStash(bean, randNum, renderedDraftKeys().size())) {
             return NONE;
         }
         // Reject malformed numeric fields before changing any card. Previously a parse failure
@@ -2128,6 +2157,9 @@ public final class RxWriteScript2Action extends ActionSupport {
                 } else {
                     RxPrescriptionData.Prescription current = bean.getStashItem(stashIndex);
                     RxPrescriptionData.Prescription rx = current.copyForCalculation();
+                    // If this save omits the textarea, compose from the draft, never an earlier issued copy.
+                    String editorText = request.getParameter("instructions_" + num);
+                    if (editorText == null) rx.setSpecial(current.editableDirections());
 
                     Boolean patientCompliance = null;
                     boolean isOutsideProvider = false;
@@ -2361,13 +2393,19 @@ public final class RxWriteScript2Action extends ActionSupport {
                         if (!footer.isEmpty()) special += newline + footer;
                         if (!isUnchangedRenewalSubmission(current, rx, special)) {
                             String blocker = StagedSigNoticeFormatter.saveBlockerMessage(rx.getSpecial(), rx, request);
-                            if (blocker != null) return reportEyeDirectionClarification(blocker);
+                            if (blocker != null) return reportDirectionClarification(blocker);
                         }
                     }
 
+                    // A correction can arrive with Save itself. The blocker above checked the
+                    // submitted directions. Drop feedback for the old text without replacing
+                    // the reviewed dose, quantity or duration with new parser suggestions.
+                    if (!formText(current.editableDirections()).equals(formText(rx.getSpecial()))) {
+                        rx.clearStaleFeedbackForStructuredUpdate();
+                    }
                     rx.retainStructuredDirections();
                     draftInstructions.put(current, rx.getSpecial());
-                    rx.retainIssuedText(special.trim());
+                    rx.useIssuedText(special.trim(), editorText);
                     validatedCards.put(current, rx);
                 }
             } catch (PrescriptionDispensingFooter.ConflictingInstructionsException conflict) {
@@ -2546,7 +2584,7 @@ public final class RxWriteScript2Action extends ActionSupport {
         // A missing or conflicting identifier cannot safely lead back to a patient pad.
         String back = "";
         if (patient > 0) {
-            String link = request.getContextPath() + "/rx/choosePatient?demographicNo=" + patient;
+            String link = request.getContextPath() + CarlosRxFilter.route(request, "/rx/choosePatient", "/carlosrx/prescribe") + "?demographicNo=" + patient;
             back = "<a href=\"" + io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(link) + "\">"
                     + io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlContent(messages.getString("oscarRx.groups.back"))
                     + "</a>";
@@ -2559,6 +2597,12 @@ public final class RxWriteScript2Action extends ActionSupport {
 
     /** Validates the complete workspace rendered by a legacy save or preview form. Call under its lock. */
     boolean validateRenderedStash(RxSessionBean bean) throws IOException {
+        List<String> keys = renderedDraftKeys();
+        if (keys.isEmpty()) return refuseStaleStash();
+        return validateSubmittedStash(bean, keys, keys.size());
+    }
+
+    private List<String> renderedDraftKeys() {
         List<String> keys = new ArrayList<>();
         Enumeration<String> names = request.getParameterNames();
         while (names.hasMoreElements()) {
@@ -2567,8 +2611,7 @@ public final class RxWriteScript2Action extends ActionSupport {
                 keys.add(name.substring("draftRevision_".length()));
             }
         }
-        if (keys.isEmpty()) return refuseStaleStash();
-        return validateSubmittedStash(bean, keys);
+        return keys;
     }
 
     /**
@@ -2615,7 +2658,7 @@ public final class RxWriteScript2Action extends ActionSupport {
                 if (htmlResponse) {
                     reportLegacyHtmlError(HttpServletResponse.SC_BAD_REQUEST, blocker);
                 } else {
-                    reportEyeDirectionClarification(blocker);
+                    reportDirectionClarification(blocker);
                 }
                 return false;
             }
@@ -2629,7 +2672,8 @@ public final class RxWriteScript2Action extends ActionSupport {
      * Explicit close requests remove cards from the shared stash before acknowledging the UI.
      * Called while holding the bean monitor, together with the subsequent updates and save.
      */
-    private boolean validateSubmittedStash(RxSessionBean bean, List<String> submittedKeys) throws IOException {
+    private boolean validateSubmittedStash(RxSessionBean bean, List<String> submittedKeys, int renderedCount)
+            throws IOException {
         for (var card : bean.getStash()) {
             String pending = card.getPendingSubmission();
             if (pending == null) continue;
@@ -2675,7 +2719,10 @@ public final class RxWriteScript2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return false;
         }
-        if (submittedIndexes.size() != bean.getStashSize()) {
+        // Each match above consumed one distinct draftRevision field. Check both directions:
+        // a card closed in another tab still appears in the submitting tab's rendered set.
+        // Legacy forms can also include leftover drugName fields without a card revision.
+        if (submittedIndexes.size() != bean.getStashSize() || submittedIndexes.size() != renderedCount) {
             return refuseStaleStash();
         }
         return true;
@@ -2832,7 +2879,7 @@ public final class RxWriteScript2Action extends ActionSupport {
         return NONE;
     }
 
-    private String reportEyeDirectionClarification(String message) throws IOException {
+    private String reportDirectionClarification(String message) throws IOException {
         response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
         response.setContentType("application/json; charset=UTF-8");
         OBJECT_MAPPER.writeValue(response.getWriter(), Map.of("error", "AMBIGUOUS_RX_DIRECTIONS", "message", message));
@@ -3127,7 +3174,7 @@ public final class RxWriteScript2Action extends ActionSupport {
                         });
                 Map<Integer, Long> sourceVersions = new java.util.TreeMap<>();
                 for (var card : bean.getStash()) {
-                    int source = card.getDrugId() > 0 ? card.getDrugId() : card.getDrugReferenceId();
+                    int source = card.sourceDrugId();
                     if (source > 0 && card.getSourceRowVersion() != null) {
                         Long earlier = sourceVersions.putIfAbsent(source, card.getSourceRowVersion());
                         if (earlier != null && !earlier.equals(card.getSourceRowVersion())) {

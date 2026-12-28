@@ -100,7 +100,7 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
     for(RxPrescriptionData.Prescription rx : listRxDrugs ){
          boolean carriedDirections = rx.hasCarriedDirections();
          String rand            = Long.toString(rx.getRandomId());
-         String instructions    = rx.getSpecial();
+         String instructions    = rx.editableDirections();
          int instructionRows    = instructions == null ? 1
                  : Math.max(1, Math.min(4, instructions.trim().split("\\r\\n|\\r|\\n", -1).length));
          String specialInstruction=rx.getSpecialInstruction();
@@ -282,7 +282,9 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
           data-unchanged-renewal="<carlos:encode value='<%= Boolean.toString(rx.isUnchangedIssuedRenewal()) %>' context="htmlAttribute"/>"
           data-calculation-sequence="<%=rx.getCalculationSequence()%>">
     <a tabindex="-1" href="javascript:void(0);"  style="float:right;margin-left:5px;margin-top:0px;padding-top:0px;" onclick="removePrescribingDrug(this.closest('fieldset'), <%=DrugReferenceId%>);"><img src='${carlos:forHtmlAttribute(ctx)}/images/close.png' border="0"></a>
-    <a tabindex="-1" href="javascript:void(0);"  style="float:right;;margin-left:5px;margin-top:0px;padding-top:0px;" title="${i18nAddToFavorites}" onclick="addFav('<%=rand%>','<carlos:encode value='<%= drugName %>' context="javaScriptAttribute"/>')">F</a>
+    <% if (!rx.isCustomNote()) { %>
+        <a tabindex="-1" href="javascript:void(0);"  style="float:right;;margin-left:5px;margin-top:0px;padding-top:0px;" title="${i18nAddToFavorites}" onclick="addFav('<%=rand%>','<carlos:encode value='<%= drugName %>' context="javaScriptAttribute"/>')">F</a>
+    <% } %>
     <a tabindex="-1" href="javascript:void(0);" style="float:right;margin-top:0px;padding-top:0px;" onclick="var el=document.getElementById('rx_more_<%=rand%>');el.style.display=el.style.display==='none'?'':'none';">  <span id="moreLessWord_<%=rand%>" onclick="updateMoreLess(id)" >${i18nMore}</span> </a>
 
     <%-- Modern flexbox layout for drug name field - replaces float-based layout for better alignment and responsiveness --%>
@@ -561,7 +563,9 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
 	</div><div>
         <label style="float:left;width:80px;">${i18nWrittenDate}:</label>
            <input type="text" id="writtenDate_<%=rand%>"  name="writtenDate_<%=rand%>" value="<carlos:encode value='<%= writtenDate %>' context="htmlAttribute"/>" />
-           <a href="javascript:void(0);" style="float:right;margin-top:0px;padding-top:0px;" onclick="addFav('<%=rand%>','<carlos:encode value='<%= drugName %>' context="javaScriptAttribute"/>');return false;">${i18nAddToFavoriteLink}</a>
+           <% if (!rx.isCustomNote()) { %>
+               <a href="javascript:void(0);" style="float:right;margin-top:0px;padding-top:0px;" onclick="addFav('<%=rand%>','<carlos:encode value='<%= drugName %>' context="javaScriptAttribute"/>');return false;">${i18nAddToFavoriteLink}</a>
+           <% } %>
        
            </div><div>
            			           
@@ -785,7 +789,7 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
 
         <script type="text/javascript">
             document.getElementById('drugName_'+'<%=rand%>').value='<carlos:encode value='<%= drugName %>' context="javaScriptBlock"/>';
-            calculateRxData('<%=rand%>', '<carlos:encode value='<%= priceQuantity %>' context="javaScriptBlock"/>', <%=carriedDirections%>);
+            <%@ include file="/WEB-INF/jspf/rx-card-policy.jspf" %>
             handleEnter=function handleEnter(inField, ev){
                 var charCode;
                 if(ev && ev.which)
@@ -857,6 +861,8 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
             counterRx++;
             //oscarLog("counterRx="+counterRx);
            if (keepStagedRx) {
+               // A declined card must be removed before a calculation can advance its revision.
+               calculateRxData('<%=rand%>', '<carlos:encode value='<%= priceQuantity %>' context="javaScriptBlock"/>', <%=carriedDirections%>);
                var focusInput = <%=customDrug%> ? document.getElementById('drugName_<%=rand%>')
                        : counterRx === listRxDrugSize ? document.getElementById('instructions_<%=rand%>') : null;
                if (focusInput) focusInput.focus();

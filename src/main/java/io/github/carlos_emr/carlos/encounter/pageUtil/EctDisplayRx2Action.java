@@ -34,6 +34,7 @@ package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.provider.web.CppPreferencesUIBean;
+import io.github.carlos_emr.carlos.carlosrx.RxPageResolver;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData.Prescription;
@@ -64,7 +65,7 @@ public class EctDisplayRx2Action extends EctDisplayAction {
 
             //set lefthand module heading and link
             String winName = "Rx" + bean.demographicNo;
-            String rxPath = request.getContextPath() + "/rx/choosePatient?providerNo=" + bean.providerNo + "&demographicNo=" + bean.demographicNo;
+            String rxPath = request.getContextPath() + RxPageResolver.prescribe(loggedInInfo) + "?providerNo=" + bean.providerNo + "&demographicNo=" + bean.demographicNo;
             String chartContext = io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request);
             if (chartContext != null) rxPath += "&chartContext=" + SafeEncode.forUriComponent(chartContext);
             Dao.setLeftHeading(getText("encounter.NavBar.Medications"));

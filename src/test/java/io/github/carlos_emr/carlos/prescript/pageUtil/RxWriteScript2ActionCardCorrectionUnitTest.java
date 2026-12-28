@@ -23,6 +23,8 @@ package io.github.carlos_emr.carlos.prescript.pageUtil;
 
 import org.apache.struts2.ActionSupport;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
@@ -274,6 +276,68 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         assertThat(card.hasCarriedDirections()).isTrue();
         assertThat(fresh.hasCarriedDirections()).isFalse();
         assertThat(request.getAttribute("rxCarriedDirections")).isNull();
+    }
+
+    @Test
+    void shouldRejectSaveWhenAnotherWindowEditsTheCardDuringCarlosRxRendering() throws Exception {
+        request.setAttribute(CarlosRxFilter.class.getName(), Boolean.TRUE);
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("r"), isNull()))
+                .thenReturn(true);
+        card.useIssuedText("SYNTHETIC DRUG\nTake one daily\nQty:30", "Take one daily");
+        card.retainStructuredDirections();
+        card.advanceCalculationSequence();
+        assertThat(action.iterateStash()).isEqualTo("newRx");
+        var rendered = (RxPrescriptionData.Prescription) ((List<?>) request.getAttribute("listRxDrugs")).getFirst();
+
+        // The JSP reads the directions first, then the hidden acknowledgement later in the page.
+        String directions = rendered.editableDirections();
+        synchronized (bean) {
+            card.setSpecial("Take two daily");
+            card.setTakeMin(2);
+            card.setTakeMax(2);
+            card.advanceCalculationSequence();
+        }
+        assertThat(directions).isEqualTo("Take one daily");
+        assertThat(rendered.getTakeMin()).isEqualTo(1f);
+        assertThat(rendered.getCalculationSequence()).isEqualTo(1);
+        assertThat(rendered.hasCarriedDirections()).isTrue();
+        request.setParameter("drugName_1", rendered.getBrandName());
+        request.setParameter("instructions_1", directions);
+        request.setParameter("draftRevision_1", rendered.getDraftRevision());
+        request.setParameter("calculationAck_1", Integer.toString(rendered.getCalculationSequence()));
+        action = spy(action);
+
+        assertThat(action.updateSaveAllDrugs()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getContentAsString()).contains("STALE_RX_STASH");
+        verify(action, never()).persistStash(any(), any());
+        assertThat(card.editableDirections()).isEqualTo("Take two daily");
+    }
+
+    @Test
+    void shouldCopyEachCarlosRxRenewalUnderTheWorkspaceLockBeforeRendering() {
+        request.setAttribute(CarlosRxFilter.class.getName(), Boolean.TRUE);
+        var renewal = spy(card.copyForCalculation());
+        renewal.setRandomId(2);
+        renewal.setDrugReferenceId(42);
+        bean.getStashList().add(renewal);
+        doAnswer(call -> {
+            assertThat(Thread.holdsLock(bean)).isTrue();
+            return call.callRealMethod();
+        }).when(renewal).copyForCalculation();
+        String revision = renewal.getDraftRevision();
+
+        RxWriteScript2Action.setRenderedCards(request, bean, List.of(renewal));
+        renewal.advanceDraftRevision();
+        var cards = (List<?>) request.getAttribute("listRxDrugs");
+        assertThat(cards).hasSize(1);
+        var rendered = (RxPrescriptionData.Prescription) cards.getFirst();
+        assertThat(rendered.getRandomId()).isEqualTo(2L);
+        assertThat(rendered.getDrugReferenceId()).isEqualTo(42);
+        assertThat(rendered.getDraftRevision()).isEqualTo(revision);
+        assertThat(rendered.getDraftRevision()).isNotEqualTo(renewal.getDraftRevision());
+        rendered.setSpecial("View-only change");
+        assertThat(renewal.getSpecial()).isEqualTo("1 tab PO OD");
     }
 
     @Test
@@ -1231,6 +1295,42 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         assertThat(card.getCalculationSequence()).isEqualTo(2);
     }
 
+    @Test
+    void shouldKeepReviewedDoseAndPartialDispense_whenAppendingLimitedUseCodes() throws Exception {
+        String directions = "1 tab PO BID x 14 days";
+        card.setSpecial(directions);
+        card.setQuantity("14");
+        card.setFrequencyCode("BID");
+        card.setDuration("14");
+        card.setDurationUnit("D");
+        request.setParameter("elementId", "instructions_1");
+        request.setParameter("propertyValue", directions + " LU Code: 123 LU Code: 321");
+
+        assertThat(action.updateProperty()).isNull();
+
+        assertThat(card.getSpecial()).isEqualTo(directions + " LU Code: 123 LU Code: 321");
+        assertThat(card.getQuantity()).isEqualTo("14");
+        assertThat(card.getRepeat()).isEqualTo(2);
+        assertThat(card.getTakeMin()).isEqualTo(1f);
+        assertThat(card.getTakeMax()).isEqualTo(1f);
+        assertThat(card.getFrequencyCode()).isEqualTo("BID");
+        assertThat(card.getDuration()).isEqualTo("14");
+        assertThat(card.getDurationUnit()).isEqualTo("D");
+        assertThat(card.getCalculationSequence()).isEqualTo(1);
+        assertThat(response.getContentAsString()).contains("\"calculationSequence\":1");
+    }
+
+    @Test
+    void shouldRefuseLimitedUseAnnotation_whenTheStagedDirectionsDiffer() throws Exception {
+        request.setParameter("elementId", "instructions_1");
+        request.setParameter("propertyValue", "2 tab PO BID LU Code: 123");
+        assertThat(action.updateProperty()).isEqualTo(RxWriteScript2Action.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(card.getSpecial()).isEqualTo("1 tab PO OD");
+        assertThat(card.getQuantity()).isEqualTo("30");
+        assertThat(card.getCalculationSequence()).isZero();
+    }
+
     @ParameterizedTest
     @CsvSource({"minimum,-1,2,200", "maximum,2,-1,200", "minimum,-1,0,400", "maximum,0,-1,400",
             "minimum,1,2,400", "maximum,1,2,400"})
@@ -1704,6 +1804,8 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldClearMedicationComponents_whenConvertingCatalogueDrugToCustom() throws Exception {
+        card.setDrugForm("Tablet");
+        card.setDrugFormList("Tablet,Capsule");
         card.setMedicationComponents("[{\"name\":\"Amoxicillin\",\"strength\":\"500\",\"unit\":\"mg\"}]");
         request.setParameter("randomId", "1");
         request.setParameter("customDrugName", "Compounded suspension");
@@ -1715,6 +1817,8 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         assertThat(card.getCustomName()).isEqualTo("Compounded suspension");
         assertThat(card.getCalculationSequence()).isEqualTo(1);
         assertThat(card.getMedicationComponents()).isNull();
+        assertThat(card.getDrugForm()).isEmpty();
+        assertThat(card.getDrugFormList()).isEmpty();
         request.setParameter("customName", "Different window");
         assertThat(action.saveCustomName()).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(409);
@@ -2446,6 +2550,71 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         assertThat(response.getHeader("X-Carlos-Rx-Review")).isEqualTo("dispensing");
         verify(action, never()).persistStash(mockLoggedInInfo, bean);
         assertThat(card.getSpecial()).isEqualTo(directions);
+    }
+
+    @Test
+    void shouldKeepThePolicyWarningOnReopenAndAcceptCorrectedDirectionsWithoutRecalculatingTheOrder() throws Exception {
+        try (var settings = mockStatic(CarlosProperties.class)) {
+            var properties = mock(CarlosProperties.class);
+            settings.when(CarlosProperties::getInstance).thenReturn(properties);
+            when(properties.getProperty("prescript.policy")).thenReturn("stjoes");
+            String directions = "Take 1 tablet q.d. for 7 days";
+            request.setParameter("action", "parseInstructions");
+            request.setParameter("randomId", "1");
+            request.setParameter("instruction", directions);
+            action.updateDrug();
+            assertThat(card.getPolicyViolations()).anyMatch(warning -> warning.contains("daily"));
+            assertThat(card.hasCarriedDirections()).isTrue();
+            when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("r"), isNull()))
+                    .thenReturn(true);
+            assertThat(action.iterateStash()).isEqualTo("newRx");
+            assertThat(request.getAttribute("listRxDrugs")).isEqualTo(List.of(card));
+
+            request.removeParameter("action");
+            request.setParameter("drugName_1", "SYNTHETIC DRUG");
+            request.setParameter("draftRevision_1", card.getDraftRevision());
+            request.setParameter("calculationAck_1", Integer.toString(card.getCalculationSequence()));
+            request.setParameter("instructions_1", directions);
+            request.setParameter("quantity_1", "21");
+            response = new MockHttpServletResponse();
+            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+            action = spy(new RxWriteScript2Action(mockSignatureStampService));
+
+            assertThat(action.updateSaveAllDrugs()).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(response.getContentAsString()).contains("AMBIGUOUS_RX_DIRECTIONS", "daily");
+            verify(action, never()).persistStash(any(), any());
+            assertThat(card.getSpecial()).isEqualTo(directions);
+            assertThat(card.getPolicyViolations()).isNotEmpty();
+
+            response = new MockHttpServletResponse();
+            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+            action = new RxWriteScript2Action(mockSignatureStampService);
+            request.setParameter("instructions_1", "Take 1 tablet daily for 7 days");
+            saveStagedQuantity("21");
+            assertThat(card.getSpecial()).contains("Take 1 tablet daily for 7 days");
+            assertThat(card.getPolicyViolations()).isEmpty();
+            assertThat(card.getQuantity()).isEqualTo("21");
+        }
+    }
+
+    @Test
+    void shouldCheckTheConfiguredInstructionPolicyEvenBeforeTheFirstCalculation() throws Exception {
+        try (var settings = mockStatic(CarlosProperties.class)) {
+            var properties = mock(CarlosProperties.class);
+            settings.when(CarlosProperties::getInstance).thenReturn(properties);
+            when(properties.getProperty("rx.policy")).thenReturn("stjoes");
+            request.setParameter("drugName_1", "SYNTHETIC DRUG");
+            request.setParameter("draftRevision_1", card.getDraftRevision());
+            request.setParameter("instructions_1", "Inject 10 U daily");
+            action = spy(action);
+
+            assertThat(action.updateSaveAllDrugs()).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(response.getContentAsString()).contains("AMBIGUOUS_RX_DIRECTIONS", "Unit");
+            verify(action, never()).persistStash(any(), any());
+            assertThat(card.getSpecial()).isEqualTo("1 tab PO OD");
+        }
     }
 
     @Test
@@ -3814,6 +3983,48 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         }
 
         @ParameterizedTest
+        @ValueSource(strings = {"current", "old revision", "old calculation", "issued prefix", "edited prefix"})
+        void shouldAcceptOnlyAnAcknowledgedLimitedUseAppend_afterSaveAndPrint(String edit) throws Exception {
+            String directions = "1 tab PO OD";
+            String oldRevision = card.getDraftRevision();
+            Drug issued = saveWithQuantity("30", "2", "SYNTHETIC DRUG", directions);
+            String issuedText = issued.getSpecial();
+            assertThat(issuedText).contains("SYNTHETIC DRUG", directions, "Qty:30", "Repeats:2");
+            assertThat(card.getSpecial()).isEqualTo(issuedText);
+            assertThat(card.editableDirections()).isEqualTo(directions);
+            var revisions = (java.util.Map<?, ?>) request.getAttribute("draftRevisions");
+            String acknowledged = (String) revisions.get("1");
+            assertThat(acknowledged).isEqualTo(card.getDraftRevision()).isNotEqualTo(oldRevision);
+            assertThat(card.getCalculationSequence()).isZero();
+
+            String prefix = switch (edit) {
+                case "issued prefix" -> issuedText;
+                case "edited prefix" -> "2 tab PO OD";
+                default -> directions;
+            };
+            request.setParameter("draftRevision", "old revision".equals(edit) ? oldRevision : acknowledged);
+            request.setParameter("calculationAck", "old calculation".equals(edit) ? "1" : "0");
+            request.setParameter("elementId", "instructions_1");
+            request.setParameter("propertyValue", prefix + " LU Code: 123");
+
+            if ("current".equals(edit)) {
+                assertThat(action.updateProperty()).isNull();
+                assertThat(response.getStatus()).isEqualTo(200);
+                assertThat(card.getSpecial()).isEqualTo(directions + " LU Code: 123");
+                assertThat(card.editableDirections()).isEqualTo(card.getSpecial());
+                assertThat(card.getCalculationSequence()).isEqualTo(1);
+            } else {
+                assertThat(action.updateProperty()).isEqualTo(RxWriteScript2Action.NONE);
+                assertThat(response.getStatus()).isEqualTo(409);
+                assertThat(card.getSpecial()).isEqualTo(issuedText);
+                assertThat(card.getCalculationSequence()).isZero();
+            }
+            assertThat(issued.getSpecial()).isEqualTo(issuedText);
+            assertThat(card.getQuantity()).isEqualTo("30");
+            assertThat(card.getRepeat()).isEqualTo(2);
+        }
+
+        @ParameterizedTest
         @ValueSource(strings = {"\nLU Code: 123", "\r\nLU Code: 123LU Code: 456", " LU Code: 123"})
         void shouldCarryLimitedUseCodeOnce_whenChangingQuantityOnRenewal(String codes) throws Exception {
             card.setNosubs(true);
@@ -4107,6 +4318,10 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         }
 
         private Drug saveWithQuantity(String quantity, String repeats, String product) throws Exception {
+            return saveWithQuantity(quantity, repeats, product, null);
+        }
+
+        private Drug saveWithQuantity(String quantity, String repeats, String product, String directions) throws Exception {
             var session = request.getSession();
             request = new MockHttpServletRequest("POST", "/rx/WriteScript");
             request.setSession(session);
@@ -4117,6 +4332,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
             action = new RxWriteScript2Action(mockSignatureStampService);
             request.setParameter("drugName_1", product);
+            if (directions != null) request.setParameter("instructions_1", directions);
             request.setParameter("quantity_1", quantity);
             if (repeats != null) request.setParameter("repeats_1", repeats);
             request.setParameter("draftRevision_1", card.getDraftRevision());

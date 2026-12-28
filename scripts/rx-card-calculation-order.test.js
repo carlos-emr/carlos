@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const RxSigCard = require('../src/main/webapp/share/javascript/rx-sig-card');
 
-const jsp = fs.readFileSync('src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp', 'utf8');
+const jsp = require('./lib/read-rx-card-page')('src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp', 'utf8');
 
 function fixture() {
   const elements = new Map();
@@ -594,6 +594,7 @@ function customStrengthFixture() {
   const f = fixture();
   const attrs = new Map();
   const name = {id: 'drugName_11', value: 'Metformin 500 mg', dataset: {customNote: 'false'},
+    hasAttribute: attribute => attribute === 'data-custom-note',
     setAttribute: (key, value) => attrs.set(key, value), removeAttribute: key => attrs.delete(key)};
   f.elements.set(name.id, name);
   f.field('set').querySelector = () => f.field('quantity');
@@ -1069,4 +1070,72 @@ test('sync parseIntr returns false on failure and updateProperty applies returne
   assert.deepEqual(Array.from(card2._rxPolicy), ['Clarify eye site before saving.']);
   assert.equal(card2.attributes.get('data-calculation-blocked'), 'true');
   assert.equal(status2.textContent, 'Clarify eye site before saving.');
+});
+
+test('a queued catalogue conversion waits for the focused dose and uses its acknowledgement in both editors', () => {
+  const modern = require('./lib/read-rx-card-page')('src/main/webapp/WEB-INF/jsp/carlosrx/SearchDrug.jsp');
+  for (const editor of [jsp, modern]) {
+    for (const accepted of [true, false]) {
+      const submitted = [];
+      const f = fixtureWithInlineEdits((_, options) => {
+        const params = new URLSearchParams(options.parameters);
+        submitted.push([params.get('elementId'), params.get('propertyValue'), params.get('calculationAck')]);
+        if (accepted) options.onSuccess({responseJSON: {calculationSequence: 2}});
+        else options.onFailure({status: 503});
+      });
+      const convert = (_, options) => submitted.push(['convert', new URLSearchParams(options.parameters).get('calculationAck')]);
+      f.context.stageCards = convert;
+      f.context.CarlosAjax.updater = (_, url, options) => convert(url, options);
+      f.context.confirm = () => true;
+      f.context.URLSearchParams = URLSearchParams;
+      vm.runInNewContext(editor.slice(editor.indexOf('function changeDrugName('), editor.indexOf('function clearStashDisplay(')), f.context);
+      const product = {id: 'drugName_11', value: 'Custom', defaultValue: 'Original', isConnected: true, hasAttribute: () => false};
+      f.elements.set(product.id, product);
+      const dose = f.field('minimum');
+      const card = f.field('set');
+      card.contains = el => el === dose;
+      let onBlur;
+      dose.matches = () => true;
+      dose.addEventListener = (name, callback, options) => {
+        assert.equal(name, 'blur');
+        assert.equal(options.once, true);
+        onBlur = callback;
+      };
+      f.context.updateQty(f.field('quantity'));
+      f.context.changeDrugName('11', 'Original');
+      f.context.document.activeElement = dose;
+      dose.value = '2';
+      f.context.markRxDoseInput(dose);
+      f.reply(f.requests[0], {takeMin: 1, takeMax: 3});
+      assert.deepEqual(submitted, []);
+      assert.equal(dose.value, '2');
+      // The input's own blur handler runs before the listener added by the quantity reply.
+      f.context.updateProperty(dose.id);
+      onBlur();
+      assert.deepEqual(submitted, accepted ? [['minimum_11', '2', '1'], ['convert', '2']] : [['minimum_11', '2', '1']]);
+      if (!accepted) assert.equal(product.value, 'Original');
+    }
+  }
+});
+
+test('restoring the original name before leaving the field cancels a queued conversion', () => {
+  const modern = require('./lib/read-rx-card-page')('src/main/webapp/WEB-INF/jsp/carlosrx/SearchDrug.jsp');
+  for (const editor of [jsp, modern]) {
+    const f = fixture();
+    const product = {id: 'drugName_11', value: 'Custom', defaultValue: 'Original', isConnected: true,
+      hasAttribute: () => false, matches: () => true};
+    let onBlur;
+    product.addEventListener = (_, callback) => { onBlur = callback; };
+    f.elements.set(product.id, product);
+    f.field('set').contains = el => el === product;
+    f.context.confirm = () => assert.fail('unchanged product must retain its catalogue details');
+    vm.runInNewContext(editor.slice(editor.indexOf('function changeDrugName('), editor.indexOf('function clearStashDisplay(')), f.context);
+    f.context.updateQty(f.field('quantity'));
+    f.context.changeDrugName('11', 'Original');
+    f.context.document.activeElement = product;
+    product.value = 'Original';
+    f.reply(f.requests[0]);
+    f.context.changeDrugName('11', 'Original');
+    onBlur();
+  }
 });

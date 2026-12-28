@@ -142,7 +142,9 @@ class RxPageOutputEncodingJspIntegrationTest {
         when(spring.getBean(UserPropertyDAO.class)).thenReturn(properties);
         server = JspRenderServer.builder(directory)
                 .jsp(RX + "DisplayRxRecord.jsp", RX + "ChooseAllergy2.jsp", RX + "ChooseDrug.jsp",
-                        RX + "Preview2.jsp", RX + "SelectReason.jsp", RX + "InteractionDisplay.jsp")
+                        RX + "Preview2.jsp", RX + "SelectReason.jsp", RX + "InteractionDisplay.jsp",
+                        RX + "prescribe.jsp", "/WEB-INF/jsp/carlosrx/prescribe.jsp",
+                        "/WEB-INF/jsp/carlosrx/displayMedHistory.jsp")
                 .file("WEB-INF/jsp/rx/SideLinksNoEditFavorites2.jsp", "<td></td>")
                 .file("WEB-INF/jsp/rx/SideLinksNoEditFavorites.jsp", "<td></td>")
                 .file("WEB-INF/jsp/oscarResearch/oscarDxResearch/dxJSONCodeSearch.jsp", "")
@@ -183,8 +185,13 @@ class RxPageOutputEncodingJspIntegrationTest {
 
     /** Renders a page for the patient; {@code before} puts what the page's action would have left. */
     private static Document render(String page, RxSessionBean bean, JspRenderServer.RequestSetup before) throws Exception {
-        return server.request(RX + page).parameter("id", "7").parameter("drugId", "7")
-                .parameter("demographicNo", String.valueOf(PATIENT)).render(request -> {
+        return render(page, bean, before, server.request(page.startsWith("/") ? page : RX + page)
+                .parameter("id", "7").parameter("drugId", "7"));
+    }
+
+    private static Document render(String page, RxSessionBean bean, JspRenderServer.RequestSetup before,
+            JspRenderServer.Request view) throws Exception {
+        return view.parameter("demographicNo", String.valueOf(PATIENT)).render(request -> {
                     request.getServletContext()
                             .setAttribute(WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, spring);
                     Provider provider = new Provider();
@@ -197,12 +204,67 @@ class RxPageOutputEncodingJspIntegrationTest {
                     bean.setDemographicNo(PATIENT);
                     bean.setProviderNo(PROVIDER);
                     RxSessionBeanResolver.register(request.getSession(), bean);
+                    if ("DisplayRxRecord.jsp".equals(page)) request.setAttribute("reviewedDrug", DRUG);
                     before.prepare(request);
                 }).assertOk().document();
     }
 
     private static Document render(String page, JspRenderServer.RequestSetup before) throws Exception {
         return render(page, new RxSessionBean(), before);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldCheckTheMedicationSequence_whenRequestingPreviousDirections(boolean stale) throws Exception {
+        var card = new RxPrescriptionData.Prescription(0, PROVIDER, PATIENT);
+        card.setRandomId(71);
+        card.setCustomName("FAKE product A");
+        String revision = card.getDraftRevision();
+        String sequence = Integer.toString(card.getCalculationSequence());
+        if (stale) {
+            card.setCustomName("FAKE product B");
+            card.advanceCalculationSequence();
+        }
+        var bean = new RxSessionBean() {
+            @Override
+            public RxPrescriptionData.Prescription getStashItem2(int key) {
+                return key == 71 ? card : null;
+            }
+        };
+        String history = "/WEB-INF/jsp/carlosrx/displayMedHistory.jsp";
+        Document page = render(history, bean, request -> { }, server.request(history)
+                .parameter("randomId", "71").parameter("draftRevision", revision).parameter("calculationAck", sequence));
+        if (stale) {
+            assertThat(page.text()).contains("Medication history is unavailable").doesNotContain("FAKE product B");
+        } else {
+            assertThat(page.text()).contains("FAKE product A", "No previous instructions recorded");
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {RX + "prescribe.jsp", "/WEB-INF/jsp/carlosrx/prescribe.jsp"})
+    void shouldRestoreWarningsOnlyOnTheAffectedCard_whenRenderingCarriedDirections(String editor) throws Exception {
+        var flagged = new RxPrescriptionData.Prescription(0, PROVIDER, PATIENT);
+        flagged.setRandomId(71);
+        flagged.setBrandName("FAKE drug");
+        flagged.setSpecial("Take 1 tablet q.d.");
+        flagged.setQuantity("21");
+        flagged.retainStructuredDirections();
+        flagged.setPolicyViolations(List.of("Review 'q.d.'", "Use daily </script>" + SCRIPT));
+        var other = flagged.copyForCalculation();
+        other.setRandomId(72);
+        other.setSpecial("Take 1 tablet daily");
+        other.setPolicyViolations(List.of());
+
+        Document page = render(editor, request -> request.setAttribute("listRxDrugs", List.of(flagged, other)));
+
+        assertThat(page.select("[onerror]")).isEmpty();
+        assertThat(page.select("#quantity_71").val()).isEqualTo("21");
+        List<String> warnings = page.select("script").stream().map(org.jsoup.nodes.Element::data)
+                .filter(script -> script.contains("card._rxPolicy")).toList();
+        assertThat(warnings).singleElement().satisfies(script -> assertThat(script)
+                .contains("const row = '71'", "Review", "Use\\x20daily", "showRxCalculationState(card, row)")
+                .doesNotContain(SCRIPT, "const row = '72'"));
     }
 
     /** No stored tag became an element, and every stored text can still be read as it was typed. */

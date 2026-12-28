@@ -362,7 +362,7 @@ public final class StagedSigCalculator {
         rx.setGenericName(null);
         rx.setDrugPrescribed(null);
         rx.setDrugForm("");
-        rx.setDrugFormList(null);
+        rx.setDrugFormList("");
         rx.setDosage("");
         rx.setUnit("");
         rx.setGCN_SEQNO("0");

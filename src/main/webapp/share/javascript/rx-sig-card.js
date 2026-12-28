@@ -30,9 +30,9 @@
  */
 /*
  * Prescribing card calculation, sequence-acknowledgement, retry and status-rendering
- * state machine for SearchDrug3.jsp / prescribe.jsp (#7327).
+ * state machine for the classic and CarlosRx medication editors (#7327).
  *
- * Linked from SearchDrug3.jsp with a SHA-384 integrity digest (never from prescribe.jsp,
+ * Linked from both search pages with a SHA-384 integrity digest (never from prescribe.jsp,
  * because carlos-ajax.js only evaluates inline scripts inside dynamically inserted cards).
  * All DOM updates use textContent / value / attribute APIs (never innerHTML).
  */
@@ -80,7 +80,8 @@ var RxSigCard = (function () {
      * Creates an isolated card-calculation controller bound to the provided window/DOM environment.
      * Each browser window (or Node test fixture) owns its own calculation window token.
      */
-    function create(env) {
+    function create(env, actionPath = 'rx') {
+        if (actionPath !== 'rx' && actionPath !== 'carlosrx') throw new Error('Invalid prescribing workspace');
         const host = env || (typeof window !== 'undefined' ? window : globalThis);
         const doc = () => host.document;
 
@@ -208,8 +209,9 @@ var RxSigCard = (function () {
 
             // parseInstructions and finishBeforeSave stay synchronous by contract so staged session state
             // settles before Save/Print or calculateRxData's subsequent updateQty reads it.
-            host.CarlosAjax.request(host.ctx + (instructions ? '/rx/UpdateScript' : '/rx/WriteScript'), {
+            host.CarlosAjax.request(host.ctx + '/' + actionPath + (instructions ? '/UpdateScript' : '/WriteScript'), {
                 method: 'POST', parameters: data, synchronous: instructions || finishBeforeSave,
+                failureTimeoutMs: 15000,
                 requestHeaders: {Accept: 'application/json'},
                 onFailure: fail,
                 onSuccess(transport) {
@@ -224,6 +226,12 @@ var RxSigCard = (function () {
                     card._rxCalculationConflict = false;
                     card._rxObservedSequence = sequence;
                     delete card._rxCalculationErrors[action];
+                    // A successful full directions edit supersedes a refused LU annotation.
+                    if (instructions && card._rxFailedPropertyEdits?.instructions) {
+                        delete card._rxFailedPropertyEdits.instructions;
+                        element.removeAttribute('aria-invalid');
+                        delete element._rxInvalidMessage;
+                    }
                     const quantityUnchangedDuringSubmit = quantityAtSubmit === undefined
                         || doc().getElementById('quantity_' + rand)?.value === quantityAtSubmit;
                     const appliedPendingQuantity = carryingPendingQuantity && quantityUnchangedDuringSubmit;
@@ -252,6 +260,18 @@ var RxSigCard = (function () {
                                 if (!card._rxPendingPropertyEdits
                                         || card._rxPendingPropertyEdits[pendingId] !== resume) continue;
                                 delete card._rxPendingPropertyEdits[pendingId];
+                                // Converting a catalogue product replaces the whole card. An edit made while
+                                // waiting for the quantity reply only reaches the draft on change or blur.
+                                const product = pendingId.startsWith('drugName_') && doc().getElementById('drugName_' + rand);
+                                const focused = doc().activeElement;
+                                if (product && !product.hasAttribute('data-custom-note') && focused?.matches('input, textarea')
+                                        && card.contains(focused)) {
+                                    focused.addEventListener('blur', () => {
+                                        // The name itself may have been edited again, converted or cancelled.
+                                        if (product.isConnected && !product.disabled && product.value !== product.defaultValue) resume();
+                                    }, {once: true});
+                                    continue;
+                                }
                                 resume();
                             }
                         } finally {
@@ -440,7 +460,7 @@ var RxSigCard = (function () {
     };
 
     if (typeof window !== 'undefined') {
-        Object.assign(window, create(window));
+        Object.assign(window, create(window, document.currentScript.dataset.rxActionPath));
     }
 
     return api;

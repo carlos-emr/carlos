@@ -18,7 +18,22 @@
         let timedOut = null;
         let retryDraft = null;
         let changeVersion = 0;
+        let blurVersion = 0;
         let pendingChanges = 0;
+        let cancelWait = null;
+
+        // Another chart window may change the medication or allergy list.
+        // Do not resume a pending submission when the prescriber returns.
+        form.ownerDocument.defaultView?.addEventListener('blur', () => {
+            // The legacy editor can still be clearing unstaged renewals after the
+            // check observer has stopped. Its callback must revalidate the review.
+            blurVersion++;
+            if (!cancelWait && !timedOut) return;
+            cancelWait?.();
+            timedOut?.observer.disconnect();
+            timedOut = retryDraft = null;
+            message('review');
+        });
 
         // A removal or profile edit can change interaction inputs before the
         // response updates the page. Invalidate an earlier save immediately.
@@ -28,6 +43,20 @@
             return () => { pendingChanges--; };
         }
 
+        // Track requests that can change a staged card before the response
+        // updates the form. A failed edit also invalidates the original Save.
+        afterChecks.change = function (send, options) {
+            const finish = beginChange();
+            try {
+                return send({failureTimeoutMs: 15000, ...options, onComplete(transport) {
+                    finish();
+                    options.onComplete?.(transport);
+                }});
+            } catch (error) {
+                finish();
+                throw error;
+            }
+        };
         afterChecks.beginRemoval = beginChange;
         afterChecks.profileChangeOptions = function () {
             const finish = beginChange();
@@ -68,7 +97,7 @@
             const inline = form.querySelectorAll('#rxText :is(input, textarea):not([name]):not([type="button"])');
             // The pharmacy selector is outside the form. Its hidden ID is only set at submission.
             const pharmacy = form.ownerDocument.getElementById('Calcs');
-            return JSON.stringify([changeVersion, fields.toString(), Array.from(inline, field => [field.id, field.value]),
+            return JSON.stringify([changeVersion, fields.toString(), Array.from(inline, field => [field.id, field.value, field.checked, field.disabled]),
                 pharmacy?.value ?? '']);
         }
 
@@ -81,7 +110,7 @@
 
         function results() {
             const nodes = form.querySelectorAll('[data-check-status]');
-            return JSON.stringify([visibleInteractions(), Array.from(nodes, node => [
+            return JSON.stringify([blurVersion, visibleInteractions(), Array.from(nodes, node => [
                 node.dataset.checkStatus, node.dataset.interactionLevel,
                 node.dataset.hasWarnings, node.dataset.hasUnchecked, node.textContent
             ])]);
@@ -168,6 +197,12 @@
             // Otherwise a consistently slow service would time out on every attempt.
             const timer = setTimeout(() => finish(true), retryDraft === draft ? 16000 : 4000);
             retryDraft = null;
+            cancelWait = () => {
+                observer.disconnect();
+                clearTimeout(timer);
+                cancelWait = null;
+                setWaiting(false);
+            };
 
             function newWarning(check) {
                 if (check.dataset.checkStatus === 'pending') return false;
@@ -187,15 +222,15 @@
                 const changed = snapshot() !== draft || checks.some(check => !form.contains(check));
                 if (expired && remaining.length && !changed) {
                     // Keep watching for a late warning but never auto-save after a timeout.
+                    cancelWait = null;
                     setWaiting(false);
                     timedOut = {observer, hasNewWarning, prior};
                     retryDraft = draft;
                     return message('timeout');
                 }
-                observer.disconnect();
-                clearTimeout(timer);
                 const resume = waiting;
-                setWaiting(false);
+                if (resume) cancelWait();
+                else observer.disconnect();
                 if (changed) {
                     timedOut = null;
                     return message('changed');

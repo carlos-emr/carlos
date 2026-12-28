@@ -137,3 +137,33 @@ test('RxSigCard handles a server calculation JSON reply and clears stale notices
     const failingApi = RxSigCard.create(env);
     assert.equal(failingApi.parseIntr(elements.get('instructions_42'), true), false);
 });
+
+test('both editors load the shared calculation handlers and submit only to their own workspace', () => {
+    const vm = require('node:vm');
+    const modern = fs.readFileSync(path.join(root, 'src/main/webapp/WEB-INF/jsp/carlosrx/SearchDrug.jsp'), 'utf8');
+    const expected = 'sha384-' + crypto.createHash('sha384').update(scriptSource, 'utf8').digest('base64');
+    for (const [workspace, source] of [['rx', searchDrug], ['carlosrx', modern]]) {
+        const route = source.match(/<c:set var="rxActionPath" value="(rx|carlosrx)"\/>/)[1];
+        assert.equal(route, workspace);
+        const tags = source.match(/<script\b[^>]*src="[^"]*\/share\/javascript\/rx-sig-card\.js"[^>]*>/g);
+        assert.equal(tags.length, 1);
+        assert.ok(tags[0].includes('integrity="' + expected + '"'));
+        assert.ok(tags[0].includes('data-rx-action-path="${carlos:forHtmlAttribute(rxActionPath)}"'));
+        const card = {setAttribute() {}, removeAttribute() {}};
+        const document = {
+            currentScript: {dataset: {rxActionPath: route}},
+            getElementById: id => id === 'set_42' ? card : null,
+        };
+        const requests = [];
+        const window = {ctx: '/clinic', document, crypto: crypto.webcrypto,
+            CarlosAjax: {request(url, options) { requests.push({url, options}); }}};
+        vm.runInNewContext(scriptSource, {window, document});
+        document.currentScript = null;
+        window.updateQty({id: 'quantity_42', value: '10'});
+        window.parseIntr({id: 'instructions_42', value: 'Take 1 daily'});
+        assert.deepEqual(requests.map(request => request.url),
+            ['/clinic/' + workspace + '/WriteScript', '/clinic/' + workspace + '/UpdateScript']);
+        assert.equal(requests[0].options.failureTimeoutMs, 15000);
+        assert.equal(requests[1].options.synchronous, true);
+    }
+});

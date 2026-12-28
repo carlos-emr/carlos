@@ -35,7 +35,13 @@ package io.github.carlos_emr.carlos.commn.dao;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Date;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
@@ -366,6 +372,48 @@ public class PatientLabRoutingDaoImpl extends AbstractDaoImpl<PatientLabRouting>
     public List<String> findLabSourcesForPatient(int labNo, int demographicNo) {
         return entityManager.createQuery("select distinct p.labType from PatientLabRouting p where p.labNo = :labNo and p.demographicNo = :demographicNo and p.labType in ('HL7', 'MDS', 'CML', 'BCP')", String.class)
                 .setParameter("labNo", labNo).setParameter("demographicNo", demographicNo).getResultList();
+    }
+
+    @Override
+    public Map<Integer, Integer> findFirstDemographicNosByLabTypeAndLabNos(
+            String labType, Collection<Integer> labNos) {
+        if (labType == null || labNos == null || labNos.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        List<Integer> distinctIds = labNos.stream().filter(Objects::nonNull).distinct().toList();
+        if (distinctIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Map<Integer, Integer> firstDemoByLabNo = new HashMap<>();
+        Set<Integer> conflicting = new HashSet<>();
+        final int batchSize = 500;
+        for (int start = 0; start < distinctIds.size(); start += batchSize) {
+            List<Integer> batch = distinctIds.subList(start, Math.min(start + batchSize, distinctIds.size()));
+            List<Object[]> rows = entityManager.createQuery(
+                            "SELECT DISTINCT x.labNo, x.demographicNo FROM PatientLabRouting x "
+                                    + "WHERE x.labType = :labType AND x.labNo IN :labNos",
+                            Object[].class)
+                    .setParameter("labType", labType)
+                    .setParameter("labNos", batch)
+                    .getResultList();
+            for (Object[] row : rows) {
+                Integer labNo = (Integer) row[0];
+                if (firstDemoByLabNo.containsKey(labNo)) {
+                    conflicting.add(labNo);
+                } else {
+                    firstDemoByLabNo.put(labNo, (Integer) row[1]);
+                }
+            }
+        }
+
+        // The legacy lookup has no ordering. A different index can put a zero route before
+        // an older patient route, so only use the projection when all routes agree.
+        for (Integer labNo : conflicting) {
+            firstDemoByLabNo.remove(labNo);
+            Optional.ofNullable(findDemographics(labType, labNo))
+                    .ifPresent(route -> firstDemoByLabNo.put(labNo, route.getDemographicNo()));
+        }
+        return firstDemoByLabNo;
     }
 
 }

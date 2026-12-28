@@ -40,13 +40,10 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
-import io.github.carlos_emr.carlos.util.DateUtils;
 import io.github.carlos_emr.carlos.util.StringUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 
 import jakarta.servlet.http.HttpServletRequest;
-import java.text.ParseException;
-import java.text.SimpleDateFormat;
 import java.util.*;
 
 public class EctDisplayLabAction2 extends EctDisplayAction {
@@ -122,14 +119,21 @@ public class EctDisplayLabAction2 extends EctDisplayAction {
             labs = getLatestLabVersions(labs);
             Collections.sort(labs);
 
+            List<String> segmentIds = new ArrayList<>(labs.size());
+            for (LabResultData lab : labs) {
+                if (lab != null && lab.segmentID != null) {
+                    segmentIds.add(lab.segmentID);
+                }
+            }
+            java.util.Set<String> readSegmentIds = segmentIds.isEmpty()
+                    ? Collections.emptySet()
+                    : oscarLogDao.findReadContentIds(getProviderNo(request), "lab", segmentIds);
+
+            var serviceDates = LabServiceDateCache.forDisplay(labs, lab -> getServiceDate(loggedInInfo, lab));
             for (int j = 0; j < labs.size(); j++) {
                 result = labs.get(j);
-                Date date = getServiceDate(loggedInInfo, result);
+                Date date = serviceDates.apply(result);
                 String formattedDate = "";
-                if (date != null) {
-                    DateUtils.getDate(date, "dd-MMM-yyyy", request.getLocale());
-                }
-                // String formattedDate = DateUtils.getDate(date);
                 func = new StringBuilder("popupPage(700,960,'");
                 label = result.getLabel();
 
@@ -157,7 +161,7 @@ public class EctDisplayLabAction2 extends EctDisplayAction {
                     url = request.getContextPath() + "/lab/CA/BC/ViewLabDisplay?demographicId=" + bean.demographicNo + "&segmentID=" + result.segmentID + "&providerNo=" + bean.providerNo + "&multiID=" + result.multiLabId;
                 }
                 String labRead = "";
-                if (!oscarLogDao.hasRead(getProviderNo(request), "lab", result.segmentID)) {
+                if (readSegmentIds == null || !readSegmentIds.contains(result.segmentID)) {
                     labRead = "*";
                 }
 
@@ -194,12 +198,26 @@ public class EctDisplayLabAction2 extends EctDisplayAction {
     }
 
     public Date getServiceDate(LoggedInInfo loggedInInfo, LabResultData labData) {
-        ServiceDateLoader loader = new ServiceDateLoader(labData);
-        Date resultDate = loader.determineResultDate(loggedInInfo);
+        if (labData == null) {
+            return null;
+        }
+        Date resultDate = resolveCachedServiceDate(loggedInInfo, labData);
         if (resultDate != null) {
             return resultDate;
         }
         return labData.getDateObj();
+    }
+
+    private Date resolveCachedServiceDate(LoggedInInfo loggedInInfo, LabResultData labData) {
+        if (!LabResultData.HL7TEXT.equals(labData.labType)) {
+            return null;
+        }
+        LabServiceDateCache serviceDateCache = LabServiceDateCache.resolve();
+        if (serviceDateCache == null) {
+            return new ServiceDateLoader(labData).determineResultDate(loggedInInfo);
+        }
+        return serviceDateCache.getOrLoad(labData.getSegmentID(),
+                mapping -> new ServiceDateLoader(labData, mapping).determineResultDate(loggedInInfo));
     }
 
     public String getCmd() {
@@ -211,10 +229,16 @@ public class EctDisplayLabAction2 extends EctDisplayAction {
      */
     public static class ServiceDateLoader {
 
-        private LabResultData labData;
+        private final LabResultData labData;
+        private final Factory.MappingSnapshot mapping;
 
         public ServiceDateLoader(LabResultData labData) {
+            this(labData, null);
+        }
+
+        private ServiceDateLoader(LabResultData labData, Factory.MappingSnapshot mapping) {
             this.labData = labData;
+            this.mapping = mapping;
         }
 
         /**
@@ -225,28 +249,7 @@ public class EctDisplayLabAction2 extends EctDisplayAction {
          * not be determined
          */
         public Date determineResultDate(LoggedInInfo loggedInInfo) {
-            String serviceDate = getServiceDate(loggedInInfo);
-            if (serviceDate == null) {
-                return null;
-            }
-            return parseServiceDate(serviceDate);
-        }
-
-        private Date parseServiceDate(String serviceDate) {
-            Date result = null;
-            String dateFormat[] = new String[]{"yyyy-MM-dd", "dd-MMM-yyyy"};
-            SimpleDateFormat simpleDateFormat = new SimpleDateFormat();
-
-            for (int idx = 0; idx < dateFormat.length; ++idx) {
-                try {
-
-                    simpleDateFormat.applyPattern(dateFormat[idx]);
-                    result = simpleDateFormat.parse(serviceDate);
-                } catch (ParseException e) {
-
-                }
-            }
-            return result;
+            return LabServiceDateCache.parseServiceDate(getServiceDate(loggedInInfo));
         }
 
         private String getServiceDate(LoggedInInfo loggedInInfo) {
@@ -269,7 +272,8 @@ public class EctDisplayLabAction2 extends EctDisplayAction {
 
         public MessageHandler getLocalHandler(String segmentId) {
             // Numeric report IDs overlap between source tables. Only HL7 IDs belong to this factory.
-            return LabResultData.HL7TEXT.equals(labData.labType) ? Factory.getHandler(segmentId) : null;
+            if (!LabResultData.HL7TEXT.equals(labData.labType)) return null;
+            return mapping == null ? Factory.getHandler(segmentId) : mapping.getHandler(segmentId);
         }
     }
 

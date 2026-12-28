@@ -1,12 +1,10 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.webserv.rest;
 
-import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.commn.dao.InboxDocumentResults;
 import io.github.carlos_emr.carlos.commn.dao.InboxResultsDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
-import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
 import io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel;
 import io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
@@ -113,9 +111,8 @@ class InboxHospitalReportIntegrationTest extends CarlosTestBase {
                         eq(true), eq(0), eq(20), eq(true), any())).thenReturn(new ArrayList<>(labs)));
 
         var manager = new InboxManagerImpl();
-        ReflectionTestUtils.setField(manager, "queueDocumentLinkDAO", mock(QueueDocumentLinkDao.class));
-        ReflectionTestUtils.setField(manager, "secUserRoleDao", mock(SecUserRoleDao.class));
         var access = new InboxReportAccessService(security, mock(PatientLabRoutingDao.class), links);
+        ReflectionTestUtils.setField(manager, "reportAccess", access);
         service = new InboxService(manager, access) {
             @Override protected LoggedInInfo getLoggedInInfo() {
                 return user;

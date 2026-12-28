@@ -15,7 +15,7 @@ const vm = require('node:vm');
 const RxInputValidation = require('../src/main/webapp/share/javascript/rx-input-validation');
 const RxSigCard = require('../src/main/webapp/share/javascript/rx-sig-card');
 
-const searchDrug = fs.readFileSync('src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp', 'utf8');
+const searchDrug = require('./lib/read-rx-card-page')('src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp', 'utf8');
 const prescribe = fs.readFileSync('src/main/webapp/WEB-INF/jsp/rx/prescribe.jsp', 'utf8');
 
 test('the five inline prescription fields have keyboard-accessible labels and preserve multiline text', () => {

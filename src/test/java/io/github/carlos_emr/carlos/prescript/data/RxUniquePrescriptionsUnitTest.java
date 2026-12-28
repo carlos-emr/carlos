@@ -22,10 +22,16 @@
  */
 package io.github.carlos_emr.carlos.prescript.data;
 
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
+import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
+import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
+import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.demographic.data.RxInformation;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -73,6 +79,18 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         return Date.valueOf(LocalDate.now().plusDays(days));
     }
 
+    @Test
+    void shouldPreserveLegacyProductOrderAndRowsWithNoProductKey() {
+        var first = drug(1, "A");
+        var repeat = drug(2, "A");
+        var other = drug(3, "B");
+        var unnamed = drug(4, null);
+        var unknown = drug(5, "A");
+        unknown.setGcnSeqNo(null);
+        assertThat(UniqueMedicationList.legacyProfile(List.of(first, repeat, other, unnamed, unknown)))
+                .containsExactly(first, other, unnamed, unknown);
+    }
+
     /** A current custom-name prescription with parsed (structured) instructions. */
     private Drug drug(int id, String name) {
         Drug drug = new Drug();
@@ -106,6 +124,561 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
 
     private List<Integer> uniqueIds(Drug... drugs) {
         return Stream.of(unique(drugs)).map(RxPrescriptionData.Prescription::getDrugId).toList();
+    }
+
+    @Test
+    void shouldOfferOneTimelineRowPerProduct_whenTheChartContainsAnUntitledNote() {
+        Drug note = drug(1, "Note");
+        note.setCustomName(null);
+        note.setBrandName(null);
+        note.setCustomNote(true);
+        note.setRegionalIdentifier("");
+        Drug imported = drug(2, "Imported without DIN");
+        imported.setCustomName(null);
+        imported.setCdsCurrentness("CURRENT");
+        imported.setRegionalIdentifier("  ");
+        Drug custom = drug(3, "Custom");
+        custom.setRegionalIdentifier("99000003");
+        Drug archived = drug(4, "Archived");
+        archived.setCustomName(null);
+        archived.setArchived(true);
+        archived.setRegionalIdentifier("99000004");
+        Drug first = drug(5, "Product");
+        first.setCustomName(null);
+        first.setRegionalIdentifier("99000005");
+        Drug second = drug(6, "Product");
+        second.setCustomName(null);
+        second.setRegionalIdentifier("99000005");
+        second.setFreqCode("BID");
+        Drug identifiedNote = drug(7, "Note with an identifier");
+        identifiedNote.setCustomName(null);
+        identifiedNote.setCustomNote(true);
+        identifiedNote.setRegionalIdentifier("99000007");
+
+        assertThat(uniqueIds(note, imported, custom, archived, first, second, identifiedNote)).contains(1, 2);
+        createAndRegisterMock(PartialDateDao.class);
+        var timeline = MedicationTimeline.load(1001, null);
+
+        assertThat(timeline.products()).containsOnlyKeys("99000005", "99000004", "99000003", "#2");
+        assertThat(timeline.selected()).containsExactlyElementsOf(timeline.products().keySet());
+        assertThat(timeline.products().get("99000005")).extracting(MedicationTimeline.Course::id)
+                .containsExactly(6, 5);
+        assertThat(timeline.notes()).isEqualTo(2);
+        assertThat(timeline.omissions()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "00000000", " 0 ", "NULL", " "})
+    void shouldKeepImportsSeparate_whenProductIdentifiersAreMissing(String placeholder) {
+        Drug first = drug(1, "Product A");
+        Drug second = drug(2, "Product B");
+        Drug unnamed = drug(3, null);
+        for (Drug row : List.of(first, second, unnamed)) {
+            row.setCdsCurrentness("CURRENT");
+            row.setRegionalIdentifier(placeholder);
+        }
+        createAndRegisterMock(PartialDateDao.class);
+        when(dao.findByDemographicId(1001)).thenReturn(List.of(first, second, unnamed));
+
+        var timeline = MedicationTimeline.load(1001, new String[]{"#1"});
+        assertThat(timeline.products()).containsOnlyKeys("#1", "#2");
+        assertThat(timeline.products().get("#1").getFirst().name()).isEqualTo("Product A");
+        assertThat(timeline.selected()).containsExactly("#1");
+        assertThat(timeline.omissions()).containsExactlyInAnyOrder(
+                new MedicationTimeline.Omission("Product B", MedicationTimeline.Reason.NOT_SELECTED),
+                new MedicationTimeline.Omission("", MedicationTimeline.Reason.NO_NAME));
+    }
+
+    @Test
+    void shouldDistinguishUncheckedRowsFromMissingDates_whenGraphingCustomProducts() {
+        Drug first = drug(1, "Compound");
+        Drug second = drug(2, "Compound");
+        Drug suspended = drug(3, "Imported history");
+        suspended.setCdsCurrentness("SUSPENDED");
+        suspended.setRegionalIdentifier("99000003");
+        Drug deleted = drug(4, "Deleted");
+        deleted.setArchived(true);
+        deleted.setArchivedReason(Drug.DELETED);
+        Drug undated = drug(5, "Undated");
+        undated.setRxDate(null);
+        undated.setEndDate(null);
+        undated.setWrittenDate(null);
+        createAndRegisterMock(DemographicDao.class);
+        Drug other = drug(6, "Other chart");
+        other.setDemographicId(1002);
+        Drug invalid = drug(7, "Invalid");
+        invalid.setEndDate(daysFromToday(-90));
+        Drug unnamed = drug(8, "Unnamed");
+        unnamed.setBrandName(null);
+        unnamed.setCustomName(null);
+        createAndRegisterMock(PartialDateDao.class);
+        when(dao.findByDemographicId(1001)).thenReturn(List.of(first, second, suspended, deleted, undated, other, invalid, unnamed));
+
+        var filtered = MedicationTimeline.load(1001, new String[]{"#1", "#1", "99000003", "#6", "unknown"});
+        assertThat(filtered.products()).containsOnlyKeys("#1", "#2", "99000003");
+        assertThat(filtered.selected()).containsExactly("99000003", "#1");
+        assertThat(filtered.omissions()).containsExactlyInAnyOrder(
+                new MedicationTimeline.Omission("Compound", MedicationTimeline.Reason.NOT_SELECTED),
+                new MedicationTimeline.Omission("Undated", MedicationTimeline.Reason.NO_DATE),
+                new MedicationTimeline.Omission("Invalid", MedicationTimeline.Reason.REVERSED_DATES),
+                new MedicationTimeline.Omission("", MedicationTimeline.Reason.NO_NAME));
+        assertThat(filtered.notes()).isZero();
+        var cleared = MedicationTimeline.load(1001, new String[0]);
+        assertThat(cleared.products().keySet()).isEqualTo(filtered.products().keySet());
+        assertThat(cleared.selected()).isEmpty();
+        assertThat(cleared.omissions()).hasSize(6);
+        assertThat(cleared.version()).isNotEqualTo(filtered.version());
+    }
+
+    @Test
+    void shouldIncludeLinkedChartDates_withoutTreatingPartialStartsAsExact() {
+        Drug child = drug(1, "Linked medication");
+        child.setDuration("90");
+        child.setDurUnit("D");
+        child.setDemographicId(1002);
+        child.setCustomName(null);
+        child.setRegionalIdentifier("00123456");
+        Drug unrelated = drug(2, "Unrelated");
+        unrelated.setDemographicId(1003);
+        var demographics = createAndRegisterMock(DemographicDao.class);
+        when(demographics.getMergedDemographics(1001)).thenReturn(List.of(1002));
+        when(dao.findByDemographicId(1001)).thenReturn(List.of(child, unrelated));
+        var dates = createAndRegisterMock(PartialDateDao.class);
+        when(dates.findMedicationDates(java.util.Set.of(1001, 1002))).thenReturn(List.of(
+                new PartialDate(PartialDate.DRUGS, 1, PartialDate.DRUGS_STARTDATE, PartialDate.YEARONLY)));
+
+        var timeline = MedicationTimeline.load(1001, null);
+
+        assertThat(timeline.selected()).containsExactly("00123456");
+        assertThat(timeline.products().get("00123456").getFirst().kind()).isEqualTo(MedicationTimeline.Kind.WRITTEN);
+        assertThat(timeline.omissions()).isEmpty();
+    }
+
+    @Test
+    void shouldDistinguishAuthoredAndCalculatedEnds_whenTheStartIsPartial() {
+        Drug drug = drug(1, "Recorded course");
+        drug.setRxDate(Date.valueOf("2026-03-01"));
+        drug.setEndDate(Date.valueOf("2026-03-11"));
+        drug.setDuration("10");
+        drug.setDurUnit("D");
+        assertThat(UniqueMedicationList.profileStatusDate(drug, false)).isEqualTo(drug.getEndDate());
+        assertThat(UniqueMedicationList.profileStatusDate(drug, true)).isNull();
+        assertThat(UniqueMedicationList.recordedEnd(drug, true)).isNull();
+        drug.setStartDateUnknown(true);
+        assertThat(UniqueMedicationList.recordedEnd(drug, false)).isNull();
+        drug.setDuration("until reviewed");
+        assertThat(UniqueMedicationList.profileStatusDate(drug, true)).isEqualTo(drug.getEndDate());
+        createAndRegisterMock(PartialDateDao.class);
+        when(dao.findByDemographicId(1001)).thenReturn(List.of(drug));
+        var end = MedicationTimeline.load(1001, null).products().get("#1").getFirst();
+        assertThat(end.kind()).isEqualTo(MedicationTimeline.Kind.END);
+        assertThat(end.first()).isEqualTo(LocalDate.of(2026, 3, 11));
+        drug.setCdsCurrentness("SUSPENDED");
+        assertThat(UniqueMedicationList.profileStatusDate(drug, false)).isNull();
+        drug.setArchived(true);
+        drug.setArchivedReason(Drug.DELETED);
+        assertThat(UniqueMedicationList.profileStatusDate(drug, false)).isNull();
+        drug.setArchivedDate(Date.valueOf("2026-03-05"));
+        assertThat(UniqueMedicationList.profileStatusDate(drug, true)).isEqualTo(drug.getArchivedDate());
+    }
+
+    @Test
+    void shouldOmitThePlannedCourse_whenAnEntryWasMadeInError() {
+        Drug error = drug(1, "Erroneous product");
+        error.setArchived(true);
+        error.setArchivedReason("enteredInError");
+        createAndRegisterMock(PartialDateDao.class);
+        when(dao.findByDemographicId(1001)).thenReturn(List.of(error));
+        var timeline = MedicationTimeline.load(1001, null);
+        assertThat(timeline.products()).isEmpty();
+        assertThat(timeline.omissions()).containsExactly(new MedicationTimeline.Omission(
+                "Erroneous product", MedicationTimeline.Reason.ENTERED_IN_ERROR));
+    }
+
+    @Test
+    void shouldExplainVoidedOrders_alongsideValidCoursesOfTheSameProduct() {
+        Drug valid = drug(1, "Product");
+        Drug voided = drug(2, "Product");
+        Drug imported = drug(3, "Imported");
+        Drug error = drug(4, "Other");
+        valid.setRegionalIdentifier("99000001");
+        voided.setRegionalIdentifier("99000001");
+        voided.setRxStatus("Nullified");
+        imported.setArchived(true);
+        imported.setCdsCurrentness("HISTORICAL");
+        imported.setArchivedReason("cds:Nullified");
+        error.setArchived(true);
+        error.setArchivedReason(Drug.PRESCRIBING_ERROR);
+        error.setArchivedDate(daysFromToday(-2));
+        createAndRegisterMock(PartialDateDao.class);
+        when(dao.findByDemographicId(1001)).thenReturn(List.of(valid, voided, imported, error));
+
+        var timeline = MedicationTimeline.load(1001, null);
+
+        assertThat(timeline.products()).containsOnlyKeys("99000001");
+        assertThat(timeline.products().get("99000001")).extracting(MedicationTimeline.Course::id).containsExactly(1);
+        assertThat(timeline.omissions()).containsExactlyInAnyOrder(
+                new MedicationTimeline.Omission("Product", MedicationTimeline.Reason.NULLIFIED),
+                new MedicationTimeline.Omission("Imported", MedicationTimeline.Reason.NULLIFIED),
+                new MedicationTimeline.Omission("Other", MedicationTimeline.Reason.PRESCRIBING_ERROR));
+    }
+
+    @Test
+    void shouldKeepExpiredCoursesSeparateAndRespectEarlyStops_whenRenewed() {
+        Drug shortCourse = drug(1, "Compound");
+        shortCourse.setEndDate(daysFromToday(-53));
+        shortCourse.setArchived(true);
+        shortCourse.setArchivedReason(Drug.REPRESCRIBED);
+        shortCourse.setArchivedDate(daysFromToday(-1));
+        Drug stopped = drug(2, "Stopped early");
+        stopped.setArchived(true);
+        stopped.setArchivedReason(Drug.ALLERGY);
+        stopped.setArchivedDate(daysFromToday(-30));
+        when(dao.findByDemographicId(1001)).thenReturn(List.of(shortCourse, stopped));
+        createAndRegisterMock(PartialDateDao.class);
+        var timeline = MedicationTimeline.load(1001, null);
+
+        assertThat(timeline.products().get("#1").getFirst().last()).isEqualTo(daysFromToday(-53).toLocalDate());
+        assertThat(timeline.products().get("#2").getFirst().last()).isEqualTo(daysFromToday(-30).toLocalDate());
+        assertThat(shortCourse.getEndDate()).isEqualTo(shortCourse.getArchivedDate());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {Drug.ARCHIVED_REASON_LT_ENABLED, Drug.ARCHIVED_REASON_LT_DISABLED})
+    void shouldShowOnlyTheLatestCourse_afterALongTermChange(String statusChange) {
+        Drug original = drug(1, "Compound");
+        original.setArchived(true);
+        original.setArchivedReason(statusChange);
+        Drug replacement = drug(2, "Compound");
+        replacement.setArchived(true);
+        replacement.setArchivedReason(Drug.ALLERGY);
+        replacement.setArchivedDate(daysFromToday(-30));
+        when(dao.findByDemographicId(1001)).thenReturn(List.of(original, replacement));
+        createAndRegisterMock(PartialDateDao.class);
+        var timeline = MedicationTimeline.load(1001, null);
+        assertThat(timeline.products()).containsOnlyKeys("#2");
+        assertThat(timeline.products().get("#2").getFirst().last()).isEqualTo(daysFromToday(-30).toLocalDate());
+        assertThat(timeline.omissions()).containsExactly(new MedicationTimeline.Omission(
+                "Compound", MedicationTimeline.Reason.SUPERSEDED));
+
+        assertThat(MedicationTimeline.isVoidedOrder(original)).isFalse();
+        assertThat(MedicationTimeline.isVoidedOrder(replacement)).isFalse();
+        replacement.setArchivedReason("enteredInError");
+        assertThat(MedicationTimeline.isVoidedOrder(replacement)).isTrue();
+        assertThat(MedicationTimeline.load(1001, null).products()).isEmpty();
+        replacement.setArchivedReason(Drug.DELETED);
+        assertThat(MedicationTimeline.isVoidedOrder(replacement)).isTrue();
+    }
+
+    @Test
+    void shouldRenderBoundedImagesAndDetectChanges_betweenTimelineRequests() {
+        var rows = java.util.stream.IntStream.rangeClosed(1, 534).mapToObj(i -> drug(i, "Custom " + i)).toList();
+        createAndRegisterMock(PartialDateDao.class);
+        when(dao.findByDemographicId(1001)).thenReturn(rows);
+        var timeline = MedicationTimeline.load(1001, null);
+        var included = new ArrayList<String>();
+        assertThat(timeline.imageQueries()).hasSize(6);
+        for (String query : timeline.imageQueries()) {
+            assertThat(query.length()).isLessThan(4300);
+            String[] components = query.substring("&timeline=".length()).split("&drug=");
+            String[] keys = Stream.of(components).skip(1)
+                    .map(key -> java.net.URLDecoder.decode(key, java.nio.charset.StandardCharsets.UTF_8))
+                    .toArray(String[]::new);
+            assertThat(keys).hasSizeLessThanOrEqualTo(100);
+            included.addAll(List.of(keys));
+            assertThat(MedicationTimeline.load(1001, keys).version()).isEqualTo(components[0]);
+        }
+        assertThat(included).containsExactlyElementsOf(timeline.selected());
+        var cleared = MedicationTimeline.load(1001, new String[0]);
+        assertThat(cleared.imageQueries()).containsExactly("&timeline=" + cleared.version());
+    }
+
+    @Test
+    void shouldPlotOneDateWithoutClaimingADuration_whenAsNeededPrescriptionHasOnlyAQuantity() {
+        Drug row = drug(1, "As needed");
+        row.setPrn(true);
+        var prescription = new RxPrescriptionData.Prescription(1, "prescriber", 1001);
+        prescription.setPrn(true);
+        prescription.setRxDate(row.getRxDate());
+        prescription.setQuantity("30");
+        prescription.setDuration(null);
+        prescription.calcEndDate();
+        row.setEndDate(prescription.getEndDate());
+        when(dao.findByDemographicId(1001)).thenReturn(List.of(row));
+        createAndRegisterMock(PartialDateDao.class);
+
+        var course = MedicationTimeline.load(1001, null).products().get("#1").getFirst();
+        assertThat(row.scheduledEndDate()).isEqualTo(row.getRxDate());
+        assertThat(UniqueMedicationList.recordedEnd(row, false)).isEqualTo(row.getRxDate());
+        assertThat(UniqueMedicationList.uncertainDuration(row)).isTrue();
+        assertThat(UniqueMedicationList.profileStatusDate(row, false)).isNull();
+        assertThat(UniqueMedicationList.uncertainStatus(row, false)).isTrue();
+        assertThat(course.kind()).isEqualTo(MedicationTimeline.Kind.SINGLE_DATE);
+        assertThat(course.first()).isEqualTo(daysFromToday(-60).toLocalDate());
+        assertThat(course.last()).isEqualTo(course.first());
+
+        row.setArchived(true);
+        row.setArchivedReason(Drug.ALLERGY);
+        row.setArchivedDate(daysFromToday(-21));
+        assertThat(UniqueMedicationList.uncertainDuration(row)).isFalse();
+        assertThat(UniqueMedicationList.uncertainStatus(row, false)).isFalse();
+        assertThat(UniqueMedicationList.recordedEnd(row, false)).isEqualTo(row.getArchivedDate());
+        var stopped = MedicationTimeline.load(1001, null).products().get("#1").getFirst();
+        assertThat(stopped.kind()).isEqualTo(MedicationTimeline.Kind.INTERVAL);
+        assertThat(stopped.last()).isEqualTo(daysFromToday(-21).toLocalDate());
+    }
+
+    @Test
+    void shouldKeepOpenCoursesUndated_whenRenewedAdministratively() {
+        Drug imported = drug(1, "Imported compound");
+        imported.setCdsCurrentness("CURRENT");
+        imported.setEndDate(null);
+        Drug partial = drug(2, "Uncertain start");
+        partial.setStartDateUnknown(true);
+        partial.setDuration("90");
+        partial.setDurUnit("D");
+        partial.setWrittenDate(daysFromToday(-55));
+        for (Drug source : List.of(imported, partial)) {
+            source.setArchived(true);
+            source.setArchivedReason(Drug.REPRESCRIBED);
+            source.setArchivedDate(daysFromToday(-1));
+            assertThat(UniqueMedicationList.recordedEnd(source, false)).isNull();
+        }
+        when(dao.findByDemographicId(1001)).thenReturn(List.of(imported, partial));
+        createAndRegisterMock(PartialDateDao.class);
+        var timeline = MedicationTimeline.load(1001, null);
+        var course = timeline.products().get("#1").getFirst();
+        assertThat(course.kind()).isEqualTo(MedicationTimeline.Kind.START);
+        assertThat(course.first()).isEqualTo(daysFromToday(-60).toLocalDate());
+        var written = timeline.products().get("#2").getFirst();
+        assertThat(written.kind()).isEqualTo(MedicationTimeline.Kind.WRITTEN);
+        assertThat(written.first()).isEqualTo(daysFromToday(-55).toLocalDate());
+
+        imported.setArchivedReason(Drug.ALLERGY);
+        assertThat(UniqueMedicationList.recordedEnd(imported, false)).isEqualTo(imported.getArchivedDate());
+    }
+
+    @Test
+    void shouldKeepExplicitSameDayOrdersSeparate_fromLaterRenewals() {
+        Drug order = drug(1, "One-time order");
+        order.setEndDate(order.getRxDate());
+        order.setDuration(null);
+        when(dao.findByDemographicId(1001)).thenReturn(List.of(order));
+        createAndRegisterMock(PartialDateDao.class);
+        assertThat(UniqueMedicationList.recordedEnd(order, false)).isEqualTo(order.getRxDate());
+        order.setArchived(true);
+        order.setArchivedReason(Drug.REPRESCRIBED);
+        order.setArchivedDate(daysFromToday(-1));
+        assertThat(UniqueMedicationList.recordedEnd(order, false)).isEqualTo(order.getRxDate());
+        var course = MedicationTimeline.load(1001, null).products().get("#1").getFirst();
+        assertThat(course.kind()).isEqualTo(MedicationTimeline.Kind.SINGLE_DATE);
+        assertThat(course.last()).isEqualTo(daysFromToday(-60).toLocalDate());
+    }
+
+    @Test
+    void shouldQualifyOnlyDependentStatuses_withAnUnreliableEndDate() {
+        Drug row = drug(1, "Course");
+        row.setEndDate(daysFromToday(-50));
+        row.setDuration("10");
+        row.setDurUnit("D");
+        assertThat(UniqueMedicationList.uncertainStatus(row, false)).isFalse();
+        assertThat(UniqueMedicationList.uncertainStatus(row, true)).isTrue();
+        row.setRxStatus("Completed");
+        assertThat(UniqueMedicationList.uncertainStatus(row, true)).isFalse();
+        row.setCdsCurrentness("SUSPENDED");
+        assertThat(UniqueMedicationList.uncertainStatus(row, true)).isFalse();
+        row.setCdsCurrentness(null);
+        row.setRxStatus("Active");
+        row.setLongTerm(true);
+        assertThat(UniqueMedicationList.uncertainStatus(row, true)).isFalse();
+    }
+
+    @Test
+    void shouldUseTheIndependentStop_insteadOfALegacyMissingDate() {
+        Drug row = drug(1, "Historic");
+        var placeholder = Date.valueOf("0001-01-01");
+        row.setEndDate(placeholder);
+        row.setWrittenDate(placeholder);
+        assertThat(UniqueMedicationList.recordedEnd(row, false)).isNull();
+        assertThat(UniqueMedicationList.profileStatusDate(row, false)).isNull();
+        row.setArchived(true);
+        row.setArchivedReason(Drug.ALLERGY);
+        row.setArchivedDate(daysFromToday(-14));
+        when(dao.findByDemographicId(1001)).thenReturn(List.of(row));
+        createAndRegisterMock(PartialDateDao.class);
+        assertThat(UniqueMedicationList.recordedEnd(row, false)).isEqualTo(row.getArchivedDate());
+        var course = MedicationTimeline.load(1001, null).products().get("#1").getFirst();
+        assertThat(course.kind()).isEqualTo(MedicationTimeline.Kind.INTERVAL);
+        assertThat(course.last()).isEqualTo(daysFromToday(-14).toLocalDate());
+
+        row.setRxDate(placeholder);
+        row.setArchivedDate(placeholder);
+        assertThat(UniqueMedicationList.recordedStart(row, false)).isNull();
+        assertThat(UniqueMedicationList.recordedEnd(row, false)).isNull();
+        assertThat(UniqueMedicationList.profileStatusDate(row, false)).isNull();
+        assertThat(MedicationTimeline.load(1001, null).omissions()).containsExactly(
+                new MedicationTimeline.Omission("Historic", MedicationTimeline.Reason.NO_DATE));
+    }
+
+    @Test
+    void shouldDisplayOnlyTheAvailablePrecision_forAnUnknownStart() {
+        Drug row = drug(1, "Partial");
+        row.setStartDateUnknown(true);
+        for (String precision : List.of(PartialDate.YEARONLY, PartialDate.YEARMONTH)) {
+            assertThat(UniqueMedicationList.recordedStart(row, UniqueMedicationList.partialDate(precision)))
+                    .isEqualTo(row.getRxDate());
+        }
+        assertThat(UniqueMedicationList.recordedStart(row, UniqueMedicationList.partialDate(null))).isNull();
+        row.setRxDate(null);
+        assertThat(UniqueMedicationList.recordedStart(row, true)).isNull();
+    }
+
+    @Test
+    void shouldRetainDispensingRestrictions_withTimelineDirectionsAndImportedFallbacks() {
+        Drug nativeDrug = drug(1, "Product");
+        nativeDrug.setNoSubs(true);
+        nativeDrug.setRefillQuantity(10);
+        nativeDrug.setRefillDuration(7);
+        Drug imported = drug(2, "Imported");
+        imported.setSpecial(null);
+        imported.setCdsCurrentness("CURRENT");
+        imported.setRefillDuration(14);
+        when(dao.findByDemographicId(1001)).thenReturn(List.of(nativeDrug, imported));
+        createAndRegisterMock(PartialDateDao.class);
+
+        var products = MedicationTimeline.load(1001, null).products();
+        String directions = products.get("#1").getFirst().directions();
+        assertThat(directions).contains(nativeDrug.getSpecial(), "SUBSTITUTION NOT ALLOWED", "Refill: Qty:10 Duration:7 Days");
+        assertThat(RxPrescriptionData.getFullOutLine(directions)).isEqualTo(data.toPrescription(nativeDrug, 1001).getFullOutLine());
+        assertThat(products.get("#2").getFirst().directions())
+                .contains("Imported", "Refill: Qty:Unknown Duration:14 Days").doesNotContain("SUBSTITUTION NOT ALLOWED");
+    }
+
+    @Test
+    void shouldKeepAnIndependentlyEditedEnd_withoutStartOrWrittenDate() {
+        Drug edited = drug(1, "Edited imported medication");
+        edited.setRxDate(null);
+        edited.setStartDateUnknown(true);
+        edited.setWrittenDate(null);
+        edited.setEndDate(daysFromToday(-7));
+        edited.setDuration("14");
+        edited.setDurUnit("D");
+        when(dao.findByDemographicId(1001)).thenReturn(List.of(edited));
+        createAndRegisterMock(PartialDateDao.class);
+
+        assertThat(UniqueMedicationList.recordedEnd(edited, false)).isEqualTo(edited.getEndDate());
+        assertThat(UniqueMedicationList.profileStatusDate(edited, false)).isEqualTo(edited.getEndDate());
+        var timeline = MedicationTimeline.load(1001, null);
+        assertThat(timeline.omissions()).isEmpty();
+        var course = timeline.products().get("#1").getFirst();
+        assertThat(course.kind()).isEqualTo(MedicationTimeline.Kind.END);
+        assertThat(course.first()).isEqualTo(daysFromToday(-7).toLocalDate());
+    }
+
+    @Test
+    void shouldHideTheProjectedEndOfAPartialStart_whenTheCourseAlreadyIncludesRefills() {
+        Drug order = drug(1, "Recorded course");
+        order.setRxDate(Date.valueOf("2026-01-01"));
+        order.setDrugForm("TABLET");
+        order.setSpecial("Recorded course\nTake 1 tablet daily for 90 days. Dispense 30 tablets with 2 refills.\nQty:30 Repeats:2");
+        order.setDuration("90");
+        order.setDurUnit("D");
+        order.setRepeat(2);
+        order.setEndDate(Date.valueOf("2026-04-01"));
+
+        assertThat(UniqueMedicationList.recordedEnd(order, false)).isEqualTo(order.getEndDate());
+        assertThat(UniqueMedicationList.recordedEnd(order, true)).isNull();
+        order.setEndDate(Date.valueOf("2026-09-28"));
+        assertThat(UniqueMedicationList.recordedEnd(order, true)).isNull();
+        order.setEndDate(Date.valueOf("2026-04-18"));
+        assertThat(UniqueMedicationList.recordedEnd(order, true)).isEqualTo(order.getEndDate());
+    }
+
+    @Test
+    void shouldDistinguishAnEditedEnd_fromTheProjectedEndOfAPartialStart() {
+        Drug edited = drug(1, "Edited course");
+        edited.setRxDate(Date.valueOf("2026-01-01"));
+        edited.setWrittenDate(null);
+        edited.setDuration("14");
+        edited.setDurUnit("D");
+        edited.setRepeat(1);
+        edited.setEndDate(Date.valueOf("2026-01-29"));
+        when(dao.findByDemographicId(1001)).thenReturn(List.of(edited));
+        var dates = createAndRegisterMock(PartialDateDao.class);
+        when(dates.findMedicationDates(java.util.Set.of(1001))).thenReturn(List.of(
+                new PartialDate(PartialDate.DRUGS, 1, PartialDate.DRUGS_STARTDATE, PartialDate.YEARMONTH)));
+        assertThat(MedicationTimeline.load(1001, null).omissions()).containsExactly(
+                new MedicationTimeline.Omission("Edited course", MedicationTimeline.Reason.NO_DATE));
+
+        edited.setEndDate(Date.valueOf("2026-04-18"));
+        var timeline = MedicationTimeline.load(1001, null);
+        assertThat(timeline.omissions()).isEmpty();
+        var course = timeline.products().get("#1").getFirst();
+        assertThat(course.kind()).isEqualTo(MedicationTimeline.Kind.END);
+        assertThat(course.first()).isEqualTo(LocalDate.of(2026, 4, 18));
+
+        edited.setDuration(null);
+        edited.setUnitName("weeks");
+        edited.setQuantity("2");
+        edited.setEndDate(Date.valueOf("2026-01-29"));
+        assertThat(UniqueMedicationList.recordedEnd(edited, true)).isNull();
+        edited.setEndDate(Date.valueOf("2026-04-18"));
+        assertThat(UniqueMedicationList.recordedEnd(edited, true)).isEqualTo(edited.getEndDate());
+    }
+
+    @Test
+    void shouldPlotOnlyKnownDates_whenAnUnknownCourseCouldExtendToToday() {
+        Drug start = drug(1, "Open duration");
+        start.setEndDate(null);
+        Drug end = drug(2, "Unknown start");
+        end.setStartDateUnknown(true);
+        end.setEndDate(end.getRxDate());
+        Drug written = drug(3, "Partial start");
+        written.setDuration("10");
+        written.setDurUnit("D");
+        written.setEndDate(daysFromToday(-50));
+        written.setWrittenDate(daysFromToday(-55));
+        Drug uncertain = drug(4, "Year only");
+        uncertain.setRxDate(null);
+        uncertain.setEndDate(null);
+        Drug singleDate = drug(5, "One date");
+        singleDate.setCdsCurrentness("HISTORICAL");
+        singleDate.setEndDate(singleDate.getRxDate());
+        singleDate.setRegionalIdentifier("#1");
+        Drug sentinel = drug(6, "Missing date");
+        sentinel.setRxDate(Date.valueOf("0001-01-01"));
+        sentinel.setWrittenDate(null);
+        sentinel.setEndDate(null);
+        Drug stopped = drug(7, "Unknown start with recorded stop");
+        stopped.setStartDateUnknown(true);
+        stopped.setArchived(true);
+        stopped.setArchivedReason(Drug.ALLERGY);
+        stopped.setArchivedDate(daysFromToday(-3));
+        Drug onlyEnd = drug(8, "Only an end date");
+        onlyEnd.setRxDate(null);
+        var dates = createAndRegisterMock(PartialDateDao.class);
+        when(dates.findMedicationDates(java.util.Set.of(1001))).thenReturn(List.of(
+                new PartialDate(PartialDate.DRUGS, 3, PartialDate.DRUGS_STARTDATE, PartialDate.YEARMONTH),
+                new PartialDate(PartialDate.DRUGS, 4, PartialDate.DRUGS_WRITTENDATE, PartialDate.YEARONLY),
+                new PartialDate(PartialDate.DRUGS, 1, PartialDate.DRUGS_STARTDATE, PartialDate.YEARONLY),
+                new PartialDate(PartialDate.DRUGS, 1, PartialDate.DRUGS_STARTDATE, null)));
+        when(dao.findByDemographicId(1001)).thenReturn(List.of(start, end, written, uncertain, singleDate, sentinel, stopped, onlyEnd));
+
+        var timeline = MedicationTimeline.load(1001, null);
+
+        assertThat(timeline.products().get("#1").getFirst().kind()).isEqualTo(MedicationTimeline.Kind.START);
+        assertThat(timeline.products().get("#2").getFirst().kind()).isEqualTo(MedicationTimeline.Kind.WRITTEN);
+        assertThat(timeline.products().get("#7").getFirst().kind()).isEqualTo(MedicationTimeline.Kind.END);
+        assertThat(timeline.products().get("#7").getFirst().first()).isEqualTo(daysFromToday(-3).toLocalDate());
+        assertThat(timeline.products().get("#8").getFirst().kind()).isEqualTo(MedicationTimeline.Kind.END);
+        var issued = timeline.products().get("#3").getFirst();
+        assertThat(issued.kind()).isEqualTo(MedicationTimeline.Kind.WRITTEN);
+        assertThat(issued.first()).isEqualTo(daysFromToday(-55).toLocalDate());
+        assertThat(timeline.products().get("##1").getFirst().kind()).isEqualTo(MedicationTimeline.Kind.SINGLE_DATE);
+        assertThat(timeline.products().values()).isNotEmpty().allSatisfy(courses -> assertThat(courses).isNotEmpty()
+                .allSatisfy(course -> assertThat(course.first()).isEqualTo(course.last())));
+        assertThat(timeline.omissions()).extracting(MedicationTimeline.Omission::name)
+                .containsExactlyInAnyOrder("Year only", "Missing date");
     }
 
     @ParameterizedTest
@@ -840,6 +1413,141 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
                     + "\nRepeats:" + row.getRepeat());
         }
         assertThat(uniqueIds(first, second)).containsExactly(2);
+    }
+
+    @Test
+    void shouldPreserveAllDosesOnce_whenReviewingNestedAndPreloadedCharts() {
+        var merges = mock(DemographicMergeResolver.class);
+        registerMock(DemographicMergeResolver.class, merges);
+        var security = mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
+        registerMock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class, security);
+        var caller = new LoggedInInfo();
+        var local = drug(1, "Local");
+        var child = drug(2, "Child");
+        child.setDemographicId(1002);
+        var nested = drug(3, "Nested");
+        nested.setDemographicId(1003);
+        when(merges.findHead(1001)).thenReturn(1001);
+        when(merges.getTail(1001)).thenReturn(new ArrayList<>(List.of("1002", "1003")));
+        for (int chart : List.of(1002, 1003)) {
+            when(merges.findHead(chart)).thenReturn(1001);
+            when(security.hasPrivilege(caller, "_rx", "r", chart)).thenReturn(true);
+            when(security.isAllowedAccessToPatientRecord(caller, chart)).thenReturn(true);
+        }
+        var manager = mock(CaseManagementManager.class);
+        registerMock(CaseManagementManager.class, manager);
+        when(manager.getCurrentPrescriptions(1001)).thenReturn(List.of(local, child));
+        when(manager.getCurrentPrescriptions(1003)).thenReturn(List.of(nested));
+
+        assertThat(RxPatientData.getMedicationProfile(caller, 1001, false, null, null, null))
+                .containsExactly(local, child, nested);
+        org.mockito.Mockito.verify(manager, org.mockito.Mockito.never()).getCurrentPrescriptions(1002);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"missing", "ambiguous", "detached", "changed", "unresolved"})
+    void shouldRefuseIncompleteMedicationLists_whenMembershipIsUncertain(String problem) {
+        var merges = mock(DemographicMergeResolver.class);
+        registerMock(DemographicMergeResolver.class, merges);
+        when(merges.findHead(1001)).thenReturn(1001);
+        var row = drug(1, "Local");
+        switch (problem) {
+            case "missing" -> when(merges.findHead(1001)).thenReturn(1002);
+            case "ambiguous" -> when(merges.getTail(1001)).thenReturn(new ArrayList<>(List.of("1002")));
+            case "detached" -> row.setDemographicId(1002);
+            case "unresolved" -> when(merges.findHead(1001)).thenReturn(null);
+            case "changed" -> {
+                when(merges.findHead(1002)).thenReturn(1001);
+                when(merges.getTail(1001)).thenReturn(new ArrayList<>()).thenReturn(new ArrayList<>(List.of("1002")));
+            }
+        }
+        org.assertj.core.api.Assertions.assertThatIllegalStateException().isThrownBy(() ->
+                RxMedicationReview.complete(new LoggedInInfo(), 1001, List.of(row), ignored -> List.of()));
+    }
+
+    @Test
+    void shouldIncludeSuspendedImportsInInactive_withoutChangingCurrentOrArchivedVisibility() {
+        var manager = mock(CaseManagementManager.class);
+        registerMock(CaseManagementManager.class, manager);
+        var merges = mock(DemographicMergeResolver.class);
+        when(merges.findHead(1001)).thenReturn(1001);
+        registerMock(DemographicMergeResolver.class, merges);
+        var caller = new LoggedInInfo();
+        Drug current = drug(1, "Current");
+        Drug suspended = drug(2, "Suspended import");
+        suspended.setCdsCurrentness("SUSPENDED");
+        Drug expired = drug(3, "Expired");
+        expired.setEndDate(daysFromToday(-2));
+        Drug archived = drug(4, "Archived");
+        archived.setArchived(true);
+        var history = List.of(current, suspended, expired, archived);
+        when(manager.getPrescriptions(caller, 1001, true)).thenReturn(history);
+        when(manager.getCurrentPrescriptions(1001)).thenReturn(List.of(current, expired));
+
+        assertThat(RxPatientData.getMedicationProfile(caller, 1001, false, "inactive", null, null)).containsExactly(suspended, expired);
+        assertThat(RxPatientData.getMedicationProfile(caller, 1001, false, "active", null, null)).containsExactly(current);
+        assertThat(RxPatientData.getMedicationProfile(caller, 1001, false, null, null, null)).containsExactly(current, expired);
+        assertThat(RxPatientData.getMedicationProfile(caller, 1001, true, null, null, null)).containsExactlyElementsOf(history);
+        assertThat(RxPatientData.getMedicationProfile(caller, 1001, true, "inactive", null, null)).containsExactly(suspended, expired, archived);
+    }
+
+    @Test
+    void shouldPlaceEachUnarchivedMedicationOnce_inTheCombinedProfile() {
+        var manager = mock(CaseManagementManager.class);
+        registerMock(CaseManagementManager.class, manager);
+        var merges = mock(DemographicMergeResolver.class);
+        when(merges.findHead(1001)).thenReturn(1001);
+        registerMock(DemographicMergeResolver.class, merges);
+        var caller = new LoggedInInfo();
+        Drug active = drug(1, "Current acute");
+        Drug longTerm = drug(2, "Suspended long term");
+        longTerm.setLongTerm(true);
+        longTerm.setCdsCurrentness("SUSPENDED");
+        Drug acute = drug(3, "Suspended acute");
+        acute.setCdsCurrentness("SUSPENDED");
+        Drug outside = drug(4, "External");
+        outside.setOutsideProviderName("Outside");
+        Drug imported = drug(5, "External suspended");
+        imported.setOutsideProviderOhip("123");
+        imported.setLongTerm(true);
+        imported.setCdsCurrentness("SUSPENDED");
+        Drug archived = drug(6, "Archived");
+        archived.setArchived(true);
+        when(manager.getPrescriptions(caller, 1001, true))
+                .thenReturn(List.of(active, longTerm, acute, outside, imported, archived));
+
+        assertThat(RxPatientData.getMedicationProfile(caller, 1001, false, null, "true", "internal"))
+                .containsExactly(longTerm);
+        assertThat(RxPatientData.getMedicationProfile(caller, 1001, false, "active", "acute", "internal"))
+                .containsExactly(active);
+        assertThat(RxPatientData.getMedicationProfile(caller, 1001, false, "inactive", "acute", "internal"))
+                .containsExactly(acute);
+        assertThat(RxPatientData.getMedicationProfile(caller, 1001, false, null, null, "external"))
+                .containsExactly(outside, imported);
+        assertThat(RxPatientData.getMedicationProfile(caller, 1001, false, null, "true", null))
+                .containsExactly(longTerm, imported);
+        assertThat(RxPatientData.getMedicationProfile(caller, 1001, false, null, "acute", null))
+                .containsExactly(active, acute, outside);
+    }
+
+    @Test
+    void shouldUseTheSameActiveState_forUndatedLongTermAndImportedRows() {
+        Drug row = drug(1, "Synthetic medication");
+        row.setLongTerm(true);
+        row.setEndDate(null);
+        row.setRxStatus("New");
+        assertThat(UniqueMedicationList.isActive(row)).isFalse();
+        row.setRxStatus("Active");
+        assertThat(UniqueMedicationList.isActive(row)).isTrue();
+        row.setRxStatus("Suspended");
+        assertThat(UniqueMedicationList.isActive(row)).isFalse();
+        row.setCdsCurrentness("CURRENT");
+        assertThat(UniqueMedicationList.isActive(row)).isTrue();
+        row.setArchived(true);
+        assertThat(UniqueMedicationList.isActive(row)).isFalse();
+        row.setArchived(false);
+        row.setCdsCurrentness("SUSPENDED");
+        assertThat(UniqueMedicationList.isActive(row)).isFalse();
     }
 
     @Test
