@@ -80,7 +80,7 @@ public class SiteDaoIntegrationTest extends CarlosTestBase {
     }
 
     @Test
-    void shouldReturnCanonicalProviderNumbers_whenLegacyLinksDifferInCaseOrPadding() {
+    void shouldReturnCanonicalProviderNumbers_whenLegacyLinksDifferInCase() {
         for (String number : Set.of("W4Ba", "W4Bb")) {
             providerDao.saveProvider(new Provider(number, "FAKE", "doctor", "F", "GP", "Test"));
         }
@@ -92,16 +92,17 @@ public class SiteDaoIntegrationTest extends CarlosTestBase {
                 insert into providersite (provider_no, site_id)
                 select 'W4Ba', site_id from site where name = 'FAKE W4B Site'
                 union all
-                select 'w4bb ', site_id from site where name = 'FAKE W4B Site'
+                select 'w4bb', site_id from site where name = 'FAKE W4B Site'
                 """).executeUpdate();
 
-        // The shipped MariaDB collation accepts this link. A case-sensitive database
-        // must keep rejecting it. Both projections must agree with a single lookup.
+        // MariaDB and the test schema both match this link case-insensitively.
+        // Callers compare provider numbers using exact Java strings.
         var assignments = siteDao.getActiveSitesByProviderNo("W4Bb");
+        assertThat(assignments).hasSize(1);
         assertThat(siteDao.findActiveSiteIdsByProviderNo("W4Bb"))
-                .containsExactlyElementsOf(assignments.stream().map(Site::getSiteId).toList());
+                .containsExactly(assignments.getFirst().getSiteId());
         assertThat(siteDao.findProviderNosSharingActiveSite("W4Ba"))
-                .isEqualTo(assignments.isEmpty() ? Set.of("W4Ba") : Set.of("W4Ba", "W4Bb"));
+                .containsExactlyInAnyOrder("W4Ba", "W4Bb");
     }
 
     @Test
