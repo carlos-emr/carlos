@@ -42,6 +42,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.method.annotation.RequestBodyAdviceAdapter;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter;
 
 /** Dispatch contracts for REST surfaces with different sets of providers. */
 @Tag("unit")
@@ -73,6 +74,20 @@ class RestSurfaceDispatchUnitTest {
         assertThat(RestApplication.declaredProducesFor(method, ReportDefaults.class))
                 .containsExactly(MediaType.APPLICATION_XML, MediaType.APPLICATION_JSON);
         assertThat(RestApplication.declaredProducesFor(method, null)).isEmpty();
+    }
+
+    @Test
+    void shouldUseOnlyTheEntityHandler_whenAResourceReturnsResponseEntity() throws Exception {
+        var resource = new Resource();
+        var returnType = new MethodParameter(Resource.class.getMethod("importJson"), -1);
+        var application = new RestApplication(List.of(resource), List.of(), List.of());
+        try (var context = application.createSurface().context()) {
+            var adapter = context.getBean(RequestMappingHandlerAdapter.class);
+            // The generic body writer must never serialize the status and headers as a response body.
+            assertThat(adapter.getReturnValueHandlers())
+                    .filteredOn(handler -> handler.supportsReturnType(returnType))
+                    .hasSize(1);
+        }
     }
 
     @Test
