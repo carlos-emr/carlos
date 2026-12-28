@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.utility;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.report.data.ReportLimitNotice;
 import jakarta.servlet.ServletRequest;
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -56,6 +57,8 @@ public final class ErrorPageLogger {
      *       least a minimal trace in the absence of a stack trace.</li>
      *   <li>If neither an exception nor any error attributes are present, this method is a
      *       no-op — safe to call in any context.</li>
+     *   <li>If the page tells the user that the server was busy with other reports
+     *       ({@link ReportLimitNotice#isBusy}), nothing is logged: the report queue already has.</li>
      * </ul>
      *
      * @param explicitException the exception bound to the JSP page-context
@@ -73,6 +76,12 @@ public final class ErrorPageLogger {
         // failure while formatting a throwable, or an unexpected servlet
         // container attribute state during error-page dispatch).
         try {
+            if (ReportLimitNotice.isBusy(request)) {
+                // Not a failure: the server was busy with other reports, and the report queue has
+                // already logged the refusal with its numbers. An error with a trace would hide that.
+                return;
+            }
+
             Throwable t = explicitException;
             if (t == null && request != null) {
                 Object attr = request.getAttribute("jakarta.servlet.error.exception");

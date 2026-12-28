@@ -87,6 +87,21 @@ class ErrorPageLoggerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldLogNothing_whenThePageSaysTheServerIsBusy() {
+        // The report queue logs each refusal once, with its numbers. An error with a trace would hide that.
+        MockHttpServletRequest req = new MockHttpServletRequest();
+        req.setAttribute("jakarta.servlet.error.status_code", 503);
+        req.setAttribute("jakarta.servlet.error.request_uri", "/carlos/report/reportResult");
+        var failure = new IllegalStateException("Form report columns could not be read", new ReportCapacityException(4, 20));
+        io.github.carlos_emr.carlos.report.data.ReportLimitNotice.publish(req, failure);
+
+        ErrorPageLogger.logIfPresent(failure, req);
+        ErrorPageLogger.logIfPresent(null, req);
+
+        assertThat(logCapture.events()).isEmpty();
+    }
+
+    @Test
     void shouldSanitizeRequestUri_onWarnPath() {
         // WARN path: no exception, only error attributes. URI should be sanitized (no query or jsessionid).
         MockHttpServletRequest req = new MockHttpServletRequest();

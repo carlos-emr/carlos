@@ -9,27 +9,42 @@ import java.util.concurrent.TimeUnit;
  * Owns one abortable JDBC session from admission through the last Jasper or CSV read.
  * Publish results only after the session closes successfully.
  *
+ * <p>A printout can run several queries, and a template's time limit is for each of them. The job as a
+ * whole has its own limit, {@link #MAX_SECONDS}, which includes the wait for a session.</p>
+ *
  * @since 2026-12-28
  */
 public final class ReportSession implements AutoCloseable {
+    /** The packaged proxy stops waiting for a response after 300 seconds, so a longer job is never delivered. */
+    public static final int MAX_SECONDS = 300;
+    /** A job still in line by then is told that the server is busy, well before the proxy gives up on it. */
+    private static final int MAX_WAIT_SECONDS = 60;
+
     private final Connection connection;
     private final ReportQueryDeadline deadline;
 
     /**
-     * Begins the report deadline before waiting for a slot. A nonpositive template setting
-     * can disable its statement timeout, but the outer deadline still uses the default.
+     * Waits for a session, no longer than one query may run, and starts the job's own time limit
+     * before that wait. The caller applies the query limit to its statements.
      *
-     * @param configuredSeconds String optional integer seconds, with surrounding whitespace allowed
-     * @param defaultSeconds int positive budget when the setting is absent or nonpositive
+     * @param querySeconds String the seconds a template allows one query, with surrounding whitespace
+     *        allowed; null when it sets none. Zero or less turns off only the limit on the query. A
+     *        template that allows one query more than {@link #MAX_SECONDS} gets that long for the job
+     * @param defaultSeconds int positive seconds for one query when the template sets no limit
      * @return ReportSession caller-owned session for try-with-resources
      * @throws NumberFormatException if a supplied setting is not a decimal integer
      * @throws SQLException if admission, login, session setup or the deadline fails
      */
-    public static ReportSession open(String configuredSeconds, int defaultSeconds) throws SQLException {
-        int seconds = configuredSeconds == null ? defaultSeconds : Integer.parseInt(configuredSeconds.trim());
-        // A template may disable its own statement timeout. The outer job remains bounded.
-        long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds > 0 ? seconds : defaultSeconds);
-        Connection connection = LegacyJdbcQuery.openReportConnection(end);
+    public static ReportSession open(String querySeconds, int defaultSeconds) throws SQLException {
+        int seconds = querySeconds == null ? defaultSeconds : Integer.parseInt(querySeconds.trim());
+        if (seconds <= 0) seconds = defaultSeconds;
+        return start(Math.min(seconds, MAX_WAIT_SECONDS), Math.max(seconds, MAX_SECONDS));
+    }
+
+    static ReportSession start(int waitSeconds, int jobSeconds) throws SQLException {
+        long now = System.nanoTime();
+        long end = now + TimeUnit.SECONDS.toNanos(jobSeconds);
+        Connection connection = LegacyJdbcQuery.openReportConnection(now + TimeUnit.SECONDS.toNanos(waitSeconds));
         try {
             return new ReportSession(connection, end);
         } catch (SQLException | RuntimeException | Error failure) {

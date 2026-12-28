@@ -38,7 +38,8 @@
     - LoginResourceBean.supportName: Support contact display name (optional)
     - LoginResourceBean.supportText: Support contact descriptive text or HTML (optional)
     - carlosReportLimitKey / carlosReportLimitValue / carlosReportLimitSetting: request attributes set by
-      ReportLimitNotice when a configured report was stopped by a limit (optional)
+      ReportLimitNotice when a configured report was stopped by a limit, or when the server was too busy
+      to run a report (optional)
     - carlosMessengerAttachmentUnavailable: request flag set by Messenger when a selection has gone stale (optional)
   @since 2026-03
 --%>
@@ -56,10 +57,16 @@
 %>
 <%-- Struts exception mappings dispatch this JSP as a normal result, leaving the
      response at 200 with no servlet error status. Preserve an
-     existing HTTP error status, but normalize a successful response to 500. --%>
+     existing HTTP error status, but normalize a successful response to 500.
+     A report that was refused can arrive here as the exception of a page or a servlet, so its reason is
+     published here too. A busy server is no fault: its status is 503, whatever the container had set. --%>
 <%
+    io.github.carlos_emr.carlos.report.data.ReportLimitNotice.publish(request, exception);
     int _responseStatus = response.getStatus();
-    if (_responseStatus < 400) {
+    if (io.github.carlos_emr.carlos.report.data.ReportLimitNotice.isBusy(request)) {
+        _responseStatus = HttpServletResponse.SC_SERVICE_UNAVAILABLE;
+        response.setStatus(_responseStatus);
+    } else if (_responseStatus < 400) {
         _responseStatus = HttpServletResponse.SC_INTERNAL_SERVER_ERROR;
         response.setStatus(_responseStatus);
     }
@@ -226,8 +233,9 @@
         </c:if>
 
         <%-- Published by ReportLimitNotice when a configured report was stopped by one of its
-             configured_report.* limits: a bundle message naming the limit and, while an administrator
-             can still raise it, its carlos.properties setting. No exception text is rendered. --%>
+             configured_report.* limits, a bundle message naming the limit and, while an administrator
+             can still raise it, its carlos.properties setting; or when the server was busy with other
+             reports, a message to try again in a minute. No exception text is rendered. --%>
         <c:if test="${not empty carlosReportLimitKey}">
             <p id="report-limit" class="alert alert-warning" role="alert"><fmt:message key="${carlosReportLimitKey}"><fmt:param value="${carlosReportLimitValue}"/></fmt:message><c:if test="${not empty carlosReportLimitSetting}"> <fmt:message key="report.limit.administratorCanRaise"><fmt:param value="${carlosReportLimitSetting}"/></fmt:message></c:if></p>
         </c:if>

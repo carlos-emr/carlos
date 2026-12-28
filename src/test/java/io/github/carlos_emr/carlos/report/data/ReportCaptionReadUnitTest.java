@@ -101,4 +101,74 @@ class ReportCaptionReadUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @Test
+    void shouldReadATablesColumnsOnce_whenManyPostedFieldsAreChecked() {
+        registerForm("formAlpha");
+        try (var queries = mockStatic(ConfiguredReportQuery.class)) {
+            queries.when(() -> ConfiguredReportQuery.columnNames(org.mockito.ArgumentMatchers.anyString()))
+                    .thenReturn(java.util.List.of("demographic_no", "large_value"));
+            var captions = new RptTableFieldNameCaption();
+            for (int i = 0; i < 50; i++) {
+                assertThat(captions.isAllowedColumn("formAlpha", i % 2 == 0 ? "large_value" : "unknown_" + i)).isEqualTo(i % 2 == 0);
+            }
+            queries.verify(() -> ConfiguredReportQuery.columnNames("select * from formAlpha where 1=0"));
+            queries.verifyNoMoreInteractions();
+        }
+    }
+
+    @Test
+    void shouldReadTheColumnsAgain_whenTheFirstReadWasRefused() {
+        registerForm("formAlpha");
+        var busy = new io.github.carlos_emr.carlos.utility.ReportCapacityException(4, 20);
+        try (var queries = mockStatic(ConfiguredReportQuery.class);
+             var log = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(RptTableFieldNameCaption.class)) {
+            queries.when(() -> ConfiguredReportQuery.columnNames("select * from formAlpha where 1=0"))
+                    .thenThrow(busy).thenReturn(java.util.List.of("large_value"));
+            var captions = new RptTableFieldNameCaption();
+            // A refusal must not pass for "no such column", and must not be remembered.
+            assertThatThrownBy(() -> captions.isAllowedColumn("formAlpha", "large_value"))
+                    .isInstanceOf(IllegalStateException.class).hasCause(busy);
+            assertThat(log.events()).isEmpty();
+            assertThat(captions.isAllowedColumn("formAlpha", "large_value")).isTrue();
+        }
+    }
+
+    @Test
+    void shouldAskForARetryInsteadOfDenyingAccess_whenTheColumnCheckIsRefused() throws Exception {
+        registerForm("formAlpha");
+        var field = new io.github.carlos_emr.carlos.commn.model.ReportConfig();
+        field.setTableName("formAlpha");
+        field.setName("large_value");
+        field.setCaption("Value");
+        var fields = mock(io.github.carlos_emr.carlos.commn.dao.ReportConfigDao.class);
+        registerMock(io.github.carlos_emr.carlos.commn.dao.ReportConfigDao.class, fields);
+        when(fields.findByReportId(7)).thenReturn(java.util.List.of(field));
+        for (java.sql.SQLException refusal : java.util.List.of(
+                new io.github.carlos_emr.carlos.utility.ReportCapacityException(4, 20),
+                new ConfiguredReportQuery.LimitExceededException(ConfiguredReportQuery.Limit.TIME, 30))) {
+            var creator = new RptReportCreator(null, sql -> {
+                throw refusal;
+            });
+            try (var log = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(RptReportCreator.class)) {
+                assertThatThrownBy(() -> creator.getSelectField("7"))
+                        .isInstanceOf(IllegalStateException.class).hasCause(refusal);
+                assertThat(log.events()).isEmpty();
+            }
+        }
+        // Columns that really cannot be read still fail closed.
+        var broken = new RptReportCreator(null, sql -> {
+            throw new java.sql.SQLException("metadata unavailable");
+        });
+        assertThatThrownBy(() -> broken.getSelectField("7")).isInstanceOf(SecurityException.class);
+        assertThat(new RptReportCreator(null, sql -> java.util.List.of("large_value")).getSelectField("7"))
+                .isEqualTo(" formAlpha.large_value as 'Value'");
+    }
+
+    private void registerForm(String table) {
+        var dao = mock(EncounterFormDao.class);
+        registerMock(EncounterFormDao.class, dao);
+        var form = new EncounterForm();
+        form.setFormTable(table);
+        when(dao.findAll()).thenReturn(java.util.List.of(form));
+    }
 }

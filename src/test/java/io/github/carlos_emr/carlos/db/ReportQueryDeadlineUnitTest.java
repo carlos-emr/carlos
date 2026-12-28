@@ -58,11 +58,47 @@ class ReportQueryDeadlineUnitTest extends CarlosUnitTestBase {
         try (var jdbc = org.mockito.Mockito.mockStatic(LegacyJdbcQuery.class)) {
             jdbc.when(() -> LegacyJdbcQuery.openReportConnection(org.mockito.ArgumentMatchers.anyLong()))
                     .thenReturn(connection);
-            var session = ReportSession.open("1", 60);
+            var session = ReportSession.start(1, 1);
             assertThat(session.connection()).isSameAs(connection);
             assertThat(aborted.await(5, TimeUnit.SECONDS)).isTrue();
             assertThatThrownBy(session::close).isInstanceOf(SQLTimeoutException.class);
             verify(connection, timeout(5000)).close();
+        }
+    }
+
+    @Test
+    void shouldLetTheJobGoOn_afterTheTimeOfOneQueryHasPassed() throws Exception {
+        // A day sheet runs a query for each patient. A template's limit is for one query, not for the page.
+        var connection = mock(Connection.class);
+        try (var jdbc = org.mockito.Mockito.mockStatic(LegacyJdbcQuery.class)) {
+            jdbc.when(() -> LegacyJdbcQuery.openReportConnection(org.mockito.ArgumentMatchers.anyLong()))
+                    .thenReturn(connection);
+            try (var session = ReportSession.open("1", 60)) {
+                verify(connection, org.mockito.Mockito.after(1500).never()).abort(any());
+                assertThat(session.connection()).isSameAs(connection);
+            }
+        }
+        verify(connection).close();
+        verify(connection, never()).abort(any());
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"'1',60,1", "' 15 ',30,15", ",30,30", ",60,60", "0,30,30", "-1,30,30",
+            ",120,60", "600,30,60", ",300,60"})
+    void shouldLimitTheWaitForASession_toOneQueryOrOneMinute(String templateSeconds, int defaultSeconds, int waitSeconds)
+            throws Exception {
+        var connection = mock(Connection.class);
+        var waitUntil = new java.util.concurrent.atomic.AtomicLong();
+        try (var jdbc = org.mockito.Mockito.mockStatic(LegacyJdbcQuery.class)) {
+            jdbc.when(() -> LegacyJdbcQuery.openReportConnection(org.mockito.ArgumentMatchers.anyLong()))
+                    .thenAnswer(call -> {
+                        waitUntil.set(call.getArgument(0));
+                        return connection;
+                    });
+            long before = System.nanoTime();
+            ReportSession.open(templateSeconds, defaultSeconds).close();
+            long after = System.nanoTime();
+            assertThat(waitUntil.get() - TimeUnit.SECONDS.toNanos(waitSeconds)).isBetween(before, after);
         }
     }
 

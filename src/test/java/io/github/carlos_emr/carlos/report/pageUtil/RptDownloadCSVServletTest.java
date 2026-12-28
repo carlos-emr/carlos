@@ -697,6 +697,38 @@ class RptDownloadCSVServletTest {
     }
 
     @Test
+    void shouldAnswerServerBusyWithoutLogging_whenNoReportSessionWasFree() throws Exception {
+        var busy = new io.github.carlos_emr.carlos.utility.ReportCapacityException(4, 20);
+        configuredQueryMock.when(() -> ConfiguredReportQuery.read(
+                        org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any(Object[].class)))
+                .thenThrow(busy);
+        for (boolean formReport : new boolean[] {true, false}) {
+            MockHttpServletRequest request = baseRequest();
+            request.getSession(true);
+            if (formReport) {
+                request.setParameter("id", "5549");
+            } else {
+                request.setParameter("demoReport", "true");
+                request.setParameter("last_name", "on");
+                addFilter(request, 1, "demographic.demographic_no=42", "unused", "");
+            }
+            var response = new org.springframework.mock.web.MockHttpServletResponse();
+            try (var reports = mockConstruction(RptReportItem.class,
+                         (report, context) -> when(report.getReportName("5549")).thenThrow(busy));
+                 LogCapture log = LogCapture.forLogger(RptDownloadCSVServlet.class)) {
+                servlet().service(request, response);
+                assertThat(reports.constructed()).hasSize(formReport ? 1 : 0);
+                // The report queue has logged the refusal once, with its numbers.
+                assertThat(log.events()).isEmpty();
+            }
+            assertThat(response.getStatus()).as("form report: " + formReport).isEqualTo(503);
+            assertThat(response.getContentAsString()).isEmpty();
+            assertThat(response.getHeader("Content-Disposition")).isNull();
+            assertThat(request.getAttribute("carlosReportLimitKey")).isEqualTo("report.busy");
+        }
+    }
+
+    @Test
     void shouldLogOneErrorWithTrace_whenAFormReportFailsForAnotherReason() throws Exception {
         MockHttpServletRequest request = baseRequest();
         request.getSession(true);

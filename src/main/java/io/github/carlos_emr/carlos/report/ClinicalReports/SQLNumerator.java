@@ -109,8 +109,9 @@ public class SQLNumerator implements Numerator {
             MiscUtils.getLogger().debug("demo " + demographicNo + " eval: " + evalTrue);
         } catch (Exception e) {
             // A row, size or time refusal is the user's to fix: RunClinicalReport2Action logs it once as a
-            // warning and the error page names the limit. Only other failures are errors here.
-            if (ReportLimitNotice.find(e) == null) {
+            // warning and the error page names the limit. A busy server has been logged by the report
+            // queue. Only other failures are errors here.
+            if (!ReportLimitNotice.isRefusal(e)) {
                 MiscUtils.getLogger().error("Clinical report numerator query failed", e);
             }
             throw new IllegalStateException("Clinical report could not be completed; narrow the filters or retry", e);
@@ -144,8 +145,9 @@ public class SQLNumerator implements Numerator {
             MiscUtils.getLogger().debug("demo " + demographicNo + " eval: " + evalTrue);
         } catch (Exception e) {
             // A row, size or time refusal is the user's to fix: RunClinicalReport2Action logs it once as a
-            // warning and the error page names the limit. Only other failures are errors here.
-            if (ReportLimitNotice.find(e) == null) {
+            // warning and the error page names the limit. A busy server has been logged by the report
+            // queue. Only other failures are errors here.
+            if (!ReportLimitNotice.isRefusal(e)) {
                 MiscUtils.getLogger().error("Clinical report numerator query failed", e);
             }
             throw new IllegalStateException("Clinical report could not be completed; narrow the filters or retry", e);

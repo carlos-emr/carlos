@@ -64,9 +64,32 @@ class PrintFixedDaySheetActionUnitTest extends CarlosUnitTestBase {
             servlet.when(ServletActionContext::getResponse).thenReturn(response);
             assertThat(new printLabDaySheet2Action(security, service).execute()).isEqualTo("none");
             assertThat(response.getStatus()).isEqualTo(400);
+            // Sent as an error, so the container shows the error page instead of an empty window.
+            assertThat(response.isCommitted()).isTrue();
             assertThat(response.getContentType()).isNull();
             assertThat(response.getContentAsByteArray()).isEmpty();
         }
+    }
+
+    @Test
+    void shouldAnswerServerBusyWithoutLogging_whenNoReportSessionWasFree() throws Exception {
+        var security = mock(SecurityInfoManager.class);
+        var service = mock(FixedDaySheetReportService.class);
+        when(security.hasPrivilege(any(), eq("_report"), eq("r"), isNull())).thenReturn(true);
+        doThrow(new net.sf.jasperreports.engine.JRException("Could not fill",
+                new io.github.carlos_emr.carlos.utility.ReportCapacityException(4, 20))).when(service).writePdf(any(), any(), any(), any());
+        var request = new MockHttpServletRequest();
+        var response = new MockHttpServletResponse();
+        try (var servlet = mockStatic(ServletActionContext.class);
+             var log = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(printLabDaySheet2Action.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            assertThat(new printLabDaySheet2Action(security, service).execute()).isEqualTo("none");
+            assertThat(log.events()).noneMatch(event -> event.getLevel().isMoreSpecificThan(org.apache.logging.log4j.Level.WARN));
+        }
+        assertThat(response.getStatus()).isEqualTo(503);
+        assertThat(response.getContentAsByteArray()).isEmpty();
+        assertThat(request.getAttribute("carlosReportLimitKey")).isEqualTo("report.busy");
     }
 
     private void exercise(boolean allowed, boolean fails) throws Exception {
@@ -92,6 +115,7 @@ class PrintFixedDaySheetActionUnitTest extends CarlosUnitTestBase {
                 verify(service).writePdf(same(login), eq(response), eq("2025-01-01"), eq(FixedDaySheetReportService.Style.LAB));
                 assertThat(response.getStatus()).isEqualTo(fails ? 500 : 200);
                 if (fails) {
+                    assertThat(response.isCommitted()).isTrue();
                     assertThat(response.getContentAsByteArray()).isEmpty();
                     assertThat(response.getContentType()).isNull();
                 }

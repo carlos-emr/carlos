@@ -26,8 +26,10 @@ import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import io.github.carlos_emr.carlos.report.data.ReportLimitNotice;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.ReportCapacityException;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -77,6 +79,9 @@ import org.apache.struts2.interceptor.ExceptionMappingInterceptor;
  *       billing types and a safe phase but no original message, context, filename, cause or stack.
  *       The status is left as the action set it, and the log gets one WARN line with the incident
  *       id and no message.</li>
+ *   <li><b>A busy server is not a failure.</b> A report that found every report session in use is
+ *       answered with status 503 and a page that says so. The report queue has already logged that
+ *       refusal once, with its numbers, so nothing is logged here and there is no incident id.</li>
  * </ul>
  *
  * <p>An exception no mapping covers is rethrown, exactly as before, and reaches the container's
@@ -114,11 +119,18 @@ public class CarlosExceptionMappingInterceptor extends ExceptionMappingIntercept
             if (mapping == null) {
                 throw e;
             }
-            String incidentId = newIncidentId();
             HttpServletRequest request = ServletActionContext.getRequest();
             HttpServletResponse response = ServletActionContext.getResponse();
             Classification classification = classify(e, mapping);
+            if (classification == Classification.BUSY) {
+                ReportLimitNotice.publish(request, e);
+                if (response != null && !response.isCommitted()) {
+                    response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+                }
+                return mapping.getResult();
+            }
 
+            String incidentId = newIncidentId();
             logIncident(incidentId, e, classification, invocation, request);
 
             if (request != null) {
@@ -131,6 +143,10 @@ public class CarlosExceptionMappingInterceptor extends ExceptionMappingIntercept
                 if (request != null) request.setAttribute("exception", visible);
                 publishException(invocation, new ExceptionHolder(visible));
                 return mapping.getResult();
+            }
+            if (classification == Classification.UNEXPECTED) {
+                // When a report limit is behind the failure, the error page names it.
+                ReportLimitNotice.publish(request, e);
             }
             if (response != null && !response.isCommitted()) {
                 response.setStatus(classification == Classification.REFUSAL
@@ -147,6 +163,8 @@ public class CarlosExceptionMappingInterceptor extends ExceptionMappingIntercept
         REFUSAL,
         /** An unexpected failure mapped to the generic error page: 500, ERROR with the trace. */
         UNEXPECTED,
+        /** A report refused because every report session was in use: 503, already logged by the queue. */
+        BUSY,
         /** A typed exception mapped to its own result: safe public copy, unchanged status, WARN. */
         HANDLED
     }
@@ -156,7 +174,7 @@ public class CarlosExceptionMappingInterceptor extends ExceptionMappingIntercept
             return Classification.REFUSAL;
         }
         if (ERROR_RESULT.equals(mapping.getResult())) {
-            return Classification.UNEXPECTED;
+            return ReportCapacityException.isCauseOf(e) ? Classification.BUSY : Classification.UNEXPECTED;
         }
         return Classification.HANDLED;
     }

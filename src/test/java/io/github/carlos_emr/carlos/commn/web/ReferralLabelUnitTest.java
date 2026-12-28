@@ -83,8 +83,7 @@ class ReferralLabelUnitTest extends CarlosWebTestBase {
     void shouldReturnCompleteBatch_whenAllLabelsRender() throws Exception {
         PrintReferralLabel2Action action = action();
         mockRequest.setParameter("ids", "1,2");
-        doReturn(pdf("First label")).when(action).renderLabel(any(), eq("1"));
-        doReturn(pdf("Second label")).when(action).renderLabel(any(), eq("2"));
+        doReturn(List.of(pdf("First label"), pdf("Second label"))).when(action).renderLabels(any(), eq(List.of("1", "2")));
         assertThat(action.execute()).isEqualTo("none");
         assertThat(mockResponse.getContentType()).isEqualTo("application/pdf");
         try (PdfReader reader = new PdfReader(mockResponse.getContentAsByteArray())) {
@@ -108,8 +107,8 @@ class ReferralLabelUnitTest extends CarlosWebTestBase {
         mockRequest.setParameter("revision", "0");
         doAnswer(invocation -> {
             if (changed) ReferralLabelChecklist.publish(session, List.of(next));
-            return pdf("Printed selection");
-        }).when(action).renderLabel(any(), eq("7"));
+            return List.of(pdf("Printed selection"));
+        }).when(action).renderLabels(any(), eq(List.of("7")));
 
         assertThat(action.execute()).isEqualTo("none");
         assertThat(mockResponse.getContentType()).isEqualTo("application/pdf");
@@ -146,9 +145,17 @@ class ReferralLabelUnitTest extends CarlosWebTestBase {
         mockRequest.getSession().setAttribute("billingReferralAdminCheckList", selected);
         mockRequest.setParameter("useCheckList", "true");
         mockRequest.setParameter("revision", "0");
-        doReturn(pdf("First label")).when(action).renderLabel(any(), eq("1"));
-        doThrow(new JRException("sensitive template detail")).when(action).renderLabel(any(), eq("2"));
-        assertThat(action.execute()).isEqualTo("none");
+        var connection = mock(java.sql.Connection.class);
+        try (var jdbc = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.db.LegacyJdbcQuery.class);
+             var fill = org.mockito.Mockito.mockStatic(JasperFillManager.class)) {
+            jdbc.when(() -> io.github.carlos_emr.carlos.db.LegacyJdbcQuery.openReportConnection(anyLong())).thenReturn(connection);
+            fill.when(() -> JasperFillManager.fillReport(any(JasperReport.class), eq(Map.of("billingreferral_no", "1")), eq(connection)))
+                    .thenReturn(onePage());
+            fill.when(() -> JasperFillManager.fillReport(any(JasperReport.class), eq(Map.of("billingreferral_no", "2")), eq(connection)))
+                    .thenThrow(new JRException("sensitive template detail"));
+            assertThat(action.execute()).isEqualTo("none");
+        }
+        verify(connection, atLeastOnce()).close();
         assertThat(mockResponse.getStatus()).isEqualTo(500);
         assertThat(mockResponse.getContentAsByteArray()).isEmpty();
         assertThat(mockResponse.getErrorMessage()).doesNotContain("sensitive template detail");
@@ -223,7 +230,8 @@ class ReferralLabelUnitTest extends CarlosWebTestBase {
         PrintReferralLabel2Action action = action();
         mockRequest.setParameter("ids", String.join(",", java.util.Collections.nCopies(
                 PrintReferralLabel2Action.MAX_LABELS_PER_BATCH, "1")));
-        doReturn(pdf("Requested label")).when(action).renderLabel(any(), eq("1"));
+        doReturn(java.util.Collections.nCopies(PrintReferralLabel2Action.MAX_LABELS_PER_BATCH, pdf("Requested label")))
+                .when(action).renderLabels(any(), eq(java.util.Collections.nCopies(PrintReferralLabel2Action.MAX_LABELS_PER_BATCH, "1")));
         action.execute();
         assertThat(mockResponse.getStatus()).isEqualTo(200);
         try (PdfReader reader = new PdfReader(mockResponse.getContentAsByteArray())) {
@@ -231,35 +239,84 @@ class ReferralLabelUnitTest extends CarlosWebTestBase {
         }
     }
 
+    private static JasperPrint onePage() {
+        var print = new JasperPrint();
+        print.addPage(new net.sf.jasperreports.engine.base.JRBasePrintPage());
+        return print;
+    }
+
     @Test
-    void shouldCloseConnectionBeforePdfExportAndBoundQueryTimeout_whenRenderingLabel() throws Exception {
+    void shouldUseOneSessionForTheBatchAndReleaseItBeforePdfExport_whenRenderingLabels() throws Exception {
         String timeoutKey = net.sf.jasperreports.engine.query.JRJdbcQueryExecuterFactory.PROPERTY_JDBC_QUERY_TIMEOUT;
         PrintReferralLabel2Action action = action();
-        var template = mock(net.sf.jasperreports.engine.JasperReport.class);
+        var template = mock(JasperReport.class);
         var connection = mock(java.sql.Connection.class);
-        var print = new net.sf.jasperreports.engine.JasperPrint();
-        print.addPage(new net.sf.jasperreports.engine.base.JRBasePrintPage());
         when(template.getProperty(timeoutKey)).thenReturn(null, "15");
+        var first = onePage();
+        var second = onePage();
         try (var jdbc = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.db.LegacyJdbcQuery.class);
-             var fill = org.mockito.Mockito.mockStatic(net.sf.jasperreports.engine.JasperFillManager.class);
-             var export = org.mockito.Mockito.mockStatic(net.sf.jasperreports.engine.JasperExportManager.class)) {
-            jdbc.when(() -> io.github.carlos_emr.carlos.db.LegacyJdbcQuery.openReportConnection(org.mockito.ArgumentMatchers.anyLong())).thenReturn(connection);
-            fill.when(() -> net.sf.jasperreports.engine.JasperFillManager.fillReport(eq(template), any(), eq(connection)))
-                    .thenReturn(print);
-            export.when(() -> net.sf.jasperreports.engine.JasperExportManager.exportReportToPdf(print))
-                    .thenAnswer(call -> {
-                        verify(connection, org.mockito.Mockito.atLeastOnce()).close();
-                        return pdf("Bounded label");
-                    });
+             var fill = org.mockito.Mockito.mockStatic(JasperFillManager.class);
+             var export = org.mockito.Mockito.mockStatic(JasperExportManager.class)) {
+            jdbc.when(() -> io.github.carlos_emr.carlos.db.LegacyJdbcQuery.openReportConnection(anyLong())).thenReturn(connection);
+            fill.when(() -> JasperFillManager.fillReport(eq(template), eq(Map.of("billingreferral_no", "1")), eq(connection)))
+                    .thenReturn(first);
+            fill.when(() -> JasperFillManager.fillReport(eq(template), eq(Map.of("billingreferral_no", "2")), eq(connection)))
+                    .thenReturn(second);
+            for (var print : List.of(first, second)) {
+                export.when(() -> JasperExportManager.exportReportToPdf(print)).thenAnswer(call -> {
+                    verify(connection, atLeastOnce()).close();
+                    return new byte[] {(byte) (print == first ? 1 : 2)};
+                });
+            }
 
-            byte[] first = action.renderLabel(template, "1");
-            assertThat(first).isNotEmpty();
+            assertThat(action.renderLabels(template, List.of("1", "2", "1")))
+                    .containsExactly(new byte[] {1}, new byte[] {2}, new byte[] {1});
             verify(template).setProperty(timeoutKey, "30");
+            jdbc.verify(() -> io.github.carlos_emr.carlos.db.LegacyJdbcQuery.openReportConnection(anyLong()));
 
-            byte[] second = action.renderLabel(template, "2");
-            assertThat(second).isNotEmpty();
+            // A limit that the clinic's own template sets is kept.
+            action.renderLabels(template, List.of("1"));
             verify(template).setProperty(timeoutKey, "30");
         }
+    }
+
+    @Test
+    void shouldAnswerServerBusyAndKeepTheChecklist_whenNoReportSessionIsFree() throws Exception {
+        PrintReferralLabel2Action action = action();
+        ProfessionalSpecialist selected = mock(ProfessionalSpecialist.class);
+        when(selected.getId()).thenReturn(1);
+        List<ProfessionalSpecialist> checklist = List.of(selected);
+        mockRequest.getSession().setAttribute("billingReferralAdminCheckList", checklist);
+        mockRequest.setParameter("useCheckList", "true");
+        mockRequest.setParameter("revision", "0");
+        try (var logs = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(PrintReferralLabel2Action.class);
+             var jdbc = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.db.LegacyJdbcQuery.class)) {
+            jdbc.when(() -> io.github.carlos_emr.carlos.db.LegacyJdbcQuery.openReportConnection(anyLong()))
+                    .thenThrow(new io.github.carlos_emr.carlos.utility.ReportCapacityException(4, 20));
+            assertThat(action.execute()).isEqualTo("none");
+            assertThat(logs.events()).isEmpty();
+        }
+        assertThat(mockResponse.getStatus()).isEqualTo(503);
+        assertThat(mockResponse.getContentAsByteArray()).isEmpty();
+        assertThat(mockRequest.getAttribute("carlosReportLimitKey")).isEqualTo("report.busy");
+        assertThat(mockRequest.getSession().getAttribute("billingReferralAdminCheckList")).isSameAs(checklist);
+    }
+
+    @Test
+    void shouldReturnNotFoundWithoutAPartialBatch_whenOneReferralNoLongerExists() throws Exception {
+        PrintReferralLabel2Action action = action();
+        mockRequest.setParameter("ids", "1,2");
+        var connection = mock(java.sql.Connection.class);
+        try (var jdbc = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.db.LegacyJdbcQuery.class);
+             var fill = org.mockito.Mockito.mockStatic(JasperFillManager.class)) {
+            jdbc.when(() -> io.github.carlos_emr.carlos.db.LegacyJdbcQuery.openReportConnection(anyLong())).thenReturn(connection);
+            fill.when(() -> JasperFillManager.fillReport(any(JasperReport.class), any(), eq(connection)))
+                    .thenReturn(onePage(), new JasperPrint());
+            assertThat(action.execute()).isEqualTo("none");
+        }
+        verify(connection, atLeastOnce()).close();
+        assertThat(mockResponse.getStatus()).isEqualTo(404);
+        assertThat(mockResponse.getContentAsByteArray()).isEmpty();
     }
 
 }

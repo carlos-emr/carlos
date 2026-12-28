@@ -36,8 +36,12 @@ package io.github.carlos_emr.carlos.report.data;
 import io.github.carlos_emr.carlos.commn.service.ReportConfigurationService;
 
 import java.sql.SQLException;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 import java.util.Vector;
 
 import org.apache.logging.log4j.Logger;
@@ -57,6 +61,8 @@ public class RptTableFieldNameCaption {
     private static final Logger logger = MiscUtils.getLogger();
     private static EncounterFormDao encounterFormDao;
     private ReportTableFieldCaptionDao dao;
+    /** Columns this object has already read. Pages and actions create one object for each request. */
+    private final Map<String, Set<String>> columnsByTable = new HashMap<>();
 
     String table_name;
     String name;
@@ -156,7 +162,11 @@ public class RptTableFieldNameCaption {
         try {
             ret.addAll(ConfiguredReportQuery.columnNames(sql));
         } catch (SQLException e) {
-            logger.error("getMetaNameList() error for table: {}", LogSafe.sanitize(tableName), e);
+            // A busy server or a passed time limit is no fault of this table. The report queue logs the
+            // first, and the error page or the exception mapping the second.
+            if (!ReportLimitNotice.isRefusal(e)) {
+                logger.error("getMetaNameList() error for table: {}", LogSafe.sanitize(tableName), e);
+            }
             throw new IllegalStateException("Report fields could not be loaded; retry the report", e);
         }
         return ret;
@@ -175,6 +185,8 @@ public class RptTableFieldNameCaption {
 
     /**
      * Checks whether {@code columnName} is an actual column of the allowlisted {@code tableName}.
+     * The table's columns are read once for each instance, so checking every field a form posts
+     * takes one query, and only one turn in the report line.
      *
      * @param tableName  String allowlisted table name
      * @param columnName String candidate column name
@@ -184,7 +196,12 @@ public class RptTableFieldNameCaption {
         if (!isAllowedTable(tableName) || columnName == null || !columnName.matches("^\\w+$")) {
             return false;
         }
-        return getMetaNameList(tableName).contains(columnName);
+        return columnsByTable.computeIfAbsent(tableName, this::readColumnNames).contains(columnName);
+    }
+
+    @SuppressWarnings("unchecked") // The legacy Vector holds the column names as Strings.
+    private Set<String> readColumnNames(String tableName) {
+        return new HashSet<String>(getMetaNameList(tableName));
     }
 
     private String validateEncounterFormTableName(String tableName) {

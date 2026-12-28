@@ -131,9 +131,15 @@ public class RptDownloadCSVServlet extends HttpServlet {
      * to be raised), not a defect: this servlet logs it once, as a warning naming the setting and its value
      * without the trace, and the error page names the limit. Any other failure is logged as an error with its
      * trace. (The container's error page adds its own generic line for every error status.)</p>
+     *
+     * <p>A report that found the server busy with other reports gets status 503 and the page that says so.
+     * The report queue has already logged it.</p>
      */
     private static void reportFailed(HttpServletRequest request, HttpServletResponse response, String failureMessage,
                                      Exception failure) throws IOException {
+        if (ReportLimitNotice.answerBusy(request, response, failure)) {
+            return;
+        }
         var refusal = ReportLimitNotice.find(failure);
         if (refusal != null) {
             _logger.warn("Report download refused by its {} limit of {}", refusal.limit().setting(), refusal.value());

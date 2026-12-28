@@ -326,6 +326,69 @@ class CarlosExceptionMappingInterceptorUnitTest {
     }
 
     @Test
+    @DisplayName("answers a report refused by a busy server with 503 and its message, without an incident or a log line")
+    void shouldAnswerServerBusy_whenNoReportSessionWasFree() throws Exception {
+        when(invocation.invoke()).thenThrow(new IllegalStateException("Clinical report could not be completed",
+                new io.github.carlos_emr.carlos.utility.ReportCapacityException(4, 20)));
+
+        String result;
+        try (LogCapture logCapture = LogCapture.forLogger(CarlosExceptionMappingInterceptor.class)) {
+            result = interceptor.intercept(invocation);
+            // The report queue has logged the refusal once, with its numbers.
+            assertThat(logCapture.events()).isEmpty();
+        }
+
+        assertThat(result).isEqualTo("error");
+        assertThat(response.getStatus()).isEqualTo(503);
+        assertThat(request.getAttribute("carlosReportLimitKey")).isEqualTo("report.busy");
+        assertThat(request.getAttribute(CarlosExceptionMappingInterceptor.INCIDENT_ID_ATTRIBUTE)).isNull();
+        assertThat(request.getAttribute("exception")).isNull();
+    }
+
+    @Test
+    @DisplayName("keeps a permission refusal a 403 whatever caused it")
+    void shouldKeepPermissionRefusal_whenItsCauseIsABusyServer() throws Exception {
+        when(invocation.invoke()).thenThrow(new SecurityException("missing required sec object (_report)",
+                new io.github.carlos_emr.carlos.utility.ReportCapacityException(4, 20)));
+
+        try (LogCapture logCapture = LogCapture.forLogger(CarlosExceptionMappingInterceptor.class)) {
+            assertThat(interceptor.intercept(invocation)).isEqualTo("securityError");
+            assertThat(logCapture.messages()).singleElement().asString().startsWith("Authorization refused");
+        }
+        assertThat(response.getStatus()).isEqualTo(403);
+        assertThat(request.getAttribute("carlosReportLimitKey")).isNull();
+    }
+
+    @Test
+    @DisplayName("names the limit on the error page when a report limit caused an unexpected failure")
+    void shouldNameTheLimit_whenAReportLimitCausedTheFailure() throws Exception {
+        when(invocation.invoke()).thenThrow(new IllegalStateException("Form report columns could not be read",
+                new io.github.carlos_emr.carlos.report.data.ConfiguredReportQuery.LimitExceededException(
+                        io.github.carlos_emr.carlos.report.data.ConfiguredReportQuery.Limit.TIME, 30)));
+
+        try (LogCapture logCapture = LogCapture.forLogger(CarlosExceptionMappingInterceptor.class)) {
+            assertThat(interceptor.intercept(invocation)).isEqualTo("error");
+            assertThat(logCapture.messages()).hasSize(1);
+        }
+        assertThat(response.getStatus()).isEqualTo(500);
+        assertThat(request.getAttribute("carlosReportLimitKey")).isEqualTo("report.configured.limitTime");
+        assertThat(request.getAttribute("carlosReportLimitValue")).isEqualTo(30);
+        assertThat(request.getAttribute(CarlosExceptionMappingInterceptor.INCIDENT_ID_ATTRIBUTE)).isNotNull();
+    }
+
+    @Test
+    @DisplayName("leaves a committed response's status alone when the server was busy")
+    void shouldNotTouchCommittedStatus_whenServerIsBusy() throws Exception {
+        response.setStatus(200);
+        response.setCommitted(true);
+        when(invocation.invoke()).thenThrow(new IllegalStateException("late",
+                new io.github.carlos_emr.carlos.utility.ReportCapacityException(4, 20)));
+
+        assertThat(interceptor.intercept(invocation)).isEqualTo("error");
+        assertThat(response.getStatus()).isEqualTo(200);
+    }
+
+    @Test
     @DisplayName("rethrows an exception no mapping covers, unchanged and unlogged here")
     void shouldRethrow_whenNoMappingMatches() throws Exception {
         ActionConfig unmapped = new ActionConfig.Builder("encounter", "x", "Some2Action").build();

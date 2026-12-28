@@ -45,6 +45,8 @@ import io.github.carlos_emr.carlos.entities.Provider;
 import io.github.carlos_emr.carlos.entities.S21;
 import org.apache.commons.io.IOUtils;
 import io.github.carlos_emr.carlos.db.ReportSession;
+import io.github.carlos_emr.carlos.report.data.ReportLimitNotice;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 
@@ -130,7 +132,9 @@ public class CreateBillingReport2Action extends ActionSupport {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Select a provider with a practitioner number.");
             }
         } catch (Exception failure) {
-            MiscUtils.getLogger().error("BC PDF generation failed ({})", failure.getClass().getName());
+            if (ReportLimitNotice.answerBusy(request, response, failure)) return NONE;
+            // Exception messages from data/parsing/JDBC may include patient values.
+            MiscUtils.getLogger().error("BC PDF generation failed: {}", LogSafe.exceptionTrace(failure));
             if (!response.isCommitted()) {
                 response.reset();
                 response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
@@ -265,8 +269,8 @@ public class CreateBillingReport2Action extends ActionSupport {
                     if (OscarDocumentCreator.PDF.equals(docFmt)) {
                         JasperExportManager.exportReportToPdfStream(print, outputStream);
                     }
-                } catch (SQLException | JRException _) {
-                    throw new IllegalStateException("Remittance summary could not be generated");
+                } catch (SQLException | JRException failure) {
+                    throw new IllegalStateException("Remittance summary could not be generated", failure);
                 }
 
             } else if (repType.equals(MSPReconcile.REP_PAYREF) || repType.equals(MSPReconcile.REP_PAYREF_SUM)) {
@@ -340,11 +344,13 @@ public class CreateBillingReport2Action extends ActionSupport {
             response.setContentLengthLong(Files.size(file));
             Files.copy(file, response.getOutputStream());
         } catch (Exception e) {
-            // Exception messages from data/parsing/JDBC may include patient values.
-            MiscUtils.getLogger().error("BC CSV export failed ({})", e.getClass().getName());
-            if (!response.isCommitted()) {
-                response.reset();
-                response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            if (!ReportLimitNotice.answerBusy(request, response, e)) {
+                // Exception messages from data/parsing/JDBC may include patient values.
+                MiscUtils.getLogger().error("BC CSV export failed: {}", LogSafe.exceptionTrace(e));
+                if (!response.isCommitted()) {
+                    response.reset();
+                    response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+                }
             }
         } finally {
             if (file != null) {
@@ -367,7 +373,7 @@ public class CreateBillingReport2Action extends ActionSupport {
      */
     protected void writeCsv(OutputStream output) throws Exception {
         if (MSPReconcile.REP_MSPREM.equals(getRepType()) || MSPReconcile.REP_MSPREMSUM.equals(getRepType())) {
-            try (var session = ReportSession.open(null, 120)) {
+            try (var session = ReportSession.open(null, ReportSession.MAX_SECONDS)) {
                 BcRemittanceExportDao dao = new BcRemittanceExportDao(session.connection());
                 if (MSPReconcile.REP_MSPREM.equals(getRepType())) {
                     dao.writeBilled(output, getSelPayee(), request.getParameter("rano"));

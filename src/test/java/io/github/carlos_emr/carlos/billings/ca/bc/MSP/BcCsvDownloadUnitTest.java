@@ -237,6 +237,78 @@ class BcCsvDownloadUnitTest extends CarlosWebTestBase {
     }
 
     @Test
+    void shouldAnswerServerBusyWithoutLogging_whenTheSummaryPdfGetsNoReportSession() throws Exception {
+        try (var reads = remittance();
+             var sessions = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.db.ReportSession.class);
+             LogCapture logs = LogCapture.forLogger(CreateBillingReport2Action.class)) {
+            sessions.when(() -> io.github.carlos_emr.carlos.db.ReportSession.open(any(), anyInt()))
+                    .thenThrow(new io.github.carlos_emr.carlos.utility.ReportCapacityException(4, 20));
+            assertThat(executeAction(remittanceSummary("pdf"))).isEqualTo("none");
+            assertThat(logs.events()).isEmpty();
+        }
+        assertServerBusy();
+    }
+
+    @Test
+    void shouldLogWhatWentWrongWithoutItsMessage_whenTheSummaryPdfFails() throws Exception {
+        try (var reads = remittance();
+             var sessions = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.db.ReportSession.class);
+             LogCapture logs = LogCapture.forLogger(CreateBillingReport2Action.class)) {
+            sessions.when(() -> io.github.carlos_emr.carlos.db.ReportSession.open(any(), anyInt()))
+                    .thenThrow(new java.sql.SQLSyntaxErrorException("synthetic sensitive value"));
+            assertThat(executeAction(remittanceSummary("pdf"))).isEqualTo("none");
+            assertThat(logs.messages()).singleElement().asString()
+                    .startsWith("BC PDF generation failed: ").contains("java.sql.SQLSyntaxErrorException")
+                    .doesNotContain("synthetic sensitive value");
+        }
+        assertThat(getMockResponse().getStatus()).isEqualTo(500);
+        assertThat(getMockResponse().getContentAsByteArray()).isEmpty();
+        assertThat(getMockRequest().getAttribute("carlosReportLimitKey")).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"REP_MSPREM", "REP_MSPREMSUM"})
+    void shouldAllowFiveMinutesAndAnswerServerBusy_whenARemittanceCsvGetsNoReportSession(String reportType) throws Exception {
+        try (var sessions = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.db.ReportSession.class);
+             LogCapture logs = LogCapture.forLogger(CreateBillingReport2Action.class)) {
+            sessions.when(() -> io.github.carlos_emr.carlos.db.ReportSession.open(any(), anyInt()))
+                    .thenThrow(new io.github.carlos_emr.carlos.utility.ReportCapacityException(4, 20));
+            var action = remittanceSummary("csv");
+            action.setRepType(reportType);
+            assertThat(executeAction(action)).isEqualTo("none");
+            assertThat(logs.events()).isEmpty();
+            // The export had no limit before. Five minutes is all that the packaged proxy would wait for.
+            sessions.verify(() -> io.github.carlos_emr.carlos.db.ReportSession.open(null, 300));
+        }
+        assertServerBusy();
+    }
+
+    private void assertServerBusy() {
+        assertThat(getMockResponse().getStatus()).isEqualTo(503);
+        assertThat(getMockResponse().getContentAsByteArray()).isEmpty();
+        assertThat(getMockResponse().getHeader("Content-Disposition")).isNull();
+        assertThat(getMockRequest().getAttribute("carlosReportLimitKey")).isEqualTo("report.busy");
+    }
+
+    private CreateBillingReport2Action remittanceSummary(String format) {
+        var action = new CreateBillingReport2Action();
+        action.setDocFormat(format);
+        action.setRepType("REP_MSPREMSUM");
+        action.setSelProv("ALL");
+        action.setSelPayee("ALL");
+        action.setSelAccount("ALL");
+        getMockRequest().setParameter("rano", "7");
+        return action;
+    }
+
+    private org.mockito.MockedConstruction<MSPReconcile> remittance() {
+        return mockConstruction(MSPReconcile.class, (reader, context) -> {
+            when(reader.getS21Record(any())).thenReturn(new io.github.carlos_emr.carlos.entities.S21());
+            when(reader.getProvider(any(), anyInt())).thenReturn(new io.github.carlos_emr.carlos.entities.Provider());
+        });
+    }
+
+    @Test
     void shouldReturnBadRequest_whenProviderHasNoPractitionerNumber() throws Exception {
         var action = new CreateBillingReport2Action() {
             @Override protected void renderPdf(OutputStream output) {
