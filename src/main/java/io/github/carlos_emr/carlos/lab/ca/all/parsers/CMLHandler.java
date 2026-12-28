@@ -120,19 +120,34 @@ public class CMLHandler implements MessageHandler {
      * entered in a note arrives as {@code \E\.br\E\}, two escaped backslashes.
      */
     private static String noteBreaks(String wire, char escape, String marker) {
-        var text = new StringBuilder(wire.length());
+        StringBuilder result = new StringBuilder(wire.length());
         int copied = 0;
         int start = wire.indexOf(escape);
         while (start >= 0) {
             int end = wire.indexOf(escape, start + 1);
-            if (end < 0) break;
+            if (end < 0) {
+                // Preserve an unfinished break. Leave other delimiters alone:
+                // HAPI may use the last one to close an escape after malformed text.
+                if (start + 4 == wire.length() && wire.startsWith(".br", start + 1)) {
+                    result.append(wire, copied, start).append(escape).append('E').append(escape);
+                    copied = start + 1;
+                }
+                break;
+            }
             if (end == start + 4 && wire.startsWith(".br", start + 1)) {
-                text.append(wire, copied, start).append(marker);
+                result.append(wire, copied, start).append(marker);
                 copied = end + 1;
             }
-            start = wire.indexOf(escape, end + 1);
+            // A stray opener can share a delimiter with the next break. Keep
+            // all other complete sequences paired and let HAPI decode them.
+            char code = wire.charAt(start + 1);
+            boolean paired = ".CMXZ".indexOf(code) >= 0
+                    || (end == start + 2 && "FSTREHN".indexOf(code) >= 0);
+            boolean sharedBreak = !paired && wire.startsWith(".br", end + 1)
+                    && (end + 4 == wire.length() || wire.charAt(end + 4) == escape);
+            start = sharedBreak ? end : wire.indexOf(escape, end + 1);
         }
-        return text.append(wire, copied, wire.length()).toString();
+        return result.append(wire, copied, wire.length()).toString();
     }
 
     private String commentText(FT[] comments) {

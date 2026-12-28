@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/htmlpdf/service/HtmlPdfRenderService.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 108,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "320f270cdf64721cbb7f0f68f8997649226aea23"
+    "executableLines": 10,
+    "sourceBlob": "fbf93e572415313e5537f1ef2b427e5575d36490"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "62309b279da5de1074150cff5c227753bbd72e068760d22eba2f777f7acaedf5"
 }

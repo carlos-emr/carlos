@@ -261,6 +261,12 @@ public final class RxAddFavorite2Action extends ActionSupport {
         return false;
     }
 
+    private boolean refuseDirections() throws IOException {
+        response.setHeader("X-Carlos-Rx-Review", "policy");
+        response.sendError(HttpServletResponse.SC_CONFLICT);
+        return false;
+    }
+
     /** Called while the patient's stash is locked so checking and copying see one revision. */
     private boolean copyReviewedCard(RxPrescriptionData.Prescription card, int patient, String provider, String name)
             throws IOException {
@@ -281,10 +287,10 @@ public final class RxAddFavorite2Action extends ActionSupport {
             if (!canUseSource(source)) return false;
             if (!Objects.equals(source.getRowVersion(), card.getSourceRowVersion())) return refuseStaleCard();
         }
-        if (!org.springframework.util.CollectionUtils.isEmpty(card.getPolicyViolations())) {
-            response.setHeader("X-Carlos-Rx-Review", "policy");
-            response.sendError(HttpServletResponse.SC_CONFLICT);
-            return false;
+        if (!org.springframework.util.CollectionUtils.isEmpty(card.getPolicyViolations())
+                || (!card.isUnchangedIssuedRenewal()
+                        && !StagedSigNoticeFormatter.localizedPolicyViolations(card, request).isEmpty())) {
+            return refuseDirections();
         }
         if (card.getUnconfirmedDispenseUnit() != null) {
             response.setHeader("X-Carlos-Rx-Review", "dispensing");
@@ -312,6 +318,12 @@ public final class RxAddFavorite2Action extends ActionSupport {
                 return false;
             }
             template.setDrugForm(forms[0].strip());
+            // A form change can alter the meaning of directions such as "1 OD". Check the
+            // selected form even when the staged card has already been parsed or was a renewal.
+            if (!Objects.equals(template.getDrugForm(), card.getDrugForm())
+                    && StagedSigNoticeFormatter.saveBlockerMessage(template.editableDirections(), template, request) != null) {
+                return refuseDirections();
+            }
         }
         return saveFavorite(() -> template.AddToFavorites(provider, name));
     }

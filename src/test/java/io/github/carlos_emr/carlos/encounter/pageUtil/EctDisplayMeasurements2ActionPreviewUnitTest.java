@@ -94,6 +94,7 @@ class EctDisplayMeasurements2ActionPreviewUnitTest extends CarlosUnitTestBase {
         org.mockito.Mockito.when(dao.findByName("on")).thenReturn(on);
         org.mockito.Mockito.when(dao.findByName("off"))
                 .thenReturn(new io.github.carlos_emr.carlos.commn.model.Flowsheet());
+        assertThat(dao.findSettingIds(java.util.List.of("on", "off", "missing"))).containsOnlyKeys("on", "off");
         assertThat(dao.findDisabledNames(java.util.List.of("on", "off", "missing"))).containsExactly("off");
     }
 

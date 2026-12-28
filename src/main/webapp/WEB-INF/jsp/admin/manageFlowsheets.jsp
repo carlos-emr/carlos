@@ -166,7 +166,7 @@
                 if (fs != null) {
                     type = (fs.isExternal()) ? "System" : "Custom";
                 }
-                if (scoped) {
+                if (scoped || flowSheet.isUploadedDefinition()) {
                     type = "Custom";
                 }
 

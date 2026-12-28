@@ -5,7 +5,7 @@
 --%>
 <%
     List<String> cardWarnings = rx.getPolicyViolations();
-    if (cardWarnings != null && !cardWarnings.isEmpty()) {
+    if (!rx.isCustomNote() && !rx.isUnchangedIssuedRenewal() && cardWarnings != null && !cardWarnings.isEmpty()) {
 %>
     {
         const row = '<carlos:encode value='<%= Long.toString(rx.getRandomId()) %>' context="javaScriptBlock"/>';

@@ -3,76 +3,86 @@
 
 # Prescription quantity calculation
 
-This guide covers the prescription card and full-page editor in CARLOS 2026.08. It is for developers and testers working on directions, quantity suggestions and save validation. The [prescriber's guide](prescribing-quantities.md) describes the controls and example orders.
+This guide covers the prescription card in CARLOS 2026.08. It is for developers and testers working on directions, quantity suggestions and save validation. The [prescriber's guide](prescribing-quantities.md) describes the controls and example orders.
 
 ## From a card edit to a staged prescription
 
 1. [prescribe.jsp](../../src/main/webapp/WEB-INF/jsp/rx/prescribe.jsp) calls `parseIntr` when the instructions change and `updateQty` when the quantity field loses focus. [SearchDrug3.jsp](../../src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp) sends the corresponding `parseInstructions` or `updateQty` request.
 2. [RxWriteScript2Action.updateDrug](../../src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java) checks the patient, card revision and calculation sequence. It calculates on a copy before applying the result to the staged prescription. The browser guards against replacing newer typing with an older response.
-3. [RxUtil.instrucParser](../../src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java) reads the instructions into the dose bounds, method, route, frequency, duration and as-needed flag. The original directions remain available for review. The response distinguishes three outcomes for a card with a bare quantity.
+3. [RxUtil.instrucParser](../../src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java) reads the instructions into the dose bounds, method, route, frequency, duration and as-needed flag. The original directions remain available for review.
 
-| Result of parsing the instructions | Response | Effect on an unchanged quantity field |
+What the card then does with its quantity depends on the directions and on who chose the number it shows, never on the order of the edits. `Prescription.isQuantitySuggested()` records who chose it. CARLOS chose a calculated count and the prescriber's default quantity. A number that was typed, or carried from a favourite or an earlier prescription, is the prescriber's. [StagedSigCalculator](../../src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/StagedSigCalculator.java) applies the rules.
+
+| Result of reading the instructions | Number CARLOS chose | Number the prescriber chose |
 | --- | --- | --- |
-| The course has a calculable quantity | `calQuantity` contains the count | Show the calculated quantity |
-| No calculation is available, for example an oral dose every Monday | `calQuantity: "0"` with no clear flag | Preserve the earlier manual quantity if present |
-| Eye or OD instructions need clarification | `calQuantity: ""` and `clearCalculatedQuantity: true` | Clear the previous suggestion and require clarification before issue |
+| A quantity can be calculated | Replaced by the calculated quantity | A prescriber-typed quantity (or a carried renewal whose prior number disagreed with its old directions) stays with the notice “Check the quantity: the directions come to {0}.” A carried renewal whose prior number matched its old directions is updated to the new count with “Quantity updated (was {0}).” |
+| Only the length of treatment is missing | The default quantity comes back, with the notice “Default quantity: no length of treatment.” The field is blank if there is no default | Stays, without a notice (a matching carried renewal falls back to the default or blanks) |
+| Anything else is missing or unclear | The field is emptied, with a notice such as “Quantity not calculated: no clear dose.” | Stays, with the notice “Check the quantity, not calculated: …” (a matching carried renewal is emptied) |
+| An eye direction is ambiguous or a dose has conflicting frequencies | As above, and the question must be answered before the prescription is saved | As above, and the question must be answered before the prescription is saved |
 
-The string `"0"` in this response means that no count was calculated. A separately recorded dispensing unit such as `bottle` has its own handling. The card preserves that dispensing information and still checks the directions at save time. See [dispensing units and staged edits](release-2026.08-recovery.md).
+A notice never blocks saving. A blank quantity is stored as no quantity and the prescription is printed without a “Qty:” line. The reason is a [NoQuantityReason](../../src/main/java/io/github/carlos_emr/carlos/prescript/sig/NoQuantityReason.java), and its wording is in the language files under `WriteScript.noQuantity.*` and `WriteScript.quantityNotice.*`. A custom note, blank instructions and a quantity with a dispensing unit such as `1 bottle` get no notice, and such a quantity is never changed.
 
-## Reading a schedule
+An automatic quantity update on load or blur keeps any warning about a mismatch. For a new prescription an absent previous amount or zero default leaves room for the next calculated count. A prescriber who deliberately clears the field keeps it blank.
 
-`readSchedule` limits frequency matching to the administration clause on all routes. Recognized follow-up, monitoring and supply clauses can contain their own frequencies. For example, “every Monday for 4 weeks. Monitor blood pressure twice weekly” has no supported administration frequency code. “Daily for 7 days. Check blood pressure 2–3 times daily” has one daily administration. The parser also handles an inline supply count before a route, as in “dispense 30 tabs PO TID.”
+The save check also compares the proposed quantity with an explicit written order. For example, on a tablet card with a single fill, “Take 1 tablet daily for 60 days. Dispense 60” cannot be issued with a quantity of 30. The same course without a written dispense count gives a review notice for 30. Inferring a missing unit requires a recognized tablet or capsule form and a complete course that confirms the written count. A fractional dose label such as “Qty: 1/2 tablet” can describe one dose. An explicit dispensing verb such as “Dispense 1/2 tablet” identifies a pharmacy order.
 
-A recognized administration interval such as “every 6 hours” or “once every two weeks” maps to an existing frequency code. The interval is excluded from the duration search. Recognized monitoring, storage and disposal notes cannot supply a course duration. An inline parenthesized supply note is masked before parsing so that later route and frequency text remain visible.
+The `parseInstructions` / `updateQty` JSON response returns the staged calculation fields (`calculationSequence`, `method`, `takeMin`, `takeMax`, `duration`, `frequency`, `route`, `durationUnit`, `prn`, `calQuantity`, `unitName`, `priceQuantity`, `policyViolations`, `quantityNotice`, plus `clearCalculatedQuantity` when a calculated count is emptied). `calQuantity` is the number to show (`"0"` tells the page to keep its current number; `clearCalculatedQuantity: true` with `calQuantity: ""` clears it). The request's `quantityTyped` tells the server that the number in the field was typed, even if it equals the default or its own request is still on the way. [rx-sig-card.js](../../src/main/webapp/share/javascript/rx-sig-card.js) guards updates by `calculationSequence`. See also [dispensing units and staged edits](release-2026.08-recovery.md).
 
-The parser checks frequency alternatives before matching a single frequency. “2 or 3 times a day,” “once or twice weekly” and “BID/TID” cannot supply one fixed count. For ordinary oral directions without OD a manual quantity can be retained. In eye or OD directions the parser requests clarification. OD can designate the right eye or a daily frequency, so the site and the rest of the administration clause matter.
+### When the product changes
 
-In “7 tablets (1 PO OD) x 7 days” and “7 tablets (daily dose: 1 tablet) x 7 days,” the leading count may describe the supply. The editor keeps the entered quantity and leaves the dose and frequency unset. When the parentheses contain only a frequency, as in “Take 1 tablet PO (OD) x 7 days,” the parser calculates seven tablets.
+The table above applies to an instructions edit. For a product-only edit, both custom renaming and catalogue conversion use the original directions without the old generated heading or footer. The server clears old product metadata and calculates the new dose and quantity together on a copy. A generated count can change or disappear. A recorded or typed quantity, including one equal to the previous suggestion, stays for review. A manual dose correction also requires review. The card publishes the calculation with its sequence so a stale response cannot replace a newer edit.
 
-A single daily frequency cannot express “twice daily every other day” or “twice a day on Mondays and Thursdays.” The parser withholds both quantity and duration estimates for these schedules. The editor asks for clarification for eye or OD directions. A course starting Monday or a separate note to check pressure on Thursdays leaves a daily schedule unchanged.
+The parser requires compatible measures. IU and mass cannot be compared using a free-text ingredient name. When an edit removes a known strength, the staged prescription remembers that the strength is required for a calculated count.
 
-## Converting a dose into a quantity
+## How the directions are read
 
-For a supported single step, multiply the maximum dose by the number of sites and the number of administrations. Daily rates use the stated number of days. For a weekly or monthly interval, `exactDispenseTotal` counts whole administrations starting on day one. Twice weekly uses two evenly spaced administrations per seven days. One drop in each eye every two weeks for seven days still requires two drops for the first dose. Keep fractional dose amounts exact until rounding up the final quantity.
+`RxUtil` hands the directions and the product's form, strength, dispensing unit, names and catalog route/ATC hint to the SIG parser in [`prescript.sig`](../../src/main/java/io/github/carlos_emr/carlos/prescript/sig/package-info.java). The [SIG parser guide](../sig-parser.md) explains how it reads and counts, lists every reason for giving no quantity with an example, and tells a developer how to teach it a new wording. The [behaviour ledger](sig-parser-behaviour-changes.md) lists, decision by decision, where it answers differently from release 2026.08.
 
-When a daily rate is followed by a fixed number of treatment days per week and a whole number of weeks, `readSchedule` keeps the weekly day count separate from the course duration. “1 drop OU BID 5 days per week for 4 weeks” uses 2 × 2 × 5 × 4 = 80 drops and stores 4 weeks. The editor disables simple quantity and duration recalculations because the daily frequency code alone omits the weekly restriction.
+The suggested quantity is a suggestion that the prescriber confirms; it is not a check of the directions. It counts what is administered, not packages: how many bottles hold 28 drops, or how many tubes 56 g, stays with the prescriber.
 
-A clock window restricts an interval. “Every 2 hours from 8 AM to 8 PM” cannot use the 12 daily administrations implied by Q2H. The parser withholds the automatic quantity and requests clarification for eye or OD directions. “Twice daily at 8 AM and 8 PM” still has two administrations. A window in a monitoring note applies only to monitoring.
+## From quantity to length
 
-The dose reader treats “1 to 2” and “1/2 to 1 1/2” as ranges, including the fraction in the upper bound. A range followed by a time unit such as minutes describes timing. For a daily limit below the computed maximum, the parser withholds the quantity and the editor disables automatic recalculation. For example, “Take 1 tablet every 6 hours as needed for 7 days. Maximum 2 tablets per 24 hours” retains a manually entered quantity of 14. “Do not take more than 2 tablets per day” has the same effect. A monitoring or dispensing note before the limit does not cancel it. A limit the parser cannot fully interpret also requires a manual quantity. Recognized schedules with exclusions, two different daily doses, or alternate course lengths also require manual review.
-
-The route alone does not determine the multiplier. `dispensingSites` uses the written dose allocation. For a four-week course at twice weekly, the following inputs all describe 16 drops.
+The quantity is the highest dose, times the number of places, times the number of administrations, added up over the steps with exact rational arithmetic. Inferred quantities of counted forms (tablets, capsules, drops, puffs, patches, suppositories) round up once at the end. An explicit fractional dispense order keeps its exact value when it fits the card’s six decimal places. Otherwise the suggestion stays blank. Measured volumes (`mL`) and weights (`g`) keep their exact terminating decimal (Decision 7, `suggestedQuantityText`). The number of places comes from the words, not from the route. For a four-week course at twice weekly, all of these describe 16 drops.
 
 | Written amount | Stored dose | Multiplier | Arithmetic |
 | --- | ---: | ---: | --- |
 | 1 drop in each eye, 1 drop in both eyes, or 1 drop OU | 1 | 2 | 1 × 2 × 28 × 2/7 |
 | 1 drop in the right eye and 1 in the left | 1 | 2 | 1 × 2 × 28 × 2/7 |
-| 2 drops total (1 in each eye) | 2 | 1 | 2 × 1 × 28 × 2/7 |
+| 2 drops total (1 in each eye) | 1 | 2 | 1 × 2 × 28 × 2/7 |
 | 2 drops (split between both eyes) | 2 | 1 | 2 × 1 × 28 × 2/7 |
 
-A count after the duration, as in “1 drop O.U. BID x7 days (28 drops total),” checks the whole course. A conflicting count requires clarification.
+When the prescriber edits the quantity, the calculation runs backwards through `SigParser.lengthCoveredBy` and `SigDispense` (bridged by `RxUtil.wholeDurationUnits` and `RxUtil.findDuration`), using the same number of places and rounding down to whole duration units. For a periodic schedule only complete doses contribute to the duration, so 16 drops of the example above last four weeks. A stated course takes precedence over this estimate. The card skips the estimate for as-needed orders, a dispensing unit or incomplete dose bounds. `SigDispense` decodes standalone saved frequency codes directly through `ScheduleParser` and `ScheduleCombiner`.
 
-`sumTaperSegments` adds the exact totals of supported steps before rounding. A step that changes from each eye to a single named eye sets the site for subsequent steps that omit it. An unclear change such as “in the affected eye” requires clarification. A follow-up note after “then stop” does not start another step. A stored taper keeps the first step's structured dose and frequency. Applying them to the entire duration would give a different result.
+A written number of scheduled doses includes the day of the last dose. For example, five doses eight hours apart end 32 hours after the first dose, on day two. Without a stated dose count, a supply of five tablets at one every eight hours covers one complete day.
 
-For a quantity edit, `wholeDurationUnits` uses the same site count and rounds down to whole duration units. For a periodic schedule only complete doses contribute to the duration. The example above yields four weeks from 16 drops. A stated course takes precedence over this estimate. The card skips the ordinary count-based estimate for as-needed orders, a dispensing unit or incomplete dose bounds.
+For as-needed directions with a rolling maximum, each dose must fit the dose range and every window must meet the limit. With two to three tablets daily as needed for eight days and at most four tablets in any seven days, the most the patient can take is six tablets, three on each of days one and eight. A seventh tablet would require a dose below the stated minimum or a seven-day window above the maximum. When the parser cannot verify that a total respects both the dose spacing and the limit, it leaves the suggestion blank.
+
+When deciding whether refills cover a fixed course, the card compares the combined supply with the whole weekday pattern. For example, one tablet on Mondays and Thursdays over 13 weeks uses 26 tablets. Two fills of 13 cover the same course even though each fill ends partway through a week.
+
+For a taper the card stores the first step's dose and frequency with the length of the whole course, and does not recalculate from them.
+
+A saved weekly rate loses the identity of the treatment days. For a partial week the parser uses the weekday written in the directions as day one. It never infers it from the date the prescription is issued. When that information is needed and missing, the quantity stays open. For a calendar-dependent schedule, the inverse calculation requires an unchanged frequency and dose and an exact number of complete weeks.
 
 ## Reopening and saving
 
-- [WriteScript.jsp](../../src/main/webapp/WEB-INF/jsp/rx/WriteScript.jsp) renders `RxUtil.quantitySuggestionSites` as `data-dispensing-sites`. A value of 1 or 2 supplies the multiplier. Zero withholds a single-schedule suggestion for a taper or unclear directions. It never multiplies a dose by zero.
-- `refreshSuggestedQuantity`, `calcQty` and `useQtyMax` share `suggestedQuantityFor`. The browser uses the exact recorded dose while the value is unchanged, then uses the edited dose. `ceilDispenseQuantity` applies the multiplier before the final division using integer arithmetic. Opening the editor leaves the recorded quantity in place. A package or time unit that differs from the administered unit disables automatic replacement.
-- Editing the free text, appending an instruction or switching between one and both eyes invalidates the suggestion and disables automatic replacement. The editor writes “in each eye” for a per-eye dose and “total for both eyes” for a shared drop count so the allocation survives reopening.
-- The legacy form includes the product heading and dispensing footer. `RxUtil.trimSpecial` removes recognized generated text before schedule validation. The server still checks the full text for dispensing conflicts. `updateAndPrint` checks the other prescriptions in the same submission before persistence.
-- `eyeDirectionClarification` checks each dosing step and any recognized drop allocation or course total. A failed check returns HTTP 400 with `AMBIGUOUS_RX_DIRECTIONS` and a message. Correct the written directions. A manual quantity does not bypass that check. A stale staged calculation is a separate HTTP 409 case covered in [RX recovery](release-2026.08-recovery.md).
+The active prescribing flow uses [SearchDrug3.jsp](../../src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp) and the prescription card. After Save and Print, the retained card keeps the editable directions separately from the issued prescription text. A correction to the quantity or repeats cannot turn an old printed footer into new dosing instructions. A fresh directions edit replaces that retained text.
+
+The retired full-page editor remains in the source for compatibility tests. [WriteScript.jsp](../../src/main/webapp/WEB-INF/jsp/rx/WriteScript.jsp) and [rx-legacy-sig.js](../../src/main/webapp/share/javascript/rx-legacy-sig.js) exercise legacy previews. A request from the old form with `action=updateAndPrint` goes through `RxWriteScript2Action.reconcileRetiredSave` for receipt recovery. That request cannot apply submitted edits.
+
+- `StagedSigNoticeFormatter.saveBlockerMessage` combines `RxUtil.eyeDirectionClarification` (checking each dosing step and recognized drop allocation or course total) and `RxInstructionPolicy.checkInstructions` (clinic forbidden-abbreviation rules). Unchanged renewals from an issued prescription (`CardOrigin.RENEWAL_FROM_ISSUED` at `calculationSequence == 0`) are exempt until edited; newly staged Favorites (`CardOrigin.FAVORITE_TEMPLATE`) are always validated. A failed check returns HTTP 400 with `AMBIGUOUS_RX_DIRECTIONS` and a message. Correct the written directions. A manual quantity does not bypass that check. A stale staged calculation is a separate HTTP 409 case covered in [RX recovery](release-2026.08-recovery.md).
 
 ## Regression checks
 
 Run from the repository root with the project's Java 25 and Node 22 toolchains.
 
 ```sh
-mvn -Dtest=RxUtilInstrucParserUnitTest,RxUtilOralDirectionsUnitTest,RxUtilEyeDirectionsUnitTest,RxPrescriptionDataDoseDisplayUnitTest,RxWriteScript2ActionCardCorrectionUnitTest test
-node --test scripts/rx-legacy-editor-form.test.js scripts/rx-card-calculation-order.test.js
+mvn -Dtest='*ParserUnitTest,Sig*UnitTest,ExactAmountUnitTest,MisspeltWordsUnitTest,ProductUnitTest,RouteResolverUnitTest,ScheduleUnitTest,SpellingUnitTest,RxUtil*UnitTest,StagedSig*UnitTest,RxPrescriptionDataDoseDisplayUnitTest,RxWriteScript2ActionCardCorrectionUnitTest' test
+node --test scripts/rx-legacy-editor-form.test.js scripts/rx-card-calculation-order.test.js scripts/rx-sig-card.test.js
 ```
 
-The oral tests pair written doses with hand-counted schedules and check the dose bounds, course and final count. The eye tests vary site wording, administration frequency and trailing notes independently. The expected counts come from the examples in the tests. These synthetic examples check parsing and arithmetic. They do not assess the clinical suitability of a dose.
+- The tests of the parser itself are listed in the [SIG parser guide](../sig-parser.md#tests).
+- The oral tests pair written doses with hand-counted schedules and check the dose bounds, course and final count. The eye tests vary site wording, administration frequency and trailing notes independently.
 
-For a manual check with synthetic data, open a prescription with “Instill 1 drop in each eye twice weekly x 4 weeks.” Verify that reopening, applying the suggested maximum and previewing the prescription all retain 16. Repeat with the allocated total from the table. Change the per-eye dose to 2 and expect 32. Change the site and confirm the previous suggestion clears. Finally, try “1 drop OD 2 or 3 times a day for 7 days” on a second card. The combined save should stop before either prescription is issued.
+These synthetic examples check reading and arithmetic. They do not assess the clinical suitability of a dose.
+
+For a manual check with synthetic data, enter “Instill 1 drop in each eye twice weekly x 4 weeks” on the prescription card. Confirm a quantity of 16 drops. Review the preview, then reopen the saved prescription and verify that both the instructions and quantity are preserved.

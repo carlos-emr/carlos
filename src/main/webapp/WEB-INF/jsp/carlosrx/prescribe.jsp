@@ -71,6 +71,7 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.PartialDateDao" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData" %>
+<%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.StagedSigNoticeFormatter" %>
 <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
@@ -203,6 +204,8 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
          String quantityText = rx.getDispenseQuantityText();
          String unitName=rx.getUnitName();
          String priceQuantity = DrugPriceEstimate.dispenseQuantity(quantity, unitName, drugForm);
+         String quantityNotice = StagedSigNoticeFormatter.notice(rx, request);
+         String policyNotice = StagedSigNoticeFormatter.initialPolicyNotice(rx, request);
          String duration        = rx.getDuration();
          String method          = rx.getMethod();
          String outsideProvName = rx.getOutsideProviderName();
@@ -279,6 +282,7 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
 <%-- data-drug-ref-id links a ReRx card to its source drug so unticking ReRx can find the card (#3872); 0 for a new drug. --%>
 <fieldset class="rx-card" id="set_${rxRowId}" aria-labelledby="drugName_${rxRowId}"
           data-drug-ref-id="<carlos:encode value='<%= String.valueOf(DrugReferenceId) %>' context="htmlAttribute"/>"
+          data-unchanged-renewal="<carlos:encode value='<%= Boolean.toString(rx.isUnchangedIssuedRenewal()) %>' context="htmlAttribute"/>"
           data-calculation-sequence="<%=rx.getCalculationSequence()%>">
     <div class="rx-card-heading">
         <label for="drugName_${rxRowId}" title="<carlos:encode value='<%= ATC %>' context="htmlAttribute"/>">${i18nName}</label>
@@ -361,8 +365,9 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
             <input
                 size="8" <%if (rx.isCustomNote()) {%> disabled <%}%> type="text" id="quantity_${rxRowId}"
                 name="quantity_${rxRowId}" value="<carlos:encode value='<%= quantityText %>' context="htmlAttribute"/>"
-                oninput="clearDrugPrice('cost_${rxRowId}')"
-                onblur="updateQty(this, event.relatedTarget)">
+                aria-describedby="rxCalculationStatus_${rxRowId}"
+                oninput="markRxQuantityInput(this)"
+                onblur="commitRxQuantityOnBlur(this, event.relatedTarget)">
         </div>
         <div>
             <label for="repeats_${rxRowId}"><fmt:message key="WriteScript.msgRepeats"/></label>
@@ -383,7 +388,9 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
         <output id="rxCalculationStatus_${rxRowId}" data-calculation-status
               data-pending="${carlos:forHtmlAttribute(calculationPending)}"
               data-failure="${carlos:forHtmlAttribute(calculationFailed)}"
-              data-conflict="${carlos:forHtmlAttribute(calculationConflict)}"></output>
+              data-conflict="${carlos:forHtmlAttribute(calculationConflict)}"
+              data-policy="<carlos:encode value='<%= policyNotice %>' context="htmlAttribute"/>"
+              data-quantity-notice="<carlos:encode value='<%= quantityNotice %>' context="htmlAttribute"/>"><carlos:encode value='<%= quantityNotice %>'/></output>
         <button type="button" class="btn btn-sm btn-outline-secondary" id="rxCalculationRetry_${rxRowId}"
                 hidden onclick="retryRxCalculation(this)"><fmt:message key="WriteScript.calculationRetry"/></button>
         <button type="button" class="btn btn-sm btn-primary" id="rxCalculationReopen_${rxRowId}"

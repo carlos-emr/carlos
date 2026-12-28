@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "6512f72699de1eb48602fb437a0caf5fc26c893f",
+  "comparisonSha256": "607d2db713806829f79a2f7154a0f280ec68bc84249cfd09335efb7a23479060",
+  "baselineCommit": "d1f451483810f2ddf3b821c642678e55e95b4335",
+  "baselineSourceTree": "6512f72699de1eb48602fb437a0caf5fc26c893f",
+  "baselineReportSha256": "4aaed46688a4b67cb931fc15297a27b1a8e01fd4bde2a539308dd5aa1b1aa440",
+  "baselineLane": "Focused JDK 25 Maven unit, H2 and JSP tests for the release/2026.08 merge (PR 7535)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/app/HttpMethodGuardFilter.java": {
+      "executableLines": 218,
+      "lines": 95.41284403669725,
+      "instructions": 98.76675603217159,
+      "branches": 82.43243243243244,
+      "sourceBlob": "3bf75abde11466430cddf139d8003216c72dd83f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/Hl7textResultsData.java": {
+      "executableLines": 799,
+      "lines": 78.84856070087609,
+      "instructions": 80.73113207547169,
+      "branches": 73.63636363636364,
+      "sourceBlob": "fefe154871a5dcc1111b40374b9309ce51961eec"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxDrugRef.java": {
+      "executableLines": 269,
+      "lines": 58.36431226765799,
+      "instructions": 60.47658175842235,
+      "branches": 74.50980392156863,
+      "sourceBlob": "20f1a4e42e66ab4c0c55f461badb38e32885cc67"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/SimpleXmlRpcClient.java": {
+      "executableLines": 191,
+      "lines": 87.43455497382199,
+      "instructions": 81.06904231625835,
+      "branches": 77.3913043478261,
+      "sourceBlob": "951107df176441984f2703bb970d4faa475c604a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/sec/LoginFilter.java": {
+      "executableLines": 235,
+      "lines": 91.91489361702128,
+      "instructions": 93.81028938906752,
+      "branches": 85.71428571428571,
+      "sourceBlob": "1fade089f0ba967d38f0e5b5cb5aedc3e979ed6b"
+    }
+  }
+}

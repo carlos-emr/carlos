@@ -140,6 +140,110 @@ class ManualLabRoundTripUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldOnlyRenderWireBreaks_whenCmlNoteAlsoContainsLiteralBackslashes() throws Exception {
+        Lab lab = lab("CML", labTest("Sodium", "140", "mmol/L", "N", "FAKE-NOTE"));
+        String message = CMLLabHL7Generator.generate(lab)
+                .replace("FAKE-NOTE", "\\E\\.br\\E\\ then \\F\\\\.br\\next~second\\.br\\line");
+        CMLHandler report = new CMLHandler();
+        report.init(message);
+
+        assertThat(report.getOBXComment(0, 0, 0)).isEqualTo("NOTE: \\.br\\ then |<br />next\nsecond<br />line");
+    }
+
+    @Test
+    void shouldPreserveTheWholeNote_whenTheFieldSeparatorOccursInRenderedMarkup() throws Exception {
+        Lab lab = lab("CML", labTest("Sodium", "140", "mmol", "N", "FAKE-NOTE"));
+        String message = CMLLabHL7Generator.generate(lab)
+                .replace("FAKE-NOTE", "First\\.br\\Repeat today").replace('|', '/');
+        CMLHandler report = new CMLHandler();
+        report.init(message);
+
+        assertThat(report.getOBXComment(0, 0, 0)).isEqualTo("NOTE: First<br />Repeat today");
+    }
+
+    @Test
+    void shouldDecodeEachRepetition_whenThePreviousEscapeIsUnfinished() throws Exception {
+        Lab lab = lab("CML", labTest("Sodium", "140", "mmol", "N", "FAKE-NOTE"));
+        String message = CMLLabHL7Generator.generate(lab)
+                .replace("FAKE-NOTE", "First\\.br~Next\\.br\\line");
+        CMLHandler report = new CMLHandler();
+        report.init(message);
+
+        assertThat(report.getOBXComment(0, 0, 0)).isEqualTo("NOTE: First\\.br\nNext<br />line");
+    }
+
+    @Test
+    void shouldKeepLaterBreaks_whenAnUnknownEscapePrecedesThem() throws Exception {
+        Lab lab = lab("CML", labTest("Sodium", "140", "mmol", "N", "FAKE-NOTE"));
+        String message = CMLLabHL7Generator.generate(lab)
+                .replace("FAKE-NOTE", "A\\oops\\.br\\B\\Q\\.br\\C\\H\\bold\\N\\\\.br\\D");
+        CMLHandler report = new CMLHandler();
+        report.init(message);
+
+        assertThat(report.getOBXComment(0, 0, 0))
+                .isEqualTo("NOTE: Aoops<br />BQ<br />C\\H\\bold\\N\\<br />D");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Calcium", "Magnesium", "Zinc"})
+    void shouldKeepTheNextBreak_whenAnUnknownEscapeIsFollowedByOrdinaryText(String testName) throws Exception {
+        Lab lab = lab("CML", labTest("Sodium", "140", "mmol", "N", "FAKE-NOTE"));
+        String message = CMLLabHL7Generator.generate(lab)
+                .replace("FAKE-NOTE", "A\\Q\\" + testName + " 5\\.br\\10 days");
+        CMLHandler report = new CMLHandler();
+        report.init(message);
+
+        assertThat(report.getOBXComment(0, 0, 0)).isEqualTo("NOTE: AQ" + testName + " 5<br />10 days");
+    }
+
+    @Test
+    void shouldKeepAFlagBeforeTheBreak_whenItFollowsAClosedUnknownEscape() throws Exception {
+        Lab lab = lab("CML", labTest("Sodium", "140", "mmol", "N", "FAKE-NOTE"));
+        String message = CMLLabHL7Generator.generate(lab).replace("FAKE-NOTE", "A\\Q\\F\\.br\\10 days");
+        CMLHandler report = new CMLHandler();
+        report.init(message);
+
+        assertThat(report.getOBXComment(0, 0, 0)).isEqualTo("NOTE: AQF<br />10 days");
+    }
+
+    @Test
+    void shouldPreserveUnits_whenAStrayBackslashPrecedesACompleteEscape() throws Exception {
+        Lab lab = lab("CML", labTest("Sodium", "140", "mmol", "N", "FAKE-NOTE"));
+        String message = CMLLabHL7Generator.generate(lab)
+                .replace("FAKE-NOTE", "Previous results\\.br\\CRP 5 mg\\L, WBC 4.2 x 10\\S\\9/L");
+        CMLHandler report = new CMLHandler();
+        report.init(message);
+
+        assertThat(report.getOBXComment(0, 0, 0))
+                .isEqualTo("NOTE: Previous results<br />CRP 5 mgL, WBC 4.2 x 10^9/L");
+    }
+
+    @Test
+    void shouldSkipEmptyRepetitions_whenCmlNotesContainAdditionalSeparators() throws Exception {
+        Lab lab = lab("CML", labTest("Sodium", "140", "mmol", "N", "FAKE-NOTE"));
+        String message = CMLLabHL7Generator.generate(lab)
+                .replace("NOTE: FAKE-NOTE", "~First~~Next\\.br\\line~");
+        CMLHandler report = new CMLHandler();
+        report.init(message);
+
+        assertThat(report.getOBXComment(0, 0, 0)).isEqualTo("First\nNext<br />line");
+    }
+
+    @Test
+    void shouldKeepPatientAndOrderNotes_whenCmlContainsOtherOrUnfinishedEscapes() throws Exception {
+        Lab lab = lab("CML", labTest("Sodium", "140", "mmol/L", "N", null));
+        String message = CMLLabHL7Generator.generate(lab)
+                .replace("\nORC|", "\nNTE|1|L|First\\.br\\line\nNTE|2|L|\nNTE|3|L|Next\\.sp\\part\\.br\\end\nORC|")
+                .replace("\nOBX|", "\nNTE|1|L|Unfinished\\.br\nOBX|");
+        CMLHandler report = new CMLHandler();
+        report.init(message);
+
+        assertThat(report.getNteForPID()).isEqualTo("First<br />line\nNext\\.sp\\part<br />end");
+        assertThat(report.getOBRComment(0, 0)).isEqualTo("Unfinished\\.br");
+        assertThat(report.getOBXCommentCount(0, 0)).isZero();
+    }
+
+    @Test
     void shouldDistinguishCmlFormattingFromLiteralEscapesInRepeatedNotes() throws Exception {
         Lab lab = lab("CML", labTest("Potassium", "6.9", "mmol/L", "A", "literal \\.br\\"),
                 labTest("Sodium", "140", "mmol/L", "N", null));

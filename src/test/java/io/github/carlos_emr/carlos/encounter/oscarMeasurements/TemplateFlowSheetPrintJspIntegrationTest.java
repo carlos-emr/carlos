@@ -88,8 +88,15 @@ class TemplateFlowSheetPrintJspIntegrationTest {
 
     private final PreventionDao preventions = mock(PreventionDao.class);
     private final PartialDateDao partialDates = mock(PartialDateDao.class);
-    private Object previousConfiguration;
+    private MeasurementTemplateFlowSheetConfig previousConfiguration;
     private Object previousCatalogue;
+
+    @SuppressWarnings("unchecked")
+    private static java.util.concurrent.atomic.AtomicReference<Object> measurementCatalogue() {
+        return (java.util.concurrent.atomic.AtomicReference<Object>)
+                ReflectionTestUtils.getField(MeasurementTypes.getInstance(), "catalog");
+    }
+
     private Object previousPreventions;
     private Object previousExtensions;
     private Object previousPartialDates;
@@ -161,8 +168,7 @@ class TemplateFlowSheetPrintJspIntegrationTest {
                 .bean(DemographicManager.class, patients)
                 .start();
 
-        previousCatalogue = ReflectionTestUtils.getField(MeasurementTypes.class, "measurementTypes");
-        ReflectionTestUtils.setField(MeasurementTypes.class, "measurementTypes", null);
+        previousCatalogue = measurementCatalogue().getAndSet(null);
         previousPreventionItems = ReflectionTestUtils.getField(PreventionDisplayConfig.class, "preventionDisplayConfig");
         previousPreventions = ReflectionTestUtils.getField(PreventionData.class, "preventionDao");
         previousExtensions = ReflectionTestUtils.getField(PreventionData.class, "preventionExtDao");
@@ -186,10 +192,8 @@ class TemplateFlowSheetPrintJspIntegrationTest {
                   <item prevention_type="Flu" display_name="Flu vaccine" guideline="FAKE"/>
                 </flowsheet>""").toFile(),
                 Files.writeString(files.resolve("periodicHealthVisit.xml"), preventionItemsOf("periodicHealthVisit.xml")).toFile()));
-        previousConfiguration = ReflectionTestUtils.getField(
-                MeasurementTemplateFlowSheetConfig.class, "measurementTemplateFlowSheetConfig");
-        ReflectionTestUtils.setField(
-                MeasurementTemplateFlowSheetConfig.class, "measurementTemplateFlowSheetConfig", configuration);
+        previousConfiguration = MeasurementTemplateFlowSheetConfig.INSTANCE.get();
+        MeasurementTemplateFlowSheetConfig.INSTANCE.set(configuration);
         // Loaded here and not by the first page: compiled rules are kept for the whole JVM, and rules compiled
         // during a request keep the class loader of a server that is closed when a later test runs them.
         MeasurementTemplateFlowSheetConfig.getInstance();
@@ -200,9 +204,8 @@ class TemplateFlowSheetPrintJspIntegrationTest {
         if (server == null) {
             return;
         }
-        ReflectionTestUtils.setField(MeasurementTemplateFlowSheetConfig.class,
-                "measurementTemplateFlowSheetConfig", previousConfiguration);
-        ReflectionTestUtils.setField(MeasurementTypes.class, "measurementTypes", previousCatalogue);
+        MeasurementTemplateFlowSheetConfig.INSTANCE.set(previousConfiguration);
+        measurementCatalogue().set(previousCatalogue);
         ReflectionTestUtils.setField(PreventionData.class, "preventionDao", previousPreventions);
         ReflectionTestUtils.setField(PreventionData.class, "preventionExtDao", previousExtensions);
         ReflectionTestUtils.setField(PreventionData.class, "partialDateDao", previousPartialDates);

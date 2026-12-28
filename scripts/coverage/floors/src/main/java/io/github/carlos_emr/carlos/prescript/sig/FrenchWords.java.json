@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/FrenchWords.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 245,
+    "lines": 100.0,
+    "instructions": 99.42938659058488,
+    "branches": 90.41095890410959,
+    "sourceBlob": "b346e8861dba0e43317e45f880708c36ec0c0dc6"
+  },
+  "evidenceSha256": "a67e96f22fa0a2c89cd16acbc44664b56dfea46faae00c8aae08c43cefe31076"
+}

@@ -49,6 +49,7 @@ import io.github.carlos_emr.carlos.commn.model.MeasurementsExt;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Validations;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.lab.service.LabPatientAccess;
 
@@ -108,7 +109,8 @@ public class EctMeasurementsDataBeanHandler {
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     private boolean init(Integer demo, String type, boolean loadSourceLabs, int offset, int pageSize) {
-        TypeLabels labels = typeLabels(type);
+        boolean readOnlyHistory = pageSize == 0 && !loadSourceLabs;
+        TypeLabels labels = typeLabels(type, readOnlyHistory);
         if (labels != null) {
             int validationId = ConversionUtils.fromIntString(labels.validation());
             Validations rule = null;
@@ -125,7 +127,7 @@ public class EctMeasurementsDataBeanHandler {
             } else {
                 // Reports and flowsheets require the complete series, including types without a rule.
                 if (validationId > 0) {
-                    for (Object[] row : SpringUtils.getBean(ValidationsDao.class).findValidationsBy(demo, type, validationId)) {
+                    for (Object[] row : validatedReadings(demo, type, validationId, readOnlyHistory)) {
                         rule = (Validations) row[0];
                         readings.add((Measurement) row[1]);
                     }
@@ -186,6 +188,19 @@ public class EctMeasurementsDataBeanHandler {
         return true;
     }
 
+    /** A timed-out validation join can use the same history query as a type without a rule. */
+    private static List<Object[]> validatedReadings(Integer demo, String type, int validationId, boolean readOnlyHistory) {
+        try {
+            return SpringUtils.getBean(ValidationsDao.class).findValidationsBy(demo, type, validationId);
+        } catch (org.springframework.dao.QueryTimeoutException | jakarta.persistence.QueryTimeoutException timeout) {
+            if (!readOnlyHistory) {
+                throw timeout;
+            }
+            MiscUtils.getLogger().warn("Measurement validation lookup timed out, loading readings without a rule");
+            return List.of();
+        }
+    }
+
     private static Map<String, Provider> providersFor(List<Measurement> readings) {
         var ids = readings.stream().map(Measurement::getProviderNo).filter(id -> id != null && !id.isBlank())
                 .distinct().toList();
@@ -212,20 +227,43 @@ public class EctMeasurementsDataBeanHandler {
     }
 
     /**
-     * The type from the cached catalog, or from the database when the catalog has not been
-     * reloaded since the type was added (for example by SQL). Null when no such type exists.
+     * Read a type directly if the catalog is unavailable or predates its insertion.
+     * A chart preview can still show the reading without loading validation rules.
      */
-    private static TypeLabels typeLabels(String type) {
-        EctMeasurementTypesBean cached = MeasurementTypes.getInstance().getByType(type);
+    private static TypeLabels typeLabels(String type, boolean readOnlyHistory) {
+        EctMeasurementTypesBean cached = null;
+        try {
+            MeasurementTypes types = MeasurementTypes.getInstance();
+            if (!types.shouldUseDirectLookup()) {
+                cached = types.getByType(type);
+            }
+        } catch (RuntimeException unavailable) {
+            if (readOnlyHistory && (unavailable instanceof org.springframework.transaction.UnexpectedRollbackException
+                    || unavailable instanceof jakarta.persistence.RollbackException)) {
+                throw unavailable;
+            }
+            MiscUtils.getLogger().warn("Measurement catalog unavailable, reading stored type ({})",
+                    unavailable.getClass().getSimpleName());
+        }
         if (cached != null) {
             return new TypeLabels(cached.getTypeDisplayName(), cached.getTypeDesc(), cached.getValidation());
         }
         if (type == null || type.isBlank()) {
             return null;
         }
+        List<MeasurementType> definitions;
+        try {
+            definitions = SpringUtils.getBean(MeasurementTypeDao.class).findByType(type);
+        } catch (org.springframework.dao.QueryTimeoutException | jakarta.persistence.QueryTimeoutException timeout) {
+            if (!readOnlyHistory) {
+                throw timeout;
+            }
+            MiscUtils.getLogger().warn("Measurement type lookup timed out, showing readings under the code");
+            return new TypeLabels(type, type, null);
+        }
         // The newest definition, as the patient's type list (findMeasurementsTypes) picks it.
         MeasurementType stored = null;
-        for (MeasurementType candidate : SpringUtils.getBean(MeasurementTypeDao.class).findByType(type)) {
+        for (MeasurementType candidate : definitions) {
             if (stored == null || (candidate.getId() != null && stored.getId() != null
                     && candidate.getId() > stored.getId())) {
                 stored = candidate;
@@ -241,6 +279,54 @@ public class EctMeasurementsDataBeanHandler {
 
     public Collection<EctMeasurementsDataBean> getMeasurementsDataCollection() {
         return measurementsDataVector;
+    }
+
+    /** The form numbers only usable entries. The source index locates any submitted values. */
+    public record EntryRow(int sourceIndex, EctMeasurementTypesBean type, Validations validations) { }
+
+    public record EntryForm(List<EntryRow> rows, List<String> unavailable) { }
+
+    /** Resolve each row independently so one failed lookup cannot disable Add All. */
+    public static EntryForm getEntryForm(String[] codes) {
+        if (codes == null || codes.length == 0) {
+            return new EntryForm(List.of(), List.of());
+        }
+        List<EntryRow> rows = new ArrayList<>();
+        List<String> unavailable = new ArrayList<>();
+        EctMeasurementTypeBeanHandler types = new EctMeasurementTypeBeanHandler();
+        ValidationsDao validations = SpringUtils.getBean(ValidationsDao.class);
+        for (int i = 0; i < codes.length; i++) {
+            var entry = types.getEntryType(codes[i]);
+            if (entry.unavailable()) {
+                unavailable.add(codes[i]);
+            } else if (entry.type() != null) {
+                // Dropdowns also need the full rule. A type with no validation uses a text field.
+                String rule = entry.type().getValidation();
+                try {
+                    Validations validation = rule == null || rule.isEmpty() ? null : validations.find(Integer.parseInt(rule));
+                    rows.add(new EntryRow(i, entry.type(), validation));
+                } catch (org.springframework.dao.DataAccessException | org.springframework.transaction.TransactionException
+                        | jakarta.persistence.PersistenceException failure) {
+                    MiscUtils.getLogger().warn("Unable to load measurement validation ({})", failure.getClass().getSimpleName());
+                    unavailable.add(codes[i]);
+                }
+            }
+        }
+        return new EntryForm(List.copyOf(rows), List.copyOf(unavailable));
+    }
+
+    /**
+     * Load the reading even when the provider or type definition is unavailable.
+     * Automatic lab readings use provider number 0, which need not have a provider row.
+     */
+    public static Measurement getSavedReading(String id, int demographicNo, String typeCode) {
+        MeasurementDao dao = SpringUtils.getBean(MeasurementDao.class);
+        Measurement reading = dao.find(ConversionUtils.fromIntString(id));
+        if (reading == null || !Integer.valueOf(demographicNo).equals(reading.getDemographicId())
+                || typeCode == null || !typeCode.equals(reading.getType())) {
+            return null;
+        }
+        return reading;
     }
 
     public static Hashtable<String, Object> getMeasurementDataById(String id) {

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/utility/QueueCache.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 79,
     "lines": 100.0,
     "instructions": 99.53703703703704,
     "branches": 95.24,
-    "sourceBlob": "4c048d2b2023bd9e405007ef1c4541672e2b0c64"
+    "executableLines": 48,
+    "sourceBlob": "f8cc02d85c838820f82c358b60add44aa102ca5f"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "62309b279da5de1074150cff5c227753bbd72e068760d22eba2f777f7acaedf5"
 }

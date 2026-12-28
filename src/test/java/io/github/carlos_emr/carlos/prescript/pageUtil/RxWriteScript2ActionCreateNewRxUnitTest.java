@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.prescript.pageUtil;
 import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
+import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
@@ -314,6 +315,52 @@ class RxWriteScript2ActionCreateNewRxUnitTest extends CarlosUnitTestBase {
 
         assertThat(otherBean.getStashItem(0).getQuantity()).isEqualTo("30");
         assertThat(bean.getStashItem(0).getQuantity()).isEqualTo("45");
+    }
+
+    @Test
+    @DisplayName("should mark the system fallback as a suggestion when the stored quantity is blank")
+    void shouldUseDefault30_whenStoredDefaultQuantityIsBlank() throws Exception {
+        storeDefaultQuantity(request, "999998", "   ");
+        request.setParameter("text", "SYNTHETIC SINGLE");
+
+        RxPrescriptionData.Prescription staged = stage(combination("TABLET",
+                new String[] {"SYNTHETIC 250MG", "250.0", "MG"}));
+
+        assertThat(staged.getQuantity()).isEqualTo("30");
+        assertThat(staged.getDefaultQuantity()).isEqualTo("30");
+        assertThat(staged.isQuantitySuggested()).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldCalculateFromAZeroPreferenceOrAbsentPriorQuantity(boolean carried) throws Exception {
+        storeDefaultQuantity(request, "999998", "0");
+        request.setParameter("text", "SYNTHETIC SINGLE");
+        if (carried) {
+            Drug previous = new Drug();
+            previous.setSpecial("Take as directed");
+            previous.setExactMedicationDetails(null, null, null, null);
+            when(mockDrugDao.findByRegionBrandDemographicAndProvider("02017849", "SYNTHETIC PRODUCT",
+                    DEMOGRAPHIC_NO, "999998")).thenReturn(List.of(previous));
+        }
+        var staged = stage(combination("TABLET", new String[] {"SYNTHETIC 250MG", "250.0", "MG"}));
+        assertThat(staged.getDispenseQuantityText()).isEmpty();
+
+        // The card parses its initial directions before the prescriber enters a course.
+        request.setParameter("action", "parseInstructions");
+        request.setParameter("draftRevision", staged.getDraftRevision());
+        request.setParameter("calculationAck", "0");
+        request.setParameter("calculationSequence", "1");
+        request.setParameter("instruction", staged.getSpecial());
+        assertThat(action.updateDrug()).isNull();
+        assertThat(staged.getRecordedQuantity()).isNull();
+
+        request.setParameter("calculationAck", "1");
+        request.setParameter("calculationSequence", "2");
+        request.setParameter("instruction", "Take 1 tab BID x 7 days");
+        assertThat(action.updateDrug()).isNull();
+        assertThat(staged.getDispenseQuantityText()).isEqualTo("14");
+        assertThat(staged.isQuantityTyped()).isFalse();
     }
 
     @Test

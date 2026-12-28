@@ -4,6 +4,7 @@
 A change that relabels whole directories does not see who wrote a file, so the exceptions
 recorded in docs/legal/relicensing/outside-authors-2026-12-24.md are checked here.
 """
+import json
 import re
 import tomllib
 import unittest
@@ -97,12 +98,23 @@ class OutsideAuthorLicencesTest(unittest.TestCase):
             with self.subTest(page):
                 self.assertEqual({"CC-BY-4.0"}, set(listed_licences(page)))
 
+    def test_chartspace_registration_matches_the_browser_cli(self):
+        # The original #4627 registration was removed. The browser script itself
+        # is still covered by the GPL check above.
+        manifest = json.loads((ROOT / "scripts/playwright-suite.json").read_text(encoding="utf-8"))
+        package = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
+        registrations = [row for row in manifest["checks"] if row["name"] == "chartspace"]
+        self.assertEqual(1, len(registrations))
+        entry = registrations[0]
+        self.assertEqual("node " + entry["script"], package["scripts"]["test:chartspace-playwright"])
+        self.assertIn("CHARTSPACE_DEMOGRAPHIC_NO", entry["env"])
+        self.assertIn("core", entry["tiers"])
+        self.assertFalse(entry["assertsDatabase"])
+
     def test_smaller_parts_are_named_in_the_file(self):
         for path, terms in {
                 "docs/o19-import-deb.md": "not under CC BY 4.0",
                 "docs/oscar19-to-carlos-migration-plan.md": "not under CC BY 4.0",
-                # For an entry of playwright-suite.json, which cannot hold a comment.
-                "scripts/REUSE.toml": "not under AGPL-3.0-or-later",
                 "scripts/migration/o19/generate_manifests.py": "AGPL-3.0-only",
                 "scripts/migration/o19/overrides_schema.py": "AGPL-3.0-only",
                 "scripts/migration/o19/tests/test_manifest_integrity.py": "AGPL-3.0-only"}.items():

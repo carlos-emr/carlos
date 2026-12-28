@@ -5,7 +5,8 @@ const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const page = require('./lib/read-rx-card-page')('src/main/webapp/WEB-INF/jsp/carlosrx/SearchDrug.jsp');
 const part = (a, b) => page.slice(page.indexOf('function ' + a + '('), page.indexOf('function ' + b + '('));
-const code = part('updateQty', 'addLuCode') + part('resetStash', 'iterateStash') + part('deletePrescribe', 'useFav2');
+const RxSigCard = require('../src/main/webapp/share/javascript/rx-sig-card');
+const code = part('resetStash', 'iterateStash') + part('deletePrescribe', 'useFav2');
 
 function fixture(action) {
     const fields = {rxText: {}}, requests = [], timers = [];
@@ -32,10 +33,12 @@ function fixture(action) {
         afterRxChecks: {beginRemoval() { changes++; return () => changes--; }},
         changeDraft: (send, options) => send(options)
     };
+    Object.assign(context, RxSigCard.create(context, 'carlosrx'));
     vm.runInNewContext(code, context);
     fields.quantity_42.value = '10';
     context.updateQty(fields.quantity_42, {id: action});
     const calculation = requests.shift();
+    assert.equal(calculation.url, '/carlosrx/WriteScript');
     assert.equal(calculation.synchronous, false);
     if (action === 'reset') context.resetStash();
     else context.deletePrescribe('42', 'original');

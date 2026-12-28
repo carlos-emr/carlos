@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/ConvertToEdoc.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 405,
     "lines": 90.12,
     "instructions": 92.85,
     "branches": 100.0,
-    "sourceBlob": "423a64c134cb5cc3fc10591fc0a0faa5e3409d5a"
+    "executableLines": 73,
+    "sourceBlob": "8a7a9623251e3338ca8f50b4ae8199ae67c0cdc0"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "fd5047123463e4b68dfa1fa200241055dd8a64d86b0aaf4ebd7c9890c4a616f4"
 }

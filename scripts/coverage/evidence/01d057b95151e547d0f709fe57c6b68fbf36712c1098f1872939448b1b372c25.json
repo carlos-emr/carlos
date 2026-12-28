@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "8af1ec233d643228b197e52c26fcb7e8d12fe373",
+  "comparisonSha256": "43166e47cde2d51a3660f9cba15ee2e9e1c67a8e26d80d377dc40056f175d28e",
+  "baselineCommit": "026fc5f2db15e86e40b154518281bc1df1470545",
+  "baselineSourceTree": "8af1ec233d643228b197e52c26fcb7e8d12fe373",
+  "baselineReportSha256": "908ad85d3436bd2f6cb423a603c8b324eef13a01735ddb6933b21a250e784944",
+  "baselineLane": "JDK 25 focused Maven unit and integration tests for PR 7535 review fixes",
+  "baselineTests": {
+    "tests": 78,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/bean/EctMeasurementsDataBeanHandler.java": {
+      "lines": 98.51851851851852,
+      "instructions": 97.64359351988217,
+      "branches": 86.84210526315789,
+      "executableLines": 135,
+      "sourceBlob": "35a0deab535241fb6cb47349c48839d6804bab5d"
+    }
+  }
+}
