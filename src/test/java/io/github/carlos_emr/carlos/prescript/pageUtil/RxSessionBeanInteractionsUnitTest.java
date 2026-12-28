@@ -107,6 +107,29 @@ class RxSessionBeanInteractionsUnitTest {
     }
 
     @Test
+    void shouldNotCountNoEffectRecordsAsWarningsDuringAPartialCheck() {
+        RxSessionBean bean = withStagedDrug("C07AB02");
+        RxInteractionData lookup = mock(RxInteractionData.class);
+        var pair = new Vector<>(List.of("M04AA01", "C07AB02"));
+        var first = mock(RxDrugData.Interaction.class);
+        first.effect = "N";
+        var second = mock(RxDrugData.Interaction.class);
+        second.effect = " n ";
+        var warning = mock(RxDrugData.Interaction.class);
+        warning.effect = "I";
+        when(lookup.getInteractions(pair)).thenReturn(new RxDrugData.Interaction[]{first, second})
+                .thenReturn(new RxDrugData.Interaction[]{first, warning, second});
+        try (var _ = active(drug("M04AA01"), drug(null));
+             var interactions = mockStatic(RxInteractionData.class)) {
+            interactions.when(RxInteractionData::getInstance).thenReturn(lookup);
+            assertThat(bean.getInteractions()).isNull();
+            var partial = bean.checkInteractions();
+            assertThat(partial.incomplete()).isTrue();
+            assertThat(partial.warnings()).containsExactly(warning);
+        }
+    }
+
+    @Test
     void shouldDistinguishAnOutageFromNoMatches_whenCheckingAStagedDrugAgainstACurrentDrug() {
         RxSessionBean bean = withStagedDrug("J01MA02");
         RxInteractionData lookup = mock(RxInteractionData.class);

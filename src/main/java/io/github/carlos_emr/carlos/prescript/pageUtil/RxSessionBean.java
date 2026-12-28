@@ -611,8 +611,12 @@ public class RxSessionBean implements java.io.Serializable {
             if (result == null) {
                 return new InteractionCheck(List.of(), true);
             }
-            // Sort without changing the shared cache entry.
-            return new InteractionCheck(Arrays.stream(result).sorted().toList(), missingCode);
+            // As on the staged cards, Holbrook N/n rows describe pairs with no effect.
+            // Keep ungraded warnings and leave the shared cache entry untouched.
+            var warnings = Arrays.stream(result)
+                    .filter(row -> !"N".equalsIgnoreCase(Objects.toString(row.effect, "").trim()))
+                    .sorted().toList();
+            return new InteractionCheck(warnings, missingCode);
         } catch (Exception failure) {
             logger.warn("Drug interaction check failed ({})", failure.getClass().getSimpleName());
             return new InteractionCheck(List.of(), true);

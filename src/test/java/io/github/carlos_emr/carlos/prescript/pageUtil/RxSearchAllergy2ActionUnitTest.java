@@ -52,13 +52,45 @@ class RxSearchAllergy2ActionUnitTest extends CarlosWebTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"empty", "placeholder", "zeroFault"})
+    @ValueSource(strings = {"Database unavailable", "No method 'list_search_element_select_categories' is available", "Unknown fault"})
+    void shouldReportUnavailableSearchWhenServerReturnsGenericZeroFault(String reason) throws Exception {
+        try (var clients = mockConstruction(SimpleXmlRpcClient.class, (client, context) ->
+                when(client.execute(anyString(), any())).thenThrow(new XmlRpcFaultException(0, reason)))) {
+            assertThat(action.execute()).isEqualTo("success");
+            assertThat(clients.constructed()).hasSize(1);
+            assertThat(mockResponse.getStatus()).isEqualTo(503);
+            assertThat(mockRequest.getAttribute("allergySearchUnavailable")).isEqualTo(Boolean.TRUE);
+            assertThat(mockRequest.getAttribute("allergies")).isNull();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"missingName", "badCategory", "badEnvelope", "mixedPlaceholder"})
+    void shouldReportUnavailableForMalformedCatalogueResults(String kind) throws Exception {
+        var placeholder = new Hashtable<>(Map.of("id", "0", "name", "None found"));
+        try (var clients = mockConstruction(SimpleXmlRpcClient.class, (client, context) ->
+                when(client.execute(anyString(), any())).thenAnswer(call -> switch (kind) {
+                    case "missingName" -> new Vector<>(List.of(new Hashtable<>(Map.of("id", 3))));
+                    case "badCategory" -> new Vector<>(List.of(Map.of("id", 3, "name", "Synthetic", "category", "invalid")));
+                    case "mixedPlaceholder" -> new Vector<>(List.of(placeholder, placeholder));
+                    default -> new Hashtable<>();
+                }))) {
+            assertThat(action.execute()).isEqualTo("success");
+            assertThat(clients.constructed()).hasSize(1);
+            assertThat(mockResponse.getStatus()).isEqualTo(503);
+            assertThat(mockRequest.getAttribute("allergySearchUnavailable")).isEqualTo(Boolean.TRUE);
+            assertThat(mockRequest.getAttribute("allergies")).isNull();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"empty", "placeholder", "No result", "None found"})
     void shouldKeepACompletedSearchWithNoMatches(String answer) throws Exception {
         try (var clients = mockConstruction(SimpleXmlRpcClient.class, (client, context) ->
                 when(client.execute(anyString(), any())).thenAnswer(call -> switch (answer) {
                     case "empty" -> new Vector<>();
                     case "placeholder" -> new Vector<>(List.of(new Hashtable<>(Map.of("id", 0, "name", "None found"))));
-                    default -> throw new XmlRpcFaultException(0, "No result");
+                    default -> throw new XmlRpcFaultException(0, answer);
                 }))) {
             assertThat(action.execute()).isEqualTo("success");
             assertThat(clients.constructed()).hasSize(1);
@@ -69,7 +101,7 @@ class RxSearchAllergy2ActionUnitTest extends CarlosWebTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"unavailable", "zeroFault", "found"})
+    @ValueSource(strings = {"unavailable", "serverError", "placeholder", "mixed", "empty", "zeroFault", "found"})
     void shouldKeepBrandMatchesAndWarnOnlyWhenClassLookupFails(String answer) throws Exception {
         var brand = new Hashtable<>(Map.of("id", "9", "category", "13", "name", "Synthetic"));
         var drugClass = new Hashtable<>(Map.of("id_drug", "9", "id_class", "55", "name", "Synthetic class"));
@@ -80,6 +112,11 @@ class RxSearchAllergy2ActionUnitTest extends CarlosWebTestBase {
                     }
                     return switch (answer) {
                         case "unavailable" -> throw new XmlRpcFaultException(42, "Unavailable");
+                        case "placeholder" -> new Vector<>(List.of(new Hashtable<>(
+                                Map.of("pharm_cd_form_code", "", "pharmaceutical_cd_form", "None found"))));
+                        case "mixed" -> new Vector<>(List.of(drugClass, new Hashtable<>()));
+                        case "empty" -> new Vector<>();
+                        case "serverError" -> throw new XmlRpcFaultException(0, "Database unavailable");
                         case "zeroFault" -> throw new XmlRpcFaultException(0, "No result");
                         default -> new Vector<>(List.of(drugClass));
                     };
@@ -91,9 +128,11 @@ class RxSearchAllergy2ActionUnitTest extends CarlosWebTestBase {
             assertThat((Allergy[]) mockRequest.getAttribute("allergies"))
                     .extracting(Allergy::getDescription).containsExactly("Synthetic");
             assertThat(mockRequest.getAttribute("allergyClassesUnavailable"))
-                    .isEqualTo("unavailable".equals(answer) ? Boolean.TRUE : null);
+                    .isEqualTo(List.of("unavailable", "serverError", "placeholder", "mixed").contains(answer)
+                            ? Boolean.TRUE : null);
             Map<?, ?> classes = (Map<?, ?>) mockRequest.getAttribute("drugClasses");
-            assertThat(classes.containsKey("9")).isEqualTo("found".equals(answer));
+            assertThat(classes.containsKey("9")).isEqualTo("found".equals(answer) || "mixed".equals(answer));
+            assertThat(classes.containsKey("null")).isFalse();
         }
     }
 }

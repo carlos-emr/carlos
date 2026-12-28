@@ -169,6 +169,20 @@ class SimpleXmlRpcClientTest {
     }
 
     @Test
+    void shouldReportGenericZeroFaultAsUnavailableForCatalogueAndAllergyLookups() throws Exception {
+        serveXml("""
+                <methodResponse><fault><value><struct>
+                  <member><name>faultCode</name><value><int>0</int></value></member>
+                  <member><name>faultString</name><value><string>Database unavailable</string></value></member>
+                </struct></value></fault></methodResponse>
+                """);
+        var catalogue = new RxDrugRef("http://localhost:" + mockServer.getAddress().getPort());
+        assertThat(catalogue.searchDrugSuggestions("synthetic", false)).isNull();
+        assertThat(catalogue.list_search_element_select_categories("synthetic", new Vector<>(), true)).isNull();
+        assertThat(catalogue.list_drug_class(new Vector<>())).isNull();
+    }
+
+    @Test
     @DisplayName("a missing response value remains distinct from an explicit no-match fault")
     void shouldKeepMissingCatalogueDataUnavailable() throws Exception {
         serveXml("<methodResponse/>");

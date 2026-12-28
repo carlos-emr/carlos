@@ -71,7 +71,7 @@ import org.xml.sax.InputSource;
  */
 public class SimpleXmlRpcClient {
 
-    // XML-RPC parse error. Code zero is reserved for an explicit no-result fault from DrugRef.
+    // Keep local parse errors distinct from DrugRef's code-zero faults.
     private static final int PARSE_ERROR = -32700;
     static final int MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
     static final String ALLOW_INSECURE_HTTP_PROPERTY = "drugref.allow.insecure.http";
