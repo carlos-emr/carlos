@@ -35,6 +35,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.ReentrantLock;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
@@ -64,7 +65,7 @@ public class MeasurementTypes {
     private final AtomicReference<Catalog> catalog = new AtomicReference<>();
 
     // Serializes refreshes of this catalog only.
-    private final Object reloadLock = new Object();
+    private final ReentrantLock reloadLock = new ReentrantLock();
     private Long retryAfterNanos; // Guarded by reloadLock.
 
     /**
@@ -106,26 +107,33 @@ public class MeasurementTypes {
     private Catalog currentCatalog(boolean allowDirectLookup) {
         Catalog current = catalog.get();
         if (current != null) {
-            return current;
-        }
-        synchronized (reloadLock) {
-            current = catalog.get();
-            if (current == null) {
-                // A waiting chart must observe a failed load by the preceding reader.
-                // Check the deadline under the same lock that protects initial loading.
-                if (allowDirectLookup && retryAfterNanos != null && System.nanoTime() - retryAfterNanos < 0) {
-                    return null;
-                }
+            // A failed post-write refresh must not leave every entry on per-row
+            // database reads forever. Only one reader retries, and none queue.
+            if (current.stale() && reloadLock.tryLock()) {
                 try {
-                    current = loadCatalog();
-                    catalog.set(current);
-                    retryAfterNanos = null;
-                } catch (RuntimeException failure) {
-                    retryAfterNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-                    throw failure;
+                    if (catalog.get() == current && !retryPending()) {
+                        refresh();
+                    }
+                    return catalog.get();
+                } finally {
+                    reloadLock.unlock();
                 }
             }
             return current;
+        }
+        reloadLock.lock();
+        try {
+            current = catalog.get();
+            if (current == null) {
+                // A waiting chart must observe a failed load by the preceding reader.
+                if (allowDirectLookup && retryPending()) {
+                    return null;
+                }
+                current = reload();
+            }
+            return current;
+        } finally {
+            reloadLock.unlock();
         }
     }
 
@@ -134,18 +142,40 @@ public class MeasurementTypes {
      * time; if one fails, readers keep the previous complete catalog.
      */
     public void reInit() {
-        synchronized (reloadLock) {
-            try {
-                catalog.set(loadCatalog());
-                retryAfterNanos = null;
-            } catch (Exception e) {
-                Catalog previous = catalog.get();
-                if (previous != null) {
-                    catalog.set(new Catalog(previous.byId(), previous.byType(), true));
-                }
-                log.warn("Unable to refresh measurement types ({})", e.getClass().getSimpleName());
-            }
+        reloadLock.lock();
+        try {
+            refresh();
+        } finally {
+            reloadLock.unlock();
         }
+    }
+
+    private void refresh() {
+        try {
+            reload();
+        } catch (RuntimeException failure) {
+            Catalog previous = catalog.get();
+            if (previous != null && !previous.stale()) {
+                catalog.set(new Catalog(previous.byId(), previous.byType(), true));
+            }
+            log.warn("Unable to refresh measurement types ({})", failure.getClass().getSimpleName());
+        }
+    }
+
+    private Catalog reload() {
+        try {
+            Catalog replacement = loadCatalog();
+            catalog.set(replacement);
+            retryAfterNanos = null;
+            return replacement;
+        } catch (RuntimeException failure) {
+            retryAfterNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            throw failure;
+        }
+    }
+
+    private boolean retryPending() {
+        return retryAfterNanos != null && System.nanoTime() - retryAfterNanos < 0;
     }
 
     private static Catalog loadCatalog() {

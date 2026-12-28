@@ -100,16 +100,19 @@ class HealthTrackerSubmissionServiceUnitTest {
     }
 
     @Test
-    void shouldRejectChangedAndDeletedDefinitionsButSaveUnchangedRows_whenTheFormWasAlreadyOpen() {
+    void shouldRejectChangedDeletedAndUnavailableDefinitionsButSaveUnchangedRows_whenTheFormWasAlreadyOpen() {
         var types = mock(EctMeasurementTypeBeanHandler.class);
+        when(types.getEntryType(anyString())).thenCallRealMethod();
+        when(types.getMeasurementType("BP")).thenThrow(new org.springframework.dao.QueryTimeoutException("FAKE timeout"));
         when(types.getMeasurementType("WT")).thenReturn(new EctMeasurementTypesBean(22, "WT", "Weight", "", "lb", "1"));
         when(types.getMeasurementType("HT")).thenReturn(new EctMeasurementTypesBean(33, "HT", "Height", "", "cm", "2"));
-        when(flowSheet.getMeasurementList()).thenReturn(List.of("WT", "OLD", "HT"));
-        for (String code : List.of("WT", "OLD", "HT")) {
+        when(flowSheet.getMeasurementList()).thenReturn(List.of("WT", "OLD", "BP", "HT"));
+        for (String code : flowSheet.getMeasurementList()) {
             when(flowSheet.getMeasurementFlowSheetInfo(code)).thenReturn(Map.of("measurement_type", code, "display_name", code));
         }
         var fields = Map.of("WT", "72.5", "WT_definition", "11", "WT_note", "addtonote",
-                "OLD", "41", "OLD_definition", "40", "HT", "180", "HT_definition", "33");
+                "OLD", "41", "OLD_definition", "40", "BP", "120/80", "BP_note", "addtonote",
+                "HT", "180", "HT_definition", "33");
         when(persister.persist(any(), anyInt(), anyString(), anyInt())).thenReturn(new EntryOutcome(true, List.of()));
         service = new HealthTrackerSubmissionService(new HealthTrackerSubmissionParser(types), persister,
                 new HealthTrackerNoteComposer(), caseManagementManager, secRoleDao, security);
@@ -120,7 +123,7 @@ class HealthTrackerSubmissionServiceUnitTest {
         assertThat(saved.getValue().measurementType()).isEqualTo("HT");
         assertThat(result.persistedCount()).isOne();
         assertThat(result.noteText()).isEmpty();
-        assertThat(result.rejected()).containsExactly("WT: 72.5", "OLD: 41");
+        assertThat(result.rejected()).containsExactly("WT: 72.5", "OLD: 41", "BP: 120/80");
         assertThat(result.failures()).extracting(ValidationFailure::messageKey)
                 .containsOnly("oscarEncounter.healthTracker.definitionChanged");
     }

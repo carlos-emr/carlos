@@ -159,6 +159,31 @@ class MeasurementTypesSnapshotUnitTest {
     }
 
     @Test
+    void shouldResumeCachedEntryLookups_whenARefreshRecoversWithoutAnotherWrite() {
+        var registry = initial();
+        var types = mock(MeasurementTypeDao.class);
+        var replacement = type(202, "OLD");
+        when(types.findAll()).thenThrow(new org.springframework.dao.QueryTimeoutException("FAKE bulk timeout"))
+                .thenReturn(List.of(replacement));
+        when(types.findByType("OLD")).thenReturn(List.of(replacement));
+        try (var _ = beans(types)) {
+            registry.reInit();
+            var handler = new EctMeasurementTypeBeanHandler();
+            assertThat(handler.getMeasurementType("OLD").getId()).isEqualTo(202);
+            assertThat(registry.isStale()).isTrue();
+            verify(types).findAll();
+
+            ReflectionTestUtils.setField(registry, "retryAfterNanos", System.nanoTime() - 1);
+            var recovered = handler.getEntryType("OLD").type();
+            assertThat(registry.isStale()).isFalse();
+            assertThat(recovered).isSameAs(registry.getById("202")).isSameAs(handler.getMeasurementType("OLD"));
+            assertThat(registry.getById("101")).isNull();
+            verify(types, times(2)).findAll();
+            verify(types).findByType("OLD");
+        }
+    }
+
+    @Test
     void shouldResolveANewTypeDuringAnOutage_withoutReplacingTheLastCompleteCatalog() {
         MeasurementTypes registry = initial();
         MeasurementTypeDao types = mock(MeasurementTypeDao.class);
@@ -272,12 +297,15 @@ class MeasurementTypesSnapshotUnitTest {
                 second.set(null);
                 var queued = pool.submit(lookup);
                 // Hold the first query until the second lookup is waiting on the registry lock.
+                var lock = (java.util.concurrent.locks.ReentrantLock)
+                        ReflectionTestUtils.getField(MeasurementTypes.getInstance(), "reloadLock");
                 long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-                while ((second.get() == null || second.get().getState() != Thread.State.BLOCKED)
+                while ((second.get() == null || !lock.hasQueuedThread(second.get()))
                         && System.nanoTime() - deadline < 0) {
                     java.util.concurrent.locks.LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(1));
                 }
-                assertThat(second.get().getState()).isEqualTo(Thread.State.BLOCKED);
+                assertThat(second.get()).isNotNull();
+                assertThat(lock.hasQueuedThread(second.get())).isTrue();
                 release.countDown();
                 assertThat(queued.get(5, TimeUnit.SECONDS)).isEqualTo("Weight");
             } finally {
@@ -341,9 +369,13 @@ class MeasurementTypesSnapshotUnitTest {
     }
 
     @Test
-    void shouldReturnInitializedCatalogWithoutWaiting_whileReloadIsPaused() throws Exception {
+    void shouldReturnStaleCatalogWithoutWaiting_whileAnotherReaderRetries() throws Exception {
         MeasurementTypes catalog = initial();
         var old = catalog.getByType("OLD");
+        var failed = mock(MeasurementTypeDao.class);
+        when(failed.findAll()).thenThrow(new org.springframework.dao.QueryTimeoutException("FAKE bulk timeout"));
+        try (var _ = beans(failed)) { catalog.reInit(); }
+        ReflectionTestUtils.setField(catalog, "retryAfterNanos", System.nanoTime() - 1);
         CountDownLatch loading = new CountDownLatch(1);
         CountDownLatch resume = new CountDownLatch(1);
         MeasurementTypeDao replacement = mock(MeasurementTypeDao.class);
@@ -353,16 +385,18 @@ class MeasurementTypesSnapshotUnitTest {
             return List.of(type(202, "NEW"));
         });
         try (var reloader = Executors.newSingleThreadExecutor(); var reader = Executors.newSingleThreadExecutor()) {
-            var reloaded = reloader.submit(() -> { try (var _ = beans(replacement)) { catalog.reInit(); } });
+            var reloaded = reloader.submit(() -> {
+                try (var _ = beans(replacement)) { return catalog.getByType("NEW"); }
+            });
             try {
                 assertThat(loading.await(5, TimeUnit.SECONDS)).isTrue();
                 // A reader must not queue behind the paused database read.
                 var acquired = reader.submit(() -> MeasurementTypes.getInstance().getByType("OLD"));
                 assertThat(acquired.get(5, TimeUnit.SECONDS)).isSameAs(old);
             } finally { resume.countDown(); }
-            reloaded.get(5, TimeUnit.SECONDS);
+            assertThat(reloaded.get(5, TimeUnit.SECONDS)).isNotNull().isSameAs(catalog.getById("202"));
         }
-        assertThat(catalog.getByType("NEW")).isNotNull().isSameAs(catalog.getById("202"));
+        verify(replacement).findAll();
     }
 
     @Test

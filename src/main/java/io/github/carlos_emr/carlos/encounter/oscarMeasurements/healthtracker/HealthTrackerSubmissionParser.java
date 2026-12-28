@@ -144,20 +144,24 @@ public class HealthTrackerSubmissionParser {
                 continue;
             }
 
-            String displayName = info.get("display_name");
             String fieldName = fieldNameFor(measure);
             String value = trimToEmpty(parameters.apply(fieldName));
             if (value.isEmpty()) {
                 continue;
             }
 
-            EctMeasurementTypesBean typeBean = measurementTypes.getMeasurementType(measure);
+            String displayName = info.get("display_name");
+            if (displayName == null || displayName.isBlank()) {
+                displayName = measure;
+            }
+            // Match the form's per-row lookup. A timed-out definition must be
+            // reported as unavailable without discarding unrelated entries.
+            EctMeasurementTypesBean typeBean = measurementTypes.getEntryType(measure).type();
             // A form opened before an admin change must not silently change units.
             // The ID is only a consistency check. The server still resolves the definition.
             String renderedId = parameters.apply(fieldName + "_definition");
             if (typeBean == null || (renderedId != null && !Integer.toString(typeBean.getId()).equals(renderedId))) {
-                String label = displayName == null || displayName.isBlank() ? measure : displayName;
-                entries.add(new ParsedRow(null, label + ": " + value));
+                entries.add(new ParsedRow(null, displayName + ": " + value));
                 continue;
             }
 
