@@ -278,7 +278,9 @@ final class CourseCalculator {
         }
         List<SigDoubt> finalDoubts = new ArrayList<>();
         ExactAmount verified = amountWithLastStepOf(low * whole, finalDoubts);
-        if (verified == null || !finalDoubts.isEmpty()) {
+        // A partial weekday pattern needs a start day. Discarding a remainder here would
+        // silently shorten the course before the card can check for complete weeks.
+        if (verified == null || !finalDoubts.isEmpty() || last.calendarDependent() && !verified.sameValue(most)) {
             return null;
         }
         return finished.plus(ExactAmount.of((long) low * whole));

@@ -5,6 +5,7 @@
 package io.github.carlos_emr.carlos.prescript.util;
 
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData.Prescription;
+import io.github.carlos_emr.carlos.prescript.pageUtil.StagedSigCalculator;
 import io.github.carlos_emr.carlos.prescript.sig.NoQuantityReason;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import org.junit.jupiter.api.DisplayName;
@@ -189,6 +190,23 @@ class RxUtilEyeDirectionsUnitTest extends CarlosUnitTestBase {
         assertThat(RxUtil.wholeDurationUnits("12", rx, "D")).isNull();
         rx.setFrequencyCode("BID");
         assertThat(RxUtil.wholeDurationUnits("16", rx, "W")).isNull();
+    }
+
+    @Test
+    void shouldClearAnEstimatedWeek_whenEditedQuantityOnlyCoversPartOfTheNextWeekdayPattern() {
+        var rx = parse("1 drop OU BID on Mondays and Tuesdays");
+        StagedSigCalculator.applyQuantityEdit(rx, "8");
+        assertThat(rx.getDuration()).isEqualTo("1");
+        assertThat(rx.getDurationUnit()).isEqualTo("W");
+
+        StagedSigCalculator.applyQuantityEdit(rx, "12");
+        assertThat(rx.getDuration()).isNull();
+        assertThat(rx.getDurationUnit()).isNull();
+        assertThat(rx.isDurationEstimatedFromQuantity()).isFalse();
+
+        StagedSigCalculator.applyQuantityEdit(rx, "16");
+        assertThat(rx.getDuration()).isEqualTo("2");
+        assertThat(rx.getDurationUnit()).isEqualTo("W");
     }
 
     // One of the two lengths must be a slip, so the card asks for it instead of counting one dose.
