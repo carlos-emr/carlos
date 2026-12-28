@@ -29,9 +29,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.List;
 
-import io.github.carlos_emr.carlos.commn.dao.FlowsheetDao;
-import io.github.carlos_emr.carlos.commn.model.Flowsheet;
-import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.FileValidationException;
@@ -113,23 +110,7 @@ public class ManageFlowsheetsUpload2Action extends ActionSupport implements Uplo
         if (uploadedFile != null) {
             try {
                 String contents = Files.readString(uploadedFile.toPath(), StandardCharsets.UTF_8);
-                MeasurementTemplateFlowSheetConfig config = MeasurementTemplateFlowSheetConfig.getInstance();
-                MeasurementFlowSheet fs = config.validateFlowsheet(contents);
-                if (fs != null) {
-                    Flowsheet f = new Flowsheet();
-                    f.setContent(contents);
-                    f.setCreatedDate(new java.util.Date());
-                    f.setEnabled(true);
-                    f.setExternal(false);
-                    f.setName(fs.getName());
-
-                    FlowsheetDao flowsheetDao = SpringUtils.getBean(FlowsheetDao.class);
-                    flowsheetDao.persist(f);
-                    refreshAfterUpload(config, request.getSession());
-                } else {
-                    MiscUtils.getLogger().error("Rejected invalid flowsheet upload definition");
-                    request.getSession().setAttribute(FLASH_ERROR_ATTRIBUTE, INVALID_FLOWSHEET_MESSAGE);
-                }
+                saveUpload(contents, request.getSession());
             } catch (Exception e) {
                 MiscUtils.getLogger().error("Failed to upload flowsheet definition", e);
                 request.getSession().setAttribute(FLASH_ERROR_ATTRIBUTE, FLOWSHEET_UPLOAD_FAILED_MESSAGE);
@@ -140,14 +121,13 @@ public class ManageFlowsheetsUpload2Action extends ActionSupport implements Uplo
         return NONE;
     }
 
-    /** Both upload paths have committed the row before attempting to refresh the registry. */
-    public static void refreshAfterUpload(MeasurementTemplateFlowSheetConfig config, HttpSession session) {
-        try {
-            config.reloadFlowsheets();
-        } catch (RuntimeException failure) {
-            MiscUtils.getLogger().warn("Flowsheet saved, registry refresh pending ({})", failure.getClass().getSimpleName());
-            session.setAttribute(FLASH_ERROR_ATTRIBUTE,
+    /** Both upload entry points report validation and committed refresh outcomes consistently. */
+    public static void saveUpload(String contents, HttpSession session) {
+        switch (MeasurementTemplateFlowSheetConfig.getInstance().saveUpload(contents)) {
+            case INVALID -> session.setAttribute(FLASH_ERROR_ATTRIBUTE, INVALID_FLOWSHEET_MESSAGE);
+            case REFRESH_PENDING -> session.setAttribute(FLASH_ERROR_ATTRIBUTE,
                     "The flowsheet was saved. The system will retry loading it automatically. Do not upload it again.");
+            case SAVED -> { /* The redirect displays the updated registry. */ }
         }
     }
 

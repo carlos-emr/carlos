@@ -60,11 +60,6 @@
 <%@ page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.admin.web.ManageFlowsheetsUpload2Action" %>
 <%@ page import="jakarta.servlet.http.Part" %>
-<%@ page import="io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig" %>
-<%@ page import="io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.Flowsheet" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.FlowsheetDao" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 
 <%
     String contentType = request.getContentType();
@@ -80,20 +75,7 @@
                         contents = new String(is.readAllBytes(), StandardCharsets.UTF_8);
                     }
 
-                    MeasurementTemplateFlowSheetConfig registry = MeasurementTemplateFlowSheetConfig.getInstance();
-                    MeasurementFlowSheet fs = registry.validateFlowsheet(contents);
-                    if (fs != null) {
-                        Flowsheet f = new Flowsheet();
-                        f.setContent(contents);
-                        f.setCreatedDate(new java.util.Date());
-                        f.setEnabled(true);
-                        f.setExternal(false);
-                        f.setName(fs.getName());
-
-                        FlowsheetDao flowsheetDao = (FlowsheetDao) SpringUtils.getBean(FlowsheetDao.class);
-                        flowsheetDao.persist(f);
-                        ManageFlowsheetsUpload2Action.refreshAfterUpload(registry, session);
-                    }
+                    ManageFlowsheetsUpload2Action.saveUpload(contents, session);
                 }
             }
         } catch (Exception e) {

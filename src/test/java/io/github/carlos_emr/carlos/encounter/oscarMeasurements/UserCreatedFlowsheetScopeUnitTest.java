@@ -475,6 +475,70 @@ class UserCreatedFlowsheetScopeUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @Test
+    void shouldNeverReenableSupersededRules_whenAnUnrelatedSheetBlocksRefresh() throws Exception {
+        var unrelated = Files.writeString(files.resolve("other.xml"), "<flowsheet name='other'/>");
+        configuration.setFlowSheets(List.of(unrelated.toFile(), builtIn.toFile()));
+        var disabled = switchedOff("builtin");
+        when(settings.findAll()).thenReturn(List.of(disabled));
+        when(settings.findByName("builtin")).thenReturn(disabled);
+        configuration.loadFlowsheets();
+
+        String xml = "<flowsheet name='builtin' display_name='Replacement' dxcode_triggers='icd9:401'>"
+                + "<item measurement_type='A1C'/></flowsheet>";
+        List<Flowsheet> records = new ArrayList<>(List.of(disabled));
+        when(settings.findAll()).thenReturn(records);
+        doAnswer(call -> records.add(call.getArgument(0))).when(settings).persist(any());
+        failImportOnce("name", "other");
+        assertThat(configuration.saveUpload(xml)).isEqualTo(MeasurementTemplateFlowSheetConfig.UploadResult.REFRESH_PENDING);
+        assertThat(records).hasSize(2);
+        assertThat(records.get(1).getContent()).isEqualTo(xml);
+        assertThat(configuration.getFlowsheetSettings().get("builtin").isEnabled()).isFalse();
+
+        failImportOnce("name", "other");
+        assertThatThrownBy(() -> configuration.enableFlowsheet("builtin"))
+                .isInstanceOf(org.springframework.dao.QueryTimeoutException.class);
+        assertThat(configuration.getFlowsheetSettings().get("builtin").isEnabled()).isTrue();
+        assertThat(configuration.getFlowSheet("builtin", PROVIDER, PATIENT).getMeasurementList()).containsExactly("A1C");
+        assertThat(configuration.getFileMap()).containsOnlyKeys("other");
+        assertThat(configuration.getFlowsheetsFromDxCodes(List.of(DIABETES))).isEmpty();
+        assertThat(configuration.getFlowsheetsFromDxCodes(List.of("icd9:401"))).containsExactly("builtin");
+    }
+
+    @Test
+    void shouldUseTheNewestCommittedUpload_whenStoredRowsArriveInReverseOrder() {
+        var records = new ArrayList<Flowsheet>();
+        when(settings.findAll()).thenReturn(records);
+        doAnswer(call -> {
+            Flowsheet saved = call.getArgument(0);
+            ReflectionTestUtils.setField(saved, "id", records.size() + 1);
+            records.addFirst(saved);
+            return null;
+        }).when(settings).persist(any());
+        configuration.loadFlowsheets();
+
+        assertThat(configuration.saveUpload("<other/>")).isEqualTo(MeasurementTemplateFlowSheetConfig.UploadResult.INVALID);
+        assertThat(records).isEmpty();
+        for (String type : List.of("WT", "A1C")) {
+            String xml = "<flowsheet name='builtin'><item measurement_type='" + type + "'/></flowsheet>";
+            assertThat(configuration.saveUpload(xml)).isEqualTo(MeasurementTemplateFlowSheetConfig.UploadResult.SAVED);
+            assertThat(configuration.getFlowSheet("builtin").getMeasurementList()).containsExactly(type);
+        }
+        assertThat(records).hasSize(2);
+        assertThat(configuration.getFileMap()).isEmpty();
+    }
+
+    @Test
+    void shouldKeepTheClinicOverride_whenAnUploadCannotRefresh() {
+        add("builtin", FlowSheetUserCreated.SCOPE_CLINIC, null, content("Clinic", "A1C"));
+        configuration.loadFlowsheets();
+        when(settings.findAll()).thenThrow(new org.springframework.dao.QueryTimeoutException("FAKE timeout"));
+        String xml = "<flowsheet name='builtin'><item measurement_type='WT'/></flowsheet>";
+
+        assertThat(configuration.saveUpload(xml)).isEqualTo(MeasurementTemplateFlowSheetConfig.UploadResult.REFRESH_PENDING);
+        assertThat(configuration.getFlowSheet("builtin").getMeasurementList()).containsExactly("A1C");
+    }
+
     private void failOnceFor(String source) {
         String name = switch (source) {
             case "file" -> "builtin";

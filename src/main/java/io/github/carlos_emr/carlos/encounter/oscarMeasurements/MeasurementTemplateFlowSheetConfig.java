@@ -37,6 +37,7 @@ import java.io.UnsupportedEncodingException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.Enumeration;
 import java.util.HashMap;
@@ -514,6 +515,43 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
         }
     }
 
+    public enum UploadResult { INVALID, SAVED, REFRESH_PENDING }
+
+    /** Serialize committed uploads with toggles and other registry changes. */
+    public UploadResult saveUpload(String xml) {
+        MeasurementFlowSheet sheet = validateFlowsheet(xml);
+        if (sheet == null) {
+            return UploadResult.INVALID;
+        }
+        String name = sheet.getName();
+        Flowsheet upload = new Flowsheet();
+        upload.setName(name);
+        upload.setContent(xml);
+        upload.setCreatedDate(new Date());
+        upload.setEnabled(true);
+        upload.setExternal(false);
+        synchronized (loadLock) {
+            SpringUtils.getBean(FlowsheetDao.class).persist(upload);
+            try {
+                reloadFlowsheets();
+                return UploadResult.SAVED;
+            } catch (RuntimeException failure) {
+                // Validation already imported the types and compiled the rules. An unrelated
+                // failure must not let a subsequent toggle reactivate a superseded sheet.
+                // Retain any clinic override and the existing setting, including a disabled one.
+                FlowsheetSnapshot previous = currentSnapshot();
+                if (previous.flowsheets.containsKey(name) && !previous.customDefinitionIds.containsKey(name)) {
+                    FlowsheetSnapshot updated = new FlowsheetSnapshot(previous);
+                    sheet.markUploadedDefinition();
+                    registerDefinition(updated, sheet, previous.flowsheetSettings.getOrDefault(name, upload));
+                    snapshotRef.set(updated);
+                }
+                log.warn("Flowsheet saved, registry refresh pending ({})", failure.getClass().getSimpleName());
+                return UploadResult.REFRESH_PENDING;
+            }
+        }
+    }
+
     /** Remove only the deleted record, never a different definition with the same name. */
     public void evictDeletedCustomFlowsheet(int id) {
         synchronized (loadLock) {
@@ -614,14 +652,16 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
         if (allFlowsheets == null) {
             return;
         }
-        for (Flowsheet fs : allFlowsheets) {
-            if (fs != null && !fs.isExternal()) {
-                try {
-                    loadDatabaseDefinition(built, fs);
-                } catch (RuntimeException failure) {
-                    handleDefinitionFailure(built, fs.getName(), failure);
-                    log.error("Unable to load the uploaded flowsheet record {}", fs.getId(), failure);
-                }
+        // The newest upload replaces earlier definitions, independently of the DAO's row order.
+        var uploads = allFlowsheets.stream().filter(Objects::nonNull).filter(fs -> !fs.isExternal())
+                .sorted(Comparator.comparing(Flowsheet::getId, Comparator.nullsLast(Comparator.naturalOrder())))
+                .toList();
+        for (Flowsheet fs : uploads) {
+            try {
+                loadDatabaseDefinition(built, fs);
+            } catch (RuntimeException failure) {
+                handleDefinitionFailure(built, fs.getName(), failure);
+                log.error("Unable to load the uploaded flowsheet record {}", fs.getId(), failure);
             }
         }
     }

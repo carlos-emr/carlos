@@ -184,6 +184,8 @@ class MeasurementTypesSnapshotUnitTest {
             assertThat(handler.getEntryType("UNKNOWN")).isEqualTo(new EctMeasurementTypeBeanHandler.EntryType(null, false));
             assertThatThrownBy(() -> handler.getMeasurementType("WT")).isSameAs(timeout);
 
+            weight.setTypeDisplayName(" ");
+            assertThat(handler.getMeasurementDisplayName("WT")).isEqualTo("WT");
             when(types.findByType("WT")).thenThrow(timeout);
             assertThat(handler.getMeasurementDisplayName("WT")).isEqualTo("WT");
             assertThat(handler.getMeasurementDisplayName("UNKNOWN")).isNull();

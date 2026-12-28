@@ -109,7 +109,8 @@ public class EctMeasurementsDataBeanHandler {
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     private boolean init(Integer demo, String type, boolean loadSourceLabs, int offset, int pageSize) {
-        TypeLabels labels = typeLabels(type);
+        boolean readOnlyHistory = pageSize == 0 && !loadSourceLabs;
+        TypeLabels labels = typeLabels(type, readOnlyHistory);
         if (labels != null) {
             int validationId = ConversionUtils.fromIntString(labels.validation());
             Validations rule = null;
@@ -126,7 +127,7 @@ public class EctMeasurementsDataBeanHandler {
             } else {
                 // Reports and flowsheets require the complete series, including types without a rule.
                 if (validationId > 0) {
-                    for (Object[] row : SpringUtils.getBean(ValidationsDao.class).findValidationsBy(demo, type, validationId)) {
+                    for (Object[] row : validatedReadings(demo, type, validationId, readOnlyHistory)) {
                         rule = (Validations) row[0];
                         readings.add((Measurement) row[1]);
                     }
@@ -187,6 +188,19 @@ public class EctMeasurementsDataBeanHandler {
         return true;
     }
 
+    /** A timed-out validation join can use the same history query as a type without a rule. */
+    private static List<Object[]> validatedReadings(Integer demo, String type, int validationId, boolean readOnlyHistory) {
+        try {
+            return SpringUtils.getBean(ValidationsDao.class).findValidationsBy(demo, type, validationId);
+        } catch (org.springframework.dao.QueryTimeoutException | jakarta.persistence.QueryTimeoutException timeout) {
+            if (!readOnlyHistory) {
+                throw timeout;
+            }
+            MiscUtils.getLogger().warn("Measurement validation lookup timed out, loading readings without a rule");
+            return List.of();
+        }
+    }
+
     private static Map<String, Provider> providersFor(List<Measurement> readings) {
         var ids = readings.stream().map(Measurement::getProviderNo).filter(id -> id != null && !id.isBlank())
                 .distinct().toList();
@@ -216,7 +230,7 @@ public class EctMeasurementsDataBeanHandler {
      * Read a type directly if the catalog is unavailable or predates its insertion.
      * A chart preview can still show the reading without loading validation rules.
      */
-    private static TypeLabels typeLabels(String type) {
+    private static TypeLabels typeLabels(String type, boolean readOnlyHistory) {
         EctMeasurementTypesBean cached = null;
         try {
             MeasurementTypes types = MeasurementTypes.getInstance();
@@ -224,6 +238,10 @@ public class EctMeasurementsDataBeanHandler {
                 cached = types.getByType(type);
             }
         } catch (RuntimeException unavailable) {
+            if (readOnlyHistory && (unavailable instanceof org.springframework.transaction.UnexpectedRollbackException
+                    || unavailable instanceof jakarta.persistence.RollbackException)) {
+                throw unavailable;
+            }
             MiscUtils.getLogger().warn("Measurement catalog unavailable, reading stored type ({})",
                     unavailable.getClass().getSimpleName());
         }
@@ -233,9 +251,19 @@ public class EctMeasurementsDataBeanHandler {
         if (type == null || type.isBlank()) {
             return null;
         }
+        List<MeasurementType> definitions;
+        try {
+            definitions = SpringUtils.getBean(MeasurementTypeDao.class).findByType(type);
+        } catch (org.springframework.dao.QueryTimeoutException | jakarta.persistence.QueryTimeoutException timeout) {
+            if (!readOnlyHistory) {
+                throw timeout;
+            }
+            MiscUtils.getLogger().warn("Measurement type lookup timed out, showing readings under the code");
+            return new TypeLabels(type, type, null);
+        }
         // The newest definition, as the patient's type list (findMeasurementsTypes) picks it.
         MeasurementType stored = null;
-        for (MeasurementType candidate : SpringUtils.getBean(MeasurementTypeDao.class).findByType(type)) {
+        for (MeasurementType candidate : definitions) {
             if (stored == null || (candidate.getId() != null && stored.getId() != null
                     && candidate.getId() > stored.getId())) {
                 stored = candidate;

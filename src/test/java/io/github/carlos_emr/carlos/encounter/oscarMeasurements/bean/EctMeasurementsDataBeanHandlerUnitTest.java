@@ -32,6 +32,8 @@ import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Validations;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementTypes;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.FlowSheetItem;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
@@ -47,8 +49,10 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.Hashtable;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
@@ -184,6 +188,79 @@ class EctMeasurementsDataBeanHandlerUnitTest extends CarlosUnitTestBase {
             assertThat(preview.getMeasurementsDataVector()).extracting(EctMeasurementsDataBean::getTypeDisplayName)
                     .containsExactly("ECG Report");
             verify(measurementTypeDao).findByType("ECGT");
+        }
+    }
+
+    @Test
+    void shouldShowFlowsheetReadingsUnderTheirCode_whenTheStoredTypeLookupTimesOut() {
+        MeasurementTypes catalog = mock(MeasurementTypes.class);
+        when(catalog.isLookupDeferred()).thenReturn(true);
+        var timeout = new org.springframework.dao.QueryTimeoutException("FAKE type lookup timeout");
+        when(measurementTypeDao.findByType("ECGT")).thenThrow(timeout);
+        when(measurementDao.findByType(3, "ECGT")).thenReturn(List.of(ecgReading(5, new Date(0), new Date(0))));
+        registerMock(DemographicManager.class, mock(DemographicManager.class));
+        try (var access = mockStatic(MeasurementTypes.class)) {
+            access.when(MeasurementTypes::getInstance).thenReturn(catalog);
+            var sheet = new MeasurementFlowSheet();
+            sheet.addListItem(new FlowSheetItem(Map.of("measurement_type", "ECGT")));
+            sheet.addListItem(new FlowSheetItem(Map.of("measurement_type", "NOPE")));
+            var info = new MeasurementInfo("3");
+            info.getMeasurements(sheet.getMeasurementList());
+
+            assertThat(sheet.getDisplayedItems(info)).containsExactly(new MeasurementFlowSheet.DisplayedItem("ECGT", "ECGT"));
+            var reading = (EctMeasurementsDataBean) info.getMeasurementData("ECGT").get(0);
+            assertThat(reading.getId()).isEqualTo(5);
+            assertThat(reading.getTypeDisplayName()).isEqualTo("ECGT");
+            assertThat(reading.getCanPlot()).isNull();
+            assertThat(info.getMeasurementData("NOPE")).isEmpty();
+            assertThatThrownBy(() -> new EctMeasurementsDataBeanHandler(3, "ECGT", 0, true)).isSameAs(timeout);
+        }
+    }
+
+    @Test
+    void shouldKeepTheLabelAndNewestReadingsFirst_whenTheValidationJoinTimesOut() {
+        MeasurementTypes catalog = mock(MeasurementTypes.class);
+        when(measurementTypeDao.findByType("ECGT")).thenReturn(List.of(textType(41, "11")));
+        ValidationsDao validations = mock(ValidationsDao.class);
+        registerMock(ValidationsDao.class, validations);
+        var timeout = new jakarta.persistence.QueryTimeoutException("FAKE validation lookup timeout");
+        when(validations.findValidationsBy(3, "ECGT", 11)).thenThrow(timeout);
+        when(measurementDao.findByType(3, "ECGT")).thenReturn(List.of(
+                ecgReading(1, new Date(0), new Date(0)), ecgReading(2, new Date(1000), new Date(1000))));
+        try (var access = mockStatic(MeasurementTypes.class)) {
+            access.when(MeasurementTypes::getInstance).thenReturn(catalog);
+            var readings = new EctMeasurementsDataBeanHandler(3, "ECGT", false).getMeasurementsDataVector();
+            assertThat(readings).extracting(EctMeasurementsDataBean::getId).containsExactly(2, 1);
+            assertThat(readings).extracting(EctMeasurementsDataBean::getTypeDisplayName).containsOnly("ECG Report");
+            assertThat(readings).extracting(EctMeasurementsDataBean::getCanPlot).containsOnlyNulls();
+            verifyNoInteractions(extensions);
+            assertThatThrownBy(() -> new EctMeasurementsDataBeanHandler(3, "ECGT")).isSameAs(timeout);
+        }
+    }
+
+    @Test
+    void shouldPropagateReadingFailures_afterAMetadataTimeout() {
+        MeasurementTypes catalog = mock(MeasurementTypes.class);
+        when(measurementTypeDao.findByType("ECGT")).thenThrow(new jakarta.persistence.QueryTimeoutException());
+        var failure = new org.springframework.dao.QueryTimeoutException("FAKE reading timeout");
+        when(measurementDao.findByType(3, "ECGT")).thenThrow(failure);
+        try (var access = mockStatic(MeasurementTypes.class)) {
+            access.when(MeasurementTypes::getInstance).thenReturn(catalog);
+            assertThatThrownBy(() -> new EctMeasurementsDataBeanHandler(3, "ECGT", false)).isSameAs(failure);
+        }
+    }
+
+    @Test
+    void shouldPropagateRollbacks_whenLoadingFlowsheetMetadata() {
+        MeasurementTypes catalog = mock(MeasurementTypes.class);
+        var springRollback = new org.springframework.transaction.UnexpectedRollbackException("FAKE rollback");
+        var jpaRollback = new jakarta.persistence.RollbackException("FAKE rollback");
+        when(catalog.getByType("ECGT")).thenThrow(springRollback).thenThrow(jpaRollback);
+        try (var access = mockStatic(MeasurementTypes.class)) {
+            access.when(MeasurementTypes::getInstance).thenReturn(catalog);
+            assertThatThrownBy(() -> new EctMeasurementsDataBeanHandler(3, "ECGT", false)).isSameAs(springRollback);
+            assertThatThrownBy(() -> new EctMeasurementsDataBeanHandler(3, "ECGT", false)).isSameAs(jpaRollback);
+            verifyNoInteractions(measurementTypeDao, measurementDao);
         }
     }
 

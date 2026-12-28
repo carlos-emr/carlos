@@ -738,6 +738,7 @@ div.recommendations ul{
 
         if (h2.get("measurement_type") != null ){
             String prevName = displayed.displayName();
+            String rowHeading = displayed.rowHeading(item);
             ArrayList<EctMeasurementsDataBean> alist = mi.getMeasurementData(measure);
             String extraColour = "";
             if(mi.hasRecommendation(measure)){
@@ -768,7 +769,7 @@ div.recommendations ul{
 <div class="preventionSection" id="<%=measure%>"  style="overflow: auto;<%=hidden%>" >
     <div class="headPrevention">
 
-        <p class="noborder" <%=extraColour%> data-carlos-tooltip-header="<%= SafeEncode.forHtmlAttribute((String) h2.get("display_name")) %>" data-carlos-tooltip-warnings="<%= SafeEncode.forHtmlAttribute(joinTooltipWarnings(mi.getWarning(measure), mi.getRecommendation(measure))) %>" data-carlos-tooltip-body="<%= SafeEncode.forHtmlAttribute((String) h2.get("guideline")) %>"   >
+        <p class="noborder" <%=extraColour%> data-carlos-tooltip-header="<%= SafeEncode.forHtmlAttribute(rowHeading) %>" data-carlos-tooltip-warnings="<%= SafeEncode.forHtmlAttribute(joinTooltipWarnings(mi.getWarning(measure), mi.getRecommendation(measure))) %>" data-carlos-tooltip-body="<%= SafeEncode.forHtmlAttribute((String) h2.get("guideline")) %>"   >
         <%
             String safeMeasureUri = SafeEncode.forUriComponent(io.github.carlos_emr.carlos.util.StringUtils.noNull(measure));
             String safeGraphMeasurementUrl = SafeEncode.forJavaScriptAttribute(
@@ -790,7 +791,7 @@ value="<%= SafeEncode.forHtmlAttribute(prevName) %>"/>
 		   <security:oscarSec roleName="<%=roleName$%>" objectName="_flowsheet" rights="w">
             <a class="noborder" href="javascript: function myFunction() {return false; }"  onclick="javascript:fsPopup(760,670,'<%= safeAddMeasurementUrl %>','addMeasurementData<%=Math.abs(prevName.hashCode()) %>')">
            </security:oscarSec>
-                <span  class="noborder" style="font-weight:bold;"><carlos:encode value='<%= (String) h2.get("display_name") %>' context="html"/></span>
+                <span  class="noborder" style="font-weight:bold;"><carlos:encode value='<%= rowHeading %>' context="html"/></span>
 
            <security:oscarSec roleName="<%=roleName$%>" objectName="_flowsheet" rights="w">
             </a>

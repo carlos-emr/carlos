@@ -75,7 +75,11 @@ public class EctMeasurementTypeBeanHandler {
     public String getMeasurementDisplayName(String type) {
         try {
             EctMeasurementTypesBean bean = lookup(type, false);
-            return bean == null ? null : java.util.Objects.requireNonNullElse(bean.getTypeDisplayName(), type);
+            if (bean == null) {
+                return null;
+            }
+            String label = bean.getTypeDisplayName();
+            return label == null || label.isBlank() ? type : label;
         } catch (org.springframework.dao.DataAccessException | org.springframework.transaction.TransactionException
                 | jakarta.persistence.PersistenceException unavailable) {
             log.warn("Unable to load measurement label ({})", unavailable.getClass().getSimpleName());

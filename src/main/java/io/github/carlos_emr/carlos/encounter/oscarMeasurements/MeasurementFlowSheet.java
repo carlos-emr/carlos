@@ -611,8 +611,14 @@ public class MeasurementFlowSheet {
         return getDisplayedItems(mi).stream().map(DisplayedItem::id).collect(Collectors.toList());
     }
 
-    /** The item and its resolved label for one chart or print request. */
-    public record DisplayedItem(String id, String displayName) { }
+    /** The resolved catalog label stays the same for selection and popup links. */
+    public record DisplayedItem(String id, String displayName) {
+        /** Use the flowsheet's heading when configured, otherwise show the catalog label. */
+        public String rowHeading(FlowSheetItem item) {
+            String title = item.getDisplayName();
+            return title == null || title.isBlank() ? displayName : title;
+        }
+    }
 
     /** Resolve each type once so filtering and rendering use the same lookup result. */
     public List<DisplayedItem> getDisplayedItems(MeasurementInfo mi) {

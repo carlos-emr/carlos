@@ -619,6 +619,7 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
                         }
 
                         if (h2.get("measurement_type") != null) {
+                            String rowHeading = displayed.rowHeading(item);
                             ArrayList<EctMeasurementsDataBean> alist = mi.getMeasurementData(measure);
                             String extraColour = "";
                             if (mi.hasRecommendation(measure)) {
@@ -652,7 +653,7 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
                     <div class="headPrevention">
 
                         <p>
-                            <span style=""><carlos:encode value='<%= item.getDisplayName() %>' context="html"/></span>
+                            <span style=""><carlos:encode value='<%= rowHeading %>' context="html"/></span>
                             <br/>
 
                         </p>

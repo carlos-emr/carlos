@@ -81,6 +81,19 @@ class FlowSheetEditorJspRegressionTest {
     }
 
     @Test
+    void shouldEscapeMeasurementHeadings_andKeepCatalogLabelsForSelectionAndPopups() throws IOException {
+        for (Path page : new Path[] {CHART_FLOWSHEET_PAGE, PRINT_FLOWSHEET_JSP}) {
+            assertThat(Files.readString(page)).as(page.toString())
+                    .containsSubsequence("String rowHeading = displayed.rowHeading(item);",
+                            "<carlos:encode value='<%= rowHeading %>' context=\"html\"/>");
+        }
+        assertThat(Files.readString(CHART_FLOWSHEET_PAGE))
+                .contains("SafeEncode.forHtmlAttribute(rowHeading)")
+                .containsSubsequence("String prevName = displayed.displayName();", "selectedItemsArray.contains(prevName)",
+                        "SafeEncode.forHtmlAttribute(prevName)", "prevName.hashCode()");
+    }
+
+    @Test
     void shouldWarnAboutAnUnavailableInput_withoutRevealingHiddenRows() throws IOException {
         assertThat(Files.readString(HEALTH_TRACKER_PAGE))
                 .containsSubsequence("mType.getEntryType(measure)", "entry.unavailable() && hidden.isEmpty()",

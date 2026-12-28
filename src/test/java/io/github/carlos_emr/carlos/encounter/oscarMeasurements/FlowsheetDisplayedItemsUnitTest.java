@@ -103,6 +103,18 @@ class FlowsheetDisplayedItemsUnitTest extends CarlosUnitTestBase {
                 .containsExactly("A1C", "Flu");
     }
 
+    @ParameterizedTest
+    @CsvSource({", FAKE", "'', FAKE", "'   ', FAKE", "Patient weight, Patient weight"})
+    void shouldUseCatalogLabelForHeading_unlessTheFlowsheetNamesTheRow(String title, String expected) {
+        String attribute = title == null ? "" : " display_name='" + title + "'";
+        MeasurementFlowSheet sheet = parse("<flowsheet name='fake'><item measurement_type='WT'" + attribute + "/></flowsheet>");
+
+        MeasurementFlowSheet.DisplayedItem displayed = sheet.getDisplayedItems(new MeasurementInfo("1")).get(0);
+
+        assertThat(displayed.rowHeading(sheet.getFlowSheetItem("WT"))).isEqualTo(expected);
+        assertThat(displayed.displayName()).as("catalog label for selection and popups").isEqualTo("FAKE");
+    }
+
     @Test
     void shouldLeaveOutRowsAndReminders_whenARuleHidesThemForThePatient() throws Exception {
         MeasurementFlowSheet sheet = parse(Files.readString(
