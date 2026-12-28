@@ -39,6 +39,7 @@ import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.managers.InboxManager;
 import io.github.carlos_emr.carlos.managers.InboxManagerImpl;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.BeforeEach;
@@ -219,8 +220,14 @@ class InboxBatchLoadingUnitTest extends CarlosUnitTestBase {
         doc.setMultipleAckCount(-1);
 
         InboxViewModelAssembler assembler = new InboxViewModelAssembler(logDao, prefDao);
-        InboxPageViewModel vm = assembler.buildPageViewModel(
-                new MockHttpServletRequest(), List.of(hl7, otherLab, doc), 0, 20, "999998", "999998", "N", false, false);
+        InboxPageViewModel vm;
+        try (LogCapture log = LogCapture.forLogger(InboxViewModelAssembler.class)) {
+            vm = assembler.buildPageViewModel(new MockHttpServletRequest(), List.of(hl7, otherLab, doc),
+                    0, 20, "999998", "999998", "N", false, false);
+            assertThat(log.messages()).anyMatch(message -> message.contains("Unable to preload inbox read status"))
+                    .anyMatch(message -> message.contains("Unable to read inbox item status"))
+                    .noneMatch(message -> message.contains("row unavailable"));
+        }
 
         assertThat(vm.rows().get(0).unreadMarker()).isEmpty();
         assertThat(vm.rows().get(1).unreadMarker()).isEqualTo("*");

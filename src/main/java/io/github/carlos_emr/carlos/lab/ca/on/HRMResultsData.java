@@ -241,6 +241,7 @@ public class HRMResultsData {
         List<HRMDocumentToDemographic> allLinks = toDemoDao.findByHrmDocumentIds(uniqueRoutesByDocId.keySet());
         // An unavailable link lookup cannot establish that a report is unassigned.
         if (allLinks == null) {
+            logger.error("HRM patient links unavailable, withholding reports");
             return Collections.emptyList();
         }
         for (HRMDocumentToDemographic link : allLinks) {
@@ -263,11 +264,13 @@ public class HRMResultsData {
 
         Map<Integer, HRMDocument> docsById = new java.util.HashMap<>();
         List<HRMDocument> batchDocs = documentDao.findByIds(authorizedDocIds);
-        if (batchDocs != null) {
-            for (HRMDocument doc : batchDocs) {
-                if (doc != null && doc.getId() != null) {
-                    docsById.put(doc.getId(), doc);
-                }
+        if (batchDocs == null) {
+            logger.error("HRM document lookup unavailable, withholding reports");
+            return Collections.emptyList();
+        }
+        for (HRMDocument doc : batchDocs) {
+            if (doc != null && doc.getId() != null) {
+                docsById.put(doc.getId(), doc);
             }
         }
 

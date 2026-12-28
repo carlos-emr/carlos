@@ -240,6 +240,7 @@ public final class HRMUtil {
         List<HRMDocumentToDemographic> allDocLinks = toDemoDao.findByHrmDocumentIds(candidateDocIds);
         // An unavailable link lookup cannot establish that a report is unassigned.
         if (allDocLinks == null) {
+            logger.error("HRM patient links unavailable, withholding reports");
             return results;
         }
         for (HRMDocumentToDemographic docLink : allDocLinks) {
@@ -268,11 +269,13 @@ public final class HRMUtil {
 
         Map<Integer, HRMDocument> docsById = new HashMap<>();
         List<HRMDocument> batchDocs = documentDao.findByIds(authorizedPatients.keySet());
-        if (batchDocs != null) {
-            for (HRMDocument doc : batchDocs) {
-                if (doc != null && doc.getId() != null) {
-                    docsById.put(doc.getId(), doc);
-                }
+        if (batchDocs == null) {
+            logger.error("HRM document lookup unavailable, withholding reports");
+            return results;
+        }
+        for (HRMDocument doc : batchDocs) {
+            if (doc != null && doc.getId() != null) {
+                docsById.put(doc.getId(), doc);
             }
         }
 
@@ -307,7 +310,9 @@ public final class HRMUtil {
         Map<Integer, HRMCategory> categoriesById = new HashMap<>();
         if (!categoryIds.isEmpty() && categoryDao != null) {
             List<HRMCategory> categories = categoryDao.findByIds(categoryIds);
-            if (categories != null) {
+            if (categories == null) {
+                logger.warn("HRM category lookup unavailable, displaying reports without category names");
+            } else {
                 for (HRMCategory category : categories) {
                     if (category != null && category.getId() != null) {
                         categoriesById.put(category.getId(), category);

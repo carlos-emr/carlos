@@ -2,20 +2,27 @@
 /* Copyright (c) 2026 CARLOS Contributors */
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Date;
 import java.util.List;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
+import io.github.carlos_emr.carlos.lab.ca.all.parsers.PathL7EmbeddedDocumentMessage;
 import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -41,7 +48,9 @@ class LabServiceDateSourceUnitTest extends io.github.carlos_emr.carlos.test.unit
             var second = new EctDisplayLabAction22Action();
             assertThat(first.getServiceDate(null, null)).isNull();
             assertThat(second.getServiceDate(null, null)).isNull();
-            factory.when(Factory::readCacheableMapping).thenReturn(new byte[]{1});
+            var snapshot = mock(Factory.MappingSnapshot.class);
+            factory.when(Factory::bundledSnapshot).thenReturn(snapshot);
+            when(snapshot.getHandler("42")).thenReturn(handler);
             factory.when(() -> Factory.getHandler("42")).thenReturn(handler);
             assertThat(first.getServiceDate(null, lab)).isNotNull().isEqualTo(lab.getDateObj());
             assertThat(second.getServiceDate(null, lab)).isEqualTo(lab.getDateObj());
@@ -51,7 +60,8 @@ class LabServiceDateSourceUnitTest extends io.github.carlos_emr.carlos.test.unit
             assertThat(second.getServiceDate(null, lab)).isEqualTo(expected);
             assertThat(first.getServiceDate(null, other)).isEqualTo(new Date(1000));
             assertThat(second.getServiceDate(null, other)).isEqualTo(new Date(1000));
-            factory.verify(() -> Factory.getHandler("42"), times(3));
+            factory.verify(() -> Factory.getHandler("42"), times(2));
+            verify(snapshot).getHandler("42");
         }
     }
 
@@ -80,8 +90,9 @@ class LabServiceDateSourceUnitTest extends io.github.carlos_emr.carlos.test.unit
             }).toList().reversed();
         });
         try (var factory = mockStatic(Factory.class)) {
-            factory.when(Factory::readCacheableMapping).thenReturn(new byte[]{1});
-            factory.when(() -> Factory.getHandler(any(Hl7TextMessage.class))).thenAnswer(call -> {
+            var snapshot = mock(Factory.MappingSnapshot.class);
+            factory.when(Factory::bundledSnapshot).thenReturn(snapshot);
+            when(snapshot.getHandler(any(Hl7TextMessage.class))).thenAnswer(call -> {
                 Hl7TextMessage message = call.getArgument(0);
                 MessageHandler handler = mock(MessageHandler.class);
                 String date = start.plusDays(message.getId() - 1L).toString();
@@ -101,9 +112,45 @@ class LabServiceDateSourceUnitTest extends io.github.carlos_emr.carlos.test.unit
             LabServiceDateCache.forDisplay(labs, lab -> { throw new AssertionError(); });
             verify(messages).findByIds(List.of(33));
             verifyNoMoreInteractions(messages);
-            factory.verify(() -> Factory.getHandler(any(Hl7TextMessage.class)), times(32));
-            factory.verify(Factory::readCacheableMapping, times(2));
+            verify(snapshot, times(32)).getHandler(any(Hl7TextMessage.class));
+            factory.verify(Factory::bundledSnapshot, times(2));
+            factory.verify(() -> Factory.getHandler(any(Hl7TextMessage.class)), never());
             factory.verify(() -> Factory.getHandler(anyString()), never());
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldKeepBundledDates_whenOverrideAppearsDuringBatchOrRetry(boolean retry, @TempDir Path dir) throws Exception {
+        Hl7TextMessageDao messages = createAndRegisterMock(Hl7TextMessageDao.class);
+        registerMock(LabServiceDateCache.class, new LabServiceDateCache(messages));
+        LabResultData lab = new LabResultData("HL7");
+        lab.segmentID = "42";
+        Hl7TextMessage message = mock(Hl7TextMessage.class);
+        when(message.getId()).thenReturn(42);
+        when(message.getType()).thenReturn("PATHL7");
+        when(message.getBase64EncodedeMessage()).thenReturn(Base64.getEncoder().encodeToString(
+                PathL7EmbeddedDocumentMessage.message().getBytes(StandardCharsets.UTF_8)));
+        Path override = Files.writeString(dir.resolve("handlers.xml"),
+                "<handlers><handler name='PATHL7' className='DefaultGenericHandler'/></handlers>");
+        var properties = mock(CarlosProperties.class);
+        try (var settings = mockStatic(CarlosProperties.class, CALLS_REAL_METHODS)) {
+            settings.when(CarlosProperties::getInstance).thenReturn(properties);
+            when(messages.findByIds(List.of(42))).thenAnswer(call -> {
+                when(properties.getProperty("LAB_TYPES")).thenReturn(override.toString());
+                if (retry) throw new IllegalStateException("batch unavailable");
+                return List.of(message);
+            });
+            if (retry) when(messages.find(42)).thenReturn(message);
+            var dates = LabServiceDateCache.forDisplay(List.of(lab), LabResultData::getDateObj);
+            Date expected = java.sql.Date.valueOf("2026-09-01");
+            assertThat(Factory.getHandler(message).getServiceDate()).isEmpty();
+            assertThat(dates.apply(lab)).isEqualTo(expected);
+            when(properties.getProperty("LAB_TYPES")).thenReturn(null);
+            var next = LabServiceDateCache.forDisplay(List.of(lab), LabResultData::getDateObj);
+            assertThat(next.apply(lab)).isEqualTo(expected);
+            verify(messages).findByIds(List.of(42));
+            verify(messages, times(retry ? 1 : 0)).find(42);
         }
     }
 

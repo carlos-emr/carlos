@@ -14,8 +14,8 @@
  *     and what to ask an administrator for, instead of the generic "insufficient privileges";
  *     nothing of the schedule renders or is polled; Log Out is offered;
  *   - a role without schedule access: the same 403 refusal, saying the role lacks the schedule.
- * The configured test login (a doctor) is the baseline: its own landing refreshed every tab it
- * renders with HTTP 200, and its Msg count still answers.
+ * The configured test login (a doctor) is the baseline: the landing renders badges inline.
+ * An explicit refresh updates every displayed tab with HTTP 200.
  * Fixtures: one throwaway login (owned provider, security and role rows) and one owned role with
  * its privilege rows; all removed in cleanup and checked.
  */
@@ -32,6 +32,50 @@ function tabRefreshes(recorder) {
   return recorder.requestLog
     .filter(entry => new URL(entry.url).pathname.endsWith(TAB_REFRESH_PATH))
     .map(entry => ({ id: new URL(entry.url).searchParams.get('id'), status: entry.status }));
+}
+
+async function renderedTabs(page) {
+  return page.evaluate(ids => ids.filter(id => document.getElementById(id)), TAB_IDS);
+}
+
+function assertTabResponses(rendered, responses, role) {
+  for (const { id, status } of responses) {
+    h.assert(rendered.includes(id), `${role} requested a count for hidden tab ${id}`);
+    h.assert(status === 200, `${role} received HTTP ${status} for ${id}`);
+  }
+  for (const id of rendered) {
+    h.assert(responses.some(entry => entry.id === id), `${role} did not refresh ${id}`);
+  }
+}
+
+/** The day view renders counts inline. Exercise the same refresh used when returning to the schedule. */
+async function checkTabRefresh(page, recorder, role) {
+  let initialCount = 0;
+  if (new URL(page.url()).pathname.endsWith('/schedule/workspace')) {
+    // The workspace fetches its own badges. Follow its legacy link before checking the day sheet.
+    await page.waitForLoadState('networkidle');
+    const workspaceTabs = await renderedTabs(page);
+    const initial = tabRefreshes(recorder);
+    if (role === 'doctor') h.assert(workspaceTabs.includes('oscar_new_msg'), 'The workspace did not render Msg');
+    assertTabResponses(workspaceTabs, initial, `${role} workspace`);
+    initialCount = initial.length;
+    await Promise.all([
+      page.waitForURL(url => url.pathname.endsWith(LANDING_PATH)),
+      page.locator('#sw-legacy').click(),
+    ]);
+  }
+  await page.waitForLoadState('load');
+  h.assert(tabRefreshes(recorder).length === initialCount, `${role} polled tab counts on initial load`);
+  const rendered = await renderedTabs(page);
+  for (const id of rendered) {
+    h.assert((await page.locator(`#${id}`).textContent()).trim(), `${role} has an empty initial ${id} tab`);
+  }
+  await page.evaluate(() => window.refreshAllTabAlerts());
+  await page.waitForFunction(() => window.jQuery.active === 0);
+  const refreshed = tabRefreshes(recorder).slice(initialCount);
+  h.assert(refreshed.length === rendered.length, `${role} expected one refresh per rendered tab, saw ${JSON.stringify(refreshed)}`);
+  assertTabResponses(rendered, refreshed, role);
+  return rendered;
 }
 
 /** Log the throwaway in through the real form in its own context and recorder. */
@@ -102,13 +146,8 @@ async function workflow(s) {
   'This install grants receptionist a tab privilege; the hidden-tab assertions below assume the seeded role');
 
   await s.step('the doctor baseline refreshes every tab its schedule renders, each with HTTP 200', async () => {
-    const refreshed = tabRefreshes(s.recorder);
-    h.assert(refreshed.length > 0, 'The doctor landing did not poll any tab count');
-    for (const { id, status } of refreshed) {
-      h.assert(TAB_IDS.includes(id) && status === 200, `The doctor landing's ${id} count answered HTTP ${status}`);
-      h.assert(await s.schedule.locator(`#${id}`).count() === 1, `The doctor landing polled ${id}, which it does not render`);
-    }
-    h.assert(refreshed.some(({ id }) => id === 'oscar_new_msg'), 'The doctor landing did not refresh its Msg count');
+    const rendered = await checkTabRefresh(s.schedule, s.recorder, 'doctor');
+    h.assert(rendered.includes('oscar_new_msg'), 'The doctor landing did not render its Msg tab');
     const msg = await s.context.request.get(`${config.baseUrl}${TAB_REFRESH_PATH}?id=oscar_new_msg`, { maxRedirects: 0 });
     try {
       h.assert(msg.status() === 200, `The doctor's Msg count answered HTTP ${msg.status()}`);
@@ -122,10 +161,7 @@ async function workflow(s) {
     await h.assertNotErrorPage(page, 'receptionist schedule');
     await page.locator('a.adhour').first().waitFor({ state: 'visible', timeout: 30000 });
     h.assertStrictPage(recorder);
-    for (const { id, status } of tabRefreshes(recorder)) {
-      h.assert(await page.locator(`#${id}`).count() === 1,
-        `The receptionist schedule polled ${id} (HTTP ${status}), a tab its menu does not show`);
-    }
+    await checkTabRefresh(page, recorder, 'receptionist');
     h.assert(await page.locator('#oscar_new_msg').count() === 0, 'The receptionist menu shows the Msg tab');
 
     for (const [query, expected] of [['?id=oscar_new_msg', 403], ['?id=oscar_new_lab', 403], ['?id=oscar_unknown', 400], ['', 400]]) {

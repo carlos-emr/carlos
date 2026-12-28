@@ -14,6 +14,7 @@ import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentStatusDao;
+import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
@@ -37,6 +38,7 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
+import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.managers.AppManager;
 import io.github.carlos_emr.carlos.managers.ClinicMessageManager;
 import io.github.carlos_emr.carlos.managers.DashboardManager;
@@ -88,6 +90,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.context.WebApplicationContext;
 
 /**
  * Renders the day and week schedule ({@code appointmentprovideradminday.jsp}) and reads what the browser
@@ -102,11 +105,12 @@ class AppointmentDaySheetJspIntegrationTest {
     private static final String VIEWER = "101";
     private static final LocalDate DAY = LocalDate.of(2027, 2, 1);
     private static final Set<String> RIGHTS = Set.of("_appointment", "_day", "_billing", "_appointment.doctorLink",
-            "_masterLink");
+            "_masterLink", "_con");
 
     @TempDir
     static Path directory;
     private static JspRenderServer server;
+    private static final WebApplicationContext TAG_CONTEXT = mock(WebApplicationContext.class);
     private static final ProviderDao PROVIDERS = mock(ProviderDao.class);
     private static final ProviderPreference PREFERENCE = new ProviderPreference();
     private static final Set<Integer> LOADED = new HashSet<>();
@@ -145,6 +149,14 @@ class AppointmentDaySheetJspIntegrationTest {
         SecurityInfoManager security = security();
         ScheduleDateDao scheduleDates = mock(ScheduleDateDao.class);
         UserPropertyDAO userProperties = mock(UserPropertyDAO.class);
+        UserProperty allTeams = new UserProperty();
+        allTeams.setValue("-1");
+        when(userProperties.getProp(VIEWER, UserProperty.CONSULTATION_TEAM_WARNING)).thenReturn(allTeams);
+        ConsultationRequestDao consultations = mock(ConsultationRequestDao.class);
+        when(consultations.getCountReferralsAfterCutOffDateAndNotCompleted(any())).thenReturn(3);
+        // ConsultTag resolves these beans through the servlet context.
+        when(TAG_CONTEXT.getBean(ConsultationRequestDao.class)).thenReturn(consultations);
+        when(TAG_CONTEXT.getBean(UserPropertyDAO.class)).thenReturn(userProperties);
         DemographicDao patients = mock(DemographicDao.class);
         when(patients.getDemographics(any())).thenAnswer(call -> {
             List<Integer> ids = call.getArgument(0);
@@ -245,6 +257,13 @@ class AppointmentDaySheetJspIntegrationTest {
         generalRights = true;
         ticklerPolicyFailure = false;
         viewerLastName = "FAKE-Viewer";
+    }
+
+    @Test
+    void shouldRenderTheOverdueConsultationCount_beforeAnyBrowserRefresh() throws Exception {
+        Document page = open("viewall", "0");
+
+        assertThat(page.select("#oscar_aged_consults .tabalert sup").text()).isEqualTo("3");
     }
 
     @Test
@@ -530,6 +549,7 @@ class AppointmentDaySheetJspIntegrationTest {
                 .parameter("provider_no", VIEWER)
                 .parameter(parameter, value)
                 .render(request -> {
+                    request.getServletContext().setAttribute(WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, TAG_CONTEXT);
                     request.getSession().setAttribute("user", VIEWER);
                     request.getSession().setAttribute("userrole", "doctor");
                     request.getSession().setAttribute("userfirstname", "Dana");
@@ -644,7 +664,7 @@ class AppointmentDaySheetJspIntegrationTest {
         return status;
     }
 
-    /** The doctor role's rights to the page and to a visit's links, without the menu's other tabs. */
+    /** The doctor role can see the day sheet, visit links and consultation tab. */
     private static SecObjPrivilegeDao privileges() {
         SecObjPrivilegeDao privileges = mock(SecObjPrivilegeDao.class);
         when(privileges.findByObjectNames(any())).thenAnswer(call -> {

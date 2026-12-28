@@ -6,7 +6,6 @@ package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
-import java.util.Arrays;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -16,7 +15,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
-import java.util.function.Supplier;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
@@ -54,7 +52,7 @@ public class LabServiceDateCache {
     private static final long TTL_MINUTES = 10L;
 
     private final Hl7TextMessageDao messages;
-    private byte[] mapping;
+    private Factory.MappingSnapshot mapping;
     private Cache<Integer, Long> dates;
 
     public LabServiceDateCache(Hl7TextMessageDao messages) {
@@ -101,11 +99,12 @@ public class LabServiceDateCache {
     }
 
     private Map<Integer, Long> loadDates(Set<Integer> ids) {
-        Cache<Integer, Long> cache = datesFor(Factory.readCacheableMapping());
-        return cache == null ? loadMissing(ids) : cache.getAll(ids, this::loadMissing);
+        Factory.MappingSnapshot snapshot = Factory.bundledSnapshot();
+        Cache<Integer, Long> cache = datesFor(snapshot);
+        return cache == null ? loadMissing(ids, null) : cache.getAll(ids, missing -> loadMissing(missing, snapshot));
     }
 
-    private Map<Integer, Long> loadMissing(Set<? extends Integer> missing) {
+    private Map<Integer, Long> loadMissing(Set<? extends Integer> missing, Factory.MappingSnapshot snapshot) {
         Map<Integer, Long> result = new HashMap<>();
         for (List<Integer> ids : Lists.partition(List.<Integer>copyOf(missing), MESSAGE_BATCH)) {
             Map<Integer, Hl7TextMessage> batch = new HashMap<>();
@@ -116,12 +115,14 @@ public class LabServiceDateCache {
             } catch (RuntimeException failure) {
                 logger.warn("Unable to preload lab service dates, retrying individually: {}", LogSafe.exceptionTrace(failure));
                 for (Integer id : ids) {
-                    addDate(result, id, Factory.getHandler(id.toString()));
+                    String segmentId = id.toString();
+                    addDate(result, id, snapshot == null ? Factory.getHandler(segmentId) : snapshot.getHandler(segmentId));
                 }
                 continue;
             }
             for (Integer id : ids) {
-                addDate(result, id, Factory.getHandler(batch.get(id)));
+                Hl7TextMessage message = batch.get(id);
+                addDate(result, id, snapshot == null ? Factory.getHandler(message) : snapshot.getHandler(message));
             }
         }
         return result;
@@ -151,8 +152,8 @@ public class LabServiceDateCache {
 
     // Swap the entire cache so that an in-flight load for a previous deployment
     // cannot publish its result into the current mapping. Never lock during parsing.
-    private synchronized Cache<Integer, Long> datesFor(byte[] current) {
-        if (!Arrays.equals(mapping, current)) {
+    private synchronized Cache<Integer, Long> datesFor(Factory.MappingSnapshot current) {
+        if (mapping != current) {
             mapping = current;
             dates = current == null ? null : Caffeine.newBuilder()
                     .maximumSize(MAX_ENTRIES)
@@ -167,23 +168,23 @@ public class LabServiceDateCache {
      * {@code loader} on a miss. Returns a defensive {@link Date} copy on every call.
      *
      * @param segmentId String HL7 lab segment identifier
-     * @param loader    Supplier&lt;Date&gt; loader invoked on cache miss
+     * @param loader    resolves the date using the cache's mapping, or null for an uncached live lookup
      * @return Date resolved service date, or {@code null} when none can be determined
      */
-    public Date getOrLoad(String segmentId, Supplier<Date> loader) {
+    public Date getOrLoad(String segmentId, Function<Factory.MappingSnapshot, Date> loader) {
         Integer id = numericId(segmentId);
         if (id == null) {
-            return loader.get();
+            return loader.apply(null);
         }
-        byte[] current = Factory.readCacheableMapping();
+        Factory.MappingSnapshot current = Factory.bundledSnapshot();
         Cache<Integer, Long> cache = datesFor(current);
         if (cache == null) {
-            return loader.get();
+            return loader.apply(null);
         }
         // Caffeine does not retain nulls. Retry missing dates and transient failures
         // on the next render, and never keep a date across a live mapping change.
         Long millis = cache.get(id, ignored -> {
-            Date date = loader.get();
+            Date date = loader.apply(current);
             return date == null ? null : date.getTime();
         });
         return millis == null ? null : new Date(millis);

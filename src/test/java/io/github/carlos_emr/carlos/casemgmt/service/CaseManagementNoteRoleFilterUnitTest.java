@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.casemgmt.service;
 import io.github.carlos_emr.carlos.PMmodule.dao.DefaultRoleAccessDAO;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramAccessDAO;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
+import io.github.carlos_emr.carlos.PMmodule.model.AccessType;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramAccess;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.PMmodule.utility.ProgramAccessCache;
@@ -167,6 +168,29 @@ class CaseManagementNoteRoleFilterUnitTest extends CarlosUnitTestBase {
         verify(defaults).hasAccess("read nurse notes", 7L);
         assertThat(manager.filterNotes(null, "999998", notes, "100")).containsExactlyElementsOf(notes);
         verify(defaults, times(2)).hasAccess("read nurse notes", 7L);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldWithholdIssuesFromIncompleteMemberships_evenWhenAllRolesCanWrite(boolean missingRole) {
+        membership.setRole(missingRole ? null : new Secrole());
+        var accessType = new AccessType();
+        accessType.setName("write nurse issues");
+        var permission = new ProgramAccess();
+        permission.setAccessType(accessType);
+        permission.setAllRoles(true);
+        var program = mock(ProgramAccessDAO.class);
+        manager.setProgramAccessDAO(program);
+        when(program.getAccessListByProgramId(100L)).thenReturn(List.of(permission));
+        var issue = new Issue();
+        issue.setRole("nurse");
+        var item = new CaseManagementIssue();
+        item.setIssue(issue);
+
+        assertThat(manager.filterIssues(null, "999998", List.of(item), "100")).isEmpty();
+        assertThat(manager.searchIssuesCount("999998", "100", "headache")).isZero();
+        assertThat(manager.searchIssues("999998", "100", "headache")).isEmpty();
+        verifyNoInteractions(program, defaults);
     }
 
     @Test

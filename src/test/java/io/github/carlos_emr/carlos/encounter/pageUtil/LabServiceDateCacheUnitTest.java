@@ -30,24 +30,26 @@ class LabServiceDateCacheUnitTest {
     @Test
     void shouldUseTheLoaderWithoutCaching_whenTheSegmentIsInvalid() {
         var cache = new LabServiceDateCache(mock(Hl7TextMessageDao.class));
-        assertThat(cache.getOrLoad("invalid", () -> new Date(10))).isEqualTo(new Date(10));
+        assertThat(cache.getOrLoad("invalid", ignored -> new Date(10))).isEqualTo(new Date(10));
         cache.invalidate("invalid");
-        assertThat(cache.getOrLoad("invalid", () -> null)).isNull();
+        assertThat(cache.getOrLoad("invalid", ignored -> null)).isNull();
     }
 
     @Test
     void shouldReloadDates_whenMappingIsReplacedOverriddenOrRestored() {
         LabServiceDateCache cache = new LabServiceDateCache(mock(Hl7TextMessageDao.class));
         try (var factory = mockStatic(Factory.class)) {
-            factory.when(Factory::readCacheableMapping).thenReturn(new byte[]{1});
-            assertThat(cache.getOrLoad("101", () -> new Date(1))).isEqualTo(new Date(1));
-            factory.when(Factory::readCacheableMapping).thenReturn(new byte[]{2});
-            assertThat(cache.getOrLoad("101", () -> new Date(2))).isEqualTo(new Date(2));
-            factory.when(Factory::readCacheableMapping).thenReturn((byte[]) null);
-            assertThat(cache.getOrLoad("101", () -> new Date(3))).isEqualTo(new Date(3));
-            assertThat(cache.getOrLoad("101", () -> new Date(4))).isEqualTo(new Date(4));
-            factory.when(Factory::readCacheableMapping).thenReturn(new byte[]{2});
-            assertThat(cache.getOrLoad("101", () -> new Date(5))).isEqualTo(new Date(5));
+            var first = mock(Factory.MappingSnapshot.class);
+            var second = mock(Factory.MappingSnapshot.class);
+            factory.when(Factory::bundledSnapshot).thenReturn(first);
+            assertThat(cache.getOrLoad("101", ignored -> new Date(1))).isEqualTo(new Date(1));
+            factory.when(Factory::bundledSnapshot).thenReturn(second);
+            assertThat(cache.getOrLoad("101", ignored -> new Date(2))).isEqualTo(new Date(2));
+            factory.when(Factory::bundledSnapshot).thenReturn(null);
+            assertThat(cache.getOrLoad("101", ignored -> new Date(3))).isEqualTo(new Date(3));
+            assertThat(cache.getOrLoad("101", ignored -> new Date(4))).isEqualTo(new Date(4));
+            factory.when(Factory::bundledSnapshot).thenReturn(second);
+            assertThat(cache.getOrLoad("101", ignored -> new Date(5))).isEqualTo(new Date(5));
         }
     }
 
@@ -57,13 +59,13 @@ class LabServiceDateCacheUnitTest {
         AtomicInteger loads = new AtomicInteger();
         Date expected = new Date(1_700_000_000_000L);
 
-        Date first = cache.getOrLoad("101", () -> {
+        Date first = cache.getOrLoad("101", ignored -> {
             loads.incrementAndGet();
             return new Date(expected.getTime());
         });
         first.setTime(0L); // mutate returned Date to verify defensive copying
 
-        Date second = cache.getOrLoad("101", () -> {
+        Date second = cache.getOrLoad("101", ignored -> {
             loads.incrementAndGet();
             return new Date(999L);
         });
@@ -72,7 +74,7 @@ class LabServiceDateCacheUnitTest {
         assertThat(second).isEqualTo(expected);
 
         cache.invalidate("101");
-        Date third = cache.getOrLoad("101", () -> {
+        Date third = cache.getOrLoad("101", ignored -> {
             loads.incrementAndGet();
             return new Date(expected.getTime() + 1000L);
         });
@@ -85,19 +87,19 @@ class LabServiceDateCacheUnitTest {
         LabServiceDateCache cache = new LabServiceDateCache(mock(Hl7TextMessageDao.class));
         AtomicInteger loads = new AtomicInteger();
 
-        assertThat(cache.getOrLoad("202", () -> {
+        assertThat(cache.getOrLoad("202", ignored -> {
             loads.incrementAndGet();
             return null;
         })).isNull();
-        assertThat(cache.getOrLoad("202", () -> {
+        assertThat(cache.getOrLoad("202", ignored -> {
             loads.incrementAndGet();
             return new Date(1_700_000_000_000L);
         })).isEqualTo(new Date(1_700_000_000_000L));
         assertThat(loads.get()).isEqualTo(2);
-        assertThat(cache.getOrLoad("202", () -> null)).isEqualTo(new Date(1_700_000_000_000L));
+        assertThat(cache.getOrLoad("202", ignored -> null)).isEqualTo(new Date(1_700_000_000_000L));
 
         cache.clear();
-        assertThat(cache.getOrLoad("202", () -> {
+        assertThat(cache.getOrLoad("202", ignored -> {
             loads.incrementAndGet();
             return new Date(1_700_000_000_000L);
         })).isEqualTo(new Date(1_700_000_000_000L));
