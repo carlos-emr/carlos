@@ -10,7 +10,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const jsp = fs.readFileSync(
+const jsp = require('./lib/read-rx-card-page')(
     path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp'), 'utf8');
 
 function slice(startMarker, endMarker) {

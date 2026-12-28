@@ -53,7 +53,8 @@ for (const page of ['LimitedUseCode.jsp', 'WriteScript.jsp']) {
       }},
     });
     const functionPage = page === 'LimitedUseCode.jsp' ? 'SearchDrug3.jsp' : page;
-    const functionSource = fs.readFileSync(path.join(rxDirectory, functionPage), 'utf8')
+    const readPage = page === 'LimitedUseCode.jsp' ? require('./lib/read-rx-card-page') : fs.readFileSync;
+    const functionSource = readPage(path.join(rxDirectory, functionPage), 'utf8')
       .match(/function addLuCode\([^]*?\n\s*\}/)[0];
     if (page === 'WriteScript.jsp') {
       context.frm._rxManuallyEditedSpecial = selected.value;
@@ -75,7 +76,7 @@ for (const page of ['LimitedUseCode.jsp', 'WriteScript.jsp']) {
     } else {
       assert.equal(edits.length, 3);
       assert.equal(edits.at(-1), selected.value);
-      const optIn = fs.readFileSync(path.join(rxDirectory, '../carlosrx/SearchDrug.jsp'), 'utf8');
+      const optIn = require('./lib/read-rx-card-page')(path.join(rxDirectory, '../carlosrx/SearchDrug.jsp'), 'utf8');
       const append = optIn.match(/function addLuCode\([^]*?\n\s*\}/)[0];
       vm.runInContext(append, context);
       context.addLuCode('instructions_selected', '321');

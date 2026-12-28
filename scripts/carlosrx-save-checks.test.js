@@ -9,7 +9,7 @@ const vm = require('node:vm');
 
 const web = path.join(__dirname, '../src/main/webapp');
 const gate = fs.readFileSync(path.join(web, 'share/javascript/rx-save-checks.js'), 'utf8');
-const page = fs.readFileSync(path.join(web, 'WEB-INF/jsp/carlosrx/SearchDrug.jsp'), 'utf8');
+const page = require('./lib/read-rx-card-page')(path.join(web, 'WEB-INF/jsp/carlosrx/SearchDrug.jsp'), 'utf8');
 const printProfile = page.slice(page.indexOf('function stagedRenewals('), page.indexOf('</script>', page.indexOf('function printDrugProfile(')));
 
 function favoriteEditor() {
@@ -77,7 +77,7 @@ test('a favourite uses the reviewed dosage form and stops if it changes during c
 });
 
 test('a limited use code updates the staged instructions before they can become a favourite', () => {
-    for (const source of [page, fs.readFileSync(path.join(web, 'WEB-INF/jsp/rx/SearchDrug3.jsp'), 'utf8')]) {
+    for (const source of [page, require('./lib/read-rx-card-page')(path.join(web, 'WEB-INF/jsp/rx/SearchDrug3.jsp'), 'utf8')]) {
         const field = {value: '1 tab PO BID x 14 days', removeAttribute() {}};
         const card = {_rxCalculationPending: true};
         const fields = {

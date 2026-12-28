@@ -7,7 +7,7 @@ const test = require('node:test');
 const vm = require('node:vm');
 
 const webapp = path.join(__dirname, '../src/main/webapp');
-const jsp = fs.readFileSync(path.join(webapp, 'WEB-INF/jsp/rx/SearchDrug3.jsp'), 'utf8');
+const jsp = require('./lib/read-rx-card-page')(path.join(webapp, 'WEB-INF/jsp/rx/SearchDrug3.jsp'), 'utf8');
 const start = jsp.indexOf('function getLUC(');
 const end = jsp.indexOf('function validateRxDate(', start);
 assert.ok(start >= 0 && end > start, 'The prescribing card lookup handlers must exist');

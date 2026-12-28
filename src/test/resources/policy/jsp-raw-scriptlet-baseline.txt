@@ -147,18 +147,18 @@
 5	0	src/main/webapp/WEB-INF/jsp/carlosrx/ChooseAllergy2.jsp
 10	0	src/main/webapp/WEB-INF/jsp/carlosrx/ChooseDrug.jsp
 3	0	src/main/webapp/WEB-INF/jsp/carlosrx/CopyFavorites2.jsp
-12	0	src/main/webapp/WEB-INF/jsp/carlosrx/DisplayRxRecord.jsp
+4	0	src/main/webapp/WEB-INF/jsp/carlosrx/DisplayRxRecord.jsp
 1	0	src/main/webapp/WEB-INF/jsp/carlosrx/DrugPrice.jsp
 4	0	src/main/webapp/WEB-INF/jsp/carlosrx/EditFavorites2.jsp
 13	0	src/main/webapp/WEB-INF/jsp/carlosrx/FavoriteGroups.jsp
 6	0	src/main/webapp/WEB-INF/jsp/carlosrx/InteractionDisplay.jsp
 14	0	src/main/webapp/WEB-INF/jsp/carlosrx/ListDrugs.jsp
-5	0	src/main/webapp/WEB-INF/jsp/carlosrx/ManagePharmacy2.jsp
+3	0	src/main/webapp/WEB-INF/jsp/carlosrx/ManagePharmacy2.jsp
 14	1	src/main/webapp/WEB-INF/jsp/carlosrx/Preview2.jsp
 2	0	src/main/webapp/WEB-INF/jsp/carlosrx/Print.jsp
 12	0	src/main/webapp/WEB-INF/jsp/carlosrx/PrintDrugProfile2.jsp
 7	1	src/main/webapp/WEB-INF/jsp/carlosrx/RenalDosing.jsp
-30	0	src/main/webapp/WEB-INF/jsp/carlosrx/SearchDrug.jsp
+29	0	src/main/webapp/WEB-INF/jsp/carlosrx/SearchDrug.jsp
 9	0	src/main/webapp/WEB-INF/jsp/carlosrx/SelectPharmacy2.jsp
 6	0	src/main/webapp/WEB-INF/jsp/carlosrx/SelectReason.jsp
 4	0	src/main/webapp/WEB-INF/jsp/carlosrx/ShowAllergies2.jsp
@@ -208,6 +208,7 @@
 2	0	src/main/webapp/WEB-INF/jsp/casemgmt/uploadimage.jsp
 21	0	src/main/webapp/WEB-INF/jsp/casemgmt/viewNotes.jsp
 2	0	src/main/webapp/WEB-INF/jsp/common/omdDiseaseList.jsp
+8	0	src/main/webapp/WEB-INF/jsp/common/rxRecordDetails.jspf
 1	3	src/main/webapp/WEB-INF/jsp/decision/annualreview/annualreviewplanner.jsp
 0	2	src/main/webapp/WEB-INF/jsp/decision/annualreview/annualreviewplannerprint.jsp
 0	4	src/main/webapp/WEB-INF/jsp/decision/antenatal/antenatalplanner.jsp
@@ -654,7 +655,7 @@
 5	0	src/main/webapp/WEB-INF/jsp/rx/ChooseAllergy2.jsp
 11	1	src/main/webapp/WEB-INF/jsp/rx/ChooseDrug.jsp
 3	0	src/main/webapp/WEB-INF/jsp/rx/CopyFavorites2.jsp
-12	0	src/main/webapp/WEB-INF/jsp/rx/DisplayRxRecord.jsp
+4	0	src/main/webapp/WEB-INF/jsp/rx/DisplayRxRecord.jsp
 1	0	src/main/webapp/WEB-INF/jsp/rx/DrugPrice.jsp
 57	0	src/main/webapp/WEB-INF/jsp/rx/EditFavorites2.jsp
 19	0	src/main/webapp/WEB-INF/jsp/rx/FavoriteGroups.jsp
@@ -665,7 +666,7 @@
 2	0	src/main/webapp/WEB-INF/jsp/rx/Print.jsp
 5	0	src/main/webapp/WEB-INF/jsp/rx/PrintDrugProfile2.jsp
 13	1	src/main/webapp/WEB-INF/jsp/rx/RenalDosing.jsp
-31	0	src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp
+30	0	src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp
 9	0	src/main/webapp/WEB-INF/jsp/rx/SelectPharmacy2.jsp
 6	0	src/main/webapp/WEB-INF/jsp/rx/SelectReason.jsp
 30	4	src/main/webapp/WEB-INF/jsp/rx/ShowAllergies2.jsp
@@ -708,4 +709,5 @@
 13	0	src/main/webapp/WEB-INF/jspf/administration-menu-gate.jspf
 23	0	src/main/webapp/WEB-INF/jspf/demographic-field-length-limits.jspf
 5	0	src/main/webapp/WEB-INF/jspf/lab-embedded-pdf-preview.jspf
+1	0	src/main/webapp/WEB-INF/jspf/rx-card-calculation.jspf
 8	0	src/main/webapp/js/checkPassword.js.jsp

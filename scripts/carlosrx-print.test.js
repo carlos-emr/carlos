@@ -193,7 +193,8 @@ test('printed status and both countdowns use the same recorded dates as Timeline
         assert.match(profile, /showExpiry = UniqueMedicationList\.recordedEnd\(prescriptDrug, partial\) != null/);
         assert.match(profile, /if \(!?showExpiry\)[^]*?prescriptDrug\.daysToExpire\(\)/);
         const details = read(`WEB-INF/jsp/${module}/DisplayRxRecord.jsp`);
-        assert.match(details, /UniqueMedicationList\.recordedEnd\(drug, partial\)/);
+        assert.ok(details.includes('include file="/WEB-INF/jsp/common/rxRecordDetails.jspf"'));
+        assert.match(read('WEB-INF/jsp/common/rxRecordDetails.jspf'), /UniqueMedicationList\.recordedEnd\(drug, partial\)/);
     }
 });
 

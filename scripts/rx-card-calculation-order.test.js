@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
-const jsp = fs.readFileSync('src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp', 'utf8');
+const jsp = require('./lib/read-rx-card-page')('src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp', 'utf8');
 const source = jsp.slice(jsp.indexOf('function keepQuantityFocusedUntilSaveClick('), jsp.indexOf('    function addLuCode('));
 
 function fixture() {
