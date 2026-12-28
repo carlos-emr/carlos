@@ -123,7 +123,11 @@ var RxSigCard = (function () {
         function markRxQuantityInput(field) {
             const rand = field.id.split('_')[1];
             const card = doc().getElementById('set_' + rand);
-            if (card) card._rxQuantityTyped = true;
+            if (card) {
+                card._rxQuantityTyped = true;
+                // A queued rename can start after this input but before blur, even if the number was retyped.
+                card._rxUnsentQuantity = true;
+            }
             if (typeof host.clearDrugPrice === 'function') {
                 host.clearDrugPrice('cost_' + rand);
             }
@@ -164,6 +168,7 @@ var RxSigCard = (function () {
             card._rxCalculationConflict = false;
             card._rxCalculationErrors ??= {};
             if (!instructions && card._rxQuantityTyped) {
+                card._rxUnsentQuantity = false;
                 card._rxPendingQuantityUpdate = { sequence, value: submittedValue };
             }
             const pendingQty = instructions ? card._rxPendingQuantityUpdate : null;
@@ -293,7 +298,7 @@ var RxSigCard = (function () {
                 || card._rxTypingProperties?.has(name + '_' + rand) || hasPendingEdit(name)
                 || hasFailedEdit(name)
                 || (card._rxPropertyVersions?.[name] || 0) !== (propertyVersions[name] || 0);
-            const updateQuantity = !instructions || (!(rename && card._rxCalculationErrors?.updateQty)
+            const updateQuantity = !instructions || (!card._rxUnsentQuantity && !(rename && card._rxCalculationErrors?.updateQty)
                 && (result.clearCalculatedQuantity === true || !['', '0'].includes(result.calQuantity))
                 && (quantityAtSubmit === undefined || field('quantity')?.value === quantityAtSubmit)
                 && !isSuperseded('quantity'));
@@ -366,7 +371,7 @@ var RxSigCard = (function () {
                 }
             }
             showRxCalculationState(card, rand);
-            if (refreshPrice && (!instructions || updateQuantity || rename || appliedPendingQuantity)
+            if (refreshPrice && !card._rxUnsentQuantity && (!instructions || updateQuantity || rename || appliedPendingQuantity)
                     && typeof host.refreshDrugPrice === 'function') {
                 host.refreshDrugPrice(rand, result.priceQuantity);
             }

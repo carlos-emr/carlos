@@ -659,6 +659,35 @@ test('a quantity typed to match the original suggestion stays manual through a q
   assert.equal(f.field('maximum').value, '1');
 });
 
+for (const amount of ['21', '28']) {
+  test(`a queued custom rename keeps quantity ${amount} typed after the previous blur`, () => {
+    const f = customStrengthFixture();
+    const quantity = f.field('quantity');
+    // Blur the untouched suggestion into Name. Return to Quantity before that request finishes.
+    f.context.commitRxQuantityOnBlur(quantity, f.name);
+    f.context.saveCustomName(f.name);
+    assert.equal(f.requests.length, 2);
+    quantity.value = amount;
+    f.context.markRxQuantityInput(quantity);
+
+    f.reply(f.requests[1], {takeMin: 2, takeMax: 2, calQuantity: '28'});
+    f.reply(f.requests[2], {calculationSequence: 3, calQuantity: '14', priceQuantity: '14'});
+    assert.equal(quantity.value, amount);
+    assert.equal(f.field('maximum').value, '1');
+    assert.equal(f.field('calculationAck').value, '3');
+    assert.equal(f.quotes.length, 1, 'only the initial calculation may quote a price before blur');
+
+    f.context.commitRxQuantityOnBlur(quantity, {id: 'saveOnlyButton'});
+    const params = new URLSearchParams(f.requests[3].options.parameters);
+    assert.equal(params.get('quantity'), amount);
+    assert.equal(params.get('quantityTyped'), 'true');
+    assert.equal(params.get('calculationAck'), '3');
+    f.reply(f.requests[3], {calQuantity: amount, priceQuantity: amount});
+    assert.equal(f.quotes.at(-1).quantity, amount);
+    assert.equal(f.field('set').attributes.has('data-calculation-blocked'), false);
+  });
+}
+
 test('a replacement card restores blocking policy warnings without a second calculation', () => {
   const f = fixture();
   vm.runInNewContext(jsp.slice(jsp.indexOf('function calculateRxData('), jsp.indexOf('function Delete2(')), f.context);
