@@ -600,6 +600,20 @@ class RxUtilRegexUnitTest {
         }
 
         @Test
+        void shouldPreserveEachWrittenAmount_whenCorrectingDecimalNotation() {
+            List<String> errors = new ArrayList<>();
+            RxInstructionPolicy.applyStJoesPolicy("Take 1.0 mg in the morning and .5 mg at night", errors,
+                    java.util.Locale.ENGLISH);
+            assertThat(errors).containsExactly(
+                    "Policy Violation: \u201c1.0\u201d\nPlease use: 1",
+                    "Policy Violation: \u201c.5\u201d\nPlease use: 0.5");
+            assertThat(check(".025 mg")).containsExactly("Policy Violation: '.025'\nPlease use: 0.025");
+            assertThat(check("Take\n.125mg")).containsExactly("Policy Violation: '.125'\nPlease use: 0.125");
+            assertThat(check("Take 1,000.0 units")).containsExactly("Policy Violation: '1,000.0'\nPlease use: 1,000");
+            assertThat(check("Take 0.5 mg then 1.05 mg")).isEmpty();
+        }
+
+        @Test
         @DisplayName("should guard null inputs, detect micro/mu ug, deduplicate stjoes policy, and localize replacements")
         void shouldHardenPolicyCheckingAndLocalization_acrossLocalesAndEdgeInputs() {
             assertThat(RxInstructionPolicy.checkInstructions(null)).isEmpty();
@@ -644,8 +658,8 @@ class RxUtilRegexUnitTest {
             assertThat(frErrors)
                     .anyMatch(e -> e.contains("\u00ab U \u00bb") && e.contains("unit\u00e9"))
                     .anyMatch(e -> e.contains("\u00ab O.D. / o.d. \u00bb") && e.contains("\u0153il droit ou par jour"))
-                    .anyMatch(e -> e.contains("\u00ab 10.0 \u00bb") && e.contains("10"))
-                    .anyMatch(e -> e.contains("\u00ab .1 \u00bb") && e.contains("0.1"));
+                    .anyMatch(e -> e.contains("\u00ab 10.0 \u00bb") && e.endsWith("Veuillez utiliser : 10"))
+                    .anyMatch(e -> e.contains("\u00ab .5 \u00bb") && e.endsWith("Veuillez utiliser : 0.5"));
 
             // Single-pass formatting keeps literal "{1}" inside arg0, preserves unknown/unclosed braces, and supports null arg1.
             assertThat(RxInstructionPolicy.formatPolicyMessage("A{1}B", "safe", java.util.Locale.ENGLISH))

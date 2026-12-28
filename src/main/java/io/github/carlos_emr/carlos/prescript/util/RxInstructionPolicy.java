@@ -135,13 +135,11 @@ public class RxInstructionPolicy {
             "(?:^|\\s)(?i)A\\.?U\\.?(?=\\s|$)"
     );
 
-    /** Trailing zero (e.g. 10.0) — should be written as integer (10). */
-    private static final Pattern[] PATTERNS_TRAILING_ZERO = compile("\\b\\.0\\b");
+    /** Capture the whole integer, including thousands separators, so 1,000.0 never suggests 000. */
+    private static final Pattern TRAILING_ZERO = Pattern.compile("(?<![.,])\\b(\\d++(?:,\\d{3})*+)\\.0\\b(?!\\.\\d)");
 
-    /** Leading decimal (e.g. .1) — should be written with leading zero (0.1). */
-    private static final Pattern[] PATTERNS_LEADING_DECIMAL = compile(
-            "(?:^|\\s)\\.\\d++"
-    );
+    /** A decimal at the start of the instructions or after whitespace, excluding the whitespace itself. */
+    private static final Pattern LEADING_DECIMAL = Pattern.compile("(?<!\\S)\\.\\d++(?!\\.\\d)");
 
     /** O.S. (oculus sinister, left eye) — easily confused with O.D./O.U. */
     private static final Pattern[] PATTERNS_OS = compile(
@@ -304,9 +302,15 @@ public class RxInstructionPolicy {
         addPolicy(PATTERNS_AD, instr, errors, "A.D.", "WriteScript.policy.replace.rightEar", "right ear", locale);
         addPolicy(PATTERNS_AU, instr, errors, "A.U.", "WriteScript.policy.replace.bothEars", "both ears", locale);
 
-        // Trailing zero / leading decimal
-        addPolicy(PATTERNS_TRAILING_ZERO, instr, errors, "10.0", null, "10", locale);
-        addPolicy(PATTERNS_LEADING_DECIMAL, instr, errors, ".1", null, "0.1", locale);
+        // Correct the notation of the matched amount without rounding or substituting an example dose.
+        var trailing = TRAILING_ZERO.matcher(instr);
+        if (trailing.find()) {
+            errors.add(formatPolicyMessage(trailing.group(), trailing.group(1), locale));
+        }
+        var leading = LEADING_DECIMAL.matcher(instr);
+        if (leading.find()) {
+            errors.add(formatPolicyMessage(leading.group(), "0" + leading.group(), locale));
+        }
 
         // Eye abbreviations (ISMP "Do Not Use") and ambiguous OD
         addPolicy(PATTERNS_OS, instr, errors, "O.S.", "WriteScript.policy.replace.leftEye", "left eye", locale);
