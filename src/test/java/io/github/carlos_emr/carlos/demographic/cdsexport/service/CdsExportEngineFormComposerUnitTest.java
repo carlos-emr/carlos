@@ -23,142 +23,188 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportCapturedTableDto.ReportRevision;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDataSummaryOccurrenceService.PrintRefusal;
-import io.github.carlos_emr.carlos.form.engine.status.HandlerProblem;
-import io.github.carlos_emr.carlos.form.engine.status.HandlerState;
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
 import io.github.carlos_emr.carlos.form.engine.compiler.SamplePackage;
-import io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycle;
+import io.github.carlos_emr.carlos.form.engine.compiler.SampleRourke;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.CapturedReportService;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.ReportCommand;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.status.HandlerProblem;
+import io.github.carlos_emr.carlos.form.engine.status.HandlerState;
+import io.github.carlos_emr.carlos.form.engine.store.CapturedRecord;
 import io.github.carlos_emr.carlos.form.engine.store.HistorySource;
 import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 
-/** Here the source of the sample package has the name of an exported relation. */
+/** The release that wrote the answers and the one that may present them are separate identities. */
 @Tag("unit")
 @Tag("cds-export")
-@DisplayName("Printed form of an exported visit that an installed form saved")
 class CdsExportEngineFormComposerUnitTest {
-    private static final FormPlan PLAN = SamplePackage.plan("shape-map");
+    private static final String TABLE = "formRourke2017";
+    private static final String MISSING = "c".repeat(64);
+    private static final String EARLIER = "d".repeat(64);
     private static final byte[] PAPER = {'%', 'P', 'D', 'F'};
-    private final FormLifecycle forms = mock(FormLifecycle.class);
+    private final CapturedReportService reports = mock(CapturedReportService.class);
     private final FormCatalog catalog = mock(FormCatalog.class);
     private final RecordDirectory directory = mock(RecordDirectory.class);
     private final LoggedInInfo reader = new LoggedInInfo();
-    private final CdsExportEngineFormComposer composer = new CdsExportEngineFormComposer(bean(FormLifecycle.class, forms), bean(FormCatalog.class, catalog),
-            bean(RecordDirectory.class, directory));
+    private final CdsExportEngineFormComposer composer = engine(reports, catalog, directory);
+    private FormPlan plan;
 
-    private static <T> ObjectProvider<T> bean(Class<T> type, T value) {
+    static CdsExportEngineFormComposer engine(Object... components) {
         var beans = new DefaultListableBeanFactory();
-        if (value != null) beans.registerSingleton(type.getSimpleName(), value);
-        return beans.getBeanProvider(type);
+        for (var bean : components) beans.registerSingleton(bean.getClass().getName(), bean);
+        return new CdsExportEngineFormComposer(beans.getBeanProvider(CapturedReportService.class),
+                beans.getBeanProvider(FormCatalog.class), beans.getBeanProvider(RecordDirectory.class));
     }
 
-    private static ReportRevision saved(String form, String manifest) {
-        return new ReportRevision(27, "formRourke2017", 12, form, PLAN.edition(), manifest);
+    static HistorySource source(String key, String table) {
+        var relation = new HistorySource.Relation(table, "ID", "demographic_no", null, null, null, null, Map.of());
+        return new HistorySource(key, "FAKE", Set.of(), "carlos", Map.of("record", relation), false,
+                new HistorySource.Access(List.of(), Set.of(), false), HistorySource.Listing.LISTED, HistorySource.Write.APPEND, 0);
+    }
+
+    private ReportRevision saved(String digest) {
+        return new ReportRevision(27, TABLE, 12, plan.id(), plan.edition(), digest);
+    }
+
+    private ReportRevision legacy() {
+        return new ReportRevision(27, TABLE, 12, null, null, null);
+    }
+
+    private ReportRevision capture(ReportRevision visit) {
+        return visit.withRendering(composer.resolve(visit));
+    }
+
+    private CapturedRecord rows(ReportRevision visit) {
+        return new CapturedRecord(TABLE, visit.digest(), Map.of("ID", "12"), Map.of());
     }
 
     @BeforeEach
-    void installSample() throws Exception {
-        var relation = new HistorySource.Relation("formrourke2017", "ID", "demographic_no", null, null, null, null, Map.of());
-        var source = new HistorySource("fakeShapes", "FAKE", Set.of(), "carlos", Map.of("record", relation), false,
-                new HistorySource.Access(List.of(), Set.of(), false), HistorySource.Listing.LISTED, HistorySource.Write.APPEND, 0);
-        when(directory.source("fakeShapes")).thenReturn(Optional.of(source));
+    void installSample(@TempDir Path temp) throws Exception {
+        plan = SampleRourke.plan(temp.resolve("installed"), "2017");
+        var source = source(TABLE, "formrourke2017");
+        when(directory.source(TABLE)).thenReturn(Optional.of(source));
         when(directory.sources()).thenReturn(List.of(source));
-        when(directory.savedReleases()).thenReturn(Map.of(PLAN.manifest(), new RecordDirectory.SavedRelease(PLAN.id(), PLAN.release(), "FAKE"),
-                "c".repeat(64), new RecordDirectory.SavedRelease(PLAN.id(), "0.9.0", "FAKE")));
-        when(catalog.release(PLAN.manifest())).thenReturn(Optional.of(PLAN));
-        when(forms.report(any(), any(), any())).thenReturn(PAPER);
+        when(directory.savedReleases()).thenReturn(Map.of(plan.manifest(), new RecordDirectory.SavedRelease(plan.id(), plan.release(), "FAKE"),
+                MISSING, new RecordDirectory.SavedRelease(plan.id(), "0.9.0", "FAKE")));
+        when(catalog.release(plan.manifest())).thenReturn(Optional.of(plan));
+        when(reports.render(any(), any(), any(), any())).thenReturn(PAPER);
     }
 
     @Test
     void shouldPrintSavedRecord_withTheReleaseThatWroteIt() throws Exception {
-        var visit = saved(PLAN.id(), PLAN.manifest());
-        assertThat(composer.saved(visit)).isTrue();
-        assertThat(composer.print(reader, visit)).isEqualTo(PAPER);
-        // The only report, for nobody's editor: what is printed is what was saved.
-        verify(forms).report(reader, null, new ReportCommand(PLAN.id(), 27, "12", "fakeShapes", null, null, "map", null));
+        var visit = capture(saved(plan.manifest()));
+        assertThat(composer.print(() -> reader, visit, rows(visit))).contains(PAPER);
+        verify(reports).render(reader, plan, new ReportCommand(plan.id(), 27, "12", TABLE, null, null, "print", "all"), rows(visit));
     }
 
     @Test
-    void shouldRefuseByName_whenTheReleaseIsNoLongerInstalled() {
-        // Another release of the same form is installed. Its questions are not those of the visit.
-        var visit = saved(PLAN.id(), "c".repeat(64));
-        assertThat(composer.saved(visit)).isTrue();
-        assertThatThrownBy(() -> composer.print(reader, visit)).isInstanceOf(PrintRefusal.class).hasMessage("FORM_RELEASE_MISSING");
-        verifyNoInteractions(forms);
+    void shouldRespectExplicitPresenter_withoutReplacingTheLedgerDigest() throws Exception {
+        when(catalog.presenter(MISSING)).thenReturn(Optional.of(plan));
+        var visit = capture(saved(MISSING));
+        assertThat(visit.digest()).isEqualTo(MISSING);
+        assertThat(visit.rendering().digest()).isEqualTo(plan.manifest());
+        assertThat(composer.print(() -> reader, visit, rows(visit))).contains(PAPER);
+    }
+
+    @Test
+    void shouldRefuseMissingAndRevokedReleases_evenWithActiveReader() {
+        when(catalog.reader(TABLE)).thenReturn(Optional.of(plan));
+        assertThat(composer.resolve(saved(MISSING)).refusal()).isEqualTo("FORM_RELEASE_MISSING");
+        when(catalog.releaseProblem(EARLIER)).thenReturn(Optional.of(HandlerProblem.of(HandlerState.REVOKED, plan.id(), "FAKE", "revoked")));
+        assertThat(composer.resolve(saved(EARLIER)).refusal()).isEqualTo("FORM_RELEASE_UNAVAILABLE");
+        verifyNoInteractions(reports);
     }
 
     @Test
     void shouldRefuse_whenTheLedgerNamesAnotherFormOrRelation() {
-        assertThatThrownBy(() -> composer.print(reader, saved("another", PLAN.manifest()))).isInstanceOf(PrintRefusal.class).hasMessage("FORM_RELEASE_MISSING");
-        assertThatThrownBy(() -> composer.print(reader, new ReportRevision(27, "formRourke2020", 12, PLAN.id(), PLAN.edition(), PLAN.manifest())))
-                .isInstanceOf(PrintRefusal.class).hasMessage("FORM_MAPPING_MISMATCH");
-        verifyNoInteractions(forms);
+        assertThat(composer.resolve(new ReportRevision(27, TABLE, 12, "another", "2017", plan.manifest())).refusal())
+                .isEqualTo("FORM_RELEASE_MISSING");
+        assertThat(composer.resolve(new ReportRevision(27, "formRourke2020", 12, plan.id(), "2020", plan.manifest())).refusal())
+                .isEqualTo("FORM_MAPPING_MISMATCH");
+        assertThat(composer.resolve(new ReportRevision(27, TABLE, 12, plan.id(), "2020", plan.manifest())).refusal())
+                .isEqualTo("FORM_MAPPING_MISMATCH");
+        verifyNoInteractions(reports);
     }
 
-    /** The package of an earlier CARLOS was never installed here, and it could have another name for the form. */
     @Test
-    void shouldPrintVisitOfAnEarlierCarlos_withThePackageThatReadsItsTable() throws Exception {
-        when(catalog.reader("fakeShapes")).thenReturn(Optional.of(PLAN));
-        for (String form : List.of(PLAN.id(), "an-earlier-name")) {
-            var visit = saved(form, "d".repeat(64));
-            assertThat(composer.saved(visit)).isFalse();
-            assertThat(composer.print(reader, visit)).isEqualTo(PAPER);
+    void shouldPrintEarlierCarlosAndLegacyVisits_onlyWithTheApprovedReader() throws Exception {
+        assertThat(composer.resolve(saved(EARLIER)).refusal()).isEqualTo("FORM_RELEASE_MISSING");
+        assertThat(composer.resolve(legacy())).isNull();
+        when(catalog.reader(TABLE)).thenReturn(Optional.of(plan));
+        for (var visit : List.of(legacy(), saved(EARLIER), new ReportRevision(27, TABLE, 12, "earlier-name", "2017", EARLIER))) {
+            assertThat(composer.print(() -> reader, capture(visit), rows(visit))).contains(PAPER);
         }
-        verify(forms, times(2)).report(reader, null, new ReportCommand(PLAN.id(), 27, "12", "fakeShapes", null, null, "map", null));
-        // A release of this engine that is gone does not become an earlier CARLOS by that.
-        assertThatThrownBy(() -> composer.print(reader, saved(PLAN.id(), "c".repeat(64)))).isInstanceOf(PrintRefusal.class).hasMessage("FORM_RELEASE_MISSING");
     }
 
     @Test
-    void shouldRefuseVisitOfAnEarlierCarlos_whenNoPackageReadsItsTable() {
-        var visit = saved(PLAN.id(), "d".repeat(64));
-        assertThatThrownBy(() -> composer.print(reader, visit)).isInstanceOf(PrintRefusal.class).hasMessage("FORM_RELEASE_MISSING");
-        when(catalog.reader("fakeShapes")).thenReturn(Optional.of(PLAN));
-        assertThatThrownBy(() -> composer.print(reader, new ReportRevision(27, "formRourke2020", 12, PLAN.id(), PLAN.edition(), "d".repeat(64))))
-                .as("a package reads another table").isInstanceOf(PrintRefusal.class).hasMessage("FORM_RELEASE_MISSING");
-        when(catalog.reader("fakeShapes")).thenReturn(Optional.empty());
-        when(catalog.sourceProblem("fakeShapes")).thenReturn(Optional.of(HandlerProblem.of(HandlerState.INVALID, PLAN.id(), "FAKE", "FAKE")));
-        assertThatThrownBy(() -> composer.print(reader, visit)).isInstanceOf(PrintRefusal.class).hasMessage("FORM_RELEASE_UNAVAILABLE");
-        verifyNoInteractions(forms);
+    void shouldNotFallBack_whenThePackageChangedOrTheCaptureHasNoRenderingPin() {
+        when(catalog.reader(TABLE)).thenReturn(Optional.of(plan));
+        var visit = capture(legacy());
+        assertThatThrownBy(() -> composer.print(() -> reader, legacy(), rows(visit))).isInstanceOf(PrintRefusal.class)
+                .hasMessage("FORM_RELEASE_UNAVAILABLE");
+        when(catalog.reader(TABLE)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> composer.print(() -> reader, visit, rows(visit))).isInstanceOf(PrintRefusal.class)
+                .hasMessage("FORM_RELEASE_UNAVAILABLE");
+        verifyNoInteractions(reports);
+    }
+
+    @Test
+    void shouldRefuseFaultyOrAmbiguousReaders_andRetainRefusalOnRetry() {
+        var invalid = HandlerProblem.of(HandlerState.INVALID, plan.id(), "FAKE", "invalid");
+        when(catalog.sourceProblem(TABLE)).thenReturn(Optional.of(invalid));
+        var refused = capture(legacy());
+        when(catalog.sourceProblem(TABLE)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> composer.print(() -> reader, refused, rows(refused))).isInstanceOf(PrintRefusal.class)
+                .hasMessage("FORM_RELEASE_UNAVAILABLE");
+        when(catalog.reader(TABLE)).thenReturn(Optional.of(plan));
+        when(catalog.reader("other")).thenReturn(Optional.of(plan));
+        when(directory.sources()).thenReturn(List.of(source(TABLE, TABLE), source("other", TABLE)));
+        assertThat(composer.resolve(legacy()).refusal()).isEqualTo("FORM_MAPPING_MISMATCH");
+        verifyNoInteractions(reports);
+    }
+
+    @Test
+    void shouldRejectSelectionContainingGrowthCharts(@TempDir Path temp) throws Exception {
+        SampleRourke.of("2017").set("reports", "/reports/print/selections/all/sheets/-", "'page5'").write(temp);
+        var unsafe = SamplePackage.compiler().compile(temp);
+        when(catalog.reader(TABLE)).thenReturn(Optional.of(unsafe));
+        assertThat(composer.resolve(legacy()).refusal()).isEqualTo("FORM_REPORT_REFUSED");
+        verifyNoInteractions(reports);
     }
 
     @ParameterizedTest
     @CsvSource({"DENIED, NOT_AUTHORIZED", "NOT_FOUND, FORM_MAPPING_MISMATCH", "UNAVAILABLE, FORM_RELEASE_UNAVAILABLE", "REPORT, FORM_REPORT_REFUSED"})
     void shouldNameTheReason_whenTheEngineRefuses(FormRefusal.Code code, String reason) throws Exception {
-        when(forms.report(any(), any(), any())).thenThrow(new FormRefusal(code, "FAKE", List.of()));
-        assertThatThrownBy(() -> composer.print(reader, saved(PLAN.id(), PLAN.manifest()))).isInstanceOf(PrintRefusal.class).hasMessage(reason);
+        when(reports.render(any(), any(), any(), any())).thenThrow(new FormRefusal(code, "FAKE", List.of()));
+        var visit = capture(saved(plan.manifest()));
+        assertThatThrownBy(() -> composer.print(() -> reader, visit, rows(visit))).isInstanceOf(PrintRefusal.class).hasMessage(reason);
     }
 
     @Test
-    void shouldNotKnowAnyVisit_whereTheEngineDoesNotRunOrDidNotSave() {
-        assertThat(composer.isRunning()).isTrue();
-        assertThat(composer.saved(saved(PLAN.id(), "d".repeat(64)))).isFalse();
-        assertThat(composer.saved(new ReportRevision(27, "formRourke2017", 12, null, null, null))).isFalse();
-        var commandLine = new CdsExportEngineFormComposer(bean(FormLifecycle.class, null), bean(FormCatalog.class, null), bean(RecordDirectory.class, null));
-        assertThat(commandLine.isRunning()).isFalse();
-        assertThat(commandLine.saved(saved(PLAN.id(), PLAN.manifest()))).isFalse();
-        assertThatThrownBy(() -> commandLine.print(reader, saved(PLAN.id(), PLAN.manifest()))).isInstanceOf(PrintRefusal.class).hasMessage("FORM_ENGINE_NOT_RUNNING");
+    void shouldAllowOnlyLegacyFallback_withoutTheEngine() {
+        var commandLine = engine();
+        assertThat(commandLine.resolve(legacy())).isNull();
+        assertThat(commandLine.resolve(saved(plan.manifest())).refusal()).isEqualTo("FORM_ENGINE_NOT_RUNNING");
     }
 }

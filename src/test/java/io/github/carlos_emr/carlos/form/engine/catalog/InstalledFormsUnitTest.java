@@ -24,6 +24,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -114,6 +115,19 @@ class InstalledFormsUnitTest {
         assertThat(forms().releaseProblem("0".repeat(64))).get().extracting(HandlerProblem::state).isEqualTo(HandlerState.RELEASE_MISSING);
         // The relations of the site are registered as history also when no form is installed.
         verify(sources, times(1)).apply(null, "ON");
+    }
+
+    @Test
+    @DisplayName("a foreground report reader checks the site inventory without applying it")
+    void shouldVerifyOnly_whenRunningReadOnly() {
+        var generation = SampleGeneration.ofSamples(root);
+        when(sources.verify(any(JsonNode.class), eq("BC"))).thenReturn(List.of(new SourceInventory.Problem("fakeShapes", "not installed")));
+        var reader = InstalledForms.readOnly(SamplePackage.compiler(), sources, root.toString(), " bc ");
+        assertThat(reader.generation()).isEqualTo(generation.name());
+        assertThat(reader.active()).containsOnlyKeys("visit-check", "shape-map");
+        assertThat(reader.problems()).extracting(HandlerProblem::state, HandlerProblem::label)
+                .containsExactly(tuple(HandlerState.STORAGE_MISMATCH, "fakeShapes"));
+        verify(sources, never()).apply(any(), any());
     }
 
     @Test

@@ -31,6 +31,18 @@ import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDaoImpl;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDaoImpl;
 import io.github.carlos_emr.carlos.daos.security.SecobjprivilegeDaoImpl;
 import io.github.carlos_emr.carlos.daos.security.SecuserroleDaoImpl;
+import io.github.carlos_emr.carlos.form.engine.availability.FormAccess;
+import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
+import io.github.carlos_emr.carlos.form.engine.catalog.InstalledForms;
+import io.github.carlos_emr.carlos.form.engine.compiler.DefaultPackageCompiler;
+import io.github.carlos_emr.carlos.form.engine.compiler.PackageCompiler;
+import io.github.carlos_emr.carlos.form.engine.contract.DeclaredContracts;
+import io.github.carlos_emr.carlos.form.engine.expression.DefaultExpressionCompiler;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.CapturedReportService;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.MessageComposer;
+import io.github.carlos_emr.carlos.form.engine.report.PdfReportRenderer;
+import io.github.carlos_emr.carlos.form.engine.store.ReportStoreComponents;
+import io.github.carlos_emr.carlos.form.engine.store.SourceInventory;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManagerImpl;
 import io.github.carlos_emr.carlos.db.FlywaySchemaValidator;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionInitializer;
@@ -79,7 +91,15 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
     io.github.carlos_emr.carlos.commn.dao.DigitalSignatureDaoImpl.class,
     io.github.carlos_emr.carlos.managers.DigitalSignatureManagerImpl.class,
     CdsExportConsultationLetterComposer.class,
-    // Without the form engine: a visit of an installed form package has only its data summary, which says why.
+    // Compile the same approved packages as the chart, without a form lifecycle or any clinical operations.
+    ReportStoreComponents.class,
+    DeclaredContracts.class,
+    DefaultExpressionCompiler.class,
+    DefaultPackageCompiler.class,
+    FormAccess.class,
+    MessageComposer.class,
+    PdfReportRenderer.class,
+    CapturedReportService.class,
     CdsExportEngineFormComposer.class,
     CdsExportRourkeChartComposer.class,
     io.github.carlos_emr.carlos.commn.dao.CdsExportHospitalReportReadDao.class,
@@ -282,6 +302,13 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
     CdsExportDemographicProjectionService.class
 })
 public class CdsExportCliSpringConfiguration {
+    @Bean
+    public FormCatalog formCatalog(PackageCompiler compiler, SourceInventory sources,
+            @Qualifier("cdsExportProperties") Properties properties) {
+        return InstalledForms.readOnly(compiler, sources, properties.getProperty("carlos.forms.root"),
+                properties.getProperty("billregion", ""));
+    }
+
     @Bean
     public io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAOImpl
             caseManagementIssueDAO() {

@@ -26,6 +26,7 @@ import io.github.carlos_emr.carlos.commn.dao.CdsExportPrintedFormReadDao;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportDateDto;
 import io.github.carlos_emr.carlos.form.FrmRourke2017Record;
 import io.github.carlos_emr.carlos.form.model.FormBooleanValue;
+import io.github.carlos_emr.carlos.form.engine.store.CapturedRecord;
 import io.github.carlos_emr.carlos.form.model.FormRourke2017;
 import io.github.carlos_emr.carlos.form.model.FormRourke2020;
 import io.github.carlos_emr.carlos.form.util.Rourke2017PdfReport;
@@ -40,6 +41,7 @@ import java.lang.reflect.Modifier;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -53,8 +55,8 @@ import org.springframework.stereotype.Service;
 
 /**
  * Prints the current revision of a Rourke Baby Record 2017 or 2020 (the latest saved row of the
- * form for the patient) through the form engine when an installed package saved it ({@link
- * CdsExportEngineFormComposer}), otherwise through the form's fixed Jasper pages
+ * form for the patient) through the form engine when an approved package reads it ({@link
+ * CdsExportEngineFormComposer}), or, for unconfigured legacy records, through the fixed Jasper pages
  * ({@link Rourke2017PdfReport}, {@link Rourke2020PdfReport}: bundled DejaVu fonts only), beside
  * the revision's data summary. Earlier revisions stay data summaries only.
  *
@@ -128,8 +130,9 @@ public class CdsExportRourkeChartComposer implements CdsExportDataSummaryOccurre
                 throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(MAPPING_MISMATCH);
             }
             requireRevision(group, revision);
-            if (revision.digest() != null) {
-                output.writeBytes(engine.print(reader.get(), revision));
+            var paper = engine.print(reader, revision, captured(group, revision));
+            if (paper.isPresent()) {
+                output.writeBytes(paper.get());
             } else if (edition2017) {
                 Rourke2017PdfReport.write(output, properties(group, plan.demographic()), PAGES);
             } else {
@@ -152,10 +155,28 @@ public class CdsExportRourkeChartComposer implements CdsExportDataSummaryOccurre
                 output.toByteArray(), SUB_CLASSES.get(group.table()), event, author, metadata, List.of());
     }
 
+    /** Preserve SQL nulls and blank strings separately. No defaults from today's demographics. */
+    private static CapturedRecord captured(CdsExportDataSummaryPlanner.Group group, ReportRevision revision)
+            throws CdsExportDataSummaryOccurrenceService.PrintRefusal {
+        var children = new HashMap<String, List<Map<String, String>>>();
+        children.put("form_boolean_value", new ArrayList<>());
+        if (FormRourke2017.FORM_TABLE.equals(group.table())) children.put("native_form_note", new ArrayList<>());
+        var root = group.rows().getFirst();
+        for (var row : group.rows()) {
+            if (row.values().values().stream().anyMatch(value -> value.storage() == CdsExportDataSummaryPlanner.Storage.BINARY))
+                throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(MAPPING_MISMATCH);
+            if (row == root) continue;
+            var relation = children.get(row.table());
+            if (relation == null) throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(MAPPING_MISMATCH);
+            relation.add(row.assessed().fields());
+        }
+        return new CapturedRecord(group.table(), revision.digest(), root.assessed().fields(), children);
+    }
+
     private static void requireRevision(CdsExportDataSummaryPlanner.Group group, ReportRevision revision)
             throws CdsExportDataSummaryOccurrenceService.PrintRefusal {
         var root = group.rows().getFirst();
-        if (revision == null || !revision.table().equals(group.table())
+        if (revision == null || !group.table().equals(root.table()) || !revision.table().equals(group.table())
                 || !group.id().equals(Integer.toString(revision.record()))
                 || !group.id().equals(root.text("ID"))
                 || !Integer.toString(revision.patient()).equals(root.text(DEMOGRAPHIC_COLUMN))) {

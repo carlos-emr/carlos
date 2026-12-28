@@ -90,6 +90,11 @@ public class NativeFormSource {
         lastUpdateUser = "inventory";
     }
 
+    /** Whether the site explicitly approved this source, even when the default settings already matched. */
+    public boolean claimed() {
+        return "inventory".equals(lastUpdateUser);
+    }
+
     /** Called while holding the write locks of every frozen source for the same table. */
     public int allocate(int tableNextId) {
         nextId = Math.max(nextId, tableNextId);

@@ -1,0 +1,138 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.lifecycle;
+
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.model.Security;
+import io.github.carlos_emr.carlos.form.engine.availability.FormAccess;
+import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
+import io.github.carlos_emr.carlos.form.engine.compiler.SampleRourke;
+import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.report.ReportRenderer;
+import io.github.carlos_emr.carlos.form.engine.store.Answers;
+import io.github.carlos_emr.carlos.form.engine.store.CapturedRecord;
+import io.github.carlos_emr.carlos.form.engine.store.CapturedRecordReader;
+import io.github.carlos_emr.carlos.form.engine.store.HistorySource;
+import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory;
+import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
+import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/** The identity supplied by the export must still satisfy the site's and the package's live restrictions. */
+@Tag("unit")
+class CapturedReportServiceUnitTest {
+    private final FormCatalog catalog = mock(FormCatalog.class);
+    private final RecordDirectory directory = mock(RecordDirectory.class);
+    private final ReportRenderer renderer = mock(ReportRenderer.class);
+    private final ProviderDao providers = mock(ProviderDao.class);
+    private final CapturedRecordReader reader = mock(CapturedRecordReader.class);
+    private final SecurityInfoManager security = mock(SecurityInfoManager.class);
+    private final SecurityInfoManager.PrivilegeSnapshot rights = mock(SecurityInfoManager.PrivilegeSnapshot.class);
+    private final LoggedInInfo user = new LoggedInInfo();
+    private final CapturedReportService service = new CapturedReportService(new FormAccess(security), catalog, directory,
+            renderer, new MessageComposer(), reader, providers);
+    private FormPlan plan;
+    private ReportCommand command;
+    private CapturedRecord capture;
+
+    @BeforeEach
+    void prepare(@TempDir Path destination) throws Exception {
+        plan = SampleRourke.plan(destination, "2017");
+        String source = plan.numbering();
+        command = new ReportCommand(plan.id(), 7, "42", source, null, null, "print", "all");
+        capture = new CapturedRecord(source, null, Map.of("provider_no", "5"), Map.of());
+        var root = new HistorySource.Relation(source, "ID", "demographic_no", null, null, null, "provider_no", Map.of());
+        var access = new HistorySource.Access(List.of(), Set.of(), true);
+        var history = new HistorySource(source, "FAKE", Set.of(), "carlos", Map.of("record", root), true, access,
+                HistorySource.Listing.LISTED, HistorySource.Write.NONE, 0);
+        when(catalog.release(plan.manifest())).thenReturn(Optional.of(plan));
+        when(catalog.grantedSources(plan.manifest())).thenReturn(Set.of(source));
+        when(directory.source(source)).thenReturn(Optional.of(history));
+        user.setLoggedInProvider(new Provider("5"));
+        when(security.readOnlySnapshot(any(), any())).thenReturn(rights);
+        when(rights.hasPrivilege(any(), eq("r"), eq("7"))).thenReturn(true);
+        when(rights.isAllowedAccessToPatientRecord(7)).thenReturn(true);
+        when(reader.read(plan, history, 7, 42, capture)).thenReturn(new StoredRecord(new RecordRef(source, 42), 7, "5", null, null,
+                null, "unknown", Answers.EMPTY, List.of(), "FAKE", true, true, null));
+    }
+
+    private void refused(FormRefusal.Code code) {
+        assertThatThrownBy(() -> service.render(user, plan, command, capture))
+                .isInstanceOf(FormRefusal.class).extracting("code").isEqualTo(code);
+    }
+
+    @Test
+    void shouldCheckPatientAndFormRightsOnEveryPrint() {
+        when(rights.isAllowedAccessToPatientRecord(7)).thenReturn(false);
+        refused(FormRefusal.Code.DENIED);
+        when(rights.isAllowedAccessToPatientRecord(7)).thenReturn(true);
+        when(rights.hasPrivilege("_form", "r", "7")).thenReturn(false);
+        refused(FormRefusal.Code.DENIED);
+        verifyNoInteractions(reader, renderer);
+    }
+
+    @Test
+    void shouldRefuseADelegatedOperatorWhoIsNotTheAuthor() {
+        var account = new Security();
+        account.setSecurityNo(8);
+        account.setProviderNo("8");
+        user.setLoggedInSecurity(account);
+        var operator = new Provider("8");
+        operator.setStatus("1");
+        when(providers.getProvider("8")).thenReturn(operator);
+        refused(FormRefusal.Code.DENIED);
+        verifyNoInteractions(reader, renderer);
+    }
+
+    @Test
+    void shouldDiscardOutputIfTheGenerationChangesDuringRendering() throws Exception {
+        when(catalog.generation()).thenReturn("before");
+        when(renderer.render(any())).thenAnswer(_ -> {
+            when(catalog.generation()).thenReturn("after");
+            return new byte[] {1};
+        });
+        refused(FormRefusal.Code.UNAVAILABLE);
+    }
+
+    @Test
+    void shouldRefuseARevokedSourceGrantBeforeReading() {
+        when(catalog.grantedSources(plan.manifest())).thenReturn(Set.of());
+        refused(FormRefusal.Code.UNAVAILABLE);
+        verifyNoInteractions(reader, renderer);
+    }
+}

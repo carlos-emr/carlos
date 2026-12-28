@@ -36,6 +36,8 @@ import io.github.carlos_emr.carlos.demographic.cds.contract.CdsLogicalProfile;
 import io.github.carlos_emr.carlos.demographic.cdsexport.command.CdsExportCommand;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportActorDto;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportCapturedTableDto;
+import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportCapturedTableDto.ReportRendering;
+import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportCapturedTableDto.ReportRevision;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportChartCheckpointDto;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportJobDocumentDto;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportLeaseDto;
@@ -177,6 +179,28 @@ class CdsExportChartAdoptionUnitTest {
                         new CdsExportStagedFileDto(random(), "SOURCE_VALUES", values, 12),
                         new CdsExportStagedFileDto(random(), "SOURCE_INDEX", "9".repeat(64), 30)),
                 new CdsExportStagedFileDto(random(), "SOURCE_MANIFEST", "8".repeat(64), 40));
+    }
+
+    @Test
+    void shouldFingerprintTheRenderingPackageIndependentlyOfTheVisit() throws Exception {
+        var legacy = new ReportRevision(5, "formRourke2017", 27, null, null, null);
+        var first = legacy.withRendering(new ReportRendering("rourke-2017", "2017", "a".repeat(64),
+                "formRourke2017", "print", "all", null));
+        var changed = legacy.withRendering(new ReportRendering("rourke-2017", "2017", "b".repeat(64),
+                "formRourke2017", "print", "all", null));
+        var refused = legacy.withRendering(ReportRendering.refused("FORM_RELEASE_UNAVAILABLE"));
+        var json = CdsExportChartCheckpointReader.JSON;
+        var fingerprints = new java.util.HashSet<String>();
+        for (var revision : List.of(legacy, first, changed, refused)) {
+            assertThat(revision.digest()).isNull();
+            var table = new CdsExportCapturedTableDto(Set.of("ID", "demographic_no"), 1, "e".repeat(64), List.of(), List.of(), revision);
+            var other = capture(5, "2".repeat(64)).capture();
+            var receipt = new CdsExportNativeCaptureDto(2, other.runId(), 1, 5, other.cohortSha256(), other.readStartedAt(),
+                    other.readCompletedAt(), Map.of(revision.table(), table), 2, 12, other.values(), other.index());
+            assertThat(json.readValue(json.writeValueAsBytes(table), CdsExportCapturedTableDto.class)).isEqualTo(table);
+            fingerprints.add(CdsExportChartFingerprints.capture(receipt));
+        }
+        assertThat(fingerprints).hasSize(4);
     }
 
     private static String random() {

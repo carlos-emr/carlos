@@ -57,6 +57,7 @@ import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
@@ -80,7 +81,7 @@ public class InstalledForms implements FormCatalog {
     private static final Logger LOGGER = MiscUtils.getLogger();
 
     private final PackageCompiler compiler;
-    private final SourceInventory sources;
+    private final BiFunction<JsonNode, String, List<SourceInventory.Problem>> sources;
     private final Path root;
     private final Supplier<String> province;
     private final InstantSource time;
@@ -97,6 +98,18 @@ public class InstalledForms implements FormCatalog {
     }
 
     InstalledForms(PackageCompiler compiler, SourceInventory sources, Path root, Supplier<String> province, InstantSource time, Executor background) {
+        this(compiler, sources::apply, root, province, time, background);
+    }
+
+    /** A foreground reader checks the inventory already installed by the site. It must never register or claim a relation. */
+    public static InstalledForms readOnly(PackageCompiler compiler, SourceInventory sources, String configuredRoot, String province) {
+        String location = System.getProperty(ROOT_PROPERTY, configuredRoot == null ? DEFAULT_ROOT : configuredRoot);
+        return new InstalledForms(compiler, sources::verify, Path.of(location).toAbsolutePath().normalize(),
+                () -> province.strip().toUpperCase(Locale.ROOT), InstantSource.system(), Runnable::run);
+    }
+
+    private InstalledForms(PackageCompiler compiler, BiFunction<JsonNode, String, List<SourceInventory.Problem>> sources,
+                           Path root, Supplier<String> province, InstantSource time, Executor background) {
         this.compiler = compiler;
         this.sources = sources;
         this.root = root;
@@ -268,7 +281,7 @@ public class InstalledForms implements FormCatalog {
 
     private String currentName() throws SpecException {
         Path file = root.resolve("CURRENT");
-        if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS)) return "";
+        if (Files.notExists(file, LinkOption.NOFOLLOW_LINKS)) return "";
         try (var input = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
             String name = new String(input.readNBytes(100), StandardCharsets.US_ASCII).strip();
             if (NAME.matcher(name).matches()) return name;

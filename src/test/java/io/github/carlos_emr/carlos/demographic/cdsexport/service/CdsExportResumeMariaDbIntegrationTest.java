@@ -33,6 +33,8 @@ import io.github.carlos_emr.carlos.demographic.cdsexport.command.CdsExportComman
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportChartCheckpointDto;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportJobDto;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportState;
+import io.github.carlos_emr.carlos.form.engine.catalog.SampleGeneration;
+import io.github.carlos_emr.carlos.form.engine.compiler.SampleRourke;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -62,6 +64,8 @@ import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.zip.ZipInputStream;
 import javax.sql.DataSource;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.text.PDFTextStripper;
 import org.bouncycastle.cms.CMSAlgorithm;
 import org.bouncycastle.cms.CMSAuthEnvelopedData;
 import org.bouncycastle.cms.jcajce.JceKeyTransAuthEnvelopedRecipient;
@@ -154,6 +158,7 @@ class CdsExportResumeMariaDbIntegrationTest {
         settings.setProperty("db_username", jdbc.getProperty("jdbcUser"));
         settings.setProperty("db_password", jdbc.getProperty("jdbcPassword"));
         settings.setProperty("billregion", "ON");
+        settings.setProperty("carlos.forms.root", base.resolve("forms").toString());
         settings.setProperty("cds.export.enabled", "true");
         settings.setProperty("cds.export.worker.enabled", "false");
         settings.setProperty("cds.import.worker.enabled", "false");
@@ -222,16 +227,11 @@ class CdsExportResumeMariaDbIntegrationTest {
         }
     }
 
-    @Test
-    void shouldAdoptOnlyUnchangedCharts_whenAStoppedExportIsResumed() throws Exception {
-        seed();
-        var facade = context.getBean(CdsExportService.class);
-        var retention = context.getBean(CdsExportRetentionService.class);
+    private org.mockito.MockedStatic<SpringUtils> springBridge() {
         // The privilege reader resolves its DAO through the published Spring bridge; every bean
         // it asks for comes from this context, looked up as the bridge looks it up. Its queries
         // and decisions are real.
-        try (var spring =
-                mockStatic(
+        return mockStatic(
                         SpringUtils.class,
                         invocation -> {
                             var arguments = invocation.getArguments();
@@ -244,7 +244,100 @@ class CdsExportResumeMariaDbIntegrationTest {
                             if (invocation.getMethod().getName().equals("getBeanFactory"))
                                 return context.getBeanFactory();
                             return invocation.callRealMethod();
-                        })) {
+                        });
+    }
+
+    /** Two sources with the same numeric visit id, one legacy visit and one saved by the package. */
+    @Test
+    void shouldRebuildGuidesFromTheSameSnapshotAsTheSummary_whenAStoppedExportIsResumed() throws Exception {
+        seed();
+        int chart = patient(UNCHANGED);
+        var facade = context.getBean(CdsExportService.class);
+        try (var spring = springBridge()) {
+            var generation = new SampleGeneration(base.resolve("forms"), 1);
+            install(generation, "2017");
+            String digest = install(generation, "2020");
+            generation.use();
+            Files.delete(generation.directory().resolve("inventory.json")); // The sample's unrelated shape source.
+            seedGuides(chart, digest);
+            var command = new CdsExportCommand("resume-" + token, PROVIDER, null, CdsLogicalProfile.ONTARIO_MD_5_2,
+                    CdsExportCommand.Selection.SELECTED_PATIENTS, List.of(), List.of(chart, patient(UNTRUSTED)),
+                    EnumSet.of(CdsCategory.DEMOGRAPHICS, CdsCategory.REPORTS), "receiver", "approved");
+            run = facade.acceptDelegated(OPERATOR, command).id();
+            assertStopped(facade.executeDelegated(OPERATOR, PROVIDER, run));
+            assertGuides(1, chart, "Original dose", "Updated dose");
+
+            sql.update("update native_form_note set note_text='Updated dose' where demographic_no=? and note_key='p3_immunization'", chart);
+            facade.resumeDelegated(OPERATOR, PROVIDER, run);
+            assertStopped(facade.executeDelegated(OPERATOR, PROVIDER, run));
+            assertThat(attempt(2).get("adopted_charts")).isEqualTo(0L);
+            assertGuides(2, chart, "Updated dose", "Original dose");
+            assertThat(sql.queryForList("select lower(hex(manifest_sha256)) from native_form_ledger where demographic_no=?",
+                    String.class, chart)).containsExactly(digest);
+            assertThat(sql.queryForList("select ID from formRourke2017 where demographic_no=?", Integer.class, chart)).containsExactly(chart);
+            assertThat(sql.queryForList("select ID from formRourke2020 where demographic_no=?", Integer.class, chart)).containsExactly(chart);
+        } finally {
+            sql.update("delete from native_form_ledger where demographic_no=? and lastUpdateUser=?", chart, PROVIDER);
+            sql.update("delete from native_form_note where demographic_no=? and lastUpdateUser=?", chart, PROVIDER);
+            sql.update("delete from form_boolean_value where form_id=? and form_name='formRourke2017'", chart);
+            sql.update("delete from formRourke2017 where demographic_no=? and ID=?", chart, chart);
+            sql.update("delete from formRourke2020 where demographic_no=? and ID=?", chart, chart);
+            sql.update("delete from native_form_source where source_key in (?,?)", "fake2017" + token, "fake2020" + token);
+        }
+    }
+
+    /** Use unique grants to leave the site's existing sources untouched. The CLI reads these and never installs them. */
+    private String install(SampleGeneration generation, String year) {
+        String source = "fake" + year + token;
+        var sample = SampleRourke.of(year).edit("assets/storage.json", file -> file.put("source", source))
+                .edit("assets/registration.json", file -> file.putObject("history").putArray("sources").add(source));
+        String table = "formRourke" + year;
+        var relations = JSON.createObjectNode();
+        relations.putObject("record").put("table", table).put("id", "ID").put("patient", "demographic_no")
+                .put("author", "provider_no").put("created", "formCreated").put("edited", "formEdited");
+        relations.putObject("flags").put("table", "form_boolean_value").put("owner", "form_id")
+                .putObject("match").put("form_name", table);
+        if ("2017".equals(year)) relations.putObject("notes").put("table", "native_form_note").put("owner", "form_id")
+                .put("patient", "demographic_no").putObject("match").put("form_class", "Rourke2017");
+        sql.update("insert into native_form_source(source_key,label,form_names,origin,relations,access_policy,counts,listed,write_mode,lastUpdateUser)"
+                + " values(?,'FAKE Guides','[]','carlos',?,'{}','revisions','listed','append','inventory')", source, relations.toString());
+        return generation.add(sample, "active", line -> line.putArray("sources").add(source));
+    }
+
+    private void seedGuides(int chart, String digest) {
+        sql.update("insert into secObjPrivilege(roleUserGroup,objectName,privilege,priority) values(?,'_form','|r|',10)", PROVIDER);
+        sql.update("insert into formRourke2017(ID,demographic_no,provider_no,formCreated,formEdited,c_pName,c_birthDate)"
+                + " values(?,?,?,'2024-01-01',now(),'Saved Seventeen','2023-09-08')", chart, chart, PROVIDER);
+        sql.update("insert into form_boolean_value(form_name,form_id,field_name,value) values('formRourke2017',?,'p1_birthRemarksr1',1)", chart);
+        sql.update("insert into native_form_note(form_class,demographic_no,form_id,note_key,note_text,lastUpdateUser)"
+                + " values('Rourke2017',?,?,'p3_immunization','Original dose',?),('Rourke2017',?,?,'p4_immunization','Another dose',?)",
+                chart, chart, PROVIDER, chart, chart, PROVIDER);
+        sql.update("insert into formRourke2020(ID,demographic_no,provider_no,formCreated,formEdited,c_pName,c_birthDate,p3_immunization,p4_immunization)"
+                + " values(?,?,?,'2024-01-01',now(),'Saved Twenty','2023-09-08','Third dose','Fourth dose')", chart, chart, PROVIDER);
+        sql.update("insert into native_form_ledger(native_table,demographic_no,record_id,form_key,edition,manifest_sha256,origin,security_no,provider_no,lastUpdateUser)"
+                + " values('formRourke2020',?,?,'rourke-2020','2020',unhex(?),'CARLOS',1,?,?)", chart, chart, digest, PROVIDER, PROVIDER);
+    }
+
+    private void assertGuides(long epoch, int chart, String expected, String excluded) throws Exception {
+        var guides = new ArrayList<String>();
+        var result = kept(epoch, guides).charts().get(chart);
+        assertThat(result.xml()).contains("Rourke Baby Record 2017", "Rourke Baby Record 2020").doesNotContain("could not be produced");
+        assertThat(result.attachments()).hasSize(5); // one document, two summaries, two guide PDFs
+        assertThat(guides).hasSize(2).allSatisfy(text -> assertThat(text)
+                .contains("FAKE Guide 1", "FAKE Guide 2", "FAKE Guide 3", "FAKE Guide 4", "2023-09-08")
+                .doesNotContain("FAKE Growth", excluded, "FAKE-RESUME-"));
+        assertThat(guides).anySatisfy(text -> assertThat(text).contains("Saved Seventeen", "FAKE Tick", expected, "Another dose")
+                        .doesNotContain("Third dose"))
+                .anySatisfy(text -> assertThat(text).contains("Saved Twenty", "Third dose", "Fourth dose")
+                        .doesNotContain("FAKE Tick", expected));
+    }
+
+    @Test
+    void shouldAdoptOnlyUnchangedCharts_whenAStoppedExportIsResumed() throws Exception {
+        seed();
+        var facade = context.getBean(CdsExportService.class);
+        var retention = context.getBean(CdsExportRetentionService.class);
+        try (var spring = springBridge()) {
             var command =
                     new CdsExportCommand(
                             "resume-" + token,
@@ -419,6 +512,10 @@ class CdsExportResumeMariaDbIntegrationTest {
     private record Kept(Map<Integer, KeptChart> charts, Map<Integer, String> held) {}
 
     private Kept kept(long epoch) throws Exception {
+        return kept(epoch, null);
+    }
+
+    private Kept kept(long epoch, List<String> guides) throws Exception {
         var row = attempt(epoch);
         var pointer =
                 new CdsExportChartCheckpointDto(
@@ -444,9 +541,16 @@ class CdsExportResumeMariaDbIntegrationTest {
                                 entry.chart(), entry.patient());
                 byte[] xml = read(store, chart.xml());
                 var attachments = new TreeMap<String, String>();
-                for (var attachment : chart.attachments())
-                    attachments.put(
-                            attachment.relativePath(), sha256(read(store, attachment.file())));
+                for (var attachment : chart.attachments()) {
+                    byte[] bytes = read(store, attachment.file());
+                    attachments.put(attachment.relativePath(), sha256(bytes));
+                    if (guides != null && !java.util.Arrays.equals(bytes, document(UNCHANGED, 1))) {
+                        try (var pdf = Loader.loadPDF(bytes)) {
+                            String text = new PDFTextStripper().getText(pdf);
+                            if (text.contains("FAKE Guide 1")) guides.add(text);
+                        }
+                    }
+                }
                 charts.put(
                         entry.patient(),
                         new KeptChart(

@@ -98,6 +98,7 @@ public class CdsExportNativeCaptureService {
     private final TransactionTemplate read;
     private final CdsExportSourceSnapshotService snapshots;
     private io.github.carlos_emr.carlos.commn.dao.CdsExportDataSummaryReadDao summaries;
+    private CdsExportEngineFormComposer engine;
 
     /**
      * Production wiring: every installed reader bean, plus one data-summary reader for each
@@ -105,6 +106,20 @@ public class CdsExportNativeCaptureService {
      * not separate beans).
      */
     @Autowired
+    public CdsExportNativeCaptureService(
+            ObjectProvider<CdsExportNativeSourceReader> installed,
+            CdsExportStagingFactory stores,
+            CdsExportRunDao clock,
+            PlatformTransactionManager transactions,
+            CdsExportSourceSnapshotService snapshots,
+            @org.springframework.beans.factory.annotation.Qualifier("cdsExportProperties")
+                    Properties settings,
+            io.github.carlos_emr.carlos.commn.dao.CdsExportDataSummaryReadDao summaries,
+            CdsExportEngineFormComposer engine) {
+        this(installed, stores, clock, transactions, snapshots, settings, summaries);
+        this.engine = Objects.requireNonNull(engine);
+    }
+
     public CdsExportNativeCaptureService(
             ObjectProvider<CdsExportNativeSourceReader> installed,
             CdsExportStagingFactory stores,
@@ -928,9 +943,12 @@ public class CdsExportNativeCaptureService {
             throw new IOException("CDS_EXPORT_SELECTED_PATIENT_MISSING");
         var receiptColumns = List.copyOf(reader.receiptColumns());
         verifyReceiptColumns(reader.table(), columns, receiptColumns);
+        // Only the two Rourke readers return a revision. Pin the reader independently of the
+        // ledger in this capture's manifest. Replaying the manifest never resolves a new reader.
+        var revision = count == 0 ? null : reader.reportRevision(patient);
+        if (revision != null && engine != null) revision = revision.withRendering(engine.resolve(revision));
         return new CdsExportCapturedTableDto(
-                columns, count, schema, receiptColumns, reader.noteAccess(),
-                count == 0 ? null : reader.reportRevision(patient));
+                columns, count, schema, receiptColumns, reader.noteAccess(), revision);
     }
 
     /**

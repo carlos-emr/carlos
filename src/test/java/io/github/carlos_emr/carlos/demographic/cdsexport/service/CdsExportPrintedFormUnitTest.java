@@ -25,7 +25,10 @@ package io.github.carlos_emr.carlos.demographic.cdsexport.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
+import io.github.carlos_emr.carlos.commn.dao.CdsExportPrintedFormReadDao;
 import io.github.carlos_emr.carlos.commn.dto.CdsExportDemographicRowDto;
+import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportCapturedTableDto.ReportRendering;
+import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportCapturedTableDto.ReportRevision;
 import io.github.carlos_emr.carlos.demographic.cds.contract.CdsCategory;
 import io.github.carlos_emr.carlos.demographic.cds.contract.CdsLogicalProfile;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportDateDto;
@@ -283,6 +286,36 @@ class CdsExportPrintedFormUnitTest {
         assertThat(one.printed().pdf()).isEqualTo(two.printed().pdf());
         assertThat(CdsExportPrintedPdf.tags(one.printed().pdf())).isNotEmpty().allMatch(tag -> tag.startsWith("AAAA"));
         assertThat(CdsExportPrintedPdf.tag(27)).isEqualTo("AAAABB");
+    }
+
+    @Test
+    void shouldKeepRourkeSummaries_andExplainRefusalsOnlyOnEachLatestRevision() {
+        var printer = new CdsExportRourkeChartComposer(mock(CdsExportPrintedFormReadDao.class),
+                CdsExportEngineFormComposerUnitTest.engine());
+        var summaries = service(printer);
+        var asked = new ArrayList<String>();
+        var identities = new java.util.HashSet<CdsExportIdentityDto>();
+        for (String table : List.of("formRourke2017", "formRourke2020")) {
+            var first = new Group(Kind.ENCOUNTER_FORM, table, "11",
+                    List.of(row(table, 11, "ID", "11", "demographic_no", "27")), 1, 2, null, false);
+            var last = new Group(Kind.ENCOUNTER_FORM, table, "12",
+                    List.of(row(table, 12, "ID", "12", "demographic_no", "27")), 2, 2, null, false);
+            var visit = new ReportRevision(27, table, 12, null, null, null, ReportRendering.refused("FORM_RELEASE_UNAVAILABLE"));
+            var plan = new CdsExportDataSummaryOccurrenceService.Plan(List.of(first, last),
+                    CdsExportDataSummaryHtmlComposer.Patient.of(Map.of()), List.of(), Map.of(), Map.of("demographic_no", "27"),
+                    null, Map.of(table, visit));
+            assertThat(summaries.printed(first, plan, 27, control(true, asked))).isNull();
+            var refused = summaries.printed(last, plan, 27, control(true, asked));
+            assertThat(refused.printed()).isNull();
+            assertThat(CdsExportDataSummaryOccurrenceService.notes(last, refused))
+                    .contains("Revision 2 of 2", "(FORM_RELEASE_UNAVAILABLE)");
+            assertThat(summaries.printed(last, plan, 27, control(false, asked)).reason()).isEqualTo("NOT_AUTHORIZED");
+            identities.add(CdsExportDataSummaryOccurrenceService.identity(KEY, first));
+            identities.add(CdsExportDataSummaryOccurrenceService.identity(KEY, last));
+            identities.add(CdsExportDataSummaryOccurrenceService.printedIdentity(KEY, last));
+        }
+        assertThat(asked).containsExactly("27_form", "27_form", "27_form", "27_form");
+        assertThat(identities).hasSize(6);
     }
 
     @Test

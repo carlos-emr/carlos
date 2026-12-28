@@ -965,10 +965,11 @@ entry beside their data summary (which stays the complete record):
 - each consultation request: the consultation letter CARLOS prints (Report class
   Other Letter, SubClass "Consultation request letter", the referral date and the
   referring provider);
-- the current (latest saved) Rourke Baby Record 2017 or 2020 revision: its four
-  printed pages (Report class Medical Records Report, SubClass "Rourke Baby Record
-  2017"/"2020", the form date and the form's provider). Earlier revisions stay data
-  summaries only.
+- the latest eligible Rourke Baby Record revision in each of 2017 and 2020. Each
+  edition gets at most one printed PDF with guides 1–4, plus continuation pages
+  when needed, without growth charts (Report class Medical Records Report,
+  SubClass "Rourke Baby Record 2017"/"2020", the form date and the form's provider).
+  Earlier revisions keep their data summaries. See [Rourke package rollout and recovery](#rourke-package-rollout-and-recovery).
 
 The printed entry is made only when the exporting provider (and the operator, for a
 delegated export) holds read rights on consultations (`_con`) or forms (`_form`) for
@@ -991,7 +992,7 @@ the letter at all; both the chart and the export are corrected.) A personal cont
 chosen as a consultant. When the contact link was removed from the database or is damaged (it
 names a contact that no longer exists or one that is not professional), the request travels as
 its data summary with `CONSULTANT_CONTACT_UNAVAILABLE`; the patient is not held. The
-Rourke pages print in the bundled DejaVu fonts, but the Java runtime still needs
+Jasper Rourke pages print in the bundled DejaVu fonts, but the Java runtime still needs
 its font libraries (freetype and fontconfig) and at least one installed system font
 to load them; a server image without fonts exports these records as data summaries
 with `FONT_UNAVAILABLE`. When Reports is not selected these records are
@@ -1089,6 +1090,45 @@ table, a local backup copy) do not block an export. They are listed by name and
 estimated row count in the package ReadMe and in a protected log line
 (`CDS_EXPORT_UNREVIEWED_LOCAL_TABLES`), and their contents are not exported. The
 package-created `_carlos_demo_seed_complete` marker is ruled local operational.
+
+### Rourke package rollout and recovery
+
+Use the same [approved form installation](native-forms/spec/runtime.md#installed-generation)
+for the web server and command line. Check that both processes can read
+`carlos.forms.root` (default `/var/lib/carlos-emr/native-forms`), including
+`CURRENT`, the selected generation, its policy, inventory and licensed assets.
+Check the clinic's `billregion` in both configurations. Load the generation in
+CARLOS first and verify the source inventory there. The CLI checks the existing
+inventory and cannot install it. Test both exports with synthetic visits after
+an upgrade or restore. Compare the saved identity, ticks and notes against the
+data summary. There is no need to reopen or save a visit to export it.
+
+For a visit saved before package tracking, a single approved reader for its
+table and edition supplies the layout. Only these legacy visits can use the
+bundled Jasper guides when no package is configured or an older CLI lacks the
+engine. Both paths include the captured 2017 immunization notes on their
+respective guides. A known package release requires its original approval or a
+permitted presenter. A missing, revoked, damaged, ambiguous or incompatible
+package cannot be bypassed with Jasper. Check the summary's Notes for
+`FORM_RELEASE_MISSING`, `FORM_RELEASE_UNAVAILABLE`, `FORM_ENGINE_NOT_RUNNING`,
+`FORM_MAPPING_MISMATCH` or `FORM_REPORT_REFUSED`. Check the grants, source
+inventory and the package's `print` report with selection `all` before retrying.
+
+For rollback, stop affected exports, restore the last verified generation by
+atomically switching `CURRENT`, then check the inventory and access rules in
+CARLOS. Retain approved historical releases for visits saved since that
+generation. Never change a visit or ledger entry to force a fallback. Start a
+fresh export after changing the installation and check the resulting summaries.
+A resumed export reads the records again and may refuse the printed attachment
+if its package no longer matches.
+
+Keep the bundled templates and artwork in `oscar/form/rourke2017` and
+`oscar/form/rourke2020`. The legacy print screens and package-free exports
+still use `page1` through `page4` (JRXML and PNG), `check.png` and `cross.png`.
+Before retiring these assets, verify those paths after upgrade, restore and
+installation without packages. Separately test standalone growth charts and
+[OSCAR 19 eForms](eform-oscar19-compatibility.md). The 2009 XML export and
+optional eForm imports are independent.
 
 ### eForm rendering
 

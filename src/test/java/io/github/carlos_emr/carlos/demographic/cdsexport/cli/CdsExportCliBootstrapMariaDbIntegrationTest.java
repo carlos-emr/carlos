@@ -34,6 +34,13 @@ import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportJobDocumen
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportState;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportLedgerService;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportService;
+import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
+import io.github.carlos_emr.carlos.form.engine.catalog.SampleGeneration;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.CapturedReportService;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycle;
+import io.github.carlos_emr.carlos.form.engine.status.HandlerState;
+import io.github.carlos_emr.carlos.form.engine.store.FormLedger;
+import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -46,6 +53,7 @@ import javax.sql.DataSource;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.core.env.PropertiesPropertySource;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -56,7 +64,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 @EnabledIfSystemProperty(named = "cds.export.test.properties", matches = ".+")
 class CdsExportCliBootstrapMariaDbIntegrationTest {
     @Test
-    void shouldObserveAndCancelOwnedMetadata_andSeeLiveRevocationThroughTheRealPrivilegeGraph()
+    void shouldObserveAndCancelOwnedMetadata_andSeeLiveRevocationThroughTheRealPrivilegeGraph(@TempDir Path formRoot)
             throws Exception {
         Properties jdbc = new Properties();
         try (InputStream input =
@@ -74,6 +82,8 @@ class CdsExportCliBootstrapMariaDbIntegrationTest {
         settings.setProperty("db_username", jdbc.getProperty("jdbcUser"));
         settings.setProperty("db_password", jdbc.getProperty("jdbcPassword"));
         settings.setProperty("billregion", "ON");
+        var generation = SampleGeneration.ofSamples(formRoot);
+        settings.setProperty("carlos.forms.root", formRoot.toString());
         settings.setProperty("cds.export.enabled", "false");
         settings.setProperty("cds.export.worker.enabled", "false");
         settings.setProperty("cds.import.worker.enabled", "false");
@@ -213,6 +223,18 @@ class CdsExportCliBootstrapMariaDbIntegrationTest {
             var sql = new JdbcTemplate(context.getBean(DataSource.class));
             assertThat(sql.queryForObject("SELECT DATABASE()", String.class))
                     .isEqualTo("cds_export_test");
+            // Compile the approved packages but never install their sources. A missing inventory must be visible.
+            var catalog = context.getBean(FormCatalog.class);
+            assertThat(catalog.generation()).isEqualTo(generation.name());
+            assertThat(catalog.active()).containsOnlyKeys("visit-check", "shape-map");
+            assertThat(catalog.problems()).singleElement().satisfies(problem -> {
+                assertThat(problem.state()).isEqualTo(HandlerState.STORAGE_MISMATCH);
+                assertThat(problem.label()).isEqualTo("fakeShapes");
+            });
+            assertThat(context.getBean(RecordDirectory.class).source("fakeShapes")).isEmpty();
+            assertThat(context.getBean(CapturedReportService.class)).isNotNull();
+            assertThat(context.getBeansOfType(FormLifecycle.class)).isEmpty();
+            assertThat(context.getBeansOfType(FormLedger.class)).isEmpty();
             var sourceRead =
                     new org.springframework.transaction.support.TransactionTemplate(
                             context.getBean(

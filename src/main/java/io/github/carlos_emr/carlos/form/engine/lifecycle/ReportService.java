@@ -178,7 +178,7 @@ public class ReportService {
         if (key != null) remarks.put(new Cell(place.item(), place.row()), messages.engine(opening.language(), key));
     }
 
-    private ReportRequest.Kept kept(StoredRecord.Undisplayed value, String language) {
+    static ReportRequest.Kept kept(StoredRecord.Undisplayed value, String language, MessageComposer messages) {
         return new ReportRequest.Kept(value.label() == null ? value.column() : value.label(),
                 value.noDate() ? messages.engine(language, "value.noDate", value.text()) : value.text(), value.group() == KeptGroup.DETAILS);
     }
@@ -191,7 +191,7 @@ public class ReportService {
     private byte[] render(Opening opening, Reports.Report report, String selection, FormContext context, Map<Cell, String> remarks,
                           Set<String> unsaved, Set<String> suggested, String correctedFrom) throws FormRefusal {
         StoredRecord record = opening.record();
-        List<ReportRequest.Kept> undisplayed = record == null ? List.of() : record.undisplayed().stream().map(each -> kept(each, opening.language())).toList();
+        List<ReportRequest.Kept> undisplayed = record == null ? List.of() : record.undisplayed().stream().map(each -> kept(each, opening.language(), messages)).toList();
         FormPlan plan = opening.plan();
         try {
             Map<String, String> unavailable = unavailable(plan, context);

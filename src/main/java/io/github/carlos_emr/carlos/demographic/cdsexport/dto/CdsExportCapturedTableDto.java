@@ -39,7 +39,14 @@ public record CdsExportCapturedTableDto(
      * optional immutable release pin. An absent revision means a pre-provenance capture, whereas
      * an explicitly unpinned legacy revision has a known identity and no package fields.
      */
-    public record ReportRevision(int patient, String table, int record, String form, String edition, String digest) {
+    public record ReportRevision(
+            int patient, String table, int record, String form, String edition, String digest,
+            @JsonInclude(JsonInclude.Include.NON_NULL) ReportRendering rendering) {
+        /** The ledger identity alone, including manifests captured before rendering pins. */
+        public ReportRevision(int patient, String table, int record, String form, String edition, String digest) {
+            this(patient, table, record, form, edition, digest, null);
+        }
+
         public ReportRevision {
             if (patient <= 0 || record <= 0 || table == null || !Set.of("formRourke2017", "formRourke2020").contains(table)
                     || ((form != null || edition != null || digest != null)
@@ -50,7 +57,42 @@ public record CdsExportCapturedTableDto(
             }
         }
 
+        /** Keep the visit's provenance unchanged even when a different release presents it. */
+        public ReportRevision withRendering(ReportRendering choice) {
+            return new ReportRevision(patient, table, record, form, edition, digest, choice);
+        }
+
         @Override public String toString() { return "ReportRevision[protected]"; }
+    }
+
+    /**
+     * The approved reader and guide selection at capture, or a fixed print refusal. No pin is
+     * emitted for an unconfigured legacy visit. A rejected package must never look unconfigured
+     * after a reload. The protected chart fingerprint covers this whole record.
+     */
+    public record ReportRendering(
+            String form, String edition, String digest, String source, String report, String selection, String refusal) {
+        public ReportRendering {
+            if (refusal == null) {
+                if (!identifier(form) || !identifier(edition) || digest == null || !SHA256.matcher(digest).matches()
+                        || !identifier(source) || !"print".equals(report) || !"all".equals(selection)) {
+                    throw new IllegalArgumentException("CDS_EXPORT_CAPTURE_REPORT_RENDERING_INVALID");
+                }
+            } else if (form != null || edition != null || digest != null || source != null || report != null
+                    || selection != null || !refusal.matches("[A-Z][A-Z0-9_]{0,63}")) {
+                throw new IllegalArgumentException("CDS_EXPORT_CAPTURE_REPORT_RENDERING_INVALID");
+            }
+        }
+
+        private static boolean identifier(String value) {
+            return value != null && value.matches("[A-Za-z0-9][A-Za-z0-9_.-]{0,127}");
+        }
+
+        public static ReportRendering refused(String code) {
+            return new ReportRendering(null, null, null, null, null, null, code);
+        }
+
+        @Override public String toString() { return "ReportRendering[protected]"; }
     }
 
     public CdsExportCapturedTableDto(

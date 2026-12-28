@@ -1,0 +1,191 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.store;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.documentManager.htmlpdf.service.HtmlPdfTestServices;
+import io.github.carlos_emr.carlos.form.engine.availability.FormAccess;
+import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
+import io.github.carlos_emr.carlos.form.engine.compiler.SampleRourke;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.CapturedReportService;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.MessageComposer;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.ReportCommand;
+import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.report.PdfReportRenderer;
+import io.github.carlos_emr.carlos.form.engine.report.PrintedPdf;
+import io.github.carlos_emr.carlos.form.engine.store.HistorySource.Relation;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.nio.file.Path;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+/** End-to-end from captured SQL text to the visible words of a real PDF. No live row reader or ledger is present. */
+@Tag("unit")
+class CapturedRecordReaderUnitTest {
+    private static final String FLAGS = "form_boolean_value";
+    private static final String NOTES = "native_form_note";
+    private static final String LONG_NOTE = "FAKE first " + "continued ".repeat(170) + "endMarker";
+    @TempDir Path directory;
+
+    private static Map<String, String> note(String key, String text) {
+        return Map.of("form_class", "Rourke2017", "form_id", "42", "demographic_no", "7", "note_key", key, "note_text", text,
+                "lastUpdateUser", "5", "lastUpdateDate", "2026-01-04 10:00:00");
+    }
+
+    private static final class Visit {
+        final FormPlan plan;
+        final HistorySource source;
+        final CapturedRecordReader reader;
+        final Map<String, String> root = new HashMap<>();
+        final Map<String, List<Map<String, String>>> children = new HashMap<>();
+
+        Visit(FormPlan plan) {
+            this.plan = plan;
+            String table = plan.numbering();
+            var relations = new HashMap<String, Relation>();
+            relations.put("record", new Relation(table, "ID", "demographic_no", null, "formCreated", "formEdited", "provider_no", Map.of()));
+            relations.put("flags", new Relation(FLAGS, null, null, "form_id", null, null, null, Map.of("form_name", table)));
+            root.putAll(Map.of("ID", "42", "demographic_no", "7", "provider_no", "5", "formCreated", "2026-01-01",
+                    "formEdited", "2026-01-04 10:00:00", "c_pName", "FAKE Saved", "c_birthDate", "2025-12-25"));
+            children.put(FLAGS, List.of(Map.of("form_name", table, "form_id", "42", "field_name", "p1_birthRemarksr1", "value", "1")));
+            if ("2017".equals(plan.edition())) {
+                relations.put("notes", new Relation(NOTES, null, "demographic_no", "form_id", null, null, null, Map.of("form_class", "Rourke2017")));
+                children.put(NOTES, List.of(note("p3_immunization", LONG_NOTE), note("p4_immunization", "FAKE second")));
+            } else {
+                root.put("p3_immunization", LONG_NOTE);
+                root.put("p4_immunization", "FAKE second");
+            }
+            source = new HistorySource(table, "FAKE", Set.of(), "carlos", relations, true, null, HistorySource.Listing.LISTED, HistorySource.Write.NONE, 0);
+            var metadata = new HashMap<String, LiveTable>();
+            metadata.put(table, table(table, root));
+            children.forEach((name, rows) -> metadata.put(name, table(name, rows.getFirst())));
+            reader = new CapturedRecordReader(new LiveTableLoader(mock(FormPersistence.class)) {
+                @Override void load(Collection<String> names) { }
+                @Override Optional<LiveTable> find(String name) { return Optional.ofNullable(metadata.get(name)); }
+            });
+        }
+
+        private static LiveTable table(String name, Map<String, String> row) {
+            var columns = new HashMap<String, LiveTable.Column>();
+            for (String key : row.keySet()) {
+                String type = switch (key) {
+                    case "ID", "demographic_no", "form_id", "value" -> "int";
+                    case "formCreated", "c_birthDate" -> "date";
+                    case "formEdited", "lastUpdateDate" -> "datetime";
+                    default -> "text";
+                };
+                columns.put(key, new LiveTable.Column(key, type, false, true, null, "ID".equals(key), false, "utf8mb4", 65535, 65535, 0, 0));
+            }
+            return new LiveTable(name, true, columns);
+        }
+
+        CapturedRecord capture(String digest) {
+            return new CapturedRecord(source.key(), digest, root, children);
+        }
+
+        StoredRecord read() throws StorageMismatch {
+            return reader.read(plan, source, 7, 42, capture(null));
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"2017,false", "2020,false", "2017,true", "2020,true"})
+    void shouldPrintOnlyTheFourGuidesAndContinuation_fromTheCapture(String edition, boolean pinned) throws Exception {
+        var plan = SampleRourke.plan(directory, edition);
+        var visit = new Visit(plan);
+        var capture = visit.capture(pinned ? plan.manifest() : null);
+        visit.root.put("c_pName", "FAKE changed");
+        visit.root.put("p3_immunization", "FAKE changed");
+        visit.children.clear();
+
+        var user = new LoggedInInfo();
+        user.setLoggedInProvider(new Provider("5"));
+        var security = mock(SecurityInfoManager.class);
+        var granted = mock(SecurityInfoManager.PrivilegeSnapshot.class);
+        when(granted.hasPrivilege(any(), eq("r"), eq("7"))).thenReturn(true);
+        when(granted.isAllowedAccessToPatientRecord(7)).thenReturn(true);
+        when(security.readOnlySnapshot(eq(user), any())).thenReturn(granted);
+        var catalog = mock(FormCatalog.class);
+        when(catalog.release(plan.manifest())).thenReturn(Optional.of(plan));
+        when(catalog.grantedSources(plan.manifest())).thenReturn(Set.of(plan.numbering()));
+        var sources = mock(RecordDirectory.class);
+        when(sources.source(plan.numbering())).thenReturn(Optional.of(visit.source));
+        var service = new CapturedReportService(new FormAccess(security), catalog, sources, new PdfReportRenderer(HtmlPdfTestServices.newService()),
+                new MessageComposer(), visit.reader, mock(ProviderDao.class));
+        var command = new ReportCommand(plan.id(), 7, "42", plan.numbering(), null, null, "print", "all");
+        List<String> pages = PrintedPdf.pages(service.render(user, plan, command, capture));
+        assertThat(pages.size()).isGreaterThan(4);
+        String text = String.join(" ", pages);
+        for (int i = 1; i <= 4; i++) assertThat(text).containsOnlyOnce("FAKE Guide " + i);
+        assertThat(text).containsOnlyOnce("FAKE Tick").containsOnlyOnce("FAKE first").containsOnlyOnce("endMarker")
+                .containsOnlyOnce("FAKE second").contains("FAKE Saved", "2025-12-25").doesNotContain("FAKE Growth", "FAKE changed");
+        assertThat(capture.toString()).doesNotContain("FAKE Saved", LONG_NOTE);
+    }
+
+    @Test
+    void shouldKeepSqlNullBlankUnknownAndUnpinnedDistinct() throws Exception {
+        var visit = new Visit(SampleRourke.plan(directory, "2020"));
+        visit.root.put("c_pName", "");
+        visit.root.put("c_birthDate", "0000-00-00");
+        visit.root.put("p4_immunization", null);
+        var record = visit.read();
+        assertThat(record.readOnly()).isTrue();
+        assertThat(record.manifest()).isNull();
+        assertThat(record.answers().values()).containsEntry("c_pName", Answer.BLANK).containsEntry("p4_immunization", Answer.NULL)
+                .containsEntry("c_birthDate", new Answer(Answer.State.UNREPRESENTED, "0000-00-00"));
+    }
+
+    @Test
+    void shouldRefuseWrongEditionPatientDuplicateNoteOrIncompleteCapture() throws Exception {
+        var visit = new Visit(SampleRourke.plan(directory, "2017"));
+        var flags = visit.children.remove(FLAGS);
+        assertThatThrownBy(visit::read).isInstanceOf(StorageMismatch.class);
+        visit.children.put(FLAGS, List.of(Map.of("form_name", "formRourke2020", "form_id", "42", "field_name", "p1_birthRemarksr1", "value", "1")));
+        assertThatThrownBy(visit::read).isInstanceOf(StorageMismatch.class);
+        visit.children.put(FLAGS, flags);
+        var note = new HashMap<>(visit.children.get(NOTES).getFirst());
+        visit.children.put(NOTES, List.of(note, note));
+        assertThatThrownBy(visit::read).isInstanceOf(StorageMismatch.class);
+        visit.children.put(NOTES, List.of(note));
+        note.put("demographic_no", "8");
+        assertThatThrownBy(visit::read).isInstanceOf(StorageMismatch.class);
+        visit.children.put(NOTES, List.of());
+        visit.root.remove("c_birthDate");
+        assertThatThrownBy(visit::read).isInstanceOf(StorageMismatch.class);
+    }
+}

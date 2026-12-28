@@ -202,6 +202,31 @@ public class SourceInventory {
         }
     }
 
+    /**
+     * Checks whether the site has already applied this inventory. Unlike {@link #apply}, it never registers new
+     * relations, takes a write lock or changes a source. In particular, a new access policy must not be ignored.
+     */
+    public List<Problem> verify(JsonNode inventory, String province) {
+        if (inventory == null) return List.of();
+        return persistence.read(() -> {
+            var problems = new ArrayList<Problem>();
+            for (JsonNode source : inventory.path("sources")) {
+                if (source.has("provinces") && !contains(source.get("provinces"), province)) continue;
+                String key = source.get("key").asText();
+                NativeFormSource entity = persistence.em.find(NativeFormSource.class, key);
+                if (entity == null || !entity.claimed() || !matches(settings(entity), source)) {
+                    problems.add(new Problem(key, "The site has not applied this inventory"));
+                }
+            }
+            return List.copyOf(problems);
+        });
+    }
+
+    private boolean matches(Row stored, JsonNode given) {
+        return stored.equals(configured(stored, given, relations(stored.relations(), given.get("relations")),
+                given.path("write").asText(stored.write()), stored.highWater(), stored.next()));
+    }
+
     private List<Problem> applyInventory(JsonNode inventory, String province) {
         persistence.update(REGISTERED, List.of());
         var problems = new ArrayList<Problem>();
@@ -263,12 +288,7 @@ public class SourceInventory {
                 next = last + 1;
             }
         }
-        var names = new TreeSet<String>();
-        old.names().forEach(name -> names.add(name.asText()));
-        given.path("names").forEach(name -> names.add(name.asText()));
-        var row = new Row(given.get("label").asText(), JSON.valueToTree(names), given.path("origin").asText(old.origin()), relations,
-                given.has("access") ? given.get("access") : old.access(), given.path("counts").asText(old.counts()), given.path("listed").asText(old.listed()),
-                write, highWater, next);
+        var row = configured(old, given, relations, write, highWater, next);
         // Repeating the shipped policy is also a site decision. Mark it as such without rewriting equivalent JSON.
         if (row.equals(old)) {
             entity.claim();
@@ -281,6 +301,15 @@ public class SourceInventory {
         persistence.em.flush();
         persistence.em.refresh(entity);
         if (!row.equals(settings(entity))) throw new StoreRefusal(StoreRefusal.Code.ALTERED, "The site inventory was not stored as written");
+    }
+
+    private static Row configured(Row old, JsonNode given, ObjectNode relations, String write, Integer highWater, Integer next) {
+        var names = new TreeSet<String>();
+        old.names().forEach(name -> names.add(name.asText()));
+        given.path("names").forEach(name -> names.add(name.asText()));
+        return new Row(given.get("label").asText(), JSON.valueToTree(names), given.path("origin").asText(old.origin()), relations,
+                given.has("access") ? given.get("access") : old.access(), given.path("counts").asText(old.counts()), given.path("listed").asText(old.listed()),
+                write, highWater, next);
     }
 
     /** Whether no row can belong to both sources. Otherwise the chart would list a record twice, under two names. */

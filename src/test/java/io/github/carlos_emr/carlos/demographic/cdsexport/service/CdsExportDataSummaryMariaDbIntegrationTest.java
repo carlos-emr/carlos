@@ -660,16 +660,28 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
             assertThat(revision.edition()).isEqualTo("2017");
             assertThat(revision.digest()).isEqualTo(digest);
 
+            // The same number on a second table belongs to an unpinned visit with its own notes.
+            sql.update("insert into formRourke2020(ID,demographic_no,provider_no,formCreated,formEdited,p3_immunization,p4_immunization)"
+                    + " values(?,?,'999998','2024-01-01',now(),'first scalar','second scalar')", patient, patient);
             var captured = capture();
-            assertThat(captured.revisions()).containsEntry("formRourke2017", revision);
+            sql.update("update native_form_note set note_text='later edit' where demographic_no=? and form_id=? and note_key='p3_immunization'",
+                    patient, patient);
+            assertThat(captured.revisions()).containsEntry("formRourke2017", revision)
+                    .containsEntry("formRourke2020", new ReportRevision(patient, "formRourke2020", patient, null, null, null));
             assertThat(captured.rows().get("native_form_note"))
                     .extracting(row -> row.text("note_text"))
                     .containsExactlyInAnyOrder(note, "second note");
             var groups = CdsExportDataSummaryPlanner.plan(captured.rows(), ZoneId.of("America/Toronto"));
-            assertThat(groups).hasSize(1);
-            assertThat(groups.getFirst().rows()).extracting(Row::table)
-                    .containsExactly("formRourke2017", "native_form_note", "native_form_note");
-            assertThat(emit(groups)).isEqualTo(1L);
+            assertThat(groups).hasSize(2);
+            var demographic = Map.of("demographic_no", Integer.toString(patient));
+            var saved = groups.stream().filter(group -> "formRourke2017".equals(group.table())).findFirst().orElseThrow();
+            var other = groups.stream().filter(group -> "formRourke2020".equals(group.table())).findFirst().orElseThrow();
+            assertThat(saved.rows()).extracting(Row::table).containsExactly("formRourke2017", "native_form_note", "native_form_note");
+            assertThat(CdsExportRourkeChartComposer.properties(saved, demographic))
+                    .containsEntry("p3_immunization", note).containsEntry("p4_immunization", "second note");
+            assertThat(CdsExportRourkeChartComposer.properties(other, demographic))
+                    .containsEntry("p3_immunization", "first scalar").containsEntry("p4_immunization", "second scalar");
+            assertThat(emit(groups)).isEqualTo(2L);
         } finally {
             sql.update("delete from native_form_ledger where native_table='formRourke2017'"
                     + " and demographic_no=? and record_id=? and origin='OSCAR19'"

@@ -78,6 +78,20 @@ class SourceInventoryIntegrationTest {
     }
 
     @Test
+    void shouldVerifyWithoutInstallingOrUpdating_whenReadingForReports() {
+        String source = source("fakeOne", "formFakeOne", "append", "");
+        JsonNode original = inventory(source);
+        assertThat(database.inventory.verify(original, "ON")).extracting(SourceInventory.Problem::source).containsExactly("fakeOne");
+        assertThat(count("fakeOne")).isEqualTo("0");
+        assertThat(database.inventory.apply(original, "ON")).isEmpty();
+        var before = row("fakeOne");
+        assertThat(database.inventory.verify(original, "ON")).isEmpty();
+        var restricted = inventory(source.replace("'label'", "'access':{'authorOnly':true},'label'"));
+        assertThat(database.inventory.verify(restricted, "ON")).extracting(SourceInventory.Problem::source).containsExactly("fakeOne");
+        assertThat(row("fakeOne")).isEqualTo(before);
+    }
+
+    @Test
     void shouldChangeNothing_whenAppliedAgain() {
         assertThat(apply("ON", source("fakeOne", "formFakeOne", "append", ""))).isEmpty();
         // A second write would set a new date.
