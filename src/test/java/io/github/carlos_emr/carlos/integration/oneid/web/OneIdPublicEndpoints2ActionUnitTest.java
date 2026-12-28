@@ -40,6 +40,8 @@ import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.MockedStatic;
 
 import java.time.Clock;
@@ -143,6 +145,25 @@ class OneIdPublicEndpoints2ActionUnitTest {
     }
 
     // ---- OneIdLogin2Action ----
+
+    @ParameterizedTest
+    @CsvSource({"same-origin,false,303", "same-origin,true,403", "cross-site,false,403",
+            "same-site,false,403", "none,false,403", ",false,403"})
+    void shouldOfferRetryOnlyForExpiredSameOriginForm_whenLoginPagePredatesUpgrade(
+            String from, boolean liveSession, int expected) throws Exception {
+        OneIdAuthorizationFlowService flow = mock(OneIdAuthorizationFlowService.class);
+        try (OneIdActionScenario page = new OneIdActionScenario("POST")) {
+            if (from != null) page.request.addHeader("Sec-Fetch-Site", from);
+            if (liveSession) page.request.getSession(true);
+            page.request.setParameter("CSRF-TOKEN", "FAKE-OLD-SESSION-TOKEN");
+            new OneIdLogin2Action(OneIdActionScenario.ontario(), flow).execute();
+            assertThat(page.response.getStatus()).isEqualTo(expected);
+            assertThat(page.response.getHeader("Location"))
+                    .isEqualTo(expected == 303 ? "/carlos/index?login=oneIdExpired" : null);
+            assertThat(page.request.getSession(false) != null).isEqualTo(liveSession);
+            verifyNoInteractions(flow);
+        }
+    }
 
     @Test
     @DisplayName("should enforce POST, Ontario, session state, origin/Fetch-Metadata, and stateless HMAC launch token on /oneId/login")

@@ -707,7 +707,7 @@
                         <% } %>
                     </div>
                 </c:if>
-                <%-- CarlosCsrfGuardFilter sends the ONE ID button of a page that was open too long here. --%>
+                <%-- Expired ONE ID login forms return here for a fresh launch token. --%>
                 <c:if test='${ oneIdDirectLoginEnabled and param.login eq "oneIdExpired" }'>
                     <div class="alert login-error" role="alert"><fmt:message key="oneid.login.pageExpired"/></div>
                 </c:if>

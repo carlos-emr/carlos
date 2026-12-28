@@ -111,7 +111,12 @@ public final class OneIdLogin2Action extends OneIdActionSupport {
             return NONE;
         }
         OneIdKeyring.LaunchNonceCheck nonceCheck = checkLaunchNonce(req);
-        if (nonceCheck == OneIdKeyring.LaunchNonceCheck.EXPIRED) {
+        // A page left open across an upgrade has only the old session token.
+        // Offer the same retry as an expired nonce, without starting a sign-in.
+        boolean previousPage = existing == null && "same-origin".equals(req.getHeader("Sec-Fetch-Site"))
+                && req.getParameter(OneIdLoginPageBootstrap.LAUNCH_TOKEN_PARAM) == null
+                && req.getParameter("CSRF-TOKEN") != null;
+        if (nonceCheck == OneIdKeyring.LaunchNonceCheck.EXPIRED || previousPage) {
             applySensitiveHeaders(resp);
             return redirectSeeOther(resp,
                     io.github.carlos_emr.carlos.app.ContainerRequestPath.localPath(req, "/index?login=oneIdExpired"));

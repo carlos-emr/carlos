@@ -48,6 +48,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -131,9 +132,10 @@ class ExpiredOneIdLoginPageIntegrationTest {
         });
     }
 
-    @Test
-    @DisplayName("should pass an expired stateless launch nonce through CSRFGuard to the ONE ID login action")
-    void shouldRedirectWithoutCreatingASession_whenTheLaunchNonceHasExpired() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @DisplayName("should offer a fresh login page for expired nonces and pre-upgrade forms under the shipped configuration")
+    void shouldRedirectWithoutCreatingASession_whenTheLoginFormHasExpired(boolean legacy) throws Exception {
         // Without the servlet context listener, the fixture expands %servletContext% to the root.
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/oneId/login");
         request.setContextPath("");
@@ -141,8 +143,12 @@ class ExpiredOneIdLoginPageIntegrationTest {
         request.setContentType("application/x-www-form-urlencoded");
         request.addHeader("Sec-Fetch-Site", "same-origin");
         request.addHeader("Origin", "null");
-        Instant issued = Instant.now().minus(OneIdLoginPageBootstrap.LAUNCH_TOKEN_TTL).minusSeconds(10);
-        request.setParameter(OneIdLoginPageBootstrap.LAUNCH_TOKEN_PARAM, KEYRING.mintLaunchNonce(DEPLOYMENT, issued));
+        if (legacy) {
+            request.setParameter("CSRF-TOKEN", "FAKE-OLD-SESSION-TOKEN");
+        } else {
+            Instant issued = Instant.now().minus(OneIdLoginPageBootstrap.LAUNCH_TOKEN_TTL).minusSeconds(10);
+            request.setParameter(OneIdLoginPageBootstrap.LAUNCH_TOKEN_PARAM, KEYRING.mintLaunchNonce(DEPLOYMENT, issued));
+        }
         MockHttpServletResponse response = new MockHttpServletResponse();
         MockFilterChain chain = new MockFilterChain();
 

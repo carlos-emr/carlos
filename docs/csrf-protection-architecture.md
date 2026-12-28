@@ -383,8 +383,10 @@ CSRF validation. SOAP/REST endpoints use their own authentication (OAuth 1.0a).
 `oneIdLaunchToken` in the login form without opening an anonymous session. The token is valid
 for 15 minutes. `OneIdLogin2Action` checks the browser's origin information and verifies the token
 using the shared ONE ID keyring. A same-origin submission with an expired token receives a
-`303` redirect to `/index?login=oneIdExpired`, where the user can start again. Missing or invalid
-tokens and failed origin checks receive `403`.
+`303` redirect to `/index?login=oneIdExpired`, where the user can start again. The same
+redirect applies to a pre-upgrade form with `CSRF-TOKEN` and no launch token when the
+session has ended and `Sec-Fetch-Site` is `same-origin`. Neither redirect starts a sign-in.
+Other missing or invalid tokens and failed origin checks receive `403`.
 
 ---
 
