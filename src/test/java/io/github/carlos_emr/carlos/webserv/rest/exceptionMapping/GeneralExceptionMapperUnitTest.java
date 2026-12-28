@@ -34,6 +34,8 @@ import org.apache.logging.log4j.Level;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Unit tests for {@link GeneralExceptionMapper}, the catch-all exception mapper.
@@ -120,6 +122,24 @@ class GeneralExceptionMapperUnitTest {
         // Non-error WebApplicationException status passes through unchanged
         Response redirect = Response.status(302).entity("JAXBException").build();
         assertThat(mapper.toResponse(new jakarta.ws.rs.WebApplicationException(redirect))).isSameAs(redirect);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "com.fasterxml.aalto.WFCException", "ParseError at [row,col]:[1,5]",
+            "JAXP00010002", "JAXP00010005", "JAXP00010006", "JAXP00010008"
+    })
+    @DisplayName("should redact raw Aalto and JDK XML diagnostics in client errors")
+    void shouldRedactStaxDiagnostics_whenClientErrorContainsParserMessage(String diagnostic) {
+        var raw = new jakarta.ws.rs.BadRequestException(
+                Response.status(400).entity(diagnostic + ": secret").build());
+
+        try (Response sanitized = mapper.toResponse(raw)) {
+            assertThat(sanitized.getStatus()).isEqualTo(400);
+            ErrorResponse body = (ErrorResponse) sanitized.getEntity();
+            assertThat(body.getCode()).isEqualTo("VALIDATION_ERROR");
+            assertThat(body.getMessage()).doesNotContain(diagnostic, "secret");
+        }
     }
 
     @Test

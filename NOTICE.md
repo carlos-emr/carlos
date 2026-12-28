@@ -102,6 +102,14 @@ for SOAP dispatch and [Jersey 3.1.12](https://repo.maven.apache.org/maven2/org/g
 for REST. The Jersey servlet JAR retains its original
 `META-INF/LICENSE.md` and `META-INF/NOTICE.md` files.
 
+For XML streaming, the WAR includes
+[Aalto XML 1.4.0](https://repo.maven.apache.org/maven2/com/fasterxml/aalto-xml/1.4.0/aalto-xml-1.4.0.pom)
+under the [Apache License 2.0](LICENSES/Apache-2.0.txt) and
+[StAX2 API 4.3.2](https://repo.maven.apache.org/maven2/org/codehaus/woodstox/stax2-api/4.3.2/stax2-api-4.3.2.pom)
+(Copyright © 2010– FasterXML.com) under the [BSD 2-Clause License](LICENSES/BSD-2-Clause.txt).
+Both JARs retain their original `META-INF/LICENSE` files. The WAR includes
+this notice and the full terms of both licences under `META-INF/`.
+
 WSDL model tests and reference clients use [Metro JAX-WS 4.0.5](https://repo.maven.apache.org/maven2/com/sun/xml/ws/jaxws-rt/4.0.5/jaxws-rt-4.0.5.pom)
 on the test classpath. The [SOAP comparison](docs/soap-metro-comparison.md) uses a separate Maven
 project with [JAX-WS tools 4.0.3](https://repo.maven.apache.org/maven2/com/sun/xml/ws/jaxws-tools/4.0.3/jaxws-tools-4.0.3.pom)

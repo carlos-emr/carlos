@@ -1,0 +1,136 @@
+/*
+ * SPDX-FileCopyrightText: 2026 CARLOS Contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+package io.github.carlos_emr.carlos.utility.xml;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.StringReader;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
+import javax.xml.stream.XMLStreamException;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+@Tag("unit")
+@Tag("security")
+class BoundedXmlInputFactoryUnitTest {
+    private static XmlLimits document(int units) {
+        return new XmlLimits(10, 10, 10, 10, 4, 1024, units);
+    }
+
+    @Test
+    void shouldPreserveAllSevenMaxima_inProduction() {
+        assertThat(XmlLimits.DEFAULT).isEqualTo(new XmlLimits(100, 10_000, 50_000, 500, 65_536,
+                67_108_864, 67_108_864));
+    }
+
+    @Test
+    void shouldCountSingleBulkAndSkippedCharacters_beforeNormalization() throws Exception {
+        try (var reader = new BoundedXmlReader(new StringReader("a\r\n😃bc"), document(6))) {
+            assertThat(reader.read()).isEqualTo('a');
+            assertThat(reader.skip(2)).isEqualTo(2);
+            assertThat(reader.read(new char[8])).isEqualTo(3);
+            assertThatThrownBy(() -> reader.skip(1)).isInstanceOf(IOException.class)
+                    .hasCauseInstanceOf(XmlLimitException.class);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"UTF-8", "UTF-16BE", "UTF-16LE", "UTF-32BE", "UTF-32LE"})
+    void shouldCountXmlDeclarationAndMarkupOnce_whenReadingSplitBytes(String encoding) throws Exception {
+        String xml = "<?xml version='1.0' encoding='" + encoding + "'?><r>😃</r> \r\n";
+        for (String prefix : new String[]{"", "\ufeff"}) {
+            byte[] bytes = (prefix + xml).getBytes(Charset.forName(encoding));
+            for (String charset : new String[]{null, encoding, encoding.replaceAll("LE$|BE$", "")}) {
+                try (var reader = BoundedXmlInputFactory.createReader(split(bytes), charset, document(xml.length()))) {
+                    reader.nextTag();
+                    assertThat(reader.getElementText()).isEqualTo("😃");
+                    while (reader.hasNext()) reader.next();
+                }
+                assertThatThrownBy(() -> {
+                    try (var reader = BoundedXmlInputFactory.createReader(split(bytes), charset, document(xml.length() - 1))) {
+                        while (reader.hasNext()) reader.next();
+                    }
+                }).isInstanceOf(XmlLimitException.class);
+            }
+        }
+    }
+
+    private static ByteArrayInputStream split(byte[] bytes) {
+        return new ByteArrayInputStream(bytes) {
+            @Override public int read(byte[] buffer, int offset, int length) {
+                return super.read(buffer, offset, Math.min(1, length));
+            }
+        };
+    }
+
+    @Test
+    void shouldPreferHttpCharset_andOtherwiseUseTheDeclaration() throws Exception {
+        var xml = "<?xml version='1.0' encoding='ISO-8859-1'?><r>café</r>";
+        for (String charset : new String[]{null, "UTF-8"}) {
+            byte[] bytes = xml.getBytes(charset == null ? StandardCharsets.ISO_8859_1 : StandardCharsets.UTF_8);
+            try (var reader = BoundedXmlInputFactory.createReader(split(bytes), charset)) {
+                reader.nextTag();
+                assertThat(reader.getElementText()).isEqualTo("café");
+            }
+        }
+    }
+
+    @Test
+    void shouldReportMalformedInput_andReleaseSourceEvenOnCreationFailure() {
+        for (byte[] bytes : new byte[][]{
+                "<?xml version='1.0' encoding='unknown'?><r/>".getBytes(StandardCharsets.UTF_8),
+                "<!DOCTYPE r><r/>".getBytes(StandardCharsets.UTF_8),
+                {'<', 'r', '>', (byte) 0xc3, '<', '/', 'r', '>'}}) {
+            var input = new ByteArrayInputStream(bytes) {
+                private boolean closed;
+                @Override public void close() { closed = true; }
+            };
+            assertThatThrownBy(() -> {
+                try (var reader = BoundedXmlInputFactory.createReader(input, null)) {
+                    while (reader.hasNext()) reader.next();
+                }
+            }).isExactlyInstanceOf(XMLStreamException.class);
+            assertThat(input.closed).isTrue();
+        }
+    }
+
+    @Test
+    void shouldAllowLargeEscapedText_whenNoDoctypeIsPresent() throws Exception {
+        String xml = "<r>" + "&amp;&lt;&gt;&apos;&quot;".repeat(100_001) + "</r>";
+        try (var reader = BoundedXmlInputFactory.createReader(new StringReader(xml))) {
+            reader.nextTag();
+            assertThat(reader.getElementText()).isEqualTo("&<>'\"".repeat(100_001));
+        }
+    }
+
+    @Test
+    void shouldIgnoreQuotesOutsideTags_andCheckNormalizedAttributeValues() throws Exception {
+        String xml = "<?pi a='12345'?><!-- <r a='12345'/> --><r a='&amp;&#x1F603;\r\n'>"
+                + "<![CDATA[<r a='12345'/>]]><child a='1234'/></r>";
+        try (var reader = BoundedXmlInputFactory.createReader(new StringReader(xml), document(xml.length()))) {
+            reader.nextTag();
+            assertThat(reader.getAttributeValue(0)).isEqualTo("&😃 ");
+            while (reader.hasNext()) reader.next();
+        }
+    }
+
+    @Test
+    void shouldStopOversizedValues_beforeAllocatingTheWholeToken() {
+        byte[] bytes = ("<r x='" + "a".repeat(1_000_000) + "'/>").getBytes(StandardCharsets.UTF_8);
+        var input = new ByteArrayInputStream(bytes);
+        assertThatThrownBy(() -> {
+            try (var reader = BoundedXmlInputFactory.createReader(input, null)) {
+                reader.nextTag();
+            }
+        }).isInstanceOf(XmlLimitException.class);
+        assertThat(bytes.length - input.available()).isLessThan(100_000);
+    }
+}

@@ -125,7 +125,7 @@ final class SoapOperations {
         if (operation == null || !namespace.equals(payload.getNamespaceURI())) {
             throw SoapServiceFaults.client("Invalid SOAP operation");
         }
-        // Woodstox accepts some aliases that the JDK cannot write. Resolve the reply
+        // A readable encoding may lack a Java encoder. Resolve the reply
         // encoding before a service can commit a change that the caller might retry.
         String requested = SoapRequestContext.current().request().getCharacterEncoding();
         Charset charset = requested == null ? StandardCharsets.UTF_8 : Charset.forName(requested, null);

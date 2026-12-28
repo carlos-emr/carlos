@@ -7,7 +7,7 @@
 package io.github.carlos_emr.carlos.webserv;
 
 import io.github.carlos_emr.carlos.utility.xml.BoundedXmlInputFactory;
-import com.ctc.wstx.api.WstxInputProperties;
+import io.github.carlos_emr.carlos.utility.xml.XmlLimitException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -25,11 +25,6 @@ class SoapRequestLimitsUnitTest {
 
     @Test
     void shouldKeepExplicitLimitsAcrossAllPublishedEndpoints() {
-        var factory = BoundedXmlInputFactory.create();
-        assertThat(factory.getProperty(WstxInputProperties.P_MAX_ATTRIBUTES_PER_ELEMENT)).isEqualTo(500);
-        assertThat(factory.getProperty(WstxInputProperties.P_MAX_ATTRIBUTE_SIZE)).isEqualTo(65536);
-        assertThat(factory.getProperty(WstxInputProperties.P_MAX_TEXT_LENGTH)).isEqualTo((long) LIMIT_BYTES);
-        assertThat(factory.getProperty(WstxInputProperties.P_MAX_CHARACTERS)).isEqualTo((long) LIMIT_BYTES);
         assertThat(SoapRequestGuardInInterceptor.MAX_INBOUND_BODY_BYTES).isEqualTo(LIMIT_BYTES);
         assertThat(SoapRequestBody.MEMORY_LIMIT).isEqualTo(1024 * 1024);
         assertThat(SoapRequestGuardInInterceptor.LAB_RECEIVE_TIMEOUT.toMillis()).isEqualTo(300000L);
@@ -53,11 +48,8 @@ class SoapRequestLimitsUnitTest {
     }
 
     private static void readEnvelope(Reader xml) throws XMLStreamException {
-        var reader = BoundedXmlInputFactory.create().createXMLStreamReader(xml);
-        try {
+        try (var reader = BoundedXmlInputFactory.createReader(xml)) {
             while (reader.hasNext()) reader.next();
-        } finally {
-            reader.close();
         }
     }
 
@@ -119,15 +111,17 @@ class SoapRequestLimitsUnitTest {
     @Test
     @DisplayName("should reject a document nested deeper than 100 elements and accept one at 100")
     void shouldRejectDocument_whenNestedBeyondDepthLimit() {
+        assertThatCode(() -> readEnvelope(nested(99))).doesNotThrowAnyException();
         assertThatCode(() -> readEnvelope(nested(100))).doesNotThrowAnyException();
-        assertThatThrownBy(() -> readEnvelope(nested(101))).isInstanceOf(XMLStreamException.class);
+        assertThatThrownBy(() -> readEnvelope(nested(101))).isInstanceOf(XmlLimitException.class);
     }
 
     @Test
     @DisplayName("should reject an element with more than 10000 children and accept one with 10000")
     void shouldRejectDocument_whenChildrenExceedLimit() {
+        assertThatCode(() -> readEnvelope(grouped(1, 9_999))).doesNotThrowAnyException();
         assertThatCode(() -> readEnvelope(grouped(1, 10_000))).doesNotThrowAnyException();
-        assertThatThrownBy(() -> readEnvelope(grouped(1, 10_001))).isInstanceOf(XMLStreamException.class);
+        assertThatThrownBy(() -> readEnvelope(grouped(1, 10_001))).isInstanceOf(XmlLimitException.class);
     }
 
     @Test
@@ -135,7 +129,7 @@ class SoapRequestLimitsUnitTest {
     void shouldRejectDocument_whenElementCountExceedsLimit() {
         // 5 x 9,000 + 6 = 45,006 elements; 6 x 9,000 + 7 = 54,007 elements.
         assertThatCode(() -> readEnvelope(grouped(5, 9_000))).doesNotThrowAnyException();
-        assertThatThrownBy(() -> readEnvelope(grouped(6, 9_000))).isInstanceOf(XMLStreamException.class);
+        assertThatThrownBy(() -> readEnvelope(grouped(6, 9_000))).isInstanceOf(XmlLimitException.class);
     }
 
     @Test
@@ -148,6 +142,48 @@ class SoapRequestLimitsUnitTest {
     @DisplayName("should reject a document longer than 64 MiB of characters")
     void shouldRejectDocument_whenLargerThanCharacterLimit() {
         assertThatThrownBy(() -> readEnvelope(textDocument(LIMIT_BYTES + 1L)))
-                .isInstanceOf(XMLStreamException.class);
+                .isInstanceOf(XmlLimitException.class);
+    }
+
+    @Test
+    void shouldEnforceProductionBoundaries_beforeDispatch() throws Exception {
+        var servlet = new SoapServlet();
+        for (int delta : new int[]{-1, 0, 1}) {
+            String attributes = java.util.stream.IntStream.range(0, 500 + delta)
+                    .mapToObj(i -> " a" + i + "=''").collect(java.util.stream.Collectors.joining());
+            String group = "<g>" + "<a/>".repeat(10_000) + "</g>";
+            for (String xml : java.util.List.of(
+                    "<r" + attributes + "/>",
+                    "<r xmlns:p='" + "x".repeat(65_536 + delta) + "'/>",
+                    "<r a='" + "x".repeat(65_536 + delta) + "'/>",
+                    "<r>" + group.repeat(4) + "<g>" + "<a/>".repeat(9994 + delta) + "</g></r>",
+                    "<r>" + "<a/>".repeat(10_000 + delta) + "</r>",
+                    "<r>".repeat(100 + delta) + "</r>".repeat(100 + delta))) {
+                byte[] bytes = xml.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                if (delta <= 0) {
+                    try (var reader = SoapServlet.envelopeReader(new java.io.ByteArrayInputStream(bytes), null)) {
+                        while (reader.hasNext()) reader.next();
+                    }
+                } else {
+                    // No dispatcher is initialized, so dispatch would itself fail this test.
+                    var request = new org.springframework.mock.web.MockHttpServletRequest("POST", "/ws/LoginService");
+                    request.setServletPath("/ws/LoginService");
+                    request.setContentType("text/xml");
+                    request.setContent(bytes);
+                    var response = new org.springframework.mock.web.MockHttpServletResponse();
+                    servlet.doPost(request, response);
+                    assertThat(response.getStatus()).isEqualTo(500);
+                    assertThat(response.getContentAsString()).contains("Client", "Problems creating SAAJ object model")
+                            .doesNotContain("JAXP");
+                }
+            }
+        }
+    }
+
+    @Test
+    void shouldCountMarkup_atDecodedDocumentBoundary() throws XMLStreamException {
+        readEnvelope(textDocument(LIMIT_BYTES - 8L));
+        readEnvelope(textDocument(LIMIT_BYTES - 7L));
+        assertThatThrownBy(() -> readEnvelope(textDocument(LIMIT_BYTES - 6L))).isInstanceOf(XmlLimitException.class);
     }
 }

@@ -8,7 +8,8 @@ from pathlib import Path
 import unittest
 from zipfile import BadZipFile, ZipFile
 
-from providers import EXPECTED, METRO, MODEL_PROVIDER, RETIRED, check_release, inventory, replacement_ready
+from providers import (EXPECTED, METRO, MODEL_PROVIDER, RETIRED, STAX_CLASSES, STAX_SERVICES,
+                       check_release, inventory, replacement_ready)
 
 
 class ProviderInventoryTest(unittest.TestCase):
@@ -22,7 +23,7 @@ class ProviderInventoryTest(unittest.TestCase):
         path = self.root / name
         with ZipFile(path, "w") as archive:
             for entry in entries:
-                archive.writestr(entry, b"fixture")
+                archive.writestr(entry, STAX_SERVICES.get(entry, "fixture"))
         return path
 
     def test_requires_one_owner_including_loose_classes(self):
@@ -42,6 +43,24 @@ class ProviderInventoryTest(unittest.TestCase):
                 self.assertFalse(replacement_ready(inventory([self.api, hidden])))
         duplicate = self.jar("duplicate.jar", EXPECTED[0])
         self.assertFalse(replacement_ready(inventory([self.api, duplicate])))
+
+    def test_requires_single_stax_provider_and_api(self):
+        for marker in (*STAX_CLASSES, *STAX_SERVICES):
+            with self.subTest(marker=marker):
+                duplicate = self.jar("duplicate.jar", marker)
+                self.assertFalse(replacement_ready(inventory([self.api, duplicate])))
+                missing = self.jar("missing.jar", *(set(EXPECTED) - {marker}))
+                self.assertFalse(replacement_ready(inventory([missing])))
+
+    def test_rejects_stale_service_discovery(self):
+        service = self.root / "classes/META-INF/services/javax.xml.stream.XMLOutputFactory"
+        service.parent.mkdir(parents=True)
+        service.write_text("com.ctc.wstx.stax.WstxOutputFactory")
+        with self.assertRaisesRegex(ValueError, "Stale Woodstox registration"):
+            inventory([self.root / "classes"])
+        service.write_text("example.OtherFactory")
+        with self.assertRaisesRegex(ValueError, "Unexpected StAX registration"):
+            inventory([self.root / "classes"])
 
     def test_metro_only_allowed_as_a_single_test_provider(self):
         oracle = self.jar("oracle.jar", MODEL_PROVIDER)
@@ -63,6 +82,7 @@ class ProviderInventoryTest(unittest.TestCase):
         cp.write_text(os.pathsep.join([str(self.api), str(self.jar("oracle.jar", MODEL_PROVIDER))]))
         lock = self.root / "dependencies-lock.json"
         for coords in (("wsdl4j", "wsdl4j", "1.6.3"), ("org.glassfish.ha", "ha-api", "3.1.13"),
+                       ("com.fasterxml.woodstox", "woodstox-core", "7.2.0"),
                        ("com.sun.xml.ws", "jaxws-rt", "4.0.5")):
             lock.write_text(json.dumps({"dependencies": [{
                 "groupId": coords[0], "artifactId": coords[1], "version": coords[2], "scope": "compile",

@@ -20,7 +20,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.xml.soap.MessageFactory;
 import jakarta.xml.soap.SOAPConstants;
 import jakarta.xml.soap.SOAPException;
-import org.codehaus.stax2.XMLInputFactory2;
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.web.servlet.DispatcherServlet;
 import org.springframework.web.context.support.WebApplicationContextUtils;
@@ -28,7 +27,6 @@ import org.springframework.web.context.support.WebApplicationContextUtils;
 import javax.xml.namespace.QName;
 import javax.xml.stream.XMLStreamConstants;
 import javax.xml.stream.XMLStreamException;
-import javax.xml.stream.XMLStreamReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.Charset;
@@ -222,17 +220,13 @@ public final class SoapServlet extends HttpServlet {
     }
 
     /** Both passes use the HTTP charset when present, otherwise the XML declaration or BOM. */
-    static XMLStreamReader envelopeReader(InputStream input, String charset) throws XMLStreamException {
-        var factory = BoundedXmlInputFactory.create();
-        // The StAX-to-SAAJ bridge copies CHARACTERS events but drops distinct CDATA events.
-        factory.setProperty(XMLInputFactory2.P_REPORT_CDATA, false);
-        return charset == null ? factory.createXMLStreamReader(input)
-                : factory.createXMLStreamReader(input, charset);
+    static BoundedXmlInputFactory.ReaderHandle envelopeReader(InputStream input, String charset)
+            throws XMLStreamException {
+        return BoundedXmlInputFactory.createReader(input, charset);
     }
 
     private static QName checkEnvelope(InputStream input, String charset) throws XMLStreamException {
-        var reader = envelopeReader(input, charset);
-        try {
+        try (var reader = envelopeReader(input, charset)) {
             QName root = null;
             while (reader.hasNext()) {
                 int event = reader.next();
@@ -241,8 +235,6 @@ public final class SoapServlet extends HttpServlet {
             }
             if (root == null) throw new XMLStreamException("Missing document element");
             return root;
-        } finally {
-            reader.close();
         }
     }
 

@@ -9,6 +9,8 @@ Maven Enforcer rejects CXF, wsdl4j, the legacy javax.wsdl API and `org.glassfish
 
 [The provider inventory](../scripts/ci/wsdl/providers.py) checks the test and release classpaths independently. The test classpath includes one Metro JAX-WS provider for reference clients and for regenerating the annotated service model to compare with the published WSDLs. The WAR and the packaged replay server run without Metro. Only the separate generated-client process uses Metro during replay.
 
+The WAR check also requires one Aalto provider for each StAX factory and one StAX2 API. It rejects Woodstox implementation libraries, repackaged `com/ctc/wstx/` classes and stale service registrations. The [XML provider probe](../scripts/ci/wsdl/XmlProviders.java) runs in separate JVMs for the test and exploded WAR classpaths. It checks the actual factories, native StAX2 raw output and the `java.xml` reader behind the [bounded REST and SOAP input path](cds-xml-providers.md).
+
 Run the full gate with `bash scripts/ci/wsdl/run.sh`. To inspect a built WAR and compiled tests independently, use the following commands from the checkout root.
 
 ```bash
@@ -19,4 +21,4 @@ mvn -B -ntp dependency:build-classpath -DincludeScope=test -Dmdep.outputFile=tar
 python3 -B scripts/ci/wsdl/providers.py target/wsdl-test.cp "${war[0]%.war}/WEB-INF"
 ```
 
-The installed-package smoke check fetches all 13 WSDLs directly from the disposable Tomcat instance. It checks the advertised address and compares the XML against the published files. The [compatibility guide](soap-metro-comparison.md) describes HTTP replay, generated clients, schema checks and the limits of offline Ontario testing.
+The installed-package smoke check repeats the provider inventory and XML probe using the deployed CARLOS classes, application libraries and Tomcat libraries. It then fetches all 13 WSDLs directly from the disposable Tomcat instance. It checks the advertised address and compares the XML against the published files. The [compatibility guide](soap-metro-comparison.md) describes HTTP replay, generated clients, schema checks and the limits of offline Ontario testing.

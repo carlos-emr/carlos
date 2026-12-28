@@ -3,6 +3,7 @@
 """Check the disposable package installation's published WSDLs directly on Tomcat."""
 from metro.baseline import wsdl
 from metro.compare import xml
+from providers import probe_xml, replacement_ready, report, web_paths
 from http.client import HTTPConnection
 from pathlib import Path
 import re
@@ -36,4 +37,11 @@ def check_contracts(host="127.0.0.1", port=18080):
 
 
 if __name__ == "__main__":
+    web = Path("/usr/share/carlos-emr/webapp/carlos/WEB-INF")
+    tomcat = Path("/usr/share/tomcat11/lib")
+    libraries = sorted(tomcat.glob("*.jar"))
+    paths = [*web_paths(web), *libraries]
+    if not libraries or not replacement_ready(report("Tomcat", paths)):
+        raise SystemExit("Unexpected service providers on the installed Tomcat classpath")
+    probe_xml(paths, java="/usr/lib/jvm/java-25-openjdk-amd64/bin/java")
     check_contracts()

@@ -4,6 +4,8 @@
  */
 package io.github.carlos_emr.carlos.report;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -11,6 +13,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import net.sf.jasperreports.engine.JasperCompileManager;
+import net.sf.jasperreports.engine.JasperExportManager;
+import net.sf.jasperreports.engine.xml.JRXmlLoader;
+import net.sf.jasperreports.engine.xml.JRXmlWriter;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.TestFactory;
@@ -36,6 +43,17 @@ class JasperReportTemplatesIntegrationTest {
                 try (var input = Files.newInputStream(path)) {
                     assertThat(JasperCompileManager.compileReport(input).getName()).isNotBlank();
                 }
+                // Jackson needs native StAX2 writeRaw support when writing the JRXML design.
+                try (var input = Files.newInputStream(path)) {
+                    var design = JRXmlLoader.load(input);
+                    var output = new ByteArrayOutputStream();
+                    JRXmlWriter.writeReport(design, output, StandardCharsets.UTF_8.name());
+                    var reloaded = JRXmlLoader.load(new ByteArrayInputStream(output.toByteArray()));
+                    assertThat(reloaded.getName()).isEqualTo(design.getName());
+                    assertThat(reloaded.getFields()).extracting(field -> field.getName())
+                            .containsExactlyElementsOf(java.util.Arrays.stream(design.getFields())
+                                    .map(field -> field.getName()).toList());
+                }
             })).toList();
         }
     }
@@ -58,6 +76,10 @@ class JasperReportTemplatesIntegrationTest {
                     .map(net.sf.jasperreports.engine.JRPrintText.class::cast)
                     .map(net.sf.jasperreports.engine.JRPrintText::getFullText))
                     .anyMatch(text -> text.contains("416-555-0100 ext. 02"));
+            try (var pdf = Loader.loadPDF(JasperExportManager.exportReportToPdf(print))) {
+                assertThat(pdf.getNumberOfPages()).isEqualTo(1);
+                assertThat(new PDFTextStripper().getText(pdf)).contains("416-555-0100 ext. 02");
+            }
         }
     }
 

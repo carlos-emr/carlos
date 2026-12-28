@@ -1,0 +1,62 @@
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
+import com.fasterxml.aalto.stax.EventFactoryImpl;
+import com.fasterxml.aalto.stax.InputFactoryImpl;
+import com.fasterxml.aalto.stax.OutputFactoryImpl;
+import io.github.carlos_emr.carlos.utility.xml.BoundedXmlInputFactory;
+import java.io.ByteArrayInputStream;
+import java.io.StringWriter;
+import java.nio.charset.StandardCharsets;
+import javax.xml.XMLConstants;
+import javax.xml.parsers.DocumentBuilderFactory;
+import javax.xml.parsers.SAXParserFactory;
+import javax.xml.stream.XMLEventFactory;
+import javax.xml.stream.XMLInputFactory;
+import javax.xml.stream.XMLOutputFactory;
+import javax.xml.stream.util.StreamReaderDelegate;
+import javax.xml.transform.TransformerFactory;
+import javax.xml.validation.SchemaFactory;
+import org.codehaus.stax2.XMLStreamWriter2;
+
+/** Run with each candidate classpath in its own JVM so service discovery cannot leak between checks. */
+public final class XmlProviders {
+    public static void main(String[] args) throws Exception {
+        require(DocumentBuilderFactory.newInstance(), DocumentBuilderFactory.newDefaultInstance().getClass());
+        require(SAXParserFactory.newInstance(), SAXParserFactory.newDefaultInstance().getClass());
+        require(SchemaFactory.newInstance(XMLConstants.W3C_XML_SCHEMA_NS_URI), SchemaFactory.newDefaultInstance().getClass());
+        require(TransformerFactory.newInstance(), TransformerFactory.newDefaultInstance().getClass());
+        require(XMLInputFactory.newFactory(), InputFactoryImpl.class);
+        require(XMLEventFactory.newFactory(), EventFactoryImpl.class);
+        var output = XMLOutputFactory.newFactory();
+        require(output, OutputFactoryImpl.class);
+        var sink = new StringWriter();
+        var writer = output.createXMLStreamWriter(sink);
+        try {
+            require(writer, XMLStreamWriter2.class);
+            writer.writeStartElement("probe");
+            ((XMLStreamWriter2) writer).writeRaw("<raw/>");
+            writer.writeEndElement();
+            writer.writeEndDocument();
+        } finally {
+            writer.close();
+        }
+        if (!"<probe><raw/></probe>".equals(sink.toString())) {
+            throw new IllegalStateException("StAX2 writer did not preserve raw XML");
+        }
+        var input = new ByteArrayInputStream("<probe/>".getBytes(StandardCharsets.UTF_8));
+        try (var reader = BoundedXmlInputFactory.createReader(input, null)) {
+            reader.nextTag();
+            var parser = ((StreamReaderDelegate) reader).getParent().getClass();
+            System.out.println("Bounded reader " + parser.getName() + " from " + parser.getModule());
+            if (!"java.xml".equals(parser.getModule().getName())) {
+                throw new IllegalStateException("Bounded XML input must use the JDK parser");
+            }
+        }
+    }
+
+    private static void require(Object provider, Class<?> expected) {
+        System.out.println("XML provider " + provider.getClass().getName());
+        if (!expected.isInstance(provider)) {
+            throw new IllegalStateException("Expected " + expected.getName());
+        }
+    }
+}

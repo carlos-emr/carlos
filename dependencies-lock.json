@@ -336,13 +336,13 @@
     "optional" : false,
     "integrity" : "sha512:YlciJRAUwoMZfyjbdgc/0PFCSIA/Od8NlahCilIL6hQ0dDzLTx70qEcyea1zP294uS+XJgGNZndKmLF4WLWT6g=="
   }, {
-    "groupId" : "com.fasterxml.woodstox",
-    "artifactId" : "woodstox-core",
-    "version" : "7.2.0",
-    "scope" : "compile",
+    "groupId" : "com.fasterxml",
+    "artifactId" : "aalto-xml",
+    "version" : "1.4.0",
+    "scope" : "runtime",
     "type" : "jar",
     "optional" : false,
-    "integrity" : "sha512:87qgsZMi4i7wtbtnOcFJcWeTiQFFDhQbLodp8Kz37C5UmDSdsAf2lY3n7uALKps2sKHAn6eHfwdMuLWtJIVVnQ=="
+    "integrity" : "sha512:325z1dVc99qQ4VylTvcaaVpdiB/WTbslTOu1OGikRKr3qAylVjk7GCNm+S9PeG5cRFdZD8PW8sijhHtfA8ab2g=="
   }, {
     "groupId" : "com.github.ben-manes.caffeine",
     "artifactId" : "caffeine",

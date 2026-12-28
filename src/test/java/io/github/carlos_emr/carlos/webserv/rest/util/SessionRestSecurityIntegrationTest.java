@@ -99,7 +99,7 @@ import io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.SecurityExcepti
  *       session REST mutations while allowing verified same-origin AJAX and JSON writes.</li>
  *   <li>{@link CompatibilityJaxbProvider} and {@link GeneralExceptionMapper} return safe structured
  *       JSON error bodies for malformed XML (400) and StAX-limit violations (413) without exposing
- *       JAXB/Woodstox diagnostics.</li>
+ *       JAXB/StAX diagnostics.</li>
  * </ul>
  *
  * @since 2026-12-06
@@ -411,7 +411,7 @@ class SessionRestSecurityIntegrationTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should redact JAXB/Woodstox diagnostics on malformed XML while preserving 413 for StAX depth limits")
+    @DisplayName("should redact JAXB/StAX diagnostics on malformed XML while preserving 413 for StAX depth limits")
     void shouldReturnSafeJsonError_forMalformedAndOverlyNestedXml() {
         RestTestClient client = client();
         try {
@@ -429,11 +429,11 @@ class SessionRestSecurityIntegrationTest extends CarlosUnitTestBase {
                         .doesNotContain("JAXBException")
                         .doesNotContain("Expected elements")
                         .doesNotContain("probeXml")
-                        .doesNotContain("com.ctc.wstx")
+                        .doesNotContain("com.ctc.wstx", "com.fasterxml.aalto")
                         .doesNotContain("jakarta.xml.bind");
             }
 
-            // Broken XML syntax -> 400 safe JSON without Woodstox diagnostics
+            // Broken XML syntax -> 400 safe JSON without StAX diagnostics
             CURRENT_REQUEST.set(authenticatedRequest("POST", "/probe/xml"));
             try (Response r = client.replacePath("/probe/xml")
                     .type(MediaType.APPLICATION_XML)
@@ -444,7 +444,7 @@ class SessionRestSecurityIntegrationTest extends CarlosUnitTestBase {
                 String body = r.readEntity(String.class);
                 assertThat(body)
                         .contains("\"code\":\"VALIDATION_ERROR\"")
-                        .doesNotContain("Wstx")
+                        .doesNotContain("Wstx", "com.fasterxml.aalto", "ParseError at [row,col]")
                         .doesNotContain("XMLStreamException")
                         .doesNotContain("JAXBException");
             }
@@ -461,7 +461,7 @@ class SessionRestSecurityIntegrationTest extends CarlosUnitTestBase {
                 String body = r.readEntity(String.class);
                 assertThat(body)
                         .contains("\"code\":\"PAYLOAD_TOO_LARGE\"")
-                        .doesNotContain("DepthExceededStaxException")
+                        .doesNotContain("DepthExceededStaxException", "XmlLimitException", "JAXP0001")
                         .doesNotContain("org.apache.cxf");
             }
         } finally {

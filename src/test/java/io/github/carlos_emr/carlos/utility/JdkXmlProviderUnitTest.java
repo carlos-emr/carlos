@@ -22,12 +22,19 @@
  */
 package io.github.carlos_emr.carlos.utility;
 
+import io.github.carlos_emr.carlos.utility.xml.BoundedXmlInputFactory;
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import javax.xml.XMLConstants;
 import javax.xml.datatype.DatatypeFactory;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.SAXParserFactory;
 import javax.xml.stream.XMLEventFactory;
+import javax.xml.stream.XMLInputFactory;
+import javax.xml.stream.XMLOutputFactory;
+import javax.xml.stream.util.StreamReaderDelegate;
+import javax.xml.transform.TransformerFactory;
 import javax.xml.validation.SchemaFactory;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -49,14 +56,27 @@ class JdkXmlProviderUnitTest {
                         .isEqualTo(SAXParserFactory.newDefaultInstance().getClass()),
                 () -> assertThat(SchemaFactory.newInstance(XMLConstants.W3C_XML_SCHEMA_NS_URI).getClass())
                         .isEqualTo(SchemaFactory.newDefaultInstance().getClass()),
+                () -> assertThat(TransformerFactory.newInstance().getClass())
+                        .isEqualTo(TransformerFactory.newDefaultInstance().getClass()),
                 () -> assertThat(DatatypeFactory.newInstance().getClass())
                         .isEqualTo(DatatypeFactory.newDefaultInstance().getClass()));
     }
 
     @Test
-    void shouldRetainWoodstoxEvents_whenStandaloneXercesIsRemoved() {
-        assertThat(XMLEventFactory.newFactory())
-                .isInstanceOf(com.ctc.wstx.stax.WstxEventFactory.class);
+    void shouldDiscoverAalto_whenSelectingStaxProviders() {
+        assertThat(XMLEventFactory.newFactory()).isInstanceOf(com.fasterxml.aalto.stax.EventFactoryImpl.class);
+        assertThat(XMLInputFactory.newFactory()).isInstanceOf(com.fasterxml.aalto.stax.InputFactoryImpl.class);
+        assertThat(XMLOutputFactory.newFactory()).isInstanceOf(com.fasterxml.aalto.stax.OutputFactoryImpl.class);
+    }
+
+    @Test
+    void shouldUseJdkParser_whenReadingBoundedInputDespiteAaltoDiscovery() throws Exception {
+        var input = new ByteArrayInputStream("<probe/>".getBytes(StandardCharsets.UTF_8));
+        try (var reader = BoundedXmlInputFactory.createReader(input, null)) {
+            reader.nextTag();
+            assertThat(((StreamReaderDelegate) reader).getParent().getClass().getModule().getName())
+                    .isEqualTo("java.xml");
+        }
     }
 
     @Test

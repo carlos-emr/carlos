@@ -4,25 +4,90 @@
  */
 package io.github.carlos_emr.carlos.utility.xml;
 
-import com.ctc.wstx.api.WstxInputProperties;
-import com.ctc.wstx.stax.WstxInputFactory;
+import java.io.Closeable;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.Reader;
+import javax.xml.XMLConstants;
 import javax.xml.stream.XMLInputFactory;
+import javax.xml.stream.XMLStreamException;
+import javax.xml.stream.XMLStreamReader;
 
 /** Shared XML parser limits for inbound REST entities and SOAP envelopes. */
 public final class BoundedXmlInputFactory {
     private BoundedXmlInputFactory() { }
 
-    public static WstxInputFactory create() {
-        var factory = new WstxInputFactory();
-        factory.setProperty(XMLInputFactory.SUPPORT_DTD, false);
-        factory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
-        factory.setProperty(WstxInputProperties.P_MAX_ELEMENT_DEPTH, 100);
-        factory.setProperty(WstxInputProperties.P_MAX_CHILDREN_PER_ELEMENT, 10000);
-        factory.setProperty(WstxInputProperties.P_MAX_ELEMENT_COUNT, 50000);
-        factory.setProperty(WstxInputProperties.P_MAX_ATTRIBUTES_PER_ELEMENT, 500);
-        factory.setProperty(WstxInputProperties.P_MAX_ATTRIBUTE_SIZE, 65536);
-        factory.setProperty(WstxInputProperties.P_MAX_TEXT_LENGTH, 67108864);
-        factory.setProperty(WstxInputProperties.P_MAX_CHARACTERS, 67108864);
+    /** Closing a handle also closes the request source, including on an early JAXB exit. */
+    public interface ReaderHandle extends XMLStreamReader, AutoCloseable {
+        @Override void close() throws XMLStreamException;
+    }
+
+    /** The HTTP charset takes precedence over XML auto-detection. */
+    public static ReaderHandle createReader(InputStream input, String charset) throws XMLStreamException {
+        return createReader(input, charset, XmlLimits.DEFAULT);
+    }
+
+    static ReaderHandle createReader(InputStream input, String charset, XmlLimits limits) throws XMLStreamException {
+        Reader decoded;
+        try {
+            decoded = XmlDecoder.open(input, charset);
+        } catch (IOException | IllegalArgumentException failure) {
+            closeAfterFailure(input, failure);
+            throw new XMLStreamException("Cannot decode XML input", failure);
+        }
+        return createReader(decoded, limits);
+    }
+
+    /** Applies the same policy to already decoded input. */
+    public static ReaderHandle createReader(Reader input) throws XMLStreamException {
+        return createReader(input, XmlLimits.DEFAULT);
+    }
+
+    static ReaderHandle createReader(Reader input, XmlLimits limits) throws XMLStreamException {
+        var source = new BoundedXmlReader(input, limits);
+        try {
+            var reader = create(limits).createXMLStreamReader(source);
+            return new BoundedXmlStreamReader(reader, limits, source);
+        } catch (XMLStreamException failure) {
+            closeAfterFailure(source, failure);
+            throw BoundedXmlStreamReader.classify(failure);
+        } catch (RuntimeException failure) {
+            closeAfterFailure(source, failure);
+            throw failure;
+        }
+    }
+
+    private static void closeAfterFailure(Closeable source, Throwable failure) {
+        try {
+            source.close();
+        } catch (IOException cleanup) {
+            failure.addSuppressed(cleanup);
+        }
+    }
+
+    static XMLInputFactory create(XmlLimits limits) {
+        var factory = XMLInputFactory.newDefaultFactory();
+        require(factory, "jdk.xml.dtd.support", "deny");
+        require(factory, XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
+        require(factory, XMLConstants.ACCESS_EXTERNAL_DTD, "");
+        require(factory, "jdk.xml.maxElementDepth", Integer.toString(limits.depth()));
+        require(factory, "jdk.xml.elementAttributeLimit", Integer.toString(limits.attributes()));
+        // Java 25 charges even predefined escapes such as &amp; against these
+        // budgets. With DTDs denied they can never expand beyond the source.
+        String characters = Integer.toString(limits.characters());
+        require(factory, "jdk.xml.maxGeneralEntitySizeLimit", characters);
+        require(factory, "jdk.xml.totalEntitySizeLimit", characters);
+        // The JDK applies its XML name limit to namespace URI values too.
+        require(factory, "jdk.xml.maxXMLNameLimit", Integer.toString(XmlLimits.DEFAULT.attributeSize()));
+        // The StAX-to-SAAJ bridge copies CHARACTERS but drops distinct CDATA events.
+        require(factory, "http://java.sun.com/xml/stream/properties/report-cdata-event", false);
         return factory;
+    }
+
+    private static void require(XMLInputFactory factory, String property, Object value) {
+        factory.setProperty(property, value);
+        if (!value.equals(factory.getProperty(property))) {
+            throw new IllegalStateException("Cannot enforce XML property " + property);
+        }
     }
 }

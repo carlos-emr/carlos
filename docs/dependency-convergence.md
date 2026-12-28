@@ -40,6 +40,19 @@ The FHIR utilities and test validation paths exclude Saxon (#7429). Enforcer ban
 both Saxon and its XML resolver in every scope. The WAR check rejects bundled Saxon
 classes and transformer service registrations. See [DOM serialization](dom-serialization.md).
 
+### Streaming XML
+
+The Enforcer execution `ban-woodstox-core` rejects `com.fasterxml.woodstox:woodstox-core`
+in every project scope ([#7633](https://github.com/carlos-emr/carlos/issues/7633)).
+JasperReports (Jackson XML), Metro's test runtime, Santuario, WSS4J (including
+OpenSAML) and the FHIR validation tests exclude the implementation and its bundled
+validators. CARLOS uses the Java 25 reader for bounded input and Aalto XML 1.4.0
+for StAX discovery and writing.
+Keep `org.codehaus.woodstox:stax2-api:4.3.2` for the writer delegates and Jackson XML.
+The Maven group name belongs to the API too. The trusted checksums also cover
+Maven plugins, which resolve their own dependencies outside the application classpath.
+See [XML providers](cds-xml-providers.md).
+
 ### Report and rule compilers
 
 CARLOS uses the Java 25 `jdk.compiler` module for JasperReports and Drools
@@ -58,7 +71,6 @@ before regenerating the lock.
 
 | Artifact | Resolved | Asked for | Why it stays |
 |----------|----------|-----------|--------------|
-| `com.fasterxml.woodstox:woodstox-core` | 7.2.0 | 7.2.2 (CXF) | release-line maintenance pin holding the version this line resolved |
 | `com.github.javaparser:javaparser-core` | 3.25.10 | 3.27.0 (Drools) | release-line maintenance pin holding the version this line resolved |
 | `org.apache.logging.log4j:log4j-api` | `${log4j2.version}` | 2.26.1 (Struts) | Log4j moves as one family |
 | `org.ehcache:ehcache` | 3.10.8 (CXF) | 3.12.0 (WSS4J) | not yet reviewed for a move |

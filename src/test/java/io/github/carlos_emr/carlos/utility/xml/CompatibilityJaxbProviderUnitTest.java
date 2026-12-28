@@ -259,7 +259,7 @@ class CompatibilityJaxbProviderUnitTest {
     @Test
     @DisplayName("should preserve HTTP 413 when JAXBException links ElementDepthLimit")
     void shouldPreserve413_whenReadJaxbWrapsElementDepthLimit() {
-        JAXBException failure = new JAXBException("failed", new XMLStreamException("Maximum Element Depth limit (100) Exceeded"));
+        JAXBException failure = new JAXBException("failed", new XmlLimitException("XML element depth exceeded"));
 
         assertThatThrownBy(() -> { throw provider.buildXmlFailure(failure, true); })
                 .isInstanceOf(WebApplicationException.class)
@@ -271,27 +271,45 @@ class CompatibilityJaxbProviderUnitTest {
     }
 
     @Test
-    @DisplayName("should preserve HTTP 413 when XMLStreamException reports any StAX Maximum limit")
-    void shouldPreserve413_whenReadXmlStreamExceedsMaximumLimits() {
-        for (String limitMessage : new String[]{
-                "Maximum Number of Child Elements limit (50000) Exceeded",
-                "Maximum Element Depth limit (15) Exceeded",
-                "Maximum Attribute Size limit (65536) Exceeded",
-                "Maximum Document Characters limit (67108864) Exceeded",
-                "Maximum Text Length limit (67108864) Exceeded"
-        }) {
-            XMLStreamException failure = new XMLStreamException(limitMessage);
-
-            assertThatThrownBy(() -> { throw provider.buildXmlFailure(failure, true); })
-                    .isInstanceOf(WebApplicationException.class)
-                    .satisfies(ex -> {
-                        Response response = ((WebApplicationException) ex).getResponse();
-                        assertThat(response.getStatus()).isEqualTo(413);
-                        assertThat((String) response.getEntity())
-                                .contains("\"code\":\"PAYLOAD_TOO_LARGE\"");
+    void shouldPreserve413_whenAnyXmlLimitIsExceededDuringBinding() {
+        // Isolate each control. A root, two items and their children exactly fill five elements.
+        var limits = new XmlLimits(3, 2, 5, 2, 4, 4, 128);
+        var bounded = new CompatibilityJaxbProvider(limits);
+        GenericType<List<Item>> items = new GenericType<>() { };
+        for (int delta : List.of(-1, 0, 1)) {
+            String value = "x".repeat(4 + delta);
+            String pair = "<item><value/></item>";
+            for (String xml : List.of(
+                    "<items><item>" + "<value>".repeat(1 + delta) + "</value>".repeat(1 + delta) + "</item></items>",
+                    "<items>" + "<item/>".repeat(2 + delta) + "</items>",
+                    "<items>" + pair + "<item>" + "<value/>".repeat(1 + delta) + "</item></items>",
+                    "<items a='1'" + (delta >= 0 ? " b='2'" : "") + (delta > 0 ? " c='3'" : "") + "/>",
+                    "<items><item a='" + value + "'/></items>",
+                    "<items xmlns:p='" + value + "'/>",
+                    "<items><item><value>" + value + "</value></item></items>",
+                    "<items/>" + " ".repeat(120 + delta))) {
+                var input = new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8));
+                @SuppressWarnings("unchecked")
+                Class<Object> type = (Class<Object>) items.getRawType();
+                java.util.function.Supplier<Object> read = () -> bounded.readFrom(type, items.getType(), NO_ANNOTATIONS,
+                        MediaType.APPLICATION_XML_TYPE, new MultivaluedHashMap<>(), input);
+                if (delta <= 0) {
+                    assertThat(read.get()).as(xml).isInstanceOf(List.class);
+                } else {
+                    assertThatThrownBy(read::get).as(xml).isInstanceOfSatisfying(WebApplicationException.class, failure -> {
+                        assertThat(failure.getResponse().getStatus()).isEqualTo(413);
+                        assertThat(failure.getResponse().getEntity().toString()).contains("PAYLOAD_TOO_LARGE")
+                                .doesNotContain("JAXP", "limit (", xml);
                     });
+                }
+            }
         }
+    }
 
+    @Test
+    void shouldReturn400_whenParserMessagesAreNotTypedLimits() {
+        assertThat(provider.buildXmlFailure(new XMLStreamException("Maximum Number of words"), true))
+                .isInstanceOf(BadRequestException.class);
         // Null message XMLStreamException maps to safe 400
         assertThatThrownBy(() -> { throw provider.buildXmlFailure(new XMLStreamException((String) null), true); })
                 .isInstanceOf(BadRequestException.class)
