@@ -70,9 +70,9 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *   <li><b>Logout broadcast:</b> When any window detects a logout (manual or timeout),
  *       it broadcasts via BroadcastChannel and localStorage to all other open windows,
  *       causing popups to close and tabs to redirect to the login page.</li>
- *   <li><b>Session heartbeat:</b> Each window polls {@code /status/SessionHeartbeat}
- *       every 60 seconds to detect server-side session loss (restart, timeout, invalidation).
- *       On detection, the window broadcasts logout to all others.</li>
+ *   <li><b>Session heartbeat:</b> One window per application context polls
+ *       {@code /status/SessionHeartbeat} every 60 seconds. Other windows poll directly
+ *       when coordination is unavailable or a successful response is overdue.</li>
  * </ol>
  *
  * <p>Injection conditions (all must be true after downstream rendering completes):

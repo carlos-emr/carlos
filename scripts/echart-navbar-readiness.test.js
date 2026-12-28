@@ -923,6 +923,7 @@ test('loadCppPanelsBatch consolidates four CPP quadrants into one POST and isola
   assert.equal(batchUrl.searchParams.get('method'), 'listNotesBatch');
   assert.equal(batchUrl.searchParams.get('chartContext'), 'tok1');
   const params = new URLSearchParams(requests[0].options.postBody);
+  assert.equal(params.get('appointment_no'), '42');
   assert.deepEqual(params.getAll('panelId'), ['divR1I1', 'divR1I2', 'divR2I1', 'divR2I2']);
   assert.deepEqual(params.getAll('panelIssueCode'), ['SocHistory', 'MedHistory', 'Concerns', 'Reminders']);
 
@@ -956,5 +957,23 @@ test('loadCppPanelsBatch consolidates four CPP quadrants into one POST and isola
   assert.deepEqual(errors, [['divR1I1', 500]]);
   assert.deepEqual(notified, ['divR1I2', 'divR2I1', 'divR2I2']);
   assert.equal(elements.divR2I2.html, '<p>Updated</p>');
+});
+
+test('a single visible CPP panel keeps the visit on its listNotes reload URL', () => {
+  const start = source.indexOf('    function loadCppPanelsBatch(');
+  const end = source.indexOf('    // --- Notes pagination state ---', start);
+  const loads = [];
+  const ctx = vm.createContext({
+    ctx: '/carlos', chartContext: 'tok1', providerNo: '9', demographicNo: '101',
+    appointmentNo: 42, medHistoryLabel: 'encounter.medHistory.title',
+    loadDiv: (id, url) => loads.push({id, url: new URL(url, 'https://example.invalid')}),
+  });
+  vm.runInContext(chartHelper + source.slice(start, end), ctx);
+  ctx.showCustomIssueNotes('', 'R1I2', '', '');
+  assert.equal(loads.length, 1);
+  assert.equal(loads[0].id, 'divR1I2');
+  assert.equal(loads[0].url.searchParams.get('method'), 'listNotes');
+  assert.equal(loads[0].url.searchParams.get('appointment_no'), '42');
+  assert.equal(loads[0].url.searchParams.get('chartContext'), 'tok1');
 });
 

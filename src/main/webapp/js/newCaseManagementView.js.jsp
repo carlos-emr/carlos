@@ -829,11 +829,12 @@
         if (!panels || !panels.length) {
             return;
         }
+        var apptParam = typeof appointmentNo === "undefined" || appointmentNo == null ? "0" : appointmentNo;
         if (panels.length === 1) {
-            loadDiv(panels[0].id, panels[0].url, limit);
+            // listNotes reads appointment_no from the URL and retains it for single-panel reloads.
+            loadDiv(panels[0].id, panels[0].url + "&appointment_no=" + encodeURIComponent(apptParam), limit);
             return;
         }
-        var apptParam = typeof appointmentNo === "undefined" || appointmentNo == null ? "0" : appointmentNo;
         var parts = [
             "demographicNo=" + encodeURIComponent(demographicNo),
             "providerNo=" + encodeURIComponent(providerNo),
