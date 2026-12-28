@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.casemgmt.web;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
@@ -40,6 +41,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
@@ -61,6 +65,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -152,22 +157,54 @@ class CaseManagementViewBatchNotesUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(manager);
     }
 
-    @Test
-    @DisplayName("should refuse with 400 when panel parameter arrays are mismatched or invalid")
-    void shouldRefuseWithBadRequest_whenBatchParametersAreInvalid() throws Exception {
+    @ParameterizedTest
+    @CsvSource({
+            "panelId,", "panelIssueCode,", "panelTitle,", "panelHc,",
+            "panelId,bad;id", "panelIssueCode,' '", "panelTitle,bad title",
+            "panelHc,#996633", "providerNo,bad-id"
+    })
+    void shouldRejectBatchBeforeDataReads_whenAFieldIsMissingOrInvalid(String name, String value) throws Exception {
         request.setParameter("demographicNo", "101");
-        request.addParameter("panelId", "divR1I1");
-        request.addParameter("panelId", "bad;id");
-        request.addParameter("panelIssueCode", "SocHistory");
-        request.addParameter("panelIssueCode", "MedHistory");
-        request.addParameter("panelTitle", "encounter.socHistory.title");
-        request.addParameter("panelTitle", "encounter.medHistory.title");
-        request.addParameter("panelHc", "996633");
-        request.addParameter("panelHc", "996633");
+        addPanel("divR1I1", "SocHistory", "encounter.socHistory.title", "996633");
+        if (value == null) request.removeParameter(name);
+        else request.setParameter(name, value);
+        assertRejectedBatch();
+    }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"panelIssueCode", "panelTitle", "panelHc"})
+    void shouldRejectWholeBatch_whenTheSecondPanelIsIncomplete(String field) throws Exception {
+        request.setParameter("demographicNo", "101");
+        addPanel("divR1I1", "SocHistory", "encounter.socHistory.title", "996633");
+        addPanel("divR1I2", "MedHistory", "encounter.medHistory.title", "996633");
+        request.setParameter(field, request.getParameter(field));
+        assertRejectedBatch();
+    }
+
+    @Test
+    void shouldRejectBatch_whenPanelCountExceedsLimit() throws Exception {
+        request.setParameter("demographicNo", "101");
+        for (int i = 0; i <= CppBatchPanelSupport.MAX_BATCH_PANELS; i++) {
+            addPanel("div" + i, "SocHistory", "encounter.socHistory.title", "996633");
+        }
+        assertRejectedBatch();
+    }
+
+    private void assertRejectedBatch() throws Exception {
         assertThat(action.listNotesBatch()).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         verifyNoInteractions(manager);
+    }
+
+    @Test
+    void shouldDenyBatchBeforeIssueLookup_whenPatientIsOutsideProgramDomain() {
+        request.setParameter("demographicNo", "101");
+        addPanel("divR1I1", "SocHistory", "encounter.socHistory.title", "996633");
+        when(manager.isClientInProgramDomain("4249", "101")).thenReturn(false);
+
+        assertThatThrownBy(action::listNotesBatch).isInstanceOf(SecurityException.class);
+        verify(manager).isClientInProgramDomain("4249", "101");
+        verifyNoMoreInteractions(manager);
     }
 
     @Test
@@ -178,6 +215,7 @@ class CaseManagementViewBatchNotesUnitTest extends CarlosUnitTestBase {
         request.setParameter("providerNo", "4249");
         request.setParameter("appointment_no", "55");
         request.setAttribute("Notes", "outer-sentinel");
+        ChartProgramContext.remember(request, "7");
 
         addPanel("divR1I1", "SocHistory", "encounter.socHistory.title", "996633");
         addPanel("divR1I2", "MedHistory", "encounter.medHistory.title", "996633");
@@ -190,13 +228,14 @@ class CaseManagementViewBatchNotesUnitTest extends CarlosUnitTestBase {
         Issue socIssue = issue(11L, "SocHistory", "Social History");
         Issue concernsIssue = issue(13L, "Concerns", "Ongoing Concerns");
         Issue remindersIssue = issue(14L, "Reminders", "Reminders");
-        when(manager.getIssueInfoByCode("4249", new String[]{"SocHistory"})).thenReturn(List.of(socIssue));
+        when(manager.getIssueInfoByCode("4249", new String[]{"SocHistory"}))
+                .thenReturn(List.of(socIssue, issue(15L, "SocHistory", "Legacy")));
         when(manager.getIssueInfoByCode("4249", new String[]{"Concerns"})).thenReturn(List.of(concernsIssue));
         when(manager.getIssueInfoByCode("4249", new String[]{"Reminders"})).thenReturn(List.of(remindersIssue));
 
         CaseManagementNote socNote = note(1001L, "FAKE social note");
         CaseManagementNote reminderNote = note(1004L, "FAKE reminder note");
-        when(manager.getActiveNotes("101", new String[]{"11"})).thenReturn(List.of(socNote));
+        when(manager.getActiveNotes("101", new String[]{"11", "15"})).thenReturn(List.of(socNote));
         when(manager.getActiveNotes("101", new String[]{"13"})).thenReturn(List.of());
         when(manager.getActiveNotes("101", new String[]{"14"})).thenReturn(List.of(reminderNote));
 
@@ -213,6 +252,12 @@ class CaseManagementViewBatchNotesUnitTest extends CarlosUnitTestBase {
                 // Simulate JSP setting text/html; outer JSON response must not be overwritten.
                 httpRes.setContentType("text/html; charset=UTF-8");
                 String cmd = httpReq.getParameter("cmd");
+                if ("divR1I1".equals(cmd)) {
+                    assertThat(httpReq.getAttribute("issueIds")).isEqualTo("11,15");
+                    assertThat(httpReq.getAttribute("cppIssue").toString()).endsWith(";15;SocHistory;Legacy");
+                    assertThat(httpReq.getParameter("panelId")).isNull();
+                    assertThat(httpReq.getQueryString()).isEqualTo(httpReq.getAttribute("identUrl"));
+                }
                 if ("divR2I1".equals(cmd)) {
                     throw new ServletException("simulated quadrant render failure");
                 }
@@ -236,6 +281,7 @@ class CaseManagementViewBatchNotesUnitTest extends CarlosUnitTestBase {
 
         // Forbidden quadrant must never trigger note reads.
         verify(manager, never()).getIssueInfoByCode("4249", new String[]{"MedHistory"});
+        verify(manager).filterNotes(user, "4249", List.of(socNote), "7");
 
         JsonNode root = MAPPER.readTree(response.getContentAsString());
         JsonNode panels = root.get("panels");
@@ -248,6 +294,8 @@ class CaseManagementViewBatchNotesUnitTest extends CarlosUnitTestBase {
                 .contains("data-issue=\"SocHistory\"")
                 .contains("data-count=\"1\"")
                 .contains("method=listNotes")
+                .contains("chartContext=" + ChartProgramContext.token(request))
+                .contains("appointment_no=55")
                 .contains("issue_code=SocHistory")
                 .contains("cmd=divR1I1");
 
@@ -267,9 +315,9 @@ class CaseManagementViewBatchNotesUnitTest extends CarlosUnitTestBase {
                 .contains("data-count=\"1\"");
     }
 
-    @Test
-    @DisplayName("should mark panel forbidden when viewNotes include attempts security redirect")
-    void shouldMarkPanelForbidden_whenIncludedViewRedirects() throws Exception {
+    @ParameterizedTest
+    @CsvSource({"302,403", "403,403", "503,503"})
+    void shouldDiscardPartialMarkup_whenIncludedViewRedirectsOrFails(int status, int expected) throws Exception {
         request.setParameter("demographicNo", "101");
         request.setParameter("providerNo", "4249");
         addPanel("divR1I1", "SocHistory", "encounter.socHistory.title", "996633");
@@ -286,7 +334,13 @@ class CaseManagementViewBatchNotesUnitTest extends CarlosUnitTestBase {
 
             @Override
             public void include(ServletRequest req, ServletResponse res) throws IOException {
-                ((HttpServletResponse) res).sendRedirect("/carlos/securityError?type=_casemgmt.notes");
+                HttpServletResponse panel = (HttpServletResponse) res;
+                panel.getWriter().write("partial panel");
+                if (status == HttpServletResponse.SC_FOUND) {
+                    panel.sendRedirect("/carlos/securityError?type=_casemgmt.notes");
+                } else {
+                    panel.sendError(status);
+                }
             }
         });
 
@@ -295,8 +349,23 @@ class CaseManagementViewBatchNotesUnitTest extends CarlosUnitTestBase {
         assertThat(response.getRedirectedUrl()).isNull();
 
         JsonNode panels = MAPPER.readTree(response.getContentAsString()).get("panels");
-        assertThat(panels.get(0).get("status").asInt()).isEqualTo(403);
+        assertThat(panels.get(0).get("status").asInt()).isEqualTo(expected);
         assertThat(panels.get(0).has("html")).isFalse();
+    }
+
+    @Test
+    void shouldReportPanelFailure_whenViewDispatcherIsUnavailable() throws Exception {
+        request.setParameter("demographicNo", "101");
+        addPanel("divR1I1", "SocHistory", "encounter.socHistory.title", "996633");
+        when(manager.getIssueInfoByCode("4249", new String[]{"SocHistory"}))
+                .thenReturn(List.of(issue(11L, "SocHistory", "Social History")));
+        when(manager.getActiveNotes("101", new String[]{"11"})).thenReturn(List.of());
+
+        assertThat(action.listNotesBatch()).isEqualTo("none");
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+        JsonNode panel = MAPPER.readTree(response.getContentAsString()).get("panels").get(0);
+        assertThat(panel.get("status").asInt()).isEqualTo(500);
+        assertThat(panel.has("html")).isFalse();
     }
 
     @Test
@@ -350,7 +419,7 @@ class CaseManagementViewBatchNotesUnitTest extends CarlosUnitTestBase {
 
         @Override
         public RequestDispatcher getRequestDispatcher(String path) {
-            if ("/WEB-INF/jsp/casemgmt/viewNotes.jsp".equals(path) && dispatcher != null) {
+            if ("/WEB-INF/jsp/casemgmt/viewNotes.jsp".equals(path)) {
                 return dispatcher;
             }
             return super.getRequestDispatcher(path);
