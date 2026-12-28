@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.utility;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
 import java.sql.PreparedStatement;
@@ -317,7 +318,7 @@ public final class ReportConnectionGate {
         var lease = new Lease(request, session);
         try {
             Thread.startVirtualThread(lease::closeQuietly);
-        } catch (RuntimeException | Error noThread) {
+        } catch (RuntimeException | Error _) {
             lease.closeQuietly(); // The slot must come back even without a thread to close it on.
         }
     }
@@ -371,6 +372,9 @@ public final class ReportConnectionGate {
             return loan();
         }
 
+        // FindSecBugs SQL_INJECTION_JDBC: a lease passes on the SQL of the report that holds it and adds none of its own.
+        @SuppressFBWarnings(value = "SQL_INJECTION_JDBC",
+                justification = "a lease passes on the SQL of the report that holds it and adds none of its own")
         @Override public PreparedStatement prepareStatement(String sql, int resultSetType, int resultSetConcurrency)
                 throws SQLException {
             return loan().prepareStatement(sql, resultSetType, resultSetConcurrency);

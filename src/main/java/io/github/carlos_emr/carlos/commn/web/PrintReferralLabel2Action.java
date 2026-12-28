@@ -35,6 +35,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.SQLException;
 import java.util.ArrayList;
 import org.springframework.web.util.WebUtils;
 import java.util.HashMap;
@@ -48,6 +49,7 @@ import io.github.carlos_emr.carlos.db.ReportSession;
 import io.github.carlos_emr.carlos.report.data.ReportLimitNotice;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.util.ConcatPDF;
+import net.sf.jasperreports.engine.JRException;
 import net.sf.jasperreports.engine.JasperCompileManager;
 import net.sf.jasperreports.engine.JasperExportManager;
 import net.sf.jasperreports.engine.JasperFillManager;
@@ -94,7 +96,8 @@ public class PrintReferralLabel2Action extends ActionSupport {
      * so it waits in the report line once and cannot be refused halfway. The session is handed back
      * before the PDFs are made, because that part needs no database.
      */
-    List<byte[]> renderLabels(JasperReport template, List<String> ids) throws Exception {
+    List<byte[]> renderLabels(JasperReport template, List<String> ids)
+            throws JRException, SQLException, MissingReferralException {
         if (template.getProperty(JDBC_QUERY_TIMEOUT_PROPERTY) == null) {
             template.setProperty(JDBC_QUERY_TIMEOUT_PROPERTY, DEFAULT_QUERY_TIMEOUT_SECONDS);
         }
@@ -114,7 +117,7 @@ public class PrintReferralLabel2Action extends ActionSupport {
         return labels;
     }
 
-    private static final class MissingReferralException extends Exception { }
+    static final class MissingReferralException extends Exception { }
 
     @Override
     public String execute() throws IOException {
