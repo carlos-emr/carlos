@@ -57,6 +57,40 @@ class ReportConnectionGateUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldUseGuardedSessionForAbortAndClose_whenTheGuardDecoratesTheConnection() throws Exception {
+        Connection raw = mock(Connection.class);
+        Connection guarded = mock(Connection.class);
+        var gate = gate(1, 1, Duration.ofMinutes(1), () -> raw, session -> {
+            assertThat(session).isSameAs(raw);
+            return guarded;
+        });
+        try (var lease = gate.open(end(), false)) {
+            assertThat(lease.getAutoCommit()).isFalse();
+            lease.abort(Runnable::run);
+        }
+        verify(guarded).getAutoCommit();
+        verify(guarded).abort(any());
+        verify(guarded).close();
+        verifyNoInteractions(raw);
+        assertThat(gate.metrics().active()).isZero();
+    }
+
+    @Test
+    void shouldPropagateDriverErrorsWithoutLosingCapacity_whenLoginOrSetupFails() throws Exception {
+        var failure = new LinkageError("driver unavailable");
+        var login = gate(() -> { throw failure; });
+        assertThatThrownBy(() -> login.open(end(), false)).isSameAs(failure);
+        assertThat(login.metrics().active()).isZero();
+
+        Connection raw = mock(Connection.class);
+        var setup = new ReportConnectionGate(1, 1, Duration.ofMinutes(1), () -> raw,
+                (session, cancelled) -> { throw failure; }, UnaryOperator.identity());
+        assertThatThrownBy(() -> setup.open(end(), false)).isSameAs(failure);
+        verify(raw).close();
+        assertThat(setup.metrics().active()).isZero();
+    }
+
+    @Test
     void shouldReleaseOnlyAfterClosing_whenSessionInitializationFails() throws Exception {
         Connection raw = mock(Connection.class);
         var statement = mock(java.sql.Statement.class);

@@ -74,8 +74,8 @@ class RequiredExecutionsTest(unittest.TestCase):
             'shouldLoadNullableFlags_whenReadingANoteIdList(Boolean, Integer, boolean, int)': 9,
             'shouldLoadNullableFlags_whenReadingTheNativePatientNoteList(Boolean, Integer, boolean, int)': 9,
             'shouldPersistExplicitFlagChanges_whenUpdatingALegacyNullNote(boolean)': 2,
-            'shouldUseTheNullablePublishedColumnTypes_onThePhysicalSchema': 1,
             'shouldKeepRecordedValues_whenEditingUnrelatedNoteText(Integer)': 3,
+            'shouldUseTheNullablePublishedColumnTypes_onThePhysicalSchema': 1,
         }
         self.assertEqual(len(route['cases']), len(expected))
         self.assertEqual({row['name'] for row in route['cases']}, set(expected))

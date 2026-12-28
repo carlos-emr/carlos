@@ -143,6 +143,9 @@ REQUIRED_CASES = {
     "ReportConnectionLeaseIntegrationTest": {
         "shouldUseConfiguredStatementLimit_whenOpeningTemplateReportingConnection",
         "shouldRollBackStreamingWrites_whenLeaseClosesWithUnreadRows",
+        "shouldInitializeEachReportLikeClinicalSessions_whenSetupIsConfigured",
+        "shouldRejectClinicalLeaseBeforeAdmission_whenReportCapacityIsAvailable",
+        "shouldCommitClinicalWorkAndRejectOverflow_whileReportSlotsAreFull",
         "shouldRetainActiveReportConnection_untilItsQueryDeadline",
         "shouldRetainTheOwnersTransaction_whenThePoolIsExhausted",
         "shouldReleaseOnlyRequestOwnedLeases_whenACursorHasTransferredToAsyncCleanup",
@@ -152,9 +155,6 @@ REQUIRED_CASES = {
         "shouldCloseExactlyOnce_whenAbortingOrInvalidatingWithChangedSessionState",
         "shouldEvictInvalidatedLeases_withoutReusingPhysicalConnection",
         "shouldHonorConfiguredLeakDetection_andCheckoutValidation",
-        "shouldInitializeEachReportLikeClinicalSessions_whenSetupIsConfigured",
-        "shouldRejectClinicalLeaseBeforeAdmission_whenReportCapacityIsAvailable",
-        "shouldCommitClinicalWorkAndRejectOverflow_whileReportSlotsAreFull",
         "shouldShareSessionsWithoutStaleReads_betweenConsecutiveConfiguredQueries",
         "shouldServeSeveralLargeReports_withTheShippedLimits",
         "shouldNotLendTheSessionAgain_afterAReportTimesOut",
@@ -401,10 +401,10 @@ REQUIRED_CASES = {
     } | {
         f"shouldPersistExplicitFlagChanges_whenUpdatingALegacyNullNote(boolean)[{index}]"
         for index in (1, 2)
-    } | {"shouldUseTheNullablePublishedColumnTypes_onThePhysicalSchema"} | {
+    } | {
         f"shouldKeepRecordedValues_whenEditingUnrelatedNoteText(Integer)[{index}]"
         for index in (1, 2, 3)
-    },
+    } | {"shouldUseTheNullablePublishedColumnTypes_onThePhysicalSchema"},
     "SiteRenameClockMariaDbIntegrationTest": {
         'shouldIncludeTheLaterUnrelatedEdit_whenSyncContinuesFromTheRenamedSite(boolean)[1]',
         'shouldIncludeTheLaterUnrelatedEdit_whenSyncContinuesFromTheRenamedSite(boolean)[2]',

@@ -5713,10 +5713,6 @@
               ]
             },
             {
-              "name": "shouldUseTheNullablePublishedColumnTypes_onThePhysicalSchema",
-              "container": ""
-            },
-            {
               "name": "shouldKeepRecordedValues_whenEditingUnrelatedNoteText(Integer)",
               "container": "",
               "destinations": [
@@ -5733,6 +5729,10 @@
                   "container": ""
                 }
               ]
+            },
+            {
+              "name": "shouldUseTheNullablePublishedColumnTypes_onThePhysicalSchema",
+              "container": ""
             }
           ]
         },

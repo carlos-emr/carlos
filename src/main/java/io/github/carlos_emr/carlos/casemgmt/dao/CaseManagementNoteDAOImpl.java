@@ -491,29 +491,36 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
         return (List<CaseManagementNote>) JpqlQueryHelper.findWithLimit(entityManager(), hql, maxNotes, demographic_no);
     }
 
+    // Test membership separately so matching two issues cannot multiply extension rows.
+    // The eager issue sets are batch-loaded with all their members.
+    private static final String ACTIVE_NOTES = """
+            select n from CaseManagementNote n
+            left join fetch n.provider
+            left join fetch n.extend
+            where n.demographic_no = :demoNo and n.archived = false
+              and exists (select 1 from CaseManagementNote linked join linked.issues i
+                          where linked.id = n.id and i.issue_id in (:issueIds))
+            """;
+    // Only the single-issue view groups null UUIDs within this patient.
+    private static final String ACTIVE_NOTES_SINGLE_ISSUE = ACTIVE_NOTES + """
+              and n.id in (select max(r.id) from CaseManagementNote r where r.demographic_no = :demoNo group by r.uuid)
+            order by n.position, n.observation_date desc
+            """;
+    private static final String ACTIVE_NOTES_MULTIPLE_ISSUES = ACTIVE_NOTES + """
+              and n.id = (select max(r.id) from CaseManagementNote r where r.uuid = n.uuid)
+            order by n.position, n.observation_date desc
+            """;
+
     @Override
     public List<CaseManagementNote> getActiveNotesByDemographic(String demographic_no, String[] issues) {
         if (issues == null || issues.length == 0) {
             return new ArrayList<>();
         }
 
-        // Preserve the single-issue view's patient-scoped grouping (including a null UUID)
-        // and the multi-issue view's existing UUID equality test.
-        String latestRevision = issues.length == 1
-                ? "n.id in (select max(r.id) from CaseManagementNote r where r.demographic_no = :demoNo group by r.uuid)"
-                : "n.id = (select max(r.id) from CaseManagementNote r where r.uuid = n.uuid)";
-        // Test issue membership separately so matching two issues cannot multiply the
-        // extension rows. The eager issue sets are batch-loaded with all their members.
-        String hql = """
-                select n from CaseManagementNote n
-                left join fetch n.provider
-                left join fetch n.extend
-                where n.demographic_no = :demoNo and n.archived = false
-                  and exists (select 1 from CaseManagementNote linked join linked.issues i
-                              where linked.id = n.id and i.issue_id in (:issueIds))
-                  and
-                """ + latestRevision + " order by n.position, n.observation_date desc";
-        return entityManager().createQuery(hql, CaseManagementNote.class)
+        var query = issues.length == 1
+                ? entityManager().createQuery(ACTIVE_NOTES_SINGLE_ISSUE, CaseManagementNote.class)
+                : entityManager().createQuery(ACTIVE_NOTES_MULTIPLE_ISSUES, CaseManagementNote.class);
+        return query
                 .setParameter("demoNo", demographic_no)
                 .setParameter("issueIds", parseIssueIds(issues))
                 .getResultList();

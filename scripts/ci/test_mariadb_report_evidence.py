@@ -220,10 +220,10 @@ LEGACY_NOTE_FLAG_REQUIRED_CASES = {
 } | {
     f"shouldPersistExplicitFlagChanges_whenUpdatingALegacyNullNote(boolean)[{index}]"
     for index in (1, 2)
-} | {"shouldUseTheNullablePublishedColumnTypes_onThePhysicalSchema"} | {
+} | {
     f"shouldKeepRecordedValues_whenEditingUnrelatedNoteText(Integer)[{index}]"
     for index in (1, 2, 3)
-}
+} | {"shouldUseTheNullablePublishedColumnTypes_onThePhysicalSchema"}
 
 
 HL7_CHAIN_LOCK_REQUIRED_CASES = {
@@ -420,6 +420,9 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
         self.assertEqual(route['cases'], [{'name': case, 'container': ''} for case in cases])
         self.assertEqual(MODULE.REQUIRED_CASES[family], {
             *cases,
+            'shouldInitializeEachReportLikeClinicalSessions_whenSetupIsConfigured',
+            'shouldRejectClinicalLeaseBeforeAdmission_whenReportCapacityIsAvailable',
+            'shouldCommitClinicalWorkAndRejectOverflow_whileReportSlotsAreFull',
             'shouldRetainActiveReportConnection_untilItsQueryDeadline',
             'shouldRetainTheOwnersTransaction_whenThePoolIsExhausted',
             'shouldReleaseOnlyRequestOwnedLeases_whenACursorHasTransferredToAsyncCleanup',
@@ -429,9 +432,6 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
             'shouldCloseExactlyOnce_whenAbortingOrInvalidatingWithChangedSessionState',
             'shouldEvictInvalidatedLeases_withoutReusingPhysicalConnection',
             'shouldHonorConfiguredLeakDetection_andCheckoutValidation',
-            'shouldInitializeEachReportLikeClinicalSessions_whenSetupIsConfigured',
-            'shouldRejectClinicalLeaseBeforeAdmission_whenReportCapacityIsAvailable',
-            'shouldCommitClinicalWorkAndRejectOverflow_whileReportSlotsAreFull',
             'shouldShareSessionsWithoutStaleReads_betweenConsecutiveConfiguredQueries',
             'shouldServeSeveralLargeReports_withTheShippedLimits',
             'shouldNotLendTheSessionAgain_afterAReportTimesOut',
