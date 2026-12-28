@@ -1,0 +1,97 @@
+/*
+ * SPDX-FileCopyrightText: 2026 CARLOS Contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+package io.github.carlos_emr.carlos.app.mvc;
+
+import java.io.IOException;
+import java.security.SecureRandom;
+import java.util.Base64;
+import java.util.Locale;
+import java.util.Set;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+import org.springframework.web.method.HandlerMethod;
+import org.springframework.web.servlet.HandlerInterceptor;
+import org.springframework.web.servlet.ModelAndView;
+
+import io.github.carlos_emr.carlos.utility.LogSafe;
+
+/**
+ * Uses what browsers offer against attacks that start on another web site.
+ *
+ * <p>A browser says in its {@code Sec-Fetch-*} headers where a request comes from. A request from
+ * another site is refused before the controller runs, unless the user followed a plain link: that is
+ * a GET that opens a page of its own. A client that sends no such headers is not a browser of today
+ * and is left to the other checks.</p>
+ *
+ * <p>The two report-only headers do not block anything. They let a developer see in the browser's
+ * console what a stricter policy would block.</p>
+ *
+ * @since 2026-12-28
+ */
+final class BrowserPolicyInterceptor implements HandlerInterceptor {
+
+    private static final Logger LOGGER = LogManager.getLogger(BrowserPolicyInterceptor.class);
+    private static final String DEPENDS_ON = "Sec-Fetch-Dest,Sec-Fetch-Mode,Sec-Fetch-Site,Sec-Fetch-User";
+    private static final Set<String> TRUSTED_SITES = Set.of("same-origin", "same-site", "none");
+    private static final Set<String> EMBEDDED = Set.of("embed", "object");
+    private static final SecureRandom RANDOM = new SecureRandom();
+
+    private final PageHandlerMapping mapping;
+
+    BrowserPolicyInterceptor(PageHandlerMapping mapping) {
+        this.mapping = mapping;
+    }
+
+    @Override
+    public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler)
+            throws IOException {
+        if (mapping.route(((HandlerMethod) handler).getMethod()).bare()) {
+            return true;
+        }
+        response.setHeader("Vary", DEPENDS_ON);
+        if (isWelcome(request)) {
+            return true;
+        }
+        LOGGER.warn("Refused a request to {} that another web site sent", LogSafe.sanitize(PagePath.of(request)));
+        // Before sendError: the container takes no header after it.
+        reportOnly(request, response);
+        response.sendError(HttpServletResponse.SC_FORBIDDEN);
+        return false;
+    }
+
+    private static boolean isWelcome(HttpServletRequest request) {
+        String site = request.getHeader("Sec-Fetch-Site");
+        if (site == null || site.isEmpty() || TRUSTED_SITES.contains(site.toLowerCase(Locale.ROOT))) {
+            return true;
+        }
+        String destination = request.getHeader("Sec-Fetch-Dest");
+        boolean reads = "GET".equals(request.getMethod()) || "HEAD".equals(request.getMethod());
+        return reads && "navigate".equalsIgnoreCase(request.getHeader("Sec-Fetch-Mode"))
+                && (destination == null || !EMBEDDED.contains(destination.toLowerCase(Locale.ROOT)));
+    }
+
+    @Override
+    public void postHandle(HttpServletRequest request, HttpServletResponse response, Object handler,
+                           ModelAndView answer) {
+        if (!mapping.route(((HandlerMethod) handler).getMethod()).bare()) {
+            reportOnly(request, response);
+        }
+    }
+
+    static void reportOnly(HttpServletRequest request, HttpServletResponse response) {
+        response.setHeader("Cross-Origin-Embedder-Policy-Report-Only", "require-corp");
+        if (request.getSession(false) != null) {
+            byte[] nonce = new byte[18];
+            RANDOM.nextBytes(nonce);
+            response.setHeader("Content-Security-Policy-Report-Only", "object-src 'none'; script-src 'nonce-"
+                    + Base64.getUrlEncoder().encodeToString(nonce)
+                    + "' 'strict-dynamic' http: https:; base-uri 'none'; ");
+        }
+    }
+}

@@ -1,0 +1,228 @@
+/*
+ * SPDX-FileCopyrightText: 2026 CARLOS Contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+package io.github.carlos_emr.carlos.app.mvc.form;
+
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.TreeMap;
+
+import io.github.carlos_emr.carlos.app.mvc.InvalidPageException;
+
+/**
+ * The closed list of request parameters one controller class takes, read from its
+ * {@link FormField} marks.
+ *
+ * @since 2026-12-28
+ */
+public final class FormShape {
+
+    /** Only CARLOS's own classes are form objects; the setters of a library class are not a form. */
+    private static final String OWN_CODE = "io.github.carlos_emr.";
+
+    private static final ClassValue<FormShape> SHAPES = new ClassValue<>() {
+        @Override
+        protected FormShape computeValue(Class<?> controller) {
+            return new FormShape(controller);
+        }
+    };
+
+    private final Class<?> controller;
+    private final Map<String, Slot> slots = new TreeMap<>();
+
+    private FormShape(Class<?> controller) {
+        this.controller = controller;
+        for (Class<?> type = controller; type != null && type != Object.class; type = type.getSuperclass()) {
+            for (Field field : type.getDeclaredFields()) {
+                if (field.isAnnotationPresent(FormField.class)) {
+                    addField(field);
+                }
+            }
+            for (Method method : type.getDeclaredMethods()) {
+                if (method.getParameterCount() == 1 && !method.isBridge()
+                        && method.getParameters()[0].isAnnotationPresent(FormField.class)) {
+                    addSetter(method);
+                }
+            }
+        }
+    }
+
+    /**
+     * The list for a controller class.
+     *
+     * @throws InvalidPageException if a mark is on something a request cannot fill in
+     */
+    public static FormShape of(Class<?> controller) {
+        return SHAPES.get(controller);
+    }
+
+    /** Every accepted parameter name with the type its value is converted to, in alphabetical order. */
+    public Map<String, Class<?>> names() {
+        Map<String, Class<?>> names = new TreeMap<>();
+        slots.forEach((name, slot) -> names.put(name, slot.type()));
+        return names;
+    }
+
+    /** Whether the controller takes no parameter at all. */
+    boolean isEmpty() {
+        return slots.isEmpty();
+    }
+
+    /** Where the value of a parameter goes, or {@code null} if the controller does not take it. */
+    Slot slot(String parameterName) {
+        return slots.get(parameterName);
+    }
+
+    private void addField(Field field) {
+        List<Method> setters = setters(controller, field.getName());
+        Class<?> type = setters.size() == 1 ? setters.get(0).getParameterTypes()[0] : field.getType();
+        if (FormValues.supports(type)) {
+            if (setters.size() != 1) {
+                throw mistake(field.getName(), "needs exactly one public setter, not " + setters.size());
+            }
+            addPlain(setters.get(0));
+        } else {
+            addFormObject(field, setters);
+        }
+    }
+
+    private void addSetter(Method setter) {
+        if (!Modifier.isPublic(setter.getModifiers()) || !setter.getName().startsWith("set")
+                || !FormValues.supports(setter.getParameterTypes()[0])) {
+            throw mistake(setter.getName(), "is not a public setter for text, a yes/no value or a number");
+        }
+        addPlain(setter);
+    }
+
+    /** One value of the controller itself. The first letter of the name may have either case. */
+    private void addPlain(Method setter) {
+        String name = setter.getName().substring("set".length());
+        Slot slot = new Slot(null, setter);
+        add(name, slot);
+        String lowered = lowerFirst(name);
+        if (!lowered.equals(name)) {
+            add(lowered, slot);
+        }
+    }
+
+    private void addFormObject(Field field, List<Method> setters) {
+        String root = field.getName();
+        Class<?> type = field.getType();
+        if (!type.getName().startsWith(OWN_CODE) || type.isInterface() || type.isEnum() || type.isArray()) {
+            throw mistake(root, "a request cannot fill in a " + type.getSimpleName());
+        }
+        if (setters.isEmpty() && !Modifier.isFinal(field.getModifiers())) {
+            throw mistake(root, "needs a public setter, or to be final and never null");
+        }
+        Holder holder = new Holder(getter(root), setters.isEmpty() ? null : setters.get(0), constructor(root, type));
+        for (Method setter : type.getMethods()) {
+            if (setter.getName().startsWith("set") && setter.getName().length() > "set".length()
+                    && setter.getParameterCount() == 1 && !setter.isBridge()
+                    && !Modifier.isStatic(setter.getModifiers())
+                    && FormValues.supports(setter.getParameterTypes()[0])) {
+                add(root + "." + lowerFirst(setter.getName().substring("set".length())), new Slot(holder, setter));
+            }
+        }
+    }
+
+    private void add(String name, Slot slot) {
+        Slot other = slots.putIfAbsent(name, slot);
+        if (other != null && !other.setter().getName().equals(slot.setter().getName())) {
+            throw mistake(name, "is claimed by two setters");
+        }
+        if (other != null && other.type() != slot.type()) {
+            throw mistake(name, "has two setters that take different types");
+        }
+    }
+
+    private Method getter(String property) {
+        for (Method method : controller.getMethods()) {
+            if (method.getParameterCount() == 0 && !method.isBridge()
+                    && method.getName().equalsIgnoreCase("get" + property)) {
+                return method;
+            }
+        }
+        throw mistake(property, "needs a public getter");
+    }
+
+    private Constructor<?> constructor(String property, Class<?> type) {
+        try {
+            return type.getConstructor();
+        } catch (NoSuchMethodException absent) {
+            throw new InvalidPageException(controller.getName() + "." + property,
+                    type.getSimpleName() + " needs a public constructor without arguments");
+        }
+    }
+
+    private static List<Method> setters(Class<?> type, String property) {
+        String expected = "set" + property;
+        List<Method> setters = new ArrayList<>();
+        for (Method method : type.getMethods()) {
+            // Only the first letter of the property may differ: setGn and setGN are two properties.
+            if (method.getParameterCount() == 1 && !method.isBridge() && method.getName().startsWith("set")
+                    && method.getName().length() == expected.length()
+                    && lowerFirst(method.getName().substring("set".length())).equals(lowerFirst(property))) {
+                setters.add(method);
+            }
+        }
+        return Collections.unmodifiableList(setters);
+    }
+
+    private InvalidPageException mistake(String member, String what) {
+        return new InvalidPageException(controller.getName() + "." + member, what);
+    }
+
+    private static String lowerFirst(String name) {
+        return name.substring(0, 1).toLowerCase(Locale.ROOT) + name.substring(1);
+    }
+
+    /**
+     * The place of one value.
+     *
+     * @param holder the form object the setter belongs to, or {@code null} for the controller itself
+     * @param setter the setter that takes the value
+     */
+    record Slot(Holder holder, Method setter) {
+
+        Class<?> type() {
+            return setter.getParameterTypes()[0];
+        }
+
+        void set(Object controller, Object value) throws IllegalAccessException, InvocationTargetException {
+            setter.invoke(holder == null ? controller : holder.formObject(controller), value);
+        }
+    }
+
+    /**
+     * A field that holds a form object.
+     *
+     * @param getter      reads the form object
+     * @param setter      stores a new form object; {@code null} if the controller always has one
+     * @param constructor creates a new form object
+     */
+    record Holder(Method getter, Method setter, Constructor<?> constructor) {
+
+        Object formObject(Object controller) throws IllegalAccessException, InvocationTargetException {
+            Object existing = getter.invoke(controller);
+            if (existing != null || setter == null) {
+                return existing;
+            }
+            try {
+                Object created = constructor.newInstance();
+                setter.invoke(controller, created);
+                return created;
+            } catch (InstantiationException abstractClass) {
+                throw new IllegalStateException(constructor.getName() + " is abstract", abstractClass);
+            }
+        }
+    }
+}

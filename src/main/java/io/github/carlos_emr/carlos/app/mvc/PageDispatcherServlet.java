@@ -1,0 +1,212 @@
+/*
+ * SPDX-FileCopyrightText: 2026 CARLOS Contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+package io.github.carlos_emr.carlos.app.mvc;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+import org.springframework.context.ApplicationContext;
+import org.springframework.context.i18n.LocaleContext;
+import org.springframework.web.method.HandlerMethod;
+import org.springframework.web.servlet.DispatcherServlet;
+import org.springframework.web.servlet.HandlerExecutionChain;
+import org.springframework.web.servlet.ModelAndView;
+
+import io.github.carlos_emr.carlos.app.mvc.upload.MultipartRequest;
+import io.github.carlos_emr.carlos.utility.LogSafe;
+
+/**
+ * Answers every address that is not a file, a web service or another servlet, with the
+ * {@link PageController}s of the application. The package documentation follows a request through it.
+ *
+ * <p>It is Spring's servlet with everything taken out that would work without being declared: no
+ * default strategies, no view names, no model, no flash attributes. What Spring does with a failure
+ * is replaced as well, because it empties the response first, and inside an include that would erase
+ * part of the page around it.</p>
+ *
+ * @since 2026-12-28
+ */
+public final class PageDispatcherServlet extends DispatcherServlet {
+
+    private static final long serialVersionUID = 1L;
+    private static final Logger LOGGER = LogManager.getLogger(PageDispatcherServlet.class);
+
+    private transient PageHandlerMapping mapping;
+    private transient PageExceptionResolver failures;
+
+    /** For {@code web.xml}; the controllers come from the {@link PageContextListener}. */
+    public PageDispatcherServlet() {
+        setContextAttribute(PageContextListener.CONTEXT_ATTRIBUTE);
+        setPublishContext(false);
+        // The event would carry the address, the session id and the user's name.
+        setPublishEvents(false);
+        setCleanupAfterInclude(false);
+        setDetectAllHandlerMappings(false);
+        setDetectAllHandlerAdapters(false);
+        setDetectAllHandlerExceptionResolvers(false);
+        setDetectAllViewResolvers(false);
+    }
+
+    @Override
+    protected void initStrategies(ApplicationContext context) {
+        mapping = context.getBean(HANDLER_MAPPING_BEAN_NAME, PageHandlerMapping.class);
+        failures = context.getBean(HANDLER_EXCEPTION_RESOLVER_BEAN_NAME, PageExceptionResolver.class);
+        super.initStrategies(context);
+    }
+
+    /** A missing bean stops the start. Spring would put its own default in its place without a word. */
+    @Override
+    protected <T> List<T> getDefaultStrategies(ApplicationContext context, Class<T> strategy) {
+        throw new IllegalStateException("No " + strategy.getSimpleName() + " is configured for pages");
+    }
+
+    @Override
+    @SuppressWarnings("java:S1989") // The container answers what the error pages of this servlet could not.
+    protected void service(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
+        if ("OPTIONS".equals(request.getMethod())) {
+            answerOptions(request, response);
+        } else if (MultipartRequest.isNeededFor(request)) {
+            try (MultipartRequest form = MultipartRequest.read(request)) {
+                processRequest(form, response);
+            }
+        } else {
+            processRequest(request, response);
+        }
+    }
+
+    /** OPTIONS asks what an address accepts and never runs a controller. */
+    private void answerOptions(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        Set<String> allowed = mapping.allowedMethods(request);
+        if (allowed.isEmpty()) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+        } else {
+            response.setHeader("Allow", String.join(", ", allowed) + ", OPTIONS");
+        }
+    }
+
+    /** No language for the whole thread: code shared with other entry points reads it from there. */
+    @Override
+    protected LocaleContext buildLocaleContext(HttpServletRequest request) {
+        return null;
+    }
+
+    @Override
+    protected void doService(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String utf8 = StandardCharsets.UTF_8.name();
+        if (!utf8.equalsIgnoreCase(request.getCharacterEncoding())) {
+            request.setCharacterEncoding(utf8);
+        }
+        // Before the language: the container picks a character set for a language if none is set.
+        response.setCharacterEncoding(utf8);
+        response.setLocale(request.getLocale());
+        boolean included = PagePath.isIncluded(request);
+        Map<String, Object> outerValues = included ? PageAttributes.remember(request) : Map.of();
+        try (PageRequestContext _ = PageRequestContext.open(request, response, getServletContext())) {
+            super.doService(request, response);
+        } finally {
+            if (included) {
+                PageAttributes.restore(request, outerValues);
+            }
+        }
+    }
+
+    @Override
+    protected HandlerExecutionChain getHandler(HttpServletRequest request) throws Exception {
+        HandlerExecutionChain chain = super.getHandler(request);
+        if (chain != null) {
+            PageRequestContext.current().handler((HandlerMethod) chain.getHandler());
+        }
+        return chain;
+    }
+
+    @Override
+    protected void noHandlerFound(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        if (request.getDispatcherType() != jakarta.servlet.DispatcherType.REQUEST) {
+            // An address in our own code or pages, not one a user can mistype.
+            LOGGER.warn("A {} leads to {}, which no controller answers", request.getDispatcherType(),
+                    LogSafe.sanitize(PagePath.of(request)));
+        }
+        response.sendError(HttpServletResponse.SC_NOT_FOUND);
+    }
+
+    /** Shows the outcome. A page that fails gets the same answer as a controller that fails. */
+    @Override
+    protected void render(ModelAndView answer, HttpServletRequest request, HttpServletResponse response)
+            throws Exception {
+        HandlerMethod handler = PageRequestContext.current().handler();
+        try {
+            show((OutcomeView) answer.getView(), handler, request, response);
+        } catch (Exception failure) {
+            answerFailure(request, response, handler, failure);
+        }
+    }
+
+    private static void show(OutcomeView outcome, HandlerMethod handler, HttpServletRequest request,
+                             HttpServletResponse response) throws Exception {
+        if (handler != null && outcome.handsOver()) {
+            PageAttributes.publish(handler.getBean(), request);
+        }
+        outcome.render(request, response);
+    }
+
+    /** Called by Spring when an interceptor or a controller fails. */
+    @Override
+    protected ModelAndView processHandlerException(HttpServletRequest request, HttpServletResponse response,
+                                                   Object handler, Exception failure) throws Exception {
+        boolean bare = handler instanceof HandlerMethod method && mapping.route(method.getMethod()).bare();
+        if (!bare) {
+            BrowserPolicyInterceptor.reportOnly(request, response);
+        }
+        if (failure instanceof RefusedInputException refused) {
+            return new ModelAndView(refused.answer());
+        }
+        answerFailure(request, response, handler, failure);
+        return null;
+    }
+
+    private void answerFailure(HttpServletRequest request, HttpServletResponse response, Object handler,
+                               Exception failure) throws ServletException, IOException {
+        ModelAndView answer = failures.resolveException(request, response, handler, failure);
+        if (answer.isEmpty()) {
+            return;
+        }
+        boolean included = PagePath.isIncluded(request);
+        if (!included && response.isCommitted() && !isHtml(response)) {
+            // Half a file is on its way. An error page at its end would make it look complete;
+            // leaving with an exception makes the container cut the connection.
+            throw new ServletException("The answer was cut off by a failure that is already logged");
+        }
+        if (!included && !response.isCommitted()) {
+            response.resetBuffer();
+            // The page is not the file the controller had announced.
+            response.setHeader("Content-Disposition", null);
+        }
+        try {
+            show((OutcomeView) answer.getView(), handler instanceof HandlerMethod method ? method : null,
+                    request, response);
+        } catch (Exception second) {
+            LOGGER.error("The error page failed as well: {}", second.getClass().getName());
+            if (!included && !response.isCommitted()) {
+                response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            }
+        }
+    }
+
+    private static boolean isHtml(HttpServletResponse response) {
+        String type = response.getContentType();
+        return type != null && type.toLowerCase(Locale.ROOT).startsWith("text/html");
+    }
+}

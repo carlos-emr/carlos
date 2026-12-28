@@ -1,0 +1,112 @@
+/*
+ * SPDX-FileCopyrightText: 2026 CARLOS Contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+package io.github.carlos_emr.carlos.app.mvc;
+
+import java.util.List;
+import java.util.Locale;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.bind.annotation.RequestMapping;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** Who can choose another language, and for how long. */
+@Tag("unit")
+@DisplayName("Chosen language")
+class LanguageInterceptorUnitTest {
+
+    private static Locale seen;
+
+    private PageServletFixture pages;
+
+    /** Records the language it is called with. */
+    @PageController
+    public static class Page {
+        @RequestMapping("/page")
+        public String show() {
+            seen = PageRequestContext.current().language();
+            return null;
+        }
+    }
+
+    @BeforeEach
+    void start() {
+        pages = new PageServletFixture(Page.class);
+    }
+
+    @AfterEach
+    void stop() {
+        pages.close();
+    }
+
+    private Locale language(MockHttpServletRequest request) throws Exception {
+        request.addPreferredLocale(Locale.CANADA);
+        pages.send(request);
+        return seen;
+    }
+
+    @Test
+    @DisplayName("should use the browser's language when nothing is chosen")
+    void shouldUseBrowserLanguage_byDefault() throws Exception {
+        assertThat(language(pages.signedIn("GET", "/page"))).isEqualTo(Locale.CANADA);
+    }
+
+    @Test
+    @DisplayName("should keep the choice of a signed-in user for the session")
+    void shouldKeepChoice_forSignedInUser() throws Exception {
+        MockHttpServletRequest first = pages.signedIn("GET", "/page");
+        first.addParameter("request_locale", "fr_CA");
+        MockHttpServletRequest later = pages.request("GET", "/page");
+        later.setSession(first.getSession());
+
+        assertThat(language(first)).isEqualTo(Locale.CANADA_FRENCH);
+        assertThat(language(later)).isEqualTo(Locale.CANADA_FRENCH);
+    }
+
+    @Test
+    @DisplayName("should use a choice for one request only once")
+    void shouldForgetChoice_forOneRequest() throws Exception {
+        MockHttpServletRequest first = pages.signedIn("GET", "/page");
+        first.addParameter("request_only_locale", "fr");
+        MockHttpServletRequest later = pages.request("GET", "/page");
+        later.setSession(first.getSession());
+
+        assertThat(language(first)).isEqualTo(Locale.FRENCH);
+        assertThat(language(later)).isEqualTo(Locale.CANADA);
+    }
+
+    @Test
+    @DisplayName("should neither create nor change a session of somebody who is not signed in")
+    void shouldStoreNothing_withoutSignedInUser() throws Exception {
+        MockHttpServletRequest noSession = pages.request("GET", "/page");
+        noSession.addParameter("request_locale", "fr");
+        MockHttpServletRequest signedOut = pages.request("GET", "/page");
+        signedOut.addParameter("request_locale", "fr");
+        signedOut.getSession().setAttribute("user", " ");
+
+        assertThat(language(noSession)).isEqualTo(Locale.FRENCH);
+        assertThat(noSession.getSession(false)).isNull();
+        assertThat(language(signedOut)).isEqualTo(Locale.FRENCH);
+        assertThat(java.util.Collections.list(signedOut.getSession().getAttributeNames())).isEqualTo(List.of("user"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "xx", "not a language", "${1+1}", "../../fr"})
+    @DisplayName("should ignore a language that does not exist")
+    void shouldIgnoreChoice_ofUnknownLanguage(String name) throws Exception {
+        MockHttpServletRequest request = pages.signedIn("GET", "/page");
+        request.addParameter("request_locale", name);
+
+        assertThat(language(request)).isEqualTo(Locale.CANADA);
+        assertThat(request.getSession().getAttribute(LanguageInterceptor.SESSION_ATTRIBUTE)).isNull();
+    }
+}

@@ -1,0 +1,93 @@
+/*
+ * SPDX-FileCopyrightText: 2026 CARLOS Contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+package io.github.carlos_emr.carlos.app.mvc;
+
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * Base class for a controller that shows messages to the user or looks up translated texts. A
+ * controller that does neither does not need it.
+ *
+ * <p>The messages reach the page as the request attributes {@code actionErrors},
+ * {@code actionMessages} and {@code fieldErrors}. A page shows them with
+ * {@code <carlos:actionErrors/>} and its companions, which encode them: never add HTML here.</p>
+ *
+ * @since 2026-12-28
+ */
+public class PageSupport {
+
+    /** The handler has written the response, or an empty response is the answer. */
+    public static final String NONE = PageRoute.HANDLED;
+    public static final String SUCCESS = Outcome.SUCCESS;
+    public static final String INPUT = Outcome.INPUT;
+    public static final String ERROR = "error";
+
+    private PageMessages messages;
+
+    // Created on demand: a partial mock runs neither a constructor nor a field initialiser.
+    private PageMessages messages() {
+        if (messages == null) {
+            messages = new PageMessages();
+        }
+        return messages;
+    }
+
+    public void addActionError(String text) {
+        messages().addError(text);
+    }
+
+    public void addActionMessage(String text) {
+        messages().addNote(text);
+    }
+
+    public void addFieldError(String field, String text) {
+        messages().addFieldError(field, text);
+    }
+
+    public List<String> getActionErrors() {
+        return messages().errors();
+    }
+
+    public List<String> getActionMessages() {
+        return messages().notes();
+    }
+
+    public Map<String, List<String>> getFieldErrors() {
+        return messages().fieldErrors();
+    }
+
+    public boolean hasActionErrors() {
+        return !messages().errors().isEmpty();
+    }
+
+    public boolean hasErrors() {
+        return messages().hasErrors();
+    }
+
+    /** The text in the user's language, or the key itself when no file has it. */
+    public String getText(String key) {
+        return getText(key, key, (Object[]) null);
+    }
+
+    public String getText(String key, String fallback) {
+        return getText(key, fallback, (Object[]) null);
+    }
+
+    public String getText(String key, List<?> arguments) {
+        return getText(key, key, arguments.toArray());
+    }
+
+    public String getText(String key, String[] arguments) {
+        return getText(key, key, (Object[]) arguments);
+    }
+
+    private static String getText(String key, String fallback, Object[] arguments) {
+        PageRequestContext page = PageRequestContext.current();
+        Locale language = page == null ? Locale.getDefault() : page.language();
+        return PageTexts.text(key, fallback, arguments, language);
+    }
+}

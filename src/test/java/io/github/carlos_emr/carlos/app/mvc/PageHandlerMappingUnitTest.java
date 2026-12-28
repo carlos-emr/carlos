@@ -1,0 +1,301 @@
+/*
+ * SPDX-FileCopyrightText: 2026 CARLOS Contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+package io.github.carlos_emr.carlos.app.mvc;
+
+import java.util.stream.Stream;
+
+import jakarta.servlet.http.HttpServletRequest;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+
+import io.github.carlos_emr.carlos.app.mvc.form.FormField;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/** Which handler answers an address, and which declarations stop the start. */
+@Tag("unit")
+@DisplayName("Page addresses")
+class PageHandlerMappingUnitTest {
+
+    /** A wildcard, an address below it, and one address with two handlers. */
+    @PageController
+    public static class Addresses {
+
+        @RequestMapping("/form/*")
+        public void any(HttpServletRequest request) {
+            request.setAttribute("ran", "any");
+        }
+
+        @PostMapping("/form/save")
+        public void save(HttpServletRequest request) {
+            request.setAttribute("ran", "save");
+        }
+
+        @GetMapping({"/both", "/other name.do"})
+        public void read(HttpServletRequest request) {
+            request.setAttribute("ran", "read");
+        }
+
+        @PostMapping("/both")
+        public void write(HttpServletRequest request) {
+            request.setAttribute("ran", "write");
+        }
+    }
+
+    /** Inherits a handler and adds one. */
+    @PageController
+    public static class More extends Addresses {
+        @GetMapping("/more")
+        public void more(HttpServletRequest request) {
+            request.setAttribute("ran", getClass().getSimpleName());
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', nullValues = "NULL", value = {
+            "GET|/form/anything|200|any", "POST|/form/save|200|save", "GET|/form/save|405|NULL",
+            "GET|/form|404|NULL", "GET|/form/|200|any", "GET|/form/a/b|404|NULL",
+            "GET|/both|200|read", "HEAD|/both|200|read", "POST|/both|200|write", "PUT|/both|405|NULL",
+            "GET|/other name.do|200|read", "GET|/more|200|More"})
+    @DisplayName("should find the handler by address and method")
+    void shouldFindHandler_byAddressAndMethod(String method, String address, int status, String ran) throws Exception {
+        try (PageServletFixture pages = new PageServletFixture(Addresses.class, More.class)) {
+            HttpServletRequest request = pages.request(method, address);
+
+            assertThat(pages.send(request).getStatus()).isEqualTo(status);
+            assertThat(request.getAttribute("ran")).isEqualTo(ran);
+        }
+    }
+
+    @Test
+    @DisplayName("should name both methods of a shared address")
+    void shouldAllowBothMethods_forSharedAddress() throws Exception {
+        try (PageServletFixture pages = new PageServletFixture(Addresses.class)) {
+            assertThat(pages.send(pages.request("PUT", "/both")).getHeader("Allow")).isEqualTo("GET, HEAD, POST");
+        }
+    }
+
+    static Stream<Arguments> mistakes() {
+        return Stream.of(
+                Arguments.of(SameAddress.class, "GET /same, which already belongs to"),
+                Arguments.of(RelativeAddress.class, "must start with one slash"),
+                Arguments.of(NoAddress.class, "no address"),
+                Arguments.of(ByParameter.class, "chosen by address and HTTP method only"),
+                Arguments.of(OnClass.class, "write the whole address on the method"),
+                Arguments.of(Options.class, "OPTIONS is answered"),
+                Arguments.of(Hidden.class, "public instance method"),
+                Arguments.of(OtherArgument.class, "not a String"),
+                Arguments.of(OtherResult.class, "returns the name of an outcome"),
+                Arguments.of(Protected.class, "nothing acts on @PreAuthorize"),
+                Arguments.of(InTransaction.class, "nothing acts on @Transactional"),
+                Arguments.of(TwoTargets.class, "needs exactly one target, not 2"),
+                Arguments.of(NoTarget.class, "needs exactly one target, not 0"),
+                Arguments.of(TwiceNamed.class, "declared twice"),
+                Arguments.of(NamedNone.class, "other than \"none\""),
+                Arguments.of(ForeignRedirect.class, "is not a page or address of this application"),
+                Arguments.of(ConfigurationAsPage.class, "is not a page or address of this application"),
+                Arguments.of(StrangeStatus.class, "not a status"),
+                Arguments.of(BadField.class, "BadField"),
+                Arguments.of(BadValue.class, "@PageAttribute belongs on a public getter"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("mistakes")
+    @DisplayName("should not start with a declaration that cannot work")
+    void shouldStopStart_forMistake(Class<?> controller, String reason) {
+        assertThatThrownBy(() -> new PageServletFixture(controller)).rootCause()
+                .isInstanceOf(InvalidPageException.class).hasMessageContaining(reason);
+    }
+
+    // One mistake each.
+
+    @PageController
+    public static class SameAddress {
+        @GetMapping("/same")
+        public void first() {
+        }
+
+        @RequestMapping("/same")
+        public void second() {
+        }
+    }
+
+    @PageController
+    public static class RelativeAddress {
+        @GetMapping("page")
+        public void page() {
+        }
+    }
+
+    @PageController
+    public static class NoAddress {
+        @GetMapping
+        public void page() {
+        }
+    }
+
+    @PageController
+    public static class ByParameter {
+        @GetMapping(path = "/page", params = "method=save")
+        public void page() {
+        }
+    }
+
+    @PageController
+    @RequestMapping("/section")
+    public static class OnClass {
+        @GetMapping("/page")
+        public void page() {
+        }
+    }
+
+    @PageController
+    public static class Options {
+        @RequestMapping(path = "/page", method = RequestMethod.OPTIONS)
+        public void page() {
+        }
+    }
+
+    @PageController
+    public static class Hidden {
+        @GetMapping("/page")
+        void page() {
+        }
+    }
+
+    @PageController
+    public static class OtherArgument {
+        @GetMapping("/page")
+        public void page(String name) {
+        }
+    }
+
+    @PageController
+    public static class OtherResult {
+        @GetMapping("/page")
+        public Object page() {
+            return "";
+        }
+    }
+
+    @PageController
+    public static class Protected {
+        @PreAuthorize("denyAll")
+        @GetMapping("/page")
+        public void page() {
+        }
+    }
+
+    @PageController
+    @Transactional
+    public static class InTransaction {
+        @GetMapping("/page")
+        public void page() {
+        }
+    }
+
+    @PageController
+    public static class TwoTargets {
+        @GetMapping("/page")
+        @Outcome(view = "/WEB-INF/jsp/a.jsp", status = 200)
+        public String page() {
+            return "success";
+        }
+    }
+
+    @PageController
+    public static class NoTarget {
+        @GetMapping("/page")
+        @Outcome
+        public String page() {
+            return "success";
+        }
+    }
+
+    @PageController
+    public static class TwiceNamed {
+        @GetMapping("/page")
+        @Outcome(view = "/WEB-INF/jsp/a.jsp")
+        @Outcome(view = "/WEB-INF/jsp/b.jsp")
+        public String page() {
+            return "success";
+        }
+    }
+
+    @PageController
+    public static class NamedNone {
+        @GetMapping("/page")
+        @Outcome(name = "none", view = "/WEB-INF/jsp/a.jsp")
+        public String page() {
+            return "none";
+        }
+    }
+
+    @PageController
+    public static class ForeignRedirect {
+        @GetMapping("/page")
+        @Outcome(redirect = "//evil.example/")
+        public String page() {
+            return "success";
+        }
+    }
+
+    @PageController
+    public static class ConfigurationAsPage {
+        @GetMapping("/page")
+        @Outcome(forward = "/WEB-INF/web.xml")
+        public String page() {
+            return "success";
+        }
+    }
+
+    @PageController
+    public static class StrangeStatus {
+        @GetMapping("/page")
+        @Outcome(status = 99)
+        public String page() {
+            return "success";
+        }
+    }
+
+    @PageController
+    public static class BadField {
+        @FormField
+        private Object anything;
+
+        public void setAnything(Object anything) {
+            this.anything = anything;
+        }
+
+        @GetMapping("/page")
+        public void page() {
+        }
+    }
+
+    @PageController
+    public static class BadValue {
+        @PageAttribute
+        public String value(String name) {
+            return name;
+        }
+
+        @GetMapping("/page")
+        public void page() {
+        }
+    }
+}
