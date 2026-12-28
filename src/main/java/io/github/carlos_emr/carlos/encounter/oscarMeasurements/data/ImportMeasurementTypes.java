@@ -68,43 +68,43 @@ public class ImportMeasurementTypes {
 
     public void importMeasurements(XmlElement root) {
 
-        boolean measurementReInitNeeded = false;
-        //MAKE SURE ALL MEASUREMENTS HAVE BEEN INITIALIZED
-        List meas = root.getChildren("measurement");
-
-        log.debug("measurement size " + meas.size());
-        for (int i = 0; i < meas.size(); i++) {
-            XmlElement e = (XmlElement) meas.get(i);
-            EctMeasurementTypesBean mtb = new EctMeasurementTypesBean();
-            mtb.setType(e.getAttributeValue("type"));
-            mtb.setTypeDesc(e.getAttributeValue("typeDesc"));
-            mtb.setTypeDisplayName(e.getAttributeValue("typeDisplayName"));
-            mtb.setMeasuringInstrc(e.getAttributeValue("measuringInstrc"));
-            XmlElement v = e.getChild("validationRule");
-            EctValidationsBean vb = new EctValidationsBean();
-            vb.setName(v.getAttributeValue("name"));
-            vb.setMaxValue(v.getAttributeValue("maxValue"));
-            vb.setMinValue(v.getAttributeValue("minValue"));
-            vb.setIsDate(v.getAttributeValue("isDate"));
-            vb.setIsNumeric(v.getAttributeValue("isNumeric"));
-            vb.setRegularExp(v.getAttributeValue("regularExp"));
-            vb.setMaxLength(v.getAttributeValue("maxLength"));
-            vb.setMinLength(v.getAttributeValue("minLength"));
-            mtb.addValidationRule(vb);
-            if (!EctFindMeasurementTypeUtil.measurementTypeKeyIsFound(mtb)) {
-                log.debug("Needed to add" + mtb.getType());
-                EctFindMeasurementTypeUtil.addMeasurementType(mtb, "");
-                measurementReInitNeeded = true;
-            } else {
-                log.debug("Didn't Need to add" + mtb.getType());
+        List<XmlElement> measurements = root.getChildren("measurement");
+        boolean added = false;
+        try {
+            for (XmlElement element : measurements) {
+                EctMeasurementTypesBean type = readType(element);
+                if (!EctFindMeasurementTypeUtil.measurementTypeKeyIsFound(type)) {
+                    log.debug("Adding measurement type {}", type.getType());
+                    EctFindMeasurementTypeUtil.addMeasurementType(type, "");
+                    added = true;
+                }
             }
-            //TODO: check about isTrue
-
+        } finally {
+            // Earlier rows can already be committed when a later lookup fails.
+            // Retrying the import would skip them as existing types.
+            if (added) {
+                MeasurementTypes.getInstance().reInit();
+            }
         }
-        if (measurementReInitNeeded) {
-            MeasurementTypes.getInstance().reInit();
-        }
-        //return measurementReInitNeeded;
     }
 
+    private static EctMeasurementTypesBean readType(XmlElement e) {
+        EctMeasurementTypesBean mtb = new EctMeasurementTypesBean();
+        mtb.setType(e.getAttributeValue("type"));
+        mtb.setTypeDesc(e.getAttributeValue("typeDesc"));
+        mtb.setTypeDisplayName(e.getAttributeValue("typeDisplayName"));
+        mtb.setMeasuringInstrc(e.getAttributeValue("measuringInstrc"));
+        XmlElement v = e.getChild("validationRule");
+        EctValidationsBean vb = new EctValidationsBean();
+        vb.setName(v.getAttributeValue("name"));
+        vb.setMaxValue(v.getAttributeValue("maxValue"));
+        vb.setMinValue(v.getAttributeValue("minValue"));
+        vb.setIsDate(v.getAttributeValue("isDate"));
+        vb.setIsNumeric(v.getAttributeValue("isNumeric"));
+        vb.setRegularExp(v.getAttributeValue("regularExp"));
+        vb.setMaxLength(v.getAttributeValue("maxLength"));
+        vb.setMinLength(v.getAttributeValue("minLength"));
+        mtb.addValidationRule(vb);
+        return mtb;
+    }
 }

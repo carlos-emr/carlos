@@ -59,12 +59,14 @@ public class EctMeasurementTypeBeanHandler {
         log.debug(" calling get MeasurementType");
         try {
             MeasurementTypes types = MeasurementTypes.getInstance();
-            // Check staleness first so a concurrent recovery cannot turn a miss
-            // from the old catalog into a definitive "unknown type" result.
-            boolean stale = types.isStale();
-            EctMeasurementTypesBean cached = types.getByType(mType);
-            if (cached != null || !stale) {
-                return cached;
+            if (!types.isLookupDeferred()) {
+                // Check staleness first so a concurrent recovery cannot turn a miss
+                // from the old catalog into a definitive "unknown type" result.
+                boolean stale = types.isStale();
+                EctMeasurementTypesBean cached = types.getByType(mType);
+                if (cached != null || !stale) {
+                    return cached;
+                }
             }
         } catch (RuntimeException unavailable) {
             // A failed bulk read need not hide a measurement or the rest of its sheet.

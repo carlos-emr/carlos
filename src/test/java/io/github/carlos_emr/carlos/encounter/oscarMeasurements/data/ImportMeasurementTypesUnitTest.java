@@ -134,6 +134,24 @@ class ImportMeasurementTypesUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRefreshAlreadySavedTypes_whenALaterLookupTimesOut() {
+        try (var util = mockStatic(EctFindMeasurementTypeUtil.class);
+                var catalog = mockStatic(MeasurementTypes.class)) {
+            MeasurementTypes shared = mock(MeasurementTypes.class);
+            catalog.when(MeasurementTypes::getInstance).thenReturn(shared);
+            var timeout = new org.springframework.dao.QueryTimeoutException("FAKE timeout");
+            util.when(() -> EctFindMeasurementTypeUtil.measurementTypeKeyIsFound(any()))
+                    .thenReturn(false)
+                    .thenThrow(timeout);
+
+            assertThatThrownBy(() -> new ImportMeasurementTypes().importMeasurements(stream(EXPORT)))
+                    .isSameAs(timeout);
+            util.verify(() -> EctFindMeasurementTypeUtil.addMeasurementType(any(), anyString()));
+            verify(shared).reInit();
+        }
+    }
+
+    @Test
     void shouldAddOnlyUnknownMeasurementTypes_whenImportingAnExportDocument() throws Exception {
         List<String[]> added = new ArrayList<>();
         try (MockedStatic<EctFindMeasurementTypeUtil> util =

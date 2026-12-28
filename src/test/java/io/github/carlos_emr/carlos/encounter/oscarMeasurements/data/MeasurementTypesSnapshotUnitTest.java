@@ -31,6 +31,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
 import org.mockito.MockedStatic;
+import org.springframework.test.util.ReflectionTestUtils;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.List;
 import java.util.Map;
@@ -45,6 +46,7 @@ import static org.mockito.Mockito.*;
 @Isolated
 class MeasurementTypesSnapshotUnitTest {
     private Object original;
+    private Object originalRetry;
     private AtomicReference<Object> catalogRef;
 
     @BeforeEach
@@ -53,11 +55,14 @@ class MeasurementTypesSnapshotUnitTest {
         catalogRef = (AtomicReference<Object>) org.springframework.test.util.ReflectionTestUtils
                 .getField(MeasurementTypes.getInstance(), "catalog");
         original = catalogRef.getAndSet(null);
+        originalRetry = ReflectionTestUtils.getField(MeasurementTypes.getInstance(), "retryAfterNanos");
+        ReflectionTestUtils.setField(MeasurementTypes.getInstance(), "retryAfterNanos", null);
     }
 
     @AfterEach
     void restoreSingleton() {
         catalogRef.set(original);
+        ReflectionTestUtils.setField(MeasurementTypes.getInstance(), "retryAfterNanos", originalRetry);
     }
 
     private MeasurementType type(int id, String name) {
@@ -117,7 +122,14 @@ class MeasurementTypesSnapshotUnitTest {
             var handler = new EctMeasurementTypeBeanHandler();
             assertThat(handler.getMeasurementType("WT").getValidationName()).isEqualTo("numeric");
             assertThat(handler.getMeasurementType("UNKNOWN")).isNull();
+            verify(validations).findAll();
             assertThat(catalogRef.get()).isNull();
+
+            // Simulate expiry without sleeping, then allow the next chart lookup to recover.
+            ReflectionTestUtils.setField(MeasurementTypes.getInstance(), "retryAfterNanos", System.nanoTime() - 1);
+            doReturn(List.of()).when(validations).findAll();
+            assertThat(handler.getMeasurementType("WT")).isSameAs(MeasurementTypes.getInstance().getById("101"));
+            verify(validations, times(2)).findAll();
         }
     }
 

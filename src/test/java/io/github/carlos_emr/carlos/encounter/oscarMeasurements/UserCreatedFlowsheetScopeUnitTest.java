@@ -252,6 +252,27 @@ class UserCreatedFlowsheetScopeUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldUseTheNextScope_whenThePatientDefinitionCannotBeReadDuringAChartLookup() {
+        forPatient(add("fpat", FlowSheetUserCreated.SCOPE_PATIENT, "builtin", content("Patient", "WT")), PATIENT);
+        forProvider(add("fprv", FlowSheetUserCreated.SCOPE_PROVIDER, "builtin", content("Provider", "A1C")), PROVIDER);
+        configuration.loadFlowsheets();
+
+        importMeasurementTypes.close();
+        importMeasurementTypes = mockConstruction(ImportMeasurementTypes.class, (importer, context) ->
+                doAnswer(call -> {
+                    XmlElement root = call.getArgument(0);
+                    if ("Patient".equals(root.getAttributeValue("display_name"))) {
+                        throw new org.springframework.dao.QueryTimeoutException("FAKE patient type lookup timeout");
+                    }
+                    return null;
+                }).when(importer).importMeasurements(any(XmlElement.class)));
+
+        assertThat(configuration.getFlowSheet("builtin", PROVIDER, PATIENT).getMeasurementList()).containsExactly("A1C");
+        assertThat(configuration.getFlowSheet("builtin", OTHER_PROVIDER, PATIENT).getMeasurementList()).containsExactly("WT", "BP");
+        assertThat(configuration.getFlowSheetByName("fpat", PROVIDER, PATIENT).getMeasurementList()).isEmpty();
+    }
+
+    @Test
     void shouldUseTheNextScope_whenTheNarrowerCustomVersionIsSwitchedOff() {
         forPatient(add("fpat", FlowSheetUserCreated.SCOPE_PATIENT, "builtin", content("Patient version", "FTST")), PATIENT);
         forProvider(add("fprv", FlowSheetUserCreated.SCOPE_PROVIDER, "builtin", content("Provider version", "A1C")), PROVIDER);

@@ -698,7 +698,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
                 }
                 // Scoped definitions are resolved for the requesting chart, never clinic-wide.
                 if (!isForOnePatientOrProvider(row)) {
-                    MeasurementFlowSheet sheet = customFlowsheet(row);
+                    MeasurementFlowSheet sheet = customFlowsheet(row, DefinitionUse.REGISTRY);
                     built.register(name, sheet);
                     addTriggers(built, sheet.getDxTriggers(), name);
                 }
@@ -1043,10 +1043,14 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
      * @return MeasurementFlowSheet the fully parsed flowsheet with compiled decision support rules
      */
     private MeasurementFlowSheet parseFlowsheet(InputStream is) {
-        return parseFlowsheet(is, null);
+        return parseFlowsheet(is, null, DefinitionUse.REGISTRY);
     }
 
-    private MeasurementFlowSheet parseFlowsheet(InputStream is, MeasurementFlowSheet ruleSource) {
+    // A failed registry refresh keeps the previous snapshot. A chart lookup
+    // instead treats an unreadable replacement as absent and tries the next scope.
+    private enum DefinitionUse { REGISTRY, CHART }
+
+    private MeasurementFlowSheet parseFlowsheet(InputStream is, MeasurementFlowSheet ruleSource, DefinitionUse use) {
         MeasurementFlowSheet d = new MeasurementFlowSheet();
 
         try {
@@ -1096,7 +1100,9 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
             parseVisibilityAndColours(root, d);
 
         } catch (Exception e) {
-            rethrowTransientImportFailure(e);
+            if (use == DefinitionUse.REGISTRY) {
+                rethrowTransientImportFailure(e);
+            }
             MiscUtils.getLogger().error("Error", e);
         }
 
@@ -1438,7 +1444,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
 
     /** What the record puts in place of another flowsheet; {@code null} while it is switched off or cannot be read. */
     private MeasurementFlowSheet replacingDefinition(FlowSheetUserCreated fsuc) {
-        return isSwitchedOff(fsuc) ? null : storedDefinition(fsuc);
+        return isSwitchedOff(fsuc) ? null : storedDefinition(fsuc, DefinitionUse.CHART);
     }
 
     /** Whether an administrator switched the custom flowsheet off in Manage Flowsheets. */
@@ -1510,8 +1516,8 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
      * Builds a custom flowsheet from its record. Without a definition that can be read it is an
      * empty sheet that still opens: its items may all be customizations.
      */
-    private MeasurementFlowSheet customFlowsheet(FlowSheetUserCreated fsuc) {
-        MeasurementFlowSheet m = storedDefinition(fsuc);
+    private MeasurementFlowSheet customFlowsheet(FlowSheetUserCreated fsuc, DefinitionUse use) {
+        MeasurementFlowSheet m = storedDefinition(fsuc, use);
         if (m == null) {
             m = new MeasurementFlowSheet();
         }
@@ -1543,13 +1549,13 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
      * @param fsuc the record, or {@code null}
      * @return the definition, or {@code null} when there is no record or it holds none that can be read
      */
-    private MeasurementFlowSheet storedDefinition(FlowSheetUserCreated fsuc) {
+    private MeasurementFlowSheet storedDefinition(FlowSheetUserCreated fsuc, DefinitionUse use) {
         if (fsuc == null || fsuc.getXmlContent() == null || fsuc.getXmlContent().isBlank()) {
             return null;
         }
         // The flowsheet manager stores the definition in a namespace the reader does not know.
         String xml = fsuc.getXmlContent().replace("<flowsheet xmlns=\"flowsheets.oscarehr.org\"", "<flowsheet");
-        MeasurementFlowSheet m = parseFlowsheet(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
+        MeasurementFlowSheet m = parseFlowsheet(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)), null, use);
         if (!m.itemRulesLoaded()) {
             logRejectedRule("FlowSheetUserCreated", fsuc.getId());
         }
@@ -1582,7 +1588,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
         if (fsuc == null) {
             fsuc = flowSheetUserCreatedDao.findByClinicScopeName(flowsheetName);
         }
-        return fsuc == null ? null : customFlowsheet(fsuc);
+        return fsuc == null ? null : customFlowsheet(fsuc, DefinitionUse.CHART);
     }
 
     /**
@@ -1651,7 +1657,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
 
         InputStream is = new ByteArrayInputStream(byteArrayout.toByteArray());
 
-        return parseFlowsheet(is, mFlowsheet);
+        return parseFlowsheet(is, mFlowsheet, DefinitionUse.CHART);
     }
 
     /**

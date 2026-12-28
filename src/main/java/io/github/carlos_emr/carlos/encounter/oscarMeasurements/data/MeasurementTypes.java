@@ -33,6 +33,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.apache.logging.log4j.Logger;
@@ -64,11 +65,21 @@ public class MeasurementTypes {
 
     // Serializes refreshes of this catalog only.
     private final Object reloadLock = new Object();
+    private volatile Long retryAfterNanos;
 
     /**
      * Creates a new instance of MeasurementTypes
      */
     private MeasurementTypes() {
+    }
+
+    /**
+     * Callers with a single-row fallback can skip repeated full loads during a
+     * cold outage. Explicit refreshes and callers requiring the catalog can retry immediately.
+     */
+    public boolean isLookupDeferred() {
+        Long deadline = retryAfterNanos;
+        return deadline != null && catalog.get() == null && System.nanoTime() - deadline < 0;
     }
 
     public EctMeasurementTypesBean getByType(String type) {
@@ -101,8 +112,14 @@ public class MeasurementTypes {
         synchronized (reloadLock) {
             current = catalog.get();
             if (current == null) {
-                current = loadCatalog();
-                catalog.set(current);
+                try {
+                    current = loadCatalog();
+                    catalog.set(current);
+                    retryAfterNanos = null;
+                } catch (RuntimeException failure) {
+                    retryAfterNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+                    throw failure;
+                }
             }
             return current;
         }
@@ -116,6 +133,7 @@ public class MeasurementTypes {
         synchronized (reloadLock) {
             try {
                 catalog.set(loadCatalog());
+                retryAfterNanos = null;
             } catch (Exception e) {
                 Catalog previous = catalog.get();
                 if (previous != null) {

@@ -219,7 +219,10 @@ public class EctMeasurementsDataBeanHandler {
     private static TypeLabels typeLabels(String type) {
         EctMeasurementTypesBean cached = null;
         try {
-            cached = MeasurementTypes.getInstance().getByType(type);
+            MeasurementTypes types = MeasurementTypes.getInstance();
+            if (!types.isLookupDeferred()) {
+                cached = types.getByType(type);
+            }
         } catch (RuntimeException unavailable) {
             MiscUtils.getLogger().warn("Measurement catalog unavailable, reading stored type ({})",
                     unavailable.getClass().getSimpleName());
