@@ -71,10 +71,10 @@ import java.util.Set;
  * web-service routes pass straight through with the original {@link HttpServletRequest}
  * unwrapped.</p>
  *
- * <p>One refusal is not an error page. The login page's ONE ID button posts the token of an
- * anonymous session that lives for minutes, while a login page may stand open all night. When that
- * session is gone, the press from CARLOS's own page is answered with a fresh login page that says
- * so. The sign-in itself is not started.</p>
+ * <p>The shipped configuration exempts {@code /oneId/login} from CSRFGuard because
+ * {@code OneIdLogin2Action} validates a signed, stateless launch token. If a deployment
+ * still applies session-based validation there, the filter can redirect a same-origin
+ * submission without a session back to the login page on validation failure.</p>
  *
  * <p>Replaces the legacy {@code OscarCsrfGuardFilter} (deleted in the CSRFGuard 4.5 migration)
  * which used CSRFGuard 3.1.0 APIs.</p>
