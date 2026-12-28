@@ -127,6 +127,18 @@ class ManualLabRoundTripUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldExpandOnlyWireBreaks_whenCmlNoteAlsoContainsLiteralEscapesAndRepetitions() throws Exception {
+        Lab lab = lab("CML", labTest("Potassium", "4.1", "mmol/L", "N", "First line"));
+        String message = CMLLabHL7Generator.generate(lab).replace("NOTE: First line",
+                "First\\.br\\Second~Literal \\E\\.br\\E\\ and \\F\\ $5");
+
+        MessageHandler report = new CMLHandler();
+        report.init(message);
+
+        assertThat(report.getOBXComment(0, 0, 0)).isEqualTo("First<br />Second\nLiteral \\.br\\ and | $5");
+    }
+
+    @Test
     void shouldKeepResultAndEveryNoteLine_whenGdmlNoteHasSeveralLines() throws Exception {
         MessageHandler report = readBack(lab("GDML",
                 labTest("Potassium", "6.9", "mmol/L", "A", "Phoned in 09:10\r\n\r\nRepeat today")));
