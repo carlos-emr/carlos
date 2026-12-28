@@ -580,6 +580,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
                 }
             }
 
+            retryAfterNanos = null;
             loadFiles(built, flowsheetByName);
             loadCustomFlowsheets(built, flowsheetByName, other);
             loadDatabaseDefinitions(built, allFlowsheets);
@@ -588,7 +589,6 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
                 resolveSettings(built, flowsheetDao, custom, rows);
             }
             snapshotRef.set(built);
-            retryAfterNanos = null;
         }
     }
 
@@ -598,7 +598,12 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
         }
         for (Flowsheet fs : allFlowsheets) {
             if (fs != null && !fs.isExternal()) {
-                loadDatabaseDefinition(built, fs);
+                try {
+                    loadDatabaseDefinition(built, fs);
+                } catch (RuntimeException failure) {
+                    handleDefinitionFailure(failure);
+                    log.error("Unable to load the uploaded flowsheet record {}", fs.getId(), failure);
+                }
             }
         }
     }
@@ -647,13 +652,20 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
     }
 
     /**
-     * Keep bad data local to its definition. A temporary database outage instead
-     * invalidates the whole load so readers keep the previous registry until retry.
+     * Keep a working registry on a transient import failure. On first load there
+     * is no previous snapshot, so serve the other definitions and retry next time.
+     * Only the registry builder calls this, under loadLock.
      */
-    private static void rethrowTransientImportFailure(Exception failure) {
-        if (!(failure instanceof RuntimeException runtime)) {
-            return;
+    private void handleDefinitionFailure(Exception failure) {
+        if (failure instanceof RuntimeException runtime && isTransientImportFailure(runtime)) {
+            if (snapshotRef.get() != null) {
+                throw runtime;
+            }
+            retryAfterNanos = System.nanoTime();
         }
+    }
+
+    private static boolean isTransientImportFailure(RuntimeException failure) {
         var seen = new java.util.HashSet<Throwable>();
         for (Throwable cause = failure; cause != null && seen.add(cause); cause = cause.getCause()) {
             if (cause instanceof org.springframework.dao.TransientDataAccessException
@@ -666,9 +678,10 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
                     || cause instanceof org.hibernate.exception.JDBCConnectionException
                     || cause instanceof java.sql.SQLTransientException
                     || cause instanceof java.sql.SQLRecoverableException) {
-                throw runtime;
+                return true;
             }
         }
+        return false;
     }
 
     private void loadFiles(FlowsheetSnapshot built, Map<String, Flowsheet> settings) {
@@ -681,7 +694,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
                 registerDefinition(built, sheet, settings.get(sheet.getName()));
                 built.flowsheetFiles.put(sheet.getName(), file);
             } catch (Exception e) {
-                rethrowTransientImportFailure(e);
+                handleDefinitionFailure(e);
                 log.error("Unable to load a flowsheet file", e);
             }
         }
@@ -703,7 +716,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
                     addTriggers(built, sheet.getDxTriggers(), name);
                 }
             } catch (Exception e) {
-                rethrowTransientImportFailure(e);
+                handleDefinitionFailure(e);
                 log.error("Unable to load the custom flowsheet record {}", row.getId(), e);
             }
         }
@@ -1100,8 +1113,8 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
             parseVisibilityAndColours(root, d);
 
         } catch (Exception e) {
-            if (use == DefinitionUse.REGISTRY) {
-                rethrowTransientImportFailure(e);
+            if (use == DefinitionUse.REGISTRY && e instanceof RuntimeException runtime && isTransientImportFailure(runtime)) {
+                throw runtime;
             }
             MiscUtils.getLogger().error("Error", e);
         }

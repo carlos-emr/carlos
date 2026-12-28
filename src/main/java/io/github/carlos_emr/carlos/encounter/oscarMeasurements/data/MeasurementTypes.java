@@ -166,7 +166,9 @@ public class MeasurementTypes {
                 ret.setValidationName(validationName);
             }
             byId.put(t.getId().toString(), ret);
-            byType.put(t.getType(), ret);
+            // The DAO sorts by type only. Match the single-type lookup for
+            // codes with multiple instructions, regardless of the order of ties.
+            byType.merge(t.getType(), ret, (first, next) -> first.getId() > next.getId() ? first : next);
         }
         return new Catalog(Collections.unmodifiableMap(byId), Collections.unmodifiableMap(byType), false);
     }

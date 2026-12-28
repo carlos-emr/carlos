@@ -376,33 +376,35 @@ class UserCreatedFlowsheetScopeUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"file", "clinic", "upload"})
+    void shouldOpenUnrelatedSheetsAndRetry_whenAnImportTimesOutOnFirstAccess(String source) {
+        var previous = MeasurementTemplateFlowSheetConfig.INSTANCE.getAndSet(configuration);
+        try {
+            setUpImportSources();
+            failOnceFor(source);
+            var initial = MeasurementTemplateFlowSheetConfig.getInstance();
+            String other = "file".equals(source) ? "upload" : "builtin";
+            assertThat(initial.getFlowSheet(other).getMeasurementList()).contains("BP");
+            assertThat(initial.getFlowSheet("file".equals(source) ? "builtin" : source)).isNull();
+
+            var recovered = MeasurementTemplateFlowSheetConfig.getInstance();
+            assertThat(recovered.getFlowSheet("upload").getMeasurementList()).containsExactly("BP");
+            assertThat(recovered.getFlowSheet("clinic").getMeasurementList()).containsExactly("A1C");
+            assertThat(recovered.getFlowSheet("builtin").getMeasurementList()).containsExactly("WT", "BP");
+        } finally {
+            MeasurementTemplateFlowSheetConfig.INSTANCE.set(previous);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"file", "clinic", "upload"})
     void shouldKeepTheWholeRegistryAndRetry_whenAnImportQueryTimesOut(String source) {
         var previous = MeasurementTemplateFlowSheetConfig.INSTANCE.getAndSet(configuration);
         try {
-            add("clinic", FlowSheetUserCreated.SCOPE_CLINIC, null, content("Clinic", "A1C"));
-            var upload = new Flowsheet();
-            upload.setName("upload");
-            upload.setEnabled(true);
-            upload.setContent("<flowsheet name='upload'><item measurement_type='BP'/></flowsheet>");
-            when(settings.findAll()).thenReturn(List.of(upload));
+            setUpImportSources();
             configuration.loadFlowsheets();
             var original = configuration.getFlowSheet("upload");
 
-            importMeasurementTypes.close();
-            var failed = new java.util.concurrent.atomic.AtomicBoolean();
-            String name = switch (source) {
-                case "file" -> "builtin";
-                case "clinic" -> "stored";
-                default -> "upload";
-            };
-            importMeasurementTypes = mockConstruction(ImportMeasurementTypes.class, (importer, context) ->
-                    doAnswer(call -> {
-                        XmlElement root = call.getArgument(0);
-                        if (name.equals(root.getAttributeValue("name")) && !failed.getAndSet(true)) {
-                            throw new org.springframework.dao.QueryTimeoutException("FAKE import lookup timeout");
-                        }
-                        return null;
-                    }).when(importer).importMeasurements(any(XmlElement.class)));
+            failOnceFor(source);
 
             assertThatThrownBy(configuration::reloadFlowsheets)
                     .isInstanceOf(org.springframework.dao.QueryTimeoutException.class);
@@ -414,6 +416,33 @@ class UserCreatedFlowsheetScopeUnitTest extends CarlosUnitTestBase {
         } finally {
             MeasurementTemplateFlowSheetConfig.INSTANCE.set(previous);
         }
+    }
+
+    private void setUpImportSources() {
+        add("clinic", FlowSheetUserCreated.SCOPE_CLINIC, null, content("Clinic", "A1C"));
+        var upload = new Flowsheet();
+        upload.setName("upload");
+        upload.setEnabled(true);
+        upload.setContent("<flowsheet name='upload'><item measurement_type='BP'/></flowsheet>");
+        when(settings.findAll()).thenReturn(List.of(upload));
+    }
+
+    private void failOnceFor(String source) {
+        importMeasurementTypes.close();
+        var failed = new java.util.concurrent.atomic.AtomicBoolean();
+        String name = switch (source) {
+            case "file" -> "builtin";
+            case "clinic" -> "stored";
+            default -> "upload";
+        };
+        importMeasurementTypes = mockConstruction(ImportMeasurementTypes.class, (importer, context) ->
+                doAnswer(call -> {
+                    XmlElement root = call.getArgument(0);
+                    if (name.equals(root.getAttributeValue("name")) && !failed.getAndSet(true)) {
+                        throw new org.springframework.dao.QueryTimeoutException("FAKE import lookup timeout");
+                    }
+                    return null;
+                }).when(importer).importMeasurements(any(XmlElement.class)));
     }
 
     @Test

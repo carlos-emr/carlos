@@ -134,12 +134,14 @@ public class CMLHandler implements MessageHandler {
                 result.append(wire, copied, start).append(marker);
                 copied = end + 1;
             }
-            // HAPI consumes the closing delimiter only for a known escape. For
-            // unknown codes it skips the opener, so the next delimiter can start a break.
+            // HAPI skips an unknown opener. Reuse its closing delimiter only
+            // for a break, never for ordinary text such as "Calcium" or "Zinc".
             char code = wire.charAt(start + 1);
             boolean paired = ".CMXZ".indexOf(code) >= 0
                     || (end == start + 2 && "FSTREHN".indexOf(code) >= 0);
-            start = paired ? wire.indexOf(escape, end + 1) : end;
+            boolean sharedBreak = !paired && wire.startsWith(".br", end + 1)
+                    && (end + 4 == wire.length() || wire.charAt(end + 4) == escape);
+            start = sharedBreak ? end : wire.indexOf(escape, end + 1);
         }
         return result.append(wire, copied, wire.length()).toString();
     }

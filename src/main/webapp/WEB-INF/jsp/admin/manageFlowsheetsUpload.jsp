@@ -58,6 +58,7 @@
 <%@ page import="java.io.InputStream" %>
 <%@ page import="java.nio.charset.StandardCharsets" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
+<%@ page import="io.github.carlos_emr.carlos.admin.web.ManageFlowsheetsUpload2Action" %>
 <%@ page import="jakarta.servlet.http.Part" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet" %>
@@ -79,7 +80,8 @@
                         contents = new String(is.readAllBytes(), StandardCharsets.UTF_8);
                     }
 
-                    MeasurementFlowSheet fs = MeasurementTemplateFlowSheetConfig.getInstance().validateFlowsheet(contents);
+                    MeasurementTemplateFlowSheetConfig registry = MeasurementTemplateFlowSheetConfig.getInstance();
+                    MeasurementFlowSheet fs = registry.validateFlowsheet(contents);
                     if (fs != null) {
                         Flowsheet f = new Flowsheet();
                         f.setContent(contents);
@@ -90,7 +92,7 @@
 
                         FlowsheetDao flowsheetDao = (FlowsheetDao) SpringUtils.getBean(FlowsheetDao.class);
                         flowsheetDao.persist(f);
-                        MeasurementTemplateFlowSheetConfig.getInstance().reloadFlowsheets();
+                        ManageFlowsheetsUpload2Action.refreshAfterUpload(registry, session);
                     }
                 }
             }

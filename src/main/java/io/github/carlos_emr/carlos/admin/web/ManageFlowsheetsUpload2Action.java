@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.admin.web;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -112,7 +113,8 @@ public class ManageFlowsheetsUpload2Action extends ActionSupport implements Uplo
         if (uploadedFile != null) {
             try {
                 String contents = Files.readString(uploadedFile.toPath(), StandardCharsets.UTF_8);
-                MeasurementFlowSheet fs = MeasurementTemplateFlowSheetConfig.getInstance().validateFlowsheet(contents);
+                MeasurementTemplateFlowSheetConfig config = MeasurementTemplateFlowSheetConfig.getInstance();
+                MeasurementFlowSheet fs = config.validateFlowsheet(contents);
                 if (fs != null) {
                     Flowsheet f = new Flowsheet();
                     f.setContent(contents);
@@ -123,7 +125,7 @@ public class ManageFlowsheetsUpload2Action extends ActionSupport implements Uplo
 
                     FlowsheetDao flowsheetDao = SpringUtils.getBean(FlowsheetDao.class);
                     flowsheetDao.persist(f);
-                    MeasurementTemplateFlowSheetConfig.getInstance().reloadFlowsheets();
+                    refreshAfterUpload(config, request.getSession());
                 } else {
                     MiscUtils.getLogger().error("Rejected invalid flowsheet upload definition");
                     request.getSession().setAttribute(FLASH_ERROR_ATTRIBUTE, INVALID_FLOWSHEET_MESSAGE);
@@ -136,6 +138,17 @@ public class ManageFlowsheetsUpload2Action extends ActionSupport implements Uplo
 
         response.sendRedirect(MANAGE_FLOWSHEETS_ACTION);
         return NONE;
+    }
+
+    /** Both upload paths have committed the row before attempting to refresh the registry. */
+    public static void refreshAfterUpload(MeasurementTemplateFlowSheetConfig config, HttpSession session) {
+        try {
+            config.reloadFlowsheets();
+        } catch (RuntimeException failure) {
+            MiscUtils.getLogger().warn("Flowsheet saved, registry refresh pending ({})", failure.getClass().getSimpleName());
+            session.setAttribute(FLASH_ERROR_ATTRIBUTE,
+                    "The flowsheet was saved. The system will retry loading it automatically. Do not upload it again.");
+        }
     }
 
     @Override

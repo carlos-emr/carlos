@@ -154,6 +154,18 @@ class ManualLabRoundTripUnitTest extends CarlosUnitTestBase {
                 .isEqualTo("NOTE: Aoops<br />BQ<br />C\\H\\bold\\N\\<br />D");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"Calcium", "Magnesium", "Zinc"})
+    void shouldKeepTheNextBreak_whenAnUnknownEscapeIsFollowedByOrdinaryText(String testName) throws Exception {
+        Lab lab = lab("CML", labTest("Sodium", "140", "mmol", "N", "FAKE-NOTE"));
+        String message = CMLLabHL7Generator.generate(lab)
+                .replace("FAKE-NOTE", "A\\Q\\" + testName + " 5\\.br\\10 days");
+        CMLHandler report = new CMLHandler();
+        report.init(message);
+
+        assertThat(report.getOBXComment(0, 0, 0)).isEqualTo("NOTE: AQ" + testName + " 5<br />10 days");
+    }
+
     @Test
     void shouldSkipEmptyRepetitions_whenCmlNotesContainAdditionalSeparators() throws Exception {
         Lab lab = lab("CML", labTest("Sodium", "140", "mmol", "N", "FAKE-NOTE"));

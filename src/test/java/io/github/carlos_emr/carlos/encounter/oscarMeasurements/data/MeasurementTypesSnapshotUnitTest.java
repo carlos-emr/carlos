@@ -160,6 +160,29 @@ class MeasurementTypesSnapshotUnitTest {
     }
 
     @Test
+    void shouldUseTheSameInstructionAcrossRecovery_whenATypeHasMultipleDefinitions() {
+        MeasurementTypeDao types = mock(MeasurementTypeDao.class);
+        var older = type(125, "FEET");
+        older.setMeasuringInstruction("sensation");
+        var newer = type(129, "FEET");
+        newer.setMeasuringInstruction("infection");
+        when(types.findByType("FEET")).thenReturn(List.of(older, newer));
+        when(types.findAll()).thenReturn(List.of(newer, older));
+        ValidationsDao rules = mock(ValidationsDao.class);
+        when(rules.findAll()).thenThrow(new IllegalStateException("FAKE bulk query failed")).thenReturn(List.of());
+        try (var spring = beans(types)) {
+            spring.when(() -> SpringUtils.getBean(ValidationsDao.class)).thenReturn(rules);
+            var handler = new EctMeasurementTypeBeanHandler();
+            assertThat(handler.getMeasurementType("FEET").getMeasuringInstrc()).isEqualTo("infection");
+
+            MeasurementTypes.getInstance().reInit();
+            assertThat(handler.getMeasurementType("FEET").getMeasuringInstrc()).isEqualTo("infection");
+            assertThat(MeasurementTypes.getInstance().getById("125").getMeasuringInstrc()).isEqualTo("sensation");
+            verify(types).findByType("FEET");
+        }
+    }
+
+    @Test
     void shouldRetryFirstLoad_whenValidationLookupRecovers() {
         MeasurementTypeDao types = mock(MeasurementTypeDao.class);
         when(types.findAll()).thenReturn(List.of(type(101, "WT")));
