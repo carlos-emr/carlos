@@ -125,6 +125,7 @@ public class ManageFlowsheetsUpload2Action extends ActionSupport implements Uplo
     public static void saveUpload(String contents, HttpSession session) {
         String message = switch (MeasurementTemplateFlowSheetConfig.getInstance().saveUpload(contents)) {
             case INVALID -> INVALID_FLOWSHEET_MESSAGE;
+            case STORAGE_MISMATCH -> "The stored flowsheet could not be verified. Check the saved definition before using it.";
             case REFRESH_PENDING -> "The flowsheet was saved. The system will retry loading it automatically. Do not upload it again.";
             case SAVED -> null;
         };

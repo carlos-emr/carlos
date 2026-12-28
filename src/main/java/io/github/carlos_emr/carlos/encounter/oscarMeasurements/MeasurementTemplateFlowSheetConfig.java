@@ -33,7 +33,6 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.InputStream;
 import java.io.StringReader;
-import java.io.UnsupportedEncodingException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -531,13 +530,18 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
         }
     }
 
-    public enum UploadResult { INVALID, SAVED, REFRESH_PENDING }
+    // Flowsheet.content is MEDIUMTEXT and Flowsheet.name is VARCHAR(25).
+    private static final int MAX_UPLOAD_BYTES = (1 << 24) - 1;
+    private static final int MAX_UPLOAD_NAME_LENGTH = 25;
+
+    public enum UploadResult { INVALID, SAVED, REFRESH_PENDING, STORAGE_MISMATCH }
 
     /** Only reuse the validated rules for the exact record and XML that were persisted. */
-    private record ValidatedUpload(Flowsheet row, MeasurementFlowSheet sheet) {
+    private record ValidatedUpload(Flowsheet row, MeasurementFlowSheet sheet, String xml) {
         boolean matches(Flowsheet stored) {
-            return (row == stored || (row.getId() != null && row.getId().equals(stored.getId())))
-                    && row.getContent().equals(stored.getContent());
+            return stored != null && !stored.isExternal()
+                    && (row == stored || (row.getId() != null && row.getId().equals(stored.getId())))
+                    && sheet.getName().equals(stored.getName()) && xml.equals(stored.getContent());
         }
     }
 
@@ -557,8 +561,8 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
         synchronized (loadLock) {
             SpringUtils.getBean(FlowsheetDao.class).persist(upload);
             try {
-                reloadFlowsheets(new ValidatedUpload(upload, sheet));
-                return UploadResult.SAVED;
+                return reloadFlowsheets(new ValidatedUpload(upload, sheet, xml))
+                        ? UploadResult.SAVED : UploadResult.STORAGE_MISMATCH;
             } catch (RuntimeException failure) {
                 // Validation already imported the types and compiled the rules. An unrelated
                 // failure must not let a subsequent toggle reactivate a superseded sheet.
@@ -604,11 +608,11 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
         reloadFlowsheets(null);
     }
 
-    private void reloadFlowsheets(ValidatedUpload upload) {
+    private boolean reloadFlowsheets(ValidatedUpload upload) {
         synchronized (loadLock) {
             retryAfterNanos = null;
             try {
-                loadFlowsheets(upload);
+                return loadFlowsheets(upload);
             } catch (RuntimeException failure) {
                 retryAfterNanos = System.nanoTime();
                 throw failure;
@@ -634,7 +638,8 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
         loadFlowsheets(null);
     }
 
-    private void loadFlowsheets(ValidatedUpload upload) {
+    /** A successful database read that contradicts an upload must not publish its in-memory rules. */
+    private boolean loadFlowsheets(ValidatedUpload upload) {
         synchronized (loadLock) {
             FlowsheetDao flowsheetDao = (FlowsheetDao) SpringUtils.getBean(FlowsheetDao.class);
             FlowSheetUserCreatedDao flowSheetUserCreatedDao = (FlowSheetUserCreatedDao) SpringUtils.getBean(FlowSheetUserCreatedDao.class);
@@ -643,6 +648,10 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
 
             // Preload all Flowsheet settings records once to avoid N+1 findByName lookups.
             List<Flowsheet> allFlowsheets = flowsheetDao.findAll();
+            if (upload != null && (allFlowsheets == null || allFlowsheets.stream().noneMatch(upload::matches))) {
+                log.error("The stored flowsheet does not match the validated upload");
+                return false;
+            }
             Map<String, Flowsheet> flowsheetByName = new HashMap<>();
             Map<Integer, Flowsheet> rows = new HashMap<>();
             if (allFlowsheets != null) {
@@ -678,12 +687,12 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
                 resolveSettings(built, flowsheetDao, custom, rows);
             }
             snapshotRef.set(built);
+            return true;
         }
     }
 
     private void loadDatabaseDefinitions(FlowsheetSnapshot built, List<Flowsheet> allFlowsheets,
             ValidatedUpload upload) {
-        boolean activated = upload == null;
         // The newest upload replaces earlier definitions, independently of the DAO's row order.
         var uploads = allFlowsheets.stream().filter(Objects::nonNull).filter(fs -> !fs.isExternal())
                 .sorted(Comparator.comparing(Flowsheet::getId, Comparator.nullsLast(Comparator.naturalOrder())))
@@ -693,7 +702,6 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
                 // The upload path already imported types and compiled rules before committing.
                 upload.sheet().markUploadedDefinition();
                 registerDefinition(built, upload.sheet(), fs);
-                activated = true;
                 continue;
             }
             try {
@@ -702,9 +710,6 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
                 handleDefinitionFailure(built, fs.getName(), failure);
                 log.error("Unable to load the uploaded flowsheet record {}", fs.getId(), failure);
             }
-        }
-        if (!activated) {
-            throw new IllegalStateException("Committed flowsheet is unavailable during registry refresh");
         }
     }
 
@@ -1300,13 +1305,9 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
      */
     public MeasurementFlowSheet validateFlowsheet(String data) {
         if (data == null || data.isBlank()) return null;
-        InputStream is = null;
-        try {
-            is = new ByteArrayInputStream(data.getBytes("UTF-8"));
-        } catch (UnsupportedEncodingException e) {
-            MiscUtils.getLogger().error("error", e);
-            return null;
-        }
+        byte[] bytes = data.getBytes(StandardCharsets.UTF_8);
+        if (bytes.length > MAX_UPLOAD_BYTES) return null;
+        InputStream is = new ByteArrayInputStream(bytes);
 
         MeasurementFlowSheet d = new MeasurementFlowSheet();
 
@@ -1316,7 +1317,8 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
             XmlElement root = doc.getRootElement();
             // Reject unrelated XML before importing any measurement types or modifying registries.
             if (!isNamedFlowsheet(root)) return null;
-
+            String name = root.getAttributeValue("name");
+            if (name.codePointCount(0, name.length()) > MAX_UPLOAD_NAME_LENGTH) return null;
 
             // Parse indicator colour mappings
             List indi = root.getChildren("indicator");

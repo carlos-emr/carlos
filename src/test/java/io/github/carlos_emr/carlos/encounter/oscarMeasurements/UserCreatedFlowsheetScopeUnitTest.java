@@ -582,12 +582,42 @@ class UserCreatedFlowsheetScopeUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldReportAPendingRefresh_whenTheReadBackOmitsANewUpload() {
+    void shouldRejectOversizedUploadsBeforeImport_whenTheUtf8ContentOrNameWouldBeTruncated() {
+        var records = new ArrayList<Flowsheet>();
+        doAnswer(call -> records.add(call.getArgument(0))).when(settings).persist(any());
+        String oversized = "<flowsheet name='builtin'><!--" + "é".repeat(1 << 23) + "--></flowsheet>";
+        assertThat(configuration.saveUpload(oversized)).isEqualTo(MeasurementTemplateFlowSheetConfig.UploadResult.INVALID);
+        String tooLong = "<flowsheet name='" + "a".repeat(26) + "'/>";
+        assertThat(configuration.saveUpload(tooLong)).isEqualTo(MeasurementTemplateFlowSheetConfig.UploadResult.INVALID);
+        assertThat(records).isEmpty();
+        assertThat(importMeasurementTypes.constructed()).isEmpty();
+    }
+
+    @Test
+    void shouldKeepTheOriginalRulesAndReportFailure_whenTheCommittedXmlDiffers() {
+        configuration.loadFlowsheets();
+        var stored = new Flowsheet();
+        ReflectionTestUtils.setField(stored, "id", 91);
+        stored.setName("builtin");
+        stored.setContent("<flowsheet name='builtin'><!--truncated");
+        when(settings.findAll()).thenReturn(List.of(stored));
+        doAnswer(call -> {
+            ReflectionTestUtils.setField((Flowsheet) call.getArgument(0), "id", 91);
+            return null;
+        }).when(settings).persist(any());
+
+        var result = configuration.saveUpload("<flowsheet name='builtin'><item measurement_type='A1C'/></flowsheet>");
+        assertThat(result).isEqualTo(MeasurementTemplateFlowSheetConfig.UploadResult.STORAGE_MISMATCH);
+        assertThat(configuration.getFlowSheet("builtin").getMeasurementList()).containsExactly("WT", "BP");
+    }
+
+    @Test
+    void shouldReportUnverifiedStorage_whenTheReadBackOmitsANewUpload() {
         configuration.loadFlowsheets();
         String xml = "<flowsheet name='newSheet'><item measurement_type='WT'/></flowsheet>";
         when(settings.findAll()).thenReturn(List.of());
 
-        assertThat(configuration.saveUpload(xml)).isEqualTo(MeasurementTemplateFlowSheetConfig.UploadResult.REFRESH_PENDING);
+        assertThat(configuration.saveUpload(xml)).isEqualTo(MeasurementTemplateFlowSheetConfig.UploadResult.STORAGE_MISMATCH);
         assertThat(configuration.getFlowSheet("builtin")).isNotNull();
     }
 

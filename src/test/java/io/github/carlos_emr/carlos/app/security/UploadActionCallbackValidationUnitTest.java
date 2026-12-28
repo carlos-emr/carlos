@@ -190,7 +190,7 @@ class UploadActionCallbackValidationUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"invalid", "save failed", "refresh failed", "success"})
+    @ValueSource(strings = {"invalid", "save failed", "refresh failed", "unverified", "success"})
     void shouldDistinguishACommittedUploadFromARejectedWrite_whenRefreshingFlowsheets(String outcome) throws Exception {
         String xml = "<flowsheet name='FAKE'/>";
         Path upload = Files.writeString(tempDir.resolve("test.xml"), xml);
@@ -203,6 +203,7 @@ class UploadActionCallbackValidationUnitTest extends CarlosUnitTestBase {
         } else {
             when(config.saveUpload(xml)).thenReturn(switch (outcome) {
                 case "invalid" -> UploadResult.INVALID;
+                case "unverified" -> UploadResult.STORAGE_MISMATCH;
                 case "refresh failed" -> UploadResult.REFRESH_PENDING;
                 default -> UploadResult.SAVED;
             });
@@ -219,6 +220,7 @@ class UploadActionCallbackValidationUnitTest extends CarlosUnitTestBase {
         switch (outcome) {
             case "invalid" -> assertThat(message).contains("invalid flowsheet definition");
             case "save failed" -> assertThat(message).startsWith("Flowsheet upload failed");
+            case "unverified" -> assertThat(message).contains("could not be verified").doesNotContain("retry");
             case "refresh failed" -> assertThat(message).contains("saved", "retry").doesNotContain("FAKE");
             default -> assertThat(message).isNull();
         }
