@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/CombinedStrengths.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 88,
+    "executableLines": 109,
     "lines": 100.0,
-    "instructions": 99.125,
-    "branches": 91.07142857142857,
-    "sourceBlob": "74eaec5062d5865dfda614018353271bb8770bc7"
+    "instructions": 99.28861788617886,
+    "branches": 91.20879120879121,
+    "sourceBlob": "b651c6bf073b1219a1699f13a46216d1dbe85475"
   },
-  "evidenceSha256": "7a78c499e5913f469217e619c9d02e7751e085ed8784f463a62ee82d692e2576"
+  "evidenceSha256": "a67e96f22fa0a2c89cd16acbc44664b56dfea46faae00c8aae08c43cefe31076"
 }

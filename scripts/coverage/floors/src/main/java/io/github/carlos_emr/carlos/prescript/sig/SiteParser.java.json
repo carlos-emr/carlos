@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/SiteParser.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 304,
+    "executableLines": 309,
     "lines": 100.0,
-    "instructions": 99.8687233344273,
+    "instructions": 99.8710924911376,
     "branches": 97.14828897338403,
-    "sourceBlob": "4fcfad9dbc2668c772250dd59a386d2a7d814dae"
+    "sourceBlob": "b155ed42438d3d301c7d595090d8388fd0937443"
   },
-  "evidenceSha256": "4bc6374ea1c6e4bb132f9a2c07ee120424f473ec2112985591d85f105fc9de87"
+  "evidenceSha256": "a67e96f22fa0a2c89cd16acbc44664b56dfea46faae00c8aae08c43cefe31076"
 }

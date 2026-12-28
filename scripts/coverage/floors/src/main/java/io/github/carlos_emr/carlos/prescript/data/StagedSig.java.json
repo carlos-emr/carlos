@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/data/StagedSig.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 233,
+    "executableLines": 234,
     "lines": 100.0,
     "instructions": 100.0,
-    "branches": 98.07692307692308,
-    "sourceBlob": "9543443403ce11a9a8379a9427c491add089008c"
+    "branches": 99.03846153846153,
+    "sourceBlob": "15c2ddcbc4630909b6995d78fe051fc85c4b3d06"
   },
-  "evidenceSha256": "af71450bfdbbb1df7cebe44d099c9b8b9c9c5d7d003f4ca19d175613d69d0d97"
+  "evidenceSha256": "a67e96f22fa0a2c89cd16acbc44664b56dfea46faae00c8aae08c43cefe31076"
 }

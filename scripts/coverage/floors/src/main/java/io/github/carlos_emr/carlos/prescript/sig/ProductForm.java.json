@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/ProductForm.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 254,
+    "executableLines": 258,
     "lines": 100.0,
     "instructions": 100.0,
-    "branches": 95.14563106796116,
-    "sourceBlob": "e0d52def2c62e575e2e62b3dfebc3ab829fa5c02"
+    "branches": 95.16908212560386,
+    "sourceBlob": "3976aec34138634c0dab70e016672a412124ef33"
   },
-  "evidenceSha256": "8bcc02076568390ee42e4318a472a73fb843926dfb8dee693d56dfee3b277c6f"
+  "evidenceSha256": "a67e96f22fa0a2c89cd16acbc44664b56dfea46faae00c8aae08c43cefe31076"
 }
