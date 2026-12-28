@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "9ce7132833c51b3e33f4ae06935d4adc384eec23",
+  "comparisonSha256": "8d2ededd6b18ab4ff49ac6ca4de0e4cca626bacf061b4dfd0bb5c3d899575cf4",
+  "baselineCommit": "d35e5dfcb4243e96be0a546e5d77177075b4fd22",
+  "baselineSourceTree": "9ce7132833c51b3e33f4ae06935d4adc384eec23",
+  "baselineReportSha256": "8d55ae92e3f5f777536143c014f5538cef6f8cff0b5f13291aa3572cec7db112",
+  "baselineLane": "JDK 25, JaCoCo 0.8.16. PR 7604 regression, SOAP, ONE ID and FHIR tests with prior higher floors retained.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/integration/olis/soap/OlisSoapClient.java": {
+      "executableLines": 289,
+      "lines": 93.0795847750865,
+      "instructions": 93.26424870466322,
+      "branches": 83.72093023255815,
+      "sourceBlob": "2d8419688da9c7777d62aa71f673c5a42e396dfd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/oneid/session/OneIdLoginPageBootstrap.java": {
+      "executableLines": 60,
+      "lines": 83.33333333333333,
+      "instructions": 88.57142857142857,
+      "branches": 56.81818181818182,
+      "sourceBlob": "5bfcc5912332fe5ea53a363d0fb57bde29d34dc5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/oneid/web/OneIdLogin2Action.java": {
+      "executableLines": 96,
+      "lines": 91.66666666666667,
+      "instructions": 95.43147208121827,
+      "branches": 80.68181818181819,
+      "sourceBlob": "d54502246d88ceaecc2a139b47f5d5d7ca069151"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileBrowser.java": {
+      "executableLines": 57,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 85.0,
+      "sourceBlob": "290a3691e297114d9a77f54ec08507e9dbea0cf3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileDao.java": {
+      "executableLines": 248,
+      "lines": 99.59677419354838,
+      "instructions": 98.92787524366472,
+      "branches": 87.73584905660377,
+      "sourceBlob": "171d63b94db4588787d6ea135bd8bd26655d509d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileGrantsService.java": {
+      "executableLines": 220,
+      "lines": 90.9090909090909,
+      "instructions": 88.39160839160839,
+      "branches": 69.23076923076923,
+      "sourceBlob": "2856b5aee38eb2430dddb06428c732a14723f4a6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileOAuthEndpoint.java": {
+      "executableLines": 86,
+      "lines": 97.67441860465117,
+      "instructions": 94.6611909650924,
+      "branches": 82.3529411764706,
+      "sourceBlob": "d403ceafecc76f56ce982c2f0d0734b98970d381"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/BoundedXmlInputFactory.java": {
+      "executableLines": 20,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "cbaf6194fc8e631e1ff82439c70435aeba429c7b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapServlet.java": {
+      "executableLines": 285,
+      "lines": 96.84210526315789,
+      "instructions": 97.40150880134115,
+      "branches": 97.29729729729729,
+      "sourceBlob": "97980b54e3a1dd344bb62ac4ca47462bada075d0"
+    }
+  }
+}
