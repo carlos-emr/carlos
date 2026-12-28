@@ -127,11 +127,12 @@ class ManualLabRoundTripUnitTest extends CarlosUnitTestBase {
         assertThat(report.getOrderStatus()).isEqualTo("F");
     }
 
-    @Test
-    void shouldDistinguishBreaksFromLiteralBackslashes_whenBothAppearInACmlNote() throws Exception {
+    @ParameterizedTest
+    @ValueSource(chars = {'^', '>', '/'})
+    void shouldDistinguishBreaksFromLiteralBackslashes_whenBothAppearInACmlNote(char component) throws Exception {
         String message = CMLLabHL7Generator.generate(lab("CML",
-                labTest("Potassium", "6.9", "mmol/L", "A", "literal \\.br\\ then BREAKnext")));
-        String wire = message.replace("BREAKnext", "\\.br\\next~another\\.br\\line");
+                labTest("Potassium", "6.9", "mg", "A", "literal \\.br\\ then BREAKnext")));
+        String wire = message.replace('^', component).replace("BREAKnext", "\\.br\\next~another\\.br\\line");
         CMLHandler report = new CMLHandler();
         report.init(wire);
 
