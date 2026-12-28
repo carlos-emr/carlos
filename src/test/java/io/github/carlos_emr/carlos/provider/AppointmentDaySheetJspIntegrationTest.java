@@ -14,6 +14,7 @@ import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentStatusDao;
+import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
@@ -37,6 +38,7 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
+import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.managers.AppManager;
 import io.github.carlos_emr.carlos.managers.ClinicMessageManager;
 import io.github.carlos_emr.carlos.managers.DashboardManager;
@@ -102,7 +104,7 @@ class AppointmentDaySheetJspIntegrationTest {
     private static final String VIEWER = "101";
     private static final LocalDate DAY = LocalDate.of(2027, 2, 1);
     private static final Set<String> RIGHTS = Set.of("_appointment", "_day", "_billing", "_appointment.doctorLink",
-            "_masterLink");
+            "_masterLink", "_con");
 
     @TempDir
     static Path directory;
@@ -144,6 +146,11 @@ class AppointmentDaySheetJspIntegrationTest {
         SecurityInfoManager security = security();
         ScheduleDateDao scheduleDates = mock(ScheduleDateDao.class);
         UserPropertyDAO userProperties = mock(UserPropertyDAO.class);
+        UserProperty allTeams = new UserProperty();
+        allTeams.setValue("-1");
+        when(userProperties.getProp(VIEWER, UserProperty.CONSULTATION_TEAM_WARNING)).thenReturn(allTeams);
+        ConsultationRequestDao consultations = mock(ConsultationRequestDao.class);
+        when(consultations.getCountReferralsAfterCutOffDateAndNotCompleted(any())).thenReturn(3);
         DemographicDao patients = mock(DemographicDao.class);
         when(patients.getDemographics(any())).thenAnswer(call -> {
             List<Integer> ids = call.getArgument(0);
@@ -208,6 +215,7 @@ class AppointmentDaySheetJspIntegrationTest {
                 .bean(MyGroupAccessRestrictionDao.class, restrictions)
                 .bean(MyGroupDao.class, groups)
                 .bean(AppointmentStatusDao.class, statuses)
+                .bean(ConsultationRequestDao.class, consultations)
                 .bean(ProviderLabRoutingDao.class, mock(ProviderLabRoutingDao.class))
                 .bean(ProviderSiteDao.class, mock(ProviderSiteDao.class))
                 .bean(ScheduleDateDao.class, scheduleDates)
@@ -243,6 +251,13 @@ class AppointmentDaySheetJspIntegrationTest {
         clearInvocations(AUDIT, PROVIDERS);
         generalRights = true;
         viewerLastName = "FAKE-Viewer";
+    }
+
+    @Test
+    void shouldRenderTheOverdueConsultationCount_beforeAnyBrowserRefresh() throws Exception {
+        Document page = open("viewall", "0");
+
+        assertThat(page.select("#oscar_aged_consults .tabalert sup").text()).isEqualTo("3");
     }
 
     @Test
@@ -620,7 +635,7 @@ class AppointmentDaySheetJspIntegrationTest {
         return status;
     }
 
-    /** The doctor role's rights to the page and to a visit's links, without the menu's other tabs. */
+    /** The doctor role can see the day sheet, visit links and consultation tab. */
     private static SecObjPrivilegeDao privileges() {
         SecObjPrivilegeDao privileges = mock(SecObjPrivilegeDao.class);
         when(privileges.findByObjectNames(any())).thenAnswer(call -> {
