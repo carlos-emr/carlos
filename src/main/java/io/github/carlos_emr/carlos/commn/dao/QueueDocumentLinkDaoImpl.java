@@ -109,8 +109,10 @@ public class QueueDocumentLinkDaoImpl extends AbstractDaoImpl<QueueDocumentLink>
         final int batchSize = 500;
         for (int start = 0; start < distinctIds.size(); start += batchSize) {
             List<Integer> batch = distinctIds.subList(start, Math.min(start + batchSize, distinctIds.size()));
+            // Keep the original lookup's scan order. An ID sort changes the inbox's
+            // last link for a document when MariaDB uses the document/queue index.
             results.addAll(entityManager.createQuery("""
-                    select q from QueueDocumentLink q where q.docId in :documentIds order by q.id asc
+                    select q from QueueDocumentLink q where q.docId in :documentIds
                     """, QueueDocumentLink.class).setParameter("documentIds", batch).getResultList());
         }
         return results;

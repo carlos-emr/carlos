@@ -55,6 +55,26 @@ public class QueueDocumentLinkDaoIntegrationTest extends CarlosTestBase {
     @Autowired
     private QueueDocumentLinkDao dao;
 
+    @Test
+    void shouldPreserveTheLegacyInboxQueue_whenDocumentHasMultipleLinks() {
+        int document = 754501;
+        for (int queue : List.of(6, 1)) {
+            QueueDocumentLink link = new QueueDocumentLink();
+            link.setDocId(document);
+            link.setQueueId(queue);
+            link.setStatus("A");
+            dao.persist(link);
+        }
+
+        // The inbox retains the last queue for each document. The installed covering
+        // index and a primary-key scan can yield opposite orders for this pair.
+        var original = dao.getQueueDocLinks().stream().filter(link -> link.getDocId() == document).toList();
+        var scoped = dao.findQueueLinksByDocumentIds(List.of(document, document));
+        assertThat(original).hasSize(2);
+        assertThat(scoped).hasSize(2);
+        assertThat(scoped.getLast().getQueueId()).isEqualTo(original.getLast().getQueueId());
+    }
+
     private QueueDocumentLink createLink() throws Exception {
         QueueDocumentLink qdl = new QueueDocumentLink();
         EntityDataGenerator.generateTestDataForModelClass(qdl);
@@ -93,11 +113,7 @@ public class QueueDocumentLinkDaoIntegrationTest extends CarlosTestBase {
 
             List<QueueDocumentLink> result = dao.getQueueDocLinks();
 
-            assertThat(result).hasSize(4);
-            assertThat(result.get(0)).isEqualTo(qdl1);
-            assertThat(result.get(1)).isEqualTo(qdl2);
-            assertThat(result.get(2)).isEqualTo(qdl3);
-            assertThat(result.get(3)).isEqualTo(qdl4);
+            assertThat(result).containsExactlyInAnyOrder(qdl1, qdl2, qdl3, qdl4);
         }
 
         @Test
@@ -164,9 +180,7 @@ public class QueueDocumentLinkDaoIntegrationTest extends CarlosTestBase {
             ids.addAll(List.of(111, 111));
             assertThat(dao.findQueueLinksByDocumentIds(ids))
                     .containsExactlyInAnyOrderElementsOf(result);
-            assertThat(result.get(0)).isEqualTo(qdl1);
-            assertThat(result.get(1)).isEqualTo(qdl3);
-            assertThat(result.get(2)).isEqualTo(qdl4);
+            assertThat(result).containsExactlyInAnyOrder(qdl1, qdl3, qdl4);
         }
 
         @Test
@@ -196,9 +210,7 @@ public class QueueDocumentLinkDaoIntegrationTest extends CarlosTestBase {
             List<QueueDocumentLink> result = dao.getDocumentFromQueue(111);
 
             assertThat(result).hasSize(3);
-            assertThat(result.get(0)).isEqualTo(qdl1);
-            assertThat(result.get(1)).isEqualTo(qdl3);
-            assertThat(result.get(2)).isEqualTo(qdl4);
+            assertThat(result).containsExactlyInAnyOrder(qdl1, qdl3, qdl4);
         }
 
         @Test

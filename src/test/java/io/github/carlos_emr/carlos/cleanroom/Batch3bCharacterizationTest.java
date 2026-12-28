@@ -360,7 +360,7 @@ class Batch3bCharacterizationTest extends CarlosUnitTestBase {
             demo.setLastName("FAKE-Sample");
             demo.setSex("F");
             demo.setHin("0000000001");
-            when(demoMgr.getDemographics(any(), eq(List.of(Integer.valueOf(888))))).thenReturn(List.of(demo));
+            when(demoMgr.getDemographic(any(), eq(Integer.valueOf(888)))).thenReturn(demo);
 
             CarlosProperties mockProps = mockDocumentDirProperties(docDir);
 
@@ -373,6 +373,9 @@ class Batch3bCharacterizationTest extends CarlosUnitTestBase {
                 assertThat(results).hasSize(1);
                 LabResultData winner = results.iterator().next();
                 assertThat(winner.segmentID).isEqualTo("100");
+                assertThat(winner.isMatchedToPatient()).isTrue();
+                assertThat(winner.getLabPatientId()).isEqualTo("888");
+                verify(demoMgr).getDemographic(any(), eq(Integer.valueOf(888)));
                 assertThat(winner.accessionNumber).isNull();
                 assertThat(winner.finalRes).isTrue();
                 assertThat(winner.cancelledReport).isFalse();
