@@ -178,14 +178,27 @@ class PublishedSoapWireIntegrationTest {
 
     @Test
     void shouldRejectDocumentType_beforeDispatchingAWellFormedEnvelope() throws Exception {
-        var request = new MockHttpServletRequest("POST", "/ws/LoginService");
-        request.setServletPath("/ws/LoginService");
-        request.setContentType("text/xml");
-        request.setContent("""
+        assertRejectedBeforeDispatch("""
                 <!DOCTYPE soap:Envelope>
                 <soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
                   <soap:Body><ws:login xmlns:ws="http://ws.oscarehr.org/"/></soap:Body>
                 </soap:Envelope>""".getBytes(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void shouldRejectConflictingXmlEncoding_beforeDispatchingAWellFormedEnvelope() throws Exception {
+        assertRejectedBeforeDispatch("""
+                \ufeff<?xml version="1.0" encoding="UTF-8"?>
+                <soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
+                  <soap:Body><ws:login xmlns:ws="http://ws.oscarehr.org/"/></soap:Body>
+                </soap:Envelope>""".getBytes(StandardCharsets.UTF_16BE));
+    }
+
+    private static void assertRejectedBeforeDispatch(byte[] body) throws Exception {
+        var request = new MockHttpServletRequest("POST", "/ws/LoginService");
+        request.setServletPath("/ws/LoginService");
+        request.setContentType("text/xml");
+        request.setContent(body);
         var response = new MockHttpServletResponse();
         var dispatcher = mock(SoapServlet.EndpointDispatcher.class);
         var servlet = new SoapServlet(new DefaultListableBeanFactory(), new FixtureTokenValidator(),

@@ -298,6 +298,18 @@ class CompatibilityJaxbProviderUnitTest {
     }
 
     @Test
+    void shouldReturnSafe400_whenDetectedEncodingContradictsTheXmlDeclaration() {
+        String xml = "\ufeff<?xml version='1.1' encoding='UTF-8'?><drugs><drug/></drugs>";
+        byte[] bytes = xml.getBytes(StandardCharsets.UTF_16BE);
+        assertThatThrownBy(() -> readList(DRUGS, MediaType.APPLICATION_XML, bytes))
+                .isInstanceOfSatisfying(RestBadRequestException.class, failure -> {
+                    assertThat(failure.getStatus()).isEqualTo(400);
+                    assertThat((String) failure.getResponse().getBody()).contains("Malformed XML request payload.")
+                            .doesNotContain("Inconsistent XML encoding", "UTF-8", "UTF-16", "XMLStreamException");
+                });
+    }
+
+    @Test
     void shouldRejectUtf8WhenTheHeaderDeclaresUtf32() {
         var media = MediaType.parseMediaType("application/xml;charset=UTF-32");
         byte[] xml = "<drugs><drug/></drugs>".getBytes(StandardCharsets.UTF_8);

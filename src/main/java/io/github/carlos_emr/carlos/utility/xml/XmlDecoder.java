@@ -25,28 +25,35 @@ final class XmlDecoder {
 
     static Reader open(InputStream source, String charset) throws IOException {
         var input = new BufferedInputStream(source);
-        input.mark(6);
-        byte[] prefix = input.readNBytes(6);
+        input.mark(4);
+        byte[] prefix = input.readNBytes(4);
         input.reset();
         Charset encoding = charset == null ? null : httpCharset(charset);
         if (prefix.length >= 4) {
             int signature = java.nio.ByteBuffer.wrap(prefix).getInt();
             if (encoding == null) {
-                if (isAsciiDeclaration(prefix, signature)) return new DeclarationReader(input, StandardCharsets.US_ASCII);
-                if (signature == 0x4c6fa794) return new DeclarationReader(input, Charset.forName("CP037"));
+                if (signature == 0x4c6fa794) return new DeclarationReader(input, Charset.forName("CP037"), null);
                 encoding = detect(signature);
             }
             encoding = resolveByteOrder(encoding, signature);
             input.skipNBytes(bomLength(encoding, signature));
+            if (charset == null && hasDeclaration(input, encoding)) {
+                return encoding.equals(StandardCharsets.UTF_8)
+                        ? new DeclarationReader(input, StandardCharsets.US_ASCII, null)
+                        : new DeclarationReader(input, encoding, signature);
+            }
         }
         // The decoder reports malformed sequences instead of silently substituting U+FFFD.
         return new InputStreamReader(input, (encoding == null ? StandardCharsets.UTF_8 : encoding).newDecoder());
     }
 
     // An xml-stylesheet processing instruction is not a declaration (XML 1.0 Appendix F).
-    private static boolean isAsciiDeclaration(byte[] prefix, int signature) {
-        return signature == 0x3c3f786d && prefix.length == 6 && prefix[4] == 'l'
-                && " \t\r\n".indexOf(prefix[5]) >= 0;
+    private static boolean hasDeclaration(BufferedInputStream input, Charset encoding) throws IOException {
+        int length = "<?xml ".getBytes(encoding).length;
+        input.mark(length);
+        String prefix = new String(input.readNBytes(length), encoding);
+        input.reset();
+        return prefix.length() == 6 && prefix.startsWith("<?xml") && " \t\r\n".indexOf(prefix.charAt(5)) >= 0;
     }
 
     private static Charset resolveByteOrder(Charset encoding, int signature) {
@@ -85,8 +92,9 @@ final class XmlDecoder {
                 || signature >>> 8 == 0 || (signature & 0xffffff) == 0) {
             return StandardCharsets.UTF_32;
         }
+        // Without a BOM the XML signature for UTF-16 is "<?" in the corresponding byte order.
         if (signature >>> 16 == 0xfeff || signature >>> 16 == 0xfffe
-                || signature >>> 24 == 0 || (signature & 0xff0000) == 0) {
+                || signature == 0x003c003f || signature == 0x3c003f00) {
             return StandardCharsets.UTF_16;
         }
         return StandardCharsets.UTF_8;
@@ -94,8 +102,9 @@ final class XmlDecoder {
 
     /**
      * Java 25 consumes the XML declaration before returning START_DOCUMENT.
-     * Give it only those bytes in the bootstrap encoding. Then decode the rest
-     * with the encoding it parsed. Both parts pass through the same document
+     * For single-byte prefixes, give it only the declaration in the bootstrap
+     * encoding. For UTF-16 and UTF-32, retain the detected byte order and check
+     * the declaration before exposing the reader. Both paths use the same document
      * counter without saving or replaying a potentially very long declaration.
      */
     static final class DeclarationReader extends Reader {
@@ -107,11 +116,17 @@ final class XmlDecoder {
         private StringBuilder tokens = new StringBuilder();
         private final InputStream input;
         private final Charset bootstrap;
+        private final Integer signature;
         private Reader decoder;
 
-        DeclarationReader(InputStream input, Charset bootstrap) {
+        DeclarationReader(InputStream input, Charset bootstrap, Integer signature) {
             this.input = input;
             this.bootstrap = bootstrap;
+            this.signature = signature;
+            if (signature != null) {
+                decoder = new InputStreamReader(input, bootstrap.newDecoder());
+                return;
+            }
             int terminator = ">".getBytes(bootstrap)[0] & 0xff;
             decoder = new InputStreamReader(new InputStream() {
                 private boolean finished;
@@ -139,8 +154,14 @@ final class XmlDecoder {
 
         void selectEncoding(String declared) throws XMLStreamException {
             try {
-                Charset encoding = declared == null ? declarationCharset() : Charset.forName(declared);
+                Charset encoding = declared == null ? declarationCharset() : xmlCharset(declared);
                 tokens = null;
+                if (signature != null) {
+                    if (!bootstrap.equals(resolveByteOrder(encoding, signature))) {
+                        throw new XMLStreamException("Inconsistent XML encoding");
+                    }
+                    return;
+                }
                 if (!"<?xml".equals(new String("<?xml".getBytes(bootstrap), encoding))) {
                     throw new XMLStreamException("Inconsistent XML encoding");
                 }
@@ -150,12 +171,18 @@ final class XmlDecoder {
             }
         }
 
+        private static Charset xmlCharset(String name) {
+            if (AsciiStrings.equalsIgnoreCase(name, "UCS-2")) return StandardCharsets.UTF_16;
+            if (AsciiStrings.equalsIgnoreCase(name, "UCS-4")) return StandardCharsets.UTF_32;
+            return Charset.forName(name);
+        }
+
         // Only consult the captured tokens once StAX has validated the declaration.
         private Charset declarationCharset() throws XMLStreamException {
             var match = ENCODING.matcher(tokens);
-            if (match.find()) return Charset.forName(match.group(1));
+            if (match.find()) return xmlCharset(match.group(1));
             if (tokens.length() == TOKEN_BUFFER) throw new XMLStreamException("Unsupported XML encoding");
-            return StandardCharsets.UTF_8;
+            return signature == null ? StandardCharsets.UTF_8 : bootstrap;
         }
 
         @Override public int read(char[] chars, int offset, int length) throws IOException {
@@ -163,6 +190,7 @@ final class XmlDecoder {
             if (tokens != null) {
                 for (int i = offset; i < offset + count && tokens.length() < TOKEN_BUFFER; i++) {
                     if (chars[i] > ' ') tokens.append(chars[i]);
+                    if (chars[i] == '>') break;
                 }
             }
             return count;

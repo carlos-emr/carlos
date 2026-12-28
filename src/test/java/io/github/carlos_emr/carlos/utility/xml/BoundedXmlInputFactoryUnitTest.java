@@ -14,6 +14,7 @@ import javax.xml.stream.XMLStreamException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -74,6 +75,66 @@ class BoundedXmlInputFactoryUnitTest {
                 return super.read(buffer, offset, Math.min(1, length));
             }
         };
+    }
+
+    @ParameterizedTest
+    @CsvSource({"UTF-8, UTF-16", "UTF-16BE, UTF-8", "UTF-16LE, UTF-16BE",
+            "UTF-32BE, UTF-32LE", "UTF-32LE, UTF-16", "UTF-32BE, unknown"})
+    void shouldRejectConflictingDeclarationsBeforeReturningAReader_unlessHttpSpecifiesTheEncoding(
+            String physical, String declared) throws Exception {
+        var encoding = Charset.forName(physical);
+        for (String version : new String[]{"1.0", "1.1"}) {
+            String xml = "<?xml version='" + version + "' encoding='" + declared + "'?><r>é</r>";
+            for (String mark : new String[]{"", "\ufeff"}) {
+                byte[] bytes = (mark + xml).getBytes(encoding);
+                var input = split(bytes);
+                assertThatThrownBy(() -> BoundedXmlInputFactory.createReader(input, null))
+                        .isExactlyInstanceOf(XMLStreamException.class);
+                try (var reader = BoundedXmlInputFactory.createReader(split(bytes), physical)) {
+                    reader.nextTag();
+                    assertThat(reader.getElementText()).isEqualTo("é");
+                }
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"UTF-16BE, UTF-16", "UTF-16LE, UCS-2", "UTF-32BE, UCS-4", "UTF-32LE, UTF-32"})
+    void shouldPreserveDetectedByteOrder_whenDeclarationOmitsIt(String physical, String declared) throws Exception {
+        var encoding = Charset.forName(physical);
+        for (String attribute : new String[]{"", " encoding='" + declared + "'"}) {
+            String xml = "<?xml version='1.1'" + attribute + "?><r encoding='UTF8'>é</r>";
+            try (var reader = BoundedXmlInputFactory.createReader(
+                    new ByteArrayInputStream(xml.getBytes(encoding)), null, document(xml.length()))) {
+                reader.nextTag();
+                assertThat(reader.getElementText()).isEqualTo("é");
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"UTF-16BE", "UTF-16LE"})
+    void shouldRequireAnEncodingSignal_whenUtf16HasNoHttpCharset(String physical) {
+        var input = split("<r/>".getBytes(Charset.forName(physical)));
+        assertThatThrownBy(() -> readDocument(input)).isExactlyInstanceOf(XMLStreamException.class);
+    }
+
+    @Test
+    void shouldRetainEbcdicDetection_whenFollowingTheDeclaration() throws Exception {
+        String xml = "<?xml version='1.0' encoding='CP037'?><r>café</r>";
+        try (var reader = BoundedXmlInputFactory.createReader(split(xml.getBytes(Charset.forName("CP037"))), null)) {
+            reader.nextTag();
+            assertThat(reader.getElementText()).isEqualTo("café");
+        }
+    }
+
+    @Test
+    void shouldKeepProcessingInstructionsSeparateFromTheDeclaration_afterUtf8Bom() throws Exception {
+        String xml = "\ufeff<?xml-stylesheet encoding='UTF-16'?><r>é</r>";
+        try (var reader = BoundedXmlInputFactory.createReader(split(xml.getBytes(StandardCharsets.UTF_8)), null)) {
+            reader.nextTag();
+            assertThat(reader.getElementText()).isEqualTo("é");
+        }
     }
 
     @ParameterizedTest
@@ -161,6 +222,8 @@ class BoundedXmlInputFactoryUnitTest {
     @Test
     void shouldReportMalformedInput_andReleaseSourceEvenOnCreationFailure() {
         for (byte[] bytes : new byte[][]{
+                new byte[0],
+                "<?xml version='1.1' encoding='windows-1252'?><r>𝄞</r>".getBytes(StandardCharsets.UTF_8),
                 "<?xml version='1.0' encoding='unknown'?><r/>".getBytes(StandardCharsets.UTF_8),
                 ("<?xml version='1.1' encoding='" + "x".repeat(512) + "'?><r/>").getBytes(StandardCharsets.UTF_8),
                 "<?xml version='1.0' encoding='UTF-16'?><r/>".getBytes(StandardCharsets.UTF_8),
