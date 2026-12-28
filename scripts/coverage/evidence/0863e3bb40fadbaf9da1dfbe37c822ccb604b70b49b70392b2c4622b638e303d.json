@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "7b822c92c93331f6da8999d369b1733bcbf84d46",
+  "comparisonSha256": "be833822c47c308e1723267457a266bc3ec917a31de6bbd4a462a0190c0c1bb6",
+  "baselineCommit": "42060bee482162d0d38319d10dc0ed9213b02c3f",
+  "baselineSourceTree": "7b822c92c93331f6da8999d369b1733bcbf84d46",
+  "baselineReportSha256": "be3d8b3932c5cb223805df833017faac37c707cd124c21607e471bfdf1d734bd",
+  "baselineLane": "Focused JDK 25 Maven CML, lab rendering and hospital report regression tests (PR 7535)",
+  "baselineTests": {
+    "tests": 267,
+    "errors": 0,
+    "failures": 0,
+    "skipped": 0
+  },
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/CMLHandler.java": {
+      "lines": 66.21621621621621,
+      "instructions": 68.28703703703704,
+      "branches": 58.0,
+      "executableLines": 74,
+      "sourceBlob": "7af0b0b1fbe1695b361152680af279bb6b232664"
+    }
+  }
+}
