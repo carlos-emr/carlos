@@ -138,17 +138,14 @@ public class CMLHandler implements MessageHandler {
                 result.append(wire, copied, start).append(marker);
                 copied = end + 1;
             }
-            // HAPI skips an unknown opener. Its next delimiter can start a
-            // break or a complete separator escape, but text such as "Calcium"
-            // after it must not be mistaken for a character-set escape.
+            // A stray opener can share a delimiter with the next break. Keep
+            // all other complete sequences paired and let HAPI decode them.
             char code = wire.charAt(start + 1);
             boolean paired = ".CMXZ".indexOf(code) >= 0
                     || (end == start + 2 && "FSTREHN".indexOf(code) >= 0);
-            boolean nextEscape = (wire.startsWith(".br", end + 1)
-                    && (end + 4 == wire.length() || wire.charAt(end + 4) == escape))
-                    || (end + 2 < wire.length() && wire.charAt(end + 2) == escape
-                            && "FSTREHN".indexOf(wire.charAt(end + 1)) >= 0);
-            start = !paired && nextEscape ? end : wire.indexOf(escape, end + 1);
+            boolean sharedBreak = !paired && wire.startsWith(".br", end + 1)
+                    && (end + 4 == wire.length() || wire.charAt(end + 4) == escape);
+            start = sharedBreak ? end : wire.indexOf(escape, end + 1);
         }
         return result.append(wire, copied, wire.length()).toString();
     }

@@ -61,9 +61,7 @@
 <%@ page import="io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBean" %>
-<%@ page import="io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypeBeanHandler" %>
 
-<%@ page import="io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypesBean" %>
 <%@ page import="io.github.carlos_emr.carlos.prevention.PreventionData" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData" %>
 <%@ page import="io.github.carlos_emr.carlos.dxresearch.bean.dxResearchBean" %>
@@ -166,7 +164,7 @@
     }
 
     // Which rows apply to this patient is only known once the rules have run.
-    ArrayList<String> measurements = new ArrayList<String>(mFlowsheet.getDisplayedMeasurementList(mi));
+    List<MeasurementFlowSheet.DisplayedItem> measurements = mFlowsheet.getDisplayedItems(mi);
     ArrayList recList = mi.getList();
 
 
@@ -726,9 +724,9 @@ div.recommendations ul{
 	String[] addAllLink = new String[measurements.size()];
 	int mCount=0;
 
-    EctMeasurementTypeBeanHandler mType = new EctMeasurementTypeBeanHandler();
     long startTimeToLoopAndPrint = System.currentTimeMillis();
-    for (String measure:measurements){
+    for (MeasurementFlowSheet.DisplayedItem displayed : measurements) {
+        String measure = displayed.id();
         Map h2 = mFlowsheet.getMeasurementFlowSheetInfo(measure);
         FlowSheetItem item =  mFlowsheet.getFlowSheetItem(measure);
 
@@ -739,17 +737,7 @@ div.recommendations ul{
 
 
         if (h2.get("measurement_type") != null ){
-            Hashtable h = new Hashtable();
-            EctMeasurementTypesBean mtypeBean = mType.getMeasurementTypeForDisplay(measure);//mFlowsheet.getMeasurementInfo(measure);
-
-            if(mtypeBean!=null) {
-                h.put("name",mtypeBean.getTypeDisplayName());
-                h.put("desc",mtypeBean.getTypeDesc());
-
-
-
-            }
-            String prevName = (String) h.get("name");
+            String prevName = displayed.displayName();
             ArrayList<EctMeasurementsDataBean> alist = mi.getMeasurementData(measure);
             String extraColour = "";
             if(mi.hasRecommendation(measure)){
@@ -790,7 +778,7 @@ div.recommendations ul{
                             + "&demographic_no=" + safeDemoNoUri + "&template=" + safeTempUri);
         %>
         <input type="checkbox" name="selected_item"                
-value="<%= h.get("name")%>"/>
+value="<%= SafeEncode.forHtmlAttribute(prevName) %>"/>
             <%if(h2.get("graphable") != null && ((String) h2.get("graphable")).equals("yes")){%>
             <%if (alist != null && alist.size() > 1) { %>
                <img class="DoNotPrint" src="img/chart.gif" alt="Plot"  onclick="window.open('<%= safeGraphMeasurementUrl %>');"/>
@@ -800,7 +788,7 @@ value="<%= h.get("name")%>"/>
            <%}%>
 
 		   <security:oscarSec roleName="<%=roleName$%>" objectName="_flowsheet" rights="w">
-            <a class="noborder" href="javascript: function myFunction() {return false; }"  onclick="javascript:fsPopup(760,670,'<%= safeAddMeasurementUrl %>','addMeasurementData<%=Math.abs( ((String) h.get("name")).hashCode() ) %>')">
+            <a class="noborder" href="javascript: function myFunction() {return false; }"  onclick="javascript:fsPopup(760,670,'<%= safeAddMeasurementUrl %>','addMeasurementData<%=Math.abs(prevName.hashCode()) %>')">
            </security:oscarSec>
                 <span  class="noborder" style="font-weight:bold;"><carlos:encode value='<%= (String) h2.get("display_name") %>' context="html"/></span>
 

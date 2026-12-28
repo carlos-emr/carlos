@@ -427,6 +427,28 @@ class Flowsheet2ActionTest extends CarlosWebTestBase {
         assertThat(mockResponse.getContentAsString()).contains("\"success\":true");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"addNewFlowsheet", "deleteFlowsheet"})
+    void shouldReportTheCommittedWrite_whenRefreshingCustomFlowsheetsFails(String method) throws Exception {
+        allowPrivilege("_admin.flowsheet", "w");
+        addRequestParameters(Map.of("method", method, "id", "123", "name", "FAKE custom sheet",
+                "template", "", "scope", "clinic"));
+        var config = mock(MeasurementTemplateFlowSheetConfig.class);
+        org.mockito.Mockito.doThrow(new org.springframework.dao.QueryTimeoutException("FAKE import timeout"))
+                .when(config).reloadFlowsheets();
+        try (var lookup = mockStatic(MeasurementTemplateFlowSheetConfig.class)) {
+            lookup.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(config);
+            assertThat(executeAction(new Flowsheet2Action())).isEqualTo(ActionSupport.NONE);
+        }
+        verify(config).reloadFlowsheets();
+        assertThat(mockResponse.getContentAsString()).contains("\"success\":true", "\"refreshPending\":true");
+        if ("addNewFlowsheet".equals(method)) {
+            verify(mockFlowSheetUserCreatedDao).persist(org.mockito.ArgumentMatchers.any(FlowSheetUserCreated.class));
+        } else {
+            verify(mockFlowSheetUserCreatedDao).remove(123);
+        }
+    }
+
     /** Posts the Add New Custom Flowsheet form; the row stored, or {@code null} when none was. */
     private FlowSheetUserCreated addFromTemplate(Map<String, File> files, XmlElement loaded) throws Exception {
         allowPrivilege("_admin.flowsheet", "w");

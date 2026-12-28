@@ -75,8 +75,8 @@ class FlowSheetEditorJspRegressionTest {
         // The rules decide which rows a patient's flowsheet has, so the list is read after they ran.
         for (Path page : new Path[] {CHART_FLOWSHEET_PAGE, PRINT_FLOWSHEET_JSP}) {
             assertThat(Files.readString(page, StandardCharsets.UTF_8)).as(page.toString())
-                    .containsSubsequence("mFlowsheet.getMessages(mi);", "mFlowsheet.getDisplayedMeasurementList(mi)")
-                    .doesNotContain("mFlowsheet.getVisibleMeasurementList()");
+                    .containsSubsequence("mFlowsheet.getMessages(mi);", "mFlowsheet.getDisplayedItems(mi)", "displayed.id()")
+                    .doesNotContain("mFlowsheet.getVisibleMeasurementList()", "getMeasurementTypeForDisplay(");
         }
     }
 

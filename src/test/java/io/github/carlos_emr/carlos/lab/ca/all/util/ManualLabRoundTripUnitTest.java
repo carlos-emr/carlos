@@ -167,6 +167,16 @@ class ManualLabRoundTripUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldKeepAFlagBeforeTheBreak_whenItFollowsAClosedUnknownEscape() throws Exception {
+        Lab lab = lab("CML", labTest("Sodium", "140", "mmol", "N", "FAKE-NOTE"));
+        String message = CMLLabHL7Generator.generate(lab).replace("FAKE-NOTE", "A\\Q\\F\\.br\\10 days");
+        CMLHandler report = new CMLHandler();
+        report.init(message);
+
+        assertThat(report.getOBXComment(0, 0, 0)).isEqualTo("NOTE: AQF<br />10 days");
+    }
+
+    @Test
     void shouldPreserveUnits_whenAStrayBackslashPrecedesACompleteEscape() throws Exception {
         Lab lab = lab("CML", labTest("Sodium", "140", "mmol", "N", "FAKE-NOTE"));
         String message = CMLLabHL7Generator.generate(lab)

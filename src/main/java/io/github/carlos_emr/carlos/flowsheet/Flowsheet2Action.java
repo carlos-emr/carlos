@@ -617,9 +617,8 @@ public class Flowsheet2Action extends ActionSupport {
         ObjectNode obj = objectMapper.createObjectNode();
         obj.put("success", true);
         obj.put("id", fsuc.getId());
+        refreshAfterWrite(obj);
         writeJsonResponse(obj);
-
-        MeasurementTemplateFlowSheetConfig.getInstance().reloadFlowsheets();
 
         return NONE;
     }
@@ -633,11 +632,21 @@ public class Flowsheet2Action extends ActionSupport {
         obj.put("success", true);
         obj.put("id", id);
 
+        refreshAfterWrite(obj);
         writeJsonResponse(obj);
 
-        MeasurementTemplateFlowSheetConfig.getInstance().reloadFlowsheets();
-
         return NONE;
+    }
+
+    /** The DAO has committed. Keep the successful result and let the registry retry the refresh. */
+    private static void refreshAfterWrite(ObjectNode result) {
+        try {
+            MeasurementTemplateFlowSheetConfig.getInstance().reloadFlowsheets();
+        } catch (RuntimeException failure) {
+            MiscUtils.getLogger().warn("Custom flowsheet saved, registry refresh pending ({})",
+                    failure.getClass().getSimpleName());
+            result.put("refreshPending", true);
+        }
     }
 
     public String removeItem() throws IOException {

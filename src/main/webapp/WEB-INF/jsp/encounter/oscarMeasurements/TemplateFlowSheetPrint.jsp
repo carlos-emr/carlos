@@ -58,8 +58,6 @@
 <%@ page import="io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBean" %>
-<%@ page import="io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypeBeanHandler" %>
-<%@ page import="io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypesBean" %>
 <%@ page import="io.github.carlos_emr.carlos.prevention.PreventionData" %>
 <%@ page import="io.github.carlos_emr.carlos.prevention.Prevention" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData" %>
@@ -193,7 +191,7 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
         //do nothing
     }
     // Which rows apply to this patient is only known once the rules have run.
-    ArrayList<String> measurements = new ArrayList<String>(mFlowsheet.getDisplayedMeasurementList(mi));
+    List<MeasurementFlowSheet.DisplayedItem> measurements = mFlowsheet.getDisplayedItems(mi);
     ArrayList recList = mi.getList();
 
     mFlowsheet.sortToCurrentOrder(recList);
@@ -607,10 +605,10 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
             <div class="card card-body bg-body-tertiary" id="mtype-list">
 
                 <%
-                    EctMeasurementTypeBeanHandler mType = new EctMeasurementTypeBeanHandler();
                     long startTimeToLoopAndPrint = System.currentTimeMillis();
                     boolean setToPrint;
-                    for (String measure : measurements) {
+                    for (MeasurementFlowSheet.DisplayedItem displayed : measurements) {
+                        String measure = displayed.id();
                         Map h2 = mFlowsheet.getMeasurementFlowSheetInfo(measure);
                         FlowSheetItem item = mFlowsheet.getFlowSheetItem(measure);
                         setToPrint = phandout.contains(measure);
@@ -621,14 +619,6 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
                         }
 
                         if (h2.get("measurement_type") != null) {
-                            Hashtable h = new Hashtable();
-                            EctMeasurementTypesBean mtypeBean = mType.getMeasurementTypeForDisplay(measure);//mFlowsheet.getMeasurementInfo(measure);
-
-                            if (mtypeBean != null) {
-                                h.put("name", mtypeBean.getTypeDisplayName());
-                                h.put("desc", mtypeBean.getTypeDesc());
-                            }
-                            String prevName = (String) h.get("name");
                             ArrayList<EctMeasurementsDataBean> alist = mi.getMeasurementData(measure);
                             String extraColour = "";
                             if (mi.hasRecommendation(measure)) {

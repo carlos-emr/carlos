@@ -608,13 +608,31 @@ public class MeasurementFlowSheet {
      * @return the item names in display order
      */
     public List<String> getDisplayedMeasurementList(MeasurementInfo mi) {
+        return getDisplayedItems(mi).stream().map(DisplayedItem::id).collect(Collectors.toList());
+    }
+
+    /** The item and its resolved label for one chart or print request. */
+    public record DisplayedItem(String id, String displayName) { }
+
+    /** Resolve each type once so filtering and rendering use the same lookup result. */
+    public List<DisplayedItem> getDisplayedItems(MeasurementInfo mi) {
         EctMeasurementTypeBeanHandler measurementTypes = new EctMeasurementTypeBeanHandler();
-        return getVisibleMeasurementList()
-            .stream()
-            .filter(id -> !mi.getHidden(id))
-            .filter(id -> getFlowSheetItem(id).getMeasurementType() == null
-                    || measurementTypes.getMeasurementTypeForDisplay(id) != null)
-            .collect(Collectors.toList());
+        List<DisplayedItem> displayed = new ArrayList<>();
+        for (String id : getVisibleMeasurementList()) {
+            if (mi.getHidden(id)) {
+                continue;
+            }
+            String label = id;
+            if (getFlowSheetItem(id).getMeasurementType() != null) {
+                var type = measurementTypes.getMeasurementTypeForDisplay(id);
+                if (type == null) {
+                    continue;
+                }
+                label = java.util.Objects.requireNonNullElse(type.getTypeDisplayName(), id);
+            }
+            displayed.add(new DisplayedItem(id, label));
+        }
+        return displayed;
     }
 
     /**
