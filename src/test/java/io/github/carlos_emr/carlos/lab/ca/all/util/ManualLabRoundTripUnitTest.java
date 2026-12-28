@@ -108,6 +108,31 @@ class ManualLabRoundTripUnitTest extends CarlosUnitTestBase {
         assertThat(report.getHeaders()).contains(report.getObservationHeader(0, 0));
     }
 
+    @Test
+    void shouldOnlyRenderWireBreaks_whenCmlNoteAlsoContainsLiteralBackslashes() throws Exception {
+        Lab lab = lab("CML", labTest("Sodium", "140", "mmol/L", "N", "FAKE-NOTE"));
+        String message = CMLLabHL7Generator.generate(lab)
+                .replace("FAKE-NOTE", "\\E\\.br\\E\\ then \\F\\\\.br\\next~second\\.br\\line");
+        CMLHandler report = new CMLHandler();
+        report.init(message);
+
+        assertThat(report.getOBXComment(0, 0, 0)).isEqualTo("NOTE: \\.br\\ then |<br />next\nsecond<br />line");
+    }
+
+    @Test
+    void shouldKeepPatientAndOrderNotes_whenCmlContainsOtherOrUnfinishedEscapes() throws Exception {
+        Lab lab = lab("CML", labTest("Sodium", "140", "mmol/L", "N", null));
+        String message = CMLLabHL7Generator.generate(lab)
+                .replace("\nORC|", "\nNTE|1|L|First\\.br\\line\nNTE|2|L|\nNTE|3|L|Next\\.sp\\part\\.br\\end\nORC|")
+                .replace("\nOBX|", "\nNTE|1|L|Unfinished\\.br\nOBX|");
+        CMLHandler report = new CMLHandler();
+        report.init(message);
+
+        assertThat(report.getNteForPID()).isEqualTo("First<br />line\nNext\\.sp\\part<br />end");
+        assertThat(report.getOBRComment(0, 0)).isEqualTo("Unfinished\\.br");
+        assertThat(report.getOBXCommentCount(0, 0)).isZero();
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"\n", "\r\n", "\r"})
     void shouldKeepResultAndEveryNoteLine_whenCmlNoteHasSeveralLines(String lineBreak) throws Exception {

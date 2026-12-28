@@ -47,6 +47,7 @@ import java.text.DateFormat;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.Set;
 import java.util.function.Function;
@@ -63,10 +64,12 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import ca.uhn.hl7v2.HL7Exception;
 import ca.uhn.hl7v2.model.Segment;
+import ca.uhn.hl7v2.model.v23.datatype.FT;
 import ca.uhn.hl7v2.model.v23.datatype.XCN;
 import ca.uhn.hl7v2.model.v23.message.ORU_R01;
 import ca.uhn.hl7v2.model.v23.segment.OBR;
-import ca.uhn.hl7v2.parser.Parser;
+import ca.uhn.hl7v2.model.v23.segment.NTE;
+import ca.uhn.hl7v2.parser.EncodingCharacters;
 import ca.uhn.hl7v2.parser.PipeParser;
 import ca.uhn.hl7v2.util.Terser;
 import ca.uhn.hl7v2.validation.impl.NoValidation;
@@ -88,9 +91,52 @@ public class CMLHandler implements MessageHandler {
 
     @Override
     public void init(String hl7Body) throws HL7Exception {
-        Parser p = new PipeParser();
+        PipeParser p = new CommentParser();
         p.setValidationContext(new NoValidation());
         msg = (ORU_R01) p.parse(hl7Body.replaceAll( "\n", "\r\n" ));
+    }
+
+    /**
+     * Recognize an NTE formatting command on the wire. Once HAPI unescapes the text,
+     * a typed backslash on either side of ".br" is indistinguishable from a real break.
+     */
+    private static final class CommentParser extends PipeParser {
+        @Override
+        public void parse(Segment segment, String wire, EncodingCharacters encoding, int repetition)
+                throws HL7Exception {
+            String data = segment instanceof NTE ? renderBreaks(wire, encoding.getEscapeCharacter()) : wire;
+            super.parse(segment, data, encoding, repetition);
+        }
+
+        private static String renderBreaks(String wire, char escape) {
+            if (!wire.contains(".br")) {
+                return wire;
+            }
+            StringBuilder result = new StringBuilder(wire.length());
+            int copied = 0;
+            int start = wire.indexOf(escape);
+            while (start >= 0) {
+                int end = wire.indexOf(escape, start + 1);
+                if (end < 0) {
+                    // HAPI drops an unmatched escape character. Retain it as literal note text.
+                    result.append(wire, copied, start).append(escape).append('E').append(escape);
+                    copied = start + 1;
+                    break;
+                }
+                if (end == start + 4 && wire.startsWith(".br", start + 1)) {
+                    result.append(wire, copied, start).append("<br />");
+                    copied = end + 1;
+                }
+                start = wire.indexOf(escape, end + 1);
+            }
+            return result.append(wire, copied, wire.length()).toString();
+        }
+    }
+
+    private static String commentText(FT[] comments) {
+        return Arrays.stream(comments).map(FT::getValue)
+                .filter(org.apache.commons.lang3.StringUtils::isNotEmpty)
+                .collect(Collectors.joining("\n"));
     }
 
     @Override
@@ -340,7 +386,7 @@ public class CMLHandler implements MessageHandler {
 
     @Override
     public String getOBRComment(int i, int j){
-        return Hl7Utils.safeHl7String(() -> MessageHandler.commentText(
+        return Hl7Utils.safeHl7String(() -> commentText(
                 msg.getRESPONSE().getORDER_OBSERVATION(i).getNTE(j).getComment()));
     }
 
@@ -368,7 +414,7 @@ public class CMLHandler implements MessageHandler {
 
     @Override
     public String getOBXComment(int i, int j, int k){
-        return Hl7Utils.safeHl7String(() -> MessageHandler.commentText(
+        return Hl7Utils.safeHl7String(() -> commentText(
                 msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getNTE(k).getComment()));
     }
 
@@ -761,7 +807,7 @@ public class CMLHandler implements MessageHandler {
     public String getNteForPID() {
         var patient = msg.getRESPONSE().getPATIENT();
         return IntStream.range(0, patient.getNTEReps())
-                .mapToObj(i -> Hl7Utils.safeHl7String(() -> MessageHandler.commentText(patient.getNTE(i).getComment())))
+                .mapToObj(i -> Hl7Utils.safeHl7String(() -> commentText(patient.getNTE(i).getComment())))
                 .filter(note -> !note.isEmpty())
                 .collect(Collectors.joining("\n"));
     }
