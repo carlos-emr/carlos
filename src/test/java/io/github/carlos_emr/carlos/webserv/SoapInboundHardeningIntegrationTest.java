@@ -50,6 +50,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -161,6 +162,18 @@ class SoapInboundHardeningIntegrationTest {
         assertThat(response.body()).contains("<return>alive</return>");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"UTF-16", "UTF-16LE", "UTF-16BE"})
+    void shouldPreserveByteOrderWhenReadingLegacyUtf16Requests(String charset) throws Exception {
+        // The generic UTF-16 encoder writes its own BOM. Legacy senders also include one
+        // when the HTTP header explicitly names the byte order.
+        String mark = "UTF-16".equals(charset) ? "" : "\uFEFF";
+        String xml = mark + "<?xml version=\"1.0\" encoding=\"" + charset + "\"?>" + soapEnvelope("legacy");
+        var response = post("text/xml; charset=" + charset, null, xml.getBytes(Charset.forName(charset)));
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.body()).contains("<return>alive</return>");
+    }
+
     @Test
     @DisplayName("should reject oversized fixed-length SOAP POST with HTTP 413 over live HTTP")
     void shouldRejectOversizedFixedLengthSoap_withHttp413OverHttp() throws Exception {
@@ -250,7 +263,7 @@ class SoapInboundHardeningIntegrationTest {
             if (contentEncoding != null) {
                 req.header("Content-Encoding", contentEncoding);
             }
-            return client.send(req.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            return client.send(req.build(), HttpResponse.BodyHandlers.ofString());
         }
     }
 

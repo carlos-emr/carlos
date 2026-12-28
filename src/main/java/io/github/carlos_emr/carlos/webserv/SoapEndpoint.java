@@ -69,10 +69,14 @@ final class SoapEndpoint implements HttpRequestHandler {
             }
             var headers = new MimeHeaders();
             headers.setHeader("Content-Type", contentType);
-            // SAAJ fails to recognize an XML declaration following a UTF-8 BOM.
-            // Preflight and byte limits saw the original bytes. Preserve other byte-order marks.
+            // SAAJ fails to recognize XML declarations after a redundant byte-order mark.
+            // Preflight and byte limits saw the original bytes. Generic UTF-16 needs its BOM.
+            var mark = ByteOrderMark.UTF_8;
+            String charset = request.getCharacterEncoding();
+            if (AsciiStrings.equalsIgnoreCase(charset, "UTF-16LE")) mark = ByteOrderMark.UTF_16LE;
+            if (AsciiStrings.equalsIgnoreCase(charset, "UTF-16BE")) mark = ByteOrderMark.UTF_16BE;
             try (var body = BOMInputStream.builder().setInputStream(request.getInputStream())
-                    .setByteOrderMarks(ByteOrderMark.UTF_8).get()) {
+                    .setByteOrderMarks(mark).get()) {
                 var message = MessageFactory.newInstance().createMessage(headers, body);
                 binding.invoke(policy.payload(message), response);
             }
