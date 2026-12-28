@@ -270,6 +270,21 @@ class OlisPublishedReplyUnitTest {
     }
 
     @Test
+    void shouldAcceptOnlyOneOptionalSoapHeaderBeforeTheAnswer() throws Exception {
+        String answer = signed(content(printed("reply-z04.hl7")), olisSigner);
+        assertThat(ask(answer.replace("<soap:Body>", "<soap:Header/>\n<!-- response --><soap:Body>"))
+                .success()).isTrue();
+        assertThat(ask(answer.replace("</soap:Body>", "</soap:Body><extra xmlns='urn:fixture'/>"))
+                .success()).isTrue();
+        assertRefused(answer.replace("<soap:Body>", "<soap:Header/><soap:Header/><soap:Body>"),
+                "SOAP_INVALID_ENVELOPE", "INVALID_ENVELOPE");
+        assertRefused(answer.replace("<soap:Body>", "<other/><soap:Body>"),
+                "SOAP_INVALID_ENVELOPE", "INVALID_ENVELOPE");
+        assertRefused(answer.replace("</soap:Body>", "</soap:Body><soap:Header/>"),
+                "SOAP_INVALID_ENVELOPE", "INVALID_ENVELOPE");
+    }
+
+    @Test
     void shouldRefuseAnAnswer_withoutAnHl7Message() throws Exception {
         assertRefused(signed("<Response xmlns=\"http://www.ssha.ca/2005/HIAL\"/>", olisSigner),
                 "SOAP_MISSING_PAYLOAD", "MISSING_PAYLOAD");

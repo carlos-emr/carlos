@@ -120,7 +120,7 @@ public final class EbsHttpsTestFixture implements AutoCloseable {
         }
     }
 
-    enum Mode { NORMAL, COMPLETE_SIGNATURE, SIGNED_ONLY, MULTIPLE_DOWNLOAD_FILES, UNSIGNED, TAMPERED_SIGNATURE, UNTRUSTED_SIGNER, EXPIRED,
+    enum Mode { NORMAL, DUPLICATE_HEADER, COMPLETE_SIGNATURE, SIGNED_ONLY, MULTIPLE_DOWNLOAD_FILES, UNSIGNED, TAMPERED_SIGNATURE, UNTRUSTED_SIGNER, EXPIRED,
         STALLED_HEADERS, STALLED_BODY, PROGRESSING_BODY, TRUNCATED, TAMPERED_ATTACHMENT, UNQUOTED_START, MISSING_START_INFO,
         EMPTY_HTTP_PARAMETER, DUPLICATE_ATTACHMENT,
         SOAP_FAULT, ENCRYPTED_SOAP_FAULT, DECLARED_FAULT, DROP_REPLY }
@@ -427,6 +427,9 @@ public final class EbsHttpsTestFixture implements AutoCloseable {
                 String original = digest.getTextContent();
                 digest.setTextContent((original.startsWith("A") ? "B" : "A") + original.substring(1));
             }
+        }
+        if (responseMode == Mode.DUPLICATE_HEADER) {
+            doc.getDocumentElement().insertBefore(doc.createElementNS(SOAP, "s:Header"), body);
         }
         byte[] envelope = serialize(doc, prependUtf8Bom);
         if (attachments.isEmpty()) return new Wire(envelope, "text/xml; charset=UTF-8", false);

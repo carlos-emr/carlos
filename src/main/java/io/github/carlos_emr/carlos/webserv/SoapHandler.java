@@ -5,6 +5,7 @@
 package io.github.carlos_emr.carlos.webserv;
 
 import io.github.carlos_emr.carlos.utility.XmlUtils;
+import io.github.carlos_emr.carlos.utility.xml.SoapEnvelopeOrder;
 import io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptor.FailureAuditBudget;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.xml.soap.SOAPException;
@@ -110,6 +111,9 @@ final class SoapHandler {
     Set<String> operations() { return Set.copyOf(operations); }
 
     Element payload(SOAPMessage message) throws SOAPException, IOException {
+        if (!SoapEnvelopeOrder.isValid(message.getSOAPPart().getEnvelope())) {
+            throw SoapServiceFaults.client("Invalid SOAP envelope");
+        }
         var header = message.getSOAPHeader();
         if (header != null) {
             var entries = header.examineAllHeaderElements();

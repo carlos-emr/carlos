@@ -8,6 +8,7 @@ import ca.ontario.health.ebs.EbsFault;
 import com.google.common.base.Suppliers;
 import com.google.common.io.Closer;
 import io.github.carlos_emr.carlos.integration.SoapHttpsTransport;
+import io.github.carlos_emr.carlos.utility.xml.SoapEnvelopeOrder;
 import io.github.carlos_emr.carlos.utility.xml.SoapMediaType;
 import jakarta.activation.DataHandler;
 import jakarta.mail.util.ByteArrayDataSource;
@@ -387,6 +388,9 @@ abstract class EbsSoapClient<F extends Exception> implements java.io.Closeable {
         private Verified verify(SOAPMessage message, Closer streams, int expected) throws Exception {
             var document = DocumentBuilderFactory.newDefaultNSInstance().newDocumentBuilder().newDocument();
             document.appendChild(document.importNode(message.getSOAPPart().getDocumentElement(), true));
+            if (!SoapEnvelopeOrder.isValid(document.getDocumentElement())) {
+                throw new WebServiceException("Unexpected EBS envelope");
+            }
             Map<String, Attachment> parts = new LinkedHashMap<>();
             var input = message.getAttachments();
             while (input.hasNext()) {

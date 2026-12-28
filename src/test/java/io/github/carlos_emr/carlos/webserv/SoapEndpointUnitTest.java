@@ -83,6 +83,27 @@ class SoapEndpointUnitTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"<s:Header/><s:Header/>", "<other/>", "<s:Body/>", "text", "<![CDATA[unexpected]]>"})
+    void shouldRejectInvalidEnvelopeContentBeforeDispatch(String beforeBody) throws Exception {
+        var login = mock(LoginWs.class);
+        var endpoint = new SoapEndpoint("LoginService", LoginWs.class, login, null);
+        var request = new MockHttpServletRequest("POST", "/ws/LoginService");
+        request.setContentType("text/xml");
+        request.setContent("""
+                <s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" xmlns:ws="http://ws.oscarehr.org/">
+                    %s<s:Body><ws:login/></s:Body>
+                </s:Envelope>""".formatted(beforeBody).getBytes(StandardCharsets.UTF_8));
+        var response = new MockHttpServletResponse();
+        SoapRequestContext.bind(new SoapRequestContext(request, response)).call(() -> {
+            endpoint.handleRequest(request, response);
+            return null;
+        });
+        assertThat(response.getStatus()).isEqualTo(500);
+        assertThat(response.getContentAsString()).contains("Invalid SOAP envelope");
+        verifyNoInteractions(login);
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"", "<ws:login/><ws:login2/>", "<ws:login/><ws:login/>"})
     void shouldRequireExactlyOneOperationBeforeInvokingTheService(String payload) throws Exception {
         var login = mock(LoginWs.class);

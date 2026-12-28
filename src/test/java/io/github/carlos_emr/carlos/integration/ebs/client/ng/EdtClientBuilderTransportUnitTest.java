@@ -485,7 +485,8 @@ class EdtClientBuilderTransportUnitTest {
 
     @ParameterizedTest
     @EnumSource(value = EbsHttpsTestFixture.Mode.class, names = {
-            "UNSIGNED", "TAMPERED_SIGNATURE", "UNTRUSTED_SIGNER", "EXPIRED", "TAMPERED_ATTACHMENT", "DUPLICATE_ATTACHMENT"})
+            "UNSIGNED", "TAMPERED_SIGNATURE", "UNTRUSTED_SIGNER", "EXPIRED", "TAMPERED_ATTACHMENT",
+            "DUPLICATE_ATTACHMENT", "DUPLICATE_HEADER"})
     void shouldRejectInvalidSecurity_withEncryptedMtom(EbsHttpsTestFixture.Mode mode) throws Exception {
         EDTDelegate client = client(EDTDelegate.class);
         peer.mode = mode;
