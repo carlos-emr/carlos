@@ -69,7 +69,9 @@ import ca.uhn.hl7v2.model.Primitive;
 import ca.uhn.hl7v2.model.Segment;
 import ca.uhn.hl7v2.model.v23.datatype.XCN;
 import ca.uhn.hl7v2.model.v23.message.ORU_R01;
+import ca.uhn.hl7v2.model.v23.segment.NTE;
 import ca.uhn.hl7v2.model.v23.segment.OBR;
+import ca.uhn.hl7v2.parser.EncodingCharacters;
 import ca.uhn.hl7v2.parser.Parser;
 import ca.uhn.hl7v2.parser.PipeParser;
 import ca.uhn.hl7v2.util.Terser;
@@ -83,8 +85,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  */
 public class CMLHandler implements MessageHandler {
 
-    private static final Pattern NOTE = Pattern.compile("(?m)^NTE\\|[^\\r\\n]*");
-    private static final Pattern NOTE_ESCAPE = Pattern.compile("\\\\[^\\\\|]*\\\\");
     ORU_R01 msg = null;
     Logger logger = MiscUtils.getLogger();
 
@@ -94,14 +94,27 @@ public class CMLHandler implements MessageHandler {
 
     @Override
     public void init(String hl7Body) throws HL7Exception {
-        Parser p = new PipeParser();
+        Parser p = new CmlPipeParser();
         p.setValidationContext(new NoValidation());
-        // Identify breaks before HAPI decodes literal backslashes. In particular,
-        // \E\.br\E\ is text entered by a user, whereas \.br\ is a formatting command.
-        String body = NOTE.matcher(hl7Body).replaceAll(note -> Matcher.quoteReplacement(
-                NOTE_ESCAPE.matcher(note.group()).replaceAll(escape ->
-                        "\\.br\\".equals(escape.group()) ? "<br />" : Matcher.quoteReplacement(escape.group()))));
-        msg = (ORU_R01) p.parse(body.replace("\n", "\r\n"));
+        msg = (ORU_R01) p.parse(hl7Body.replace("\n", "\r\n"));
+    }
+
+    private static final class CmlPipeParser extends PipeParser {
+        @Override
+        public void parse(Segment destination, String segment, EncodingCharacters chars, int repetition)
+                throws HL7Exception {
+            if (destination instanceof NTE) {
+                // Match complete escapes before HAPI decodes literal text such as \E\.br\E\.
+                String escape = Pattern.quote(String.valueOf(chars.getEscapeCharacter()));
+                String field = Pattern.quote(String.valueOf(chars.getFieldSeparator()));
+                Pattern command = Pattern.compile(escape + "([^" + escape + field + "]*)" + escape);
+                // Even the slash in the display marker can be a delimiter in this message.
+                String lineBreak = getParserConfiguration().getEscaping().escape("<br />", chars);
+                segment = command.matcher(segment).replaceAll(match -> Matcher.quoteReplacement(
+                        ".br".equals(match.group(1)) ? lineBreak : match.group()));
+            }
+            super.parse(destination, segment, chars, repetition);
+        }
     }
 
     @Override
