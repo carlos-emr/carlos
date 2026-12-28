@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
 import io.github.carlos_emr.carlos.prescript.util.SimpleXmlRpcClient;
 import io.github.carlos_emr.carlos.prescript.util.XmlRpcFaultException;
@@ -21,7 +22,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 @Tag("unit")
@@ -118,6 +121,24 @@ class RxSearchAllergy2ActionUnitTest extends CarlosWebTestBase {
             assertThat(mockResponse.getStatus()).isEqualTo(200);
             assertThat((Allergy[]) mockRequest.getAttribute("allergies"))
                     .extracting(Allergy::getDrugrefId).containsExactly("8");
+            assertThat((Map<?, ?>) mockRequest.getAttribute("drugClasses")).isEmpty();
+            assertThat(mockRequest.getAttribute("allergyClassesUnavailable")).isNull();
+        }
+    }
+
+    @Test
+    void shouldSkipClassLookupForBrandMatches_whenAhfsClassesAreDisabled() throws Exception {
+        var settings = mock(CarlosProperties.class);
+        when(settings.getProperty("allergies.include_ahfs_class_in_results", "true")).thenReturn("false");
+        var brand = new Hashtable<>(Map.of("id", "9", "category", "13", "name", "Synthetic"));
+        try (var properties = mockStatic(CarlosProperties.class);
+             var clients = mockConstruction(SimpleXmlRpcClient.class, (client, context) ->
+                     when(client.execute(anyString(), any())).thenReturn(new Vector<>(List.of(brand))))) {
+            properties.when(CarlosProperties::getInstance).thenReturn(settings);
+            assertThat(action.execute()).isEqualTo("success");
+            assertThat(clients.constructed()).hasSize(1);
+            assertThat((Allergy[]) mockRequest.getAttribute("allergies"))
+                    .extracting(Allergy::getDrugrefId).containsExactly("9");
             assertThat((Map<?, ?>) mockRequest.getAttribute("drugClasses")).isEmpty();
             assertThat(mockRequest.getAttribute("allergyClassesUnavailable")).isNull();
         }
