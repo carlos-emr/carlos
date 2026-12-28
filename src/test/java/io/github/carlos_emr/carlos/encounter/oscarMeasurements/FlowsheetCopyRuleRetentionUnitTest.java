@@ -71,6 +71,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.kie.api.KieBase;
 import org.kie.api.runtime.KieSession;
@@ -1070,24 +1071,30 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    @Test
-    void shouldKeepDisabledSettings_whenFileNameMatchesOnlyUnderDatabaseCollation(@TempDir Path directory) throws Exception {
+    @ParameterizedTest
+    @CsvSource({"false,false", "false,true", "true,true"})
+    void shouldUseFirstMatchingSettings_whenDatabaseCollationMatchesOtherSpellings(
+            boolean firstEnabled, boolean exactDuplicate, @TempDir Path directory) throws Exception {
         Path file = Files.writeString(directory.resolve("alias.xml"), "<flowsheet name='DM' display_name='Diabetes'/>");
         configuration.setFlowSheets(List.of(file.toFile()));
         var settings = mock(io.github.carlos_emr.carlos.commn.dao.FlowsheetDao.class);
-        var disabled = new io.github.carlos_emr.carlos.commn.model.Flowsheet();
-        disabled.setName("dm");
-        disabled.setExternal(true);
-        disabled.setEnabled(false);
-        when(settings.findAll()).thenReturn(List.of(disabled));
-        when(settings.findDisabledNames(List.of("DM"))).thenReturn(java.util.Set.of("DM"));
-        when(settings.findByName("DM")).thenReturn(disabled);
+        var first = new io.github.carlos_emr.carlos.commn.model.Flowsheet();
+        first.setName("dm ");
+        first.setExternal(true);
+        first.setEnabled(firstEnabled);
+        var exact = new io.github.carlos_emr.carlos.commn.model.Flowsheet();
+        exact.setName("DM");
+        exact.setExternal(true);
+        exact.setEnabled(!firstEnabled);
+        when(settings.findAll()).thenReturn(exactDuplicate ? List.of(first, exact) : List.of(first));
+        when(settings.findDisabledNames(List.of("DM"))).thenReturn(firstEnabled ? java.util.Set.of() : java.util.Set.of("DM"));
+        when(settings.findByName("DM")).thenReturn(first);
         registerMock(io.github.carlos_emr.carlos.commn.dao.FlowsheetDao.class, settings);
         registerMock(FlowSheetUserCreatedDao.class, mock(FlowSheetUserCreatedDao.class));
 
         configuration.loadFlowsheets();
 
-        assertThat(configuration.getFlowsheetSettings()).containsEntry("DM", disabled);
+        assertThat(configuration.getFlowsheetSettings()).containsEntry("DM", first);
         assertThat(configuration.getFileMap()).containsEntry("DM", file.toFile());
     }
 

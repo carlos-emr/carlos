@@ -44,6 +44,7 @@ import java.util.Hashtable;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.apache.logging.log4j.Logger;
@@ -525,10 +526,10 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
             loadFiles(built, flowsheetByName);
             List<FlowSheetUserCreated> custom = flowSheetUserCreatedDao.getAllUserCreatedFlowSheets();
             loadCustomFlowsheets(built, flowsheetByName, custom);
-            if (flowsheetByName.values().stream().anyMatch(setting -> !setting.isEnabled())) {
+            loadDatabaseDefinitions(built, allFlowsheets);
+            if (allFlowsheets != null && allFlowsheets.stream().anyMatch(row -> row != null && !row.isEnabled())) {
                 resolveDisabledAliases(built, flowsheetDao, custom);
             }
-            loadDatabaseDefinitions(built, allFlowsheets);
             snapshotRef.set(built);
         }
     }
@@ -550,21 +551,26 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
     }
 
     /**
-     * A database collation can match a disabled row whose spelling differs from the XML name.
-     * Batch the misses and fetch a record only for an alias the database actually matched.
+     * An earlier row may match under the database collation even when a later row
+     * matches the Java name exactly. Check the effective state in batches, then fetch
+     * the first matching record only when that state disagrees with the preload.
      */
     private static void resolveDisabledAliases(FlowsheetSnapshot built, FlowsheetDao dao,
             List<FlowSheetUserCreated> custom) {
-        List<String> names = new ArrayList<>(built.flowsheetFiles.keySet());
+        List<String> names = new ArrayList<>(built.flowsheets.keySet());
         if (custom != null) {
             for (FlowSheetUserCreated row : custom) {
-                names.add(row.getName());
+                if (isForOnePatientOrProvider(row) && row.getName() != null) {
+                    names.add(row.getName());
+                }
             }
         }
-        names.removeIf(name -> name == null || built.flowsheetSettings.containsKey(name));
-        if (!names.isEmpty()) {
-            for (String name : dao.findDisabledNames(names)) {
-                built.flowsheetSettings.computeIfAbsent(name, dao::findByName);
+        Set<String> disabled = dao.findDisabledNames(names);
+        for (String name : names) {
+            Flowsheet setting = built.flowsheetSettings.get(name);
+            boolean preloadedDisabled = setting != null && !setting.isEnabled();
+            if (disabled.contains(name) != preloadedDisabled) {
+                built.flowsheetSettings.compute(name, (key, prior) -> dao.findByName(key));
             }
         }
     }

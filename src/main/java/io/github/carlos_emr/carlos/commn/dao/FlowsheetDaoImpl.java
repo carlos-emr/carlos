@@ -93,7 +93,8 @@ public class FlowsheetDaoImpl extends AbstractDaoImpl<Flowsheet> implements Flow
 
     @Override
     public Flowsheet findByName(String name) {
-        Query query = entityManager.createQuery("select f from Flowsheet f where f.name=?1");
+        // Match findDisabledNames when multiple rows compare equal under the database collation.
+        Query query = entityManager.createQuery("select f from Flowsheet f where f.name=?1 order by f.id");
         query.setParameter(1, name);
 
         return getSingleResultOrNull(query);

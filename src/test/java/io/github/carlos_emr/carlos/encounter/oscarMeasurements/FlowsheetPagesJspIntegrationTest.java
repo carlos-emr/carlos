@@ -130,6 +130,7 @@ class FlowsheetPagesJspIntegrationTest {
             return setting;
         });
 
+        when(settings.findDisabledNames(any())).thenCallRealMethod();
         when(settings.findAll()).thenAnswer(call -> List.of(
                 settings.findByName("builtin"), settings.findByName("tracker"), settings.findByName("fprv")));
 
