@@ -8,7 +8,7 @@ import re
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[2]
-RETIRED = ("org/apache/cxf/", "javax/wsdl/", "com/ibm/wsdl/")
+RETIRED = ("org/apache/cxf/", "javax/wsdl/", "com/ibm/wsdl/", "org/glassfish/ha/")
 REQUIRED = {
     "com/sun/xml/ws/spi/ProviderImpl.class",
     "org/glassfish/jersey/servlet/ServletContainer.class",
@@ -29,7 +29,7 @@ def check(war_path):
             if entry.startswith("WEB-INF/classes/"):
                 inspect("WEB-INF/classes", entry.removeprefix("WEB-INF/classes/"))
             if entry.startswith("WEB-INF/lib/") and entry.endswith(".jar"):
-                if re.match(r"(?:cxf|wsdl4j)(?:-|[.])", Path(entry).name):
+                if re.match(r"(?:cxf|wsdl4j|ha-api)(?:-|[.])", Path(entry).name):
                     raise ValueError(f"Retired service library: {entry}")
                 with ZipFile(BytesIO(war.read(entry))) as jar:
                     for name in jar.namelist():
@@ -50,4 +50,4 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("war", type=Path)
     check(parser.parse_args().war)
-    print("Verified Metro, Jersey and packaged Ontario contracts. No CXF or wsdl4j in the WAR.")
+    print("Verified Metro, Jersey and packaged Ontario contracts. No CXF, wsdl4j or ha-api in the WAR.")

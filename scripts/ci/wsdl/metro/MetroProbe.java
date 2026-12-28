@@ -11,8 +11,9 @@ public final class MetroProbe {
     public static void main(String[] args) throws Exception {
         long started = System.nanoTime();
         if (!(Provider.provider() instanceof com.sun.xml.ws.spi.ProviderImpl)
-                || ClassLoader.getSystemResource("org/apache/cxf/binding/soap/SoapFault.class") != null) {
-            throw new IllegalStateException("Expected only Metro SOAP");
+                || ClassLoader.getSystemResource("org/apache/cxf/binding/soap/SoapFault.class") != null
+                || ClassLoader.getSystemResource("org/glassfish/ha/store/api/BackingStoreException.class") != null) {
+            throw new IllegalStateException("Expected only Metro SOAP without CXF or GlassFish HA");
         }
         try (var server = new MetroServer()) {
             String authority = server.start(Files.createTempDirectory("metro"));

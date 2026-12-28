@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/MetroServletConnection.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 102,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 94.44444444444444,
+    "sourceBlob": "e6e932b8c7c2154e9df924b4a27ae3b630a1540f"
+  },
+  "evidenceSha256": "cce1bd55a6218873f2308d55d83bedb6b34353ac6c65a5da380ce455be83c3ac"
+}
