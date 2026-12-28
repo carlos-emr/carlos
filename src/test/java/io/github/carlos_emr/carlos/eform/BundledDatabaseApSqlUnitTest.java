@@ -292,6 +292,28 @@ class BundledDatabaseApSqlUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldExcludeNamedNotesAndKeepLegacyMedicationsWithoutAFrequency_inDruglistTags() throws Exception {
+        for (String name : List.of("druglist_generic", "druglist_line")) {
+            String sql = definition(name).getApSQL();
+            String filter = sql.substring(sql.indexOf("AND d.archived"), sql.indexOf("AND d.end_date"));
+            try (var connection = DriverManager.getConnection("jdbc:h2:mem:bundled_druglist_filter;MODE=MySQL");
+                 var statement = connection.createStatement();
+                 var rs = statement.executeQuery("""
+                         SELECT d.customName FROM (VALUES
+                             ('Work note', 0, 1, NULL), ('Archived', 1, 0, 'BID'),
+                             ('Legacy', 0, NULL, NULL), ('Medication', 0, 0, NULL)
+                         ) d(customName, archived, custom_note, freqcode) WHERE 1=1
+                         """ + filter + " ORDER BY d.customName")) {
+                assertThat(rs.next()).as(name).isTrue();
+                assertThat(rs.getString(1)).isEqualTo("Legacy");
+                assertThat(rs.next()).isTrue();
+                assertThat(rs.getString(1)).isEqualTo("Medication");
+                assertThat(rs.next()).isFalse();
+            }
+        }
+    }
+
+    @Test
     void shouldQualifyPartialDosesAndCoalesceNullFrequency_inDruglistTags() throws Exception {
         for (String name : List.of("druglist_generic", "druglist_line")) {
             String sql = definition(name).getApSQL();

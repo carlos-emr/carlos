@@ -1534,7 +1534,7 @@
 			COALESCE(CONCAT(' ', NULLIF(TRIM(d.freqcode), '')), '') , if(d.prn=1,' prn','')
 			ORDER BY d.rx_date DESC SEPARATOR ' &#10;' ) AS rxgen
 			FROM drugs d WHERE d.demographic_no=${demographic} AND d.archived='0'
-			AND d.end_date &gt; DATE_ADD(CURDATE(), INTERVAL -1 WEEK);
+			AND COALESCE(d.custom_note, 0) = 0 AND d.end_date &gt; DATE_ADD(CURDATE(), INTERVAL -1 WEEK);
 		</ap-sql>
 		<ap-output>${rxgen}</ap-output>
 	</databaseap>
@@ -1550,7 +1550,7 @@
 			COALESCE(CONCAT(' ', NULLIF(TRIM(d.freqcode), '')), '') , IF(d.prn=1,' prn','') ORDER BY
 			d.rx_date DESC SEPARATOR ', ' ) AS rxlist
 			FROM drugs d WHERE d.demographic_no=${demographic} AND d.archived='0'
-			AND d.end_date &gt; DATE_ADD(CURDATE(), INTERVAL -1 WEEK);
+			AND COALESCE(d.custom_note, 0) = 0 AND d.end_date &gt; DATE_ADD(CURDATE(), INTERVAL -1 WEEK);
 		</ap-sql>
 		<ap-output>${rxlist}</ap-output>
 	</databaseap>
