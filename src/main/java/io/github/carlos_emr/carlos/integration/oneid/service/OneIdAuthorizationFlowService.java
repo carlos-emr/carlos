@@ -932,7 +932,7 @@ public class OneIdAuthorizationFlowService {
                 rateLimiter.recordBrokerRefusal(attempt.getIntendedSecurityNo());
             }
             String mappedCode = mapped.allowlistedCode() != null ? mapped.allowlistedCode() : "BROKER_ERROR";
-            return failureOutcome(request, deploymentId, attempt.getIntendedSecurityNo(),
+            return auditedFailureOutcome(request, deploymentId, attempt.getIntendedSecurityNo(),
                     mappedCode, remoteIp, "broker returned allowlisted error");
         }
 
@@ -981,14 +981,14 @@ public class OneIdAuthorizationFlowService {
                     oidcMtls);
         } catch (RuntimeException exchangeFailure) {
             persistAttemptStatus(attempt, STATUS_EXCHANGE_UNKNOWN, null, null);
-            return failureOutcome(request, deploymentId, attempt.getIntendedSecurityNo(),
+            return auditedFailureOutcome(request, deploymentId, attempt.getIntendedSecurityNo(),
                     "UNKNOWN_REMOTE_OUTCOME", remoteIp, "unexpected failure during token exchange");
         }
 
         if (exchangeResult.status() == OneIdTokenExchangeClient.ExchangeStatus.EXCHANGE_UNKNOWN) {
             // Non-retry rule: transition to EXCHANGE_UNKNOWN, audit UNKNOWN_REMOTE_OUTCOME, NEVER retry.
             persistAttemptStatus(attempt, STATUS_EXCHANGE_UNKNOWN, null, null);
-            return failureOutcome(request, deploymentId, attempt.getIntendedSecurityNo(),
+            return auditedFailureOutcome(request, deploymentId, attempt.getIntendedSecurityNo(),
                     "UNKNOWN_REMOTE_OUTCOME", remoteIp, "ambiguous socket timeout during token exchange");
         }
         if (exchangeResult.status() != OneIdTokenExchangeClient.ExchangeStatus.SUCCESS) {
@@ -1008,7 +1008,7 @@ public class OneIdAuthorizationFlowService {
             persistAttemptStatus(attempt, STATUS_FAILED, null, null);
             String code = exchangeResult.mappedErrorCode() != null
                     ? exchangeResult.mappedErrorCode() : "TOKEN_EXCHANGE_FAILED";
-            return failureOutcome(request, deploymentId, attempt.getIntendedSecurityNo(), code,
+            return auditedFailureOutcome(request, deploymentId, attempt.getIntendedSecurityNo(), code,
                     remoteIp, exchangeResult.diagnosticReason());
         }
 
@@ -1028,13 +1028,13 @@ public class OneIdAuthorizationFlowService {
             quarantineExchangeTokensSafely(deploymentId, attempt.getIntendedSecurityNo(),
                     config.getProfileGeneration(), profile, exchangeResult, now);
             persistAttemptStatus(attempt, STATUS_FAILED, null, null);
-            return failureOutcome(request, deploymentId, attempt.getIntendedSecurityNo(),
+            return auditedFailureOutcome(request, deploymentId, attempt.getIntendedSecurityNo(),
                     validationError.getReason().name(), remoteIp, validationError.getMessage());
         } catch (RuntimeException postRedemptionFailure) {
             quarantineExchangeTokensSafely(deploymentId, attempt.getIntendedSecurityNo(),
                     config.getProfileGeneration(), profile, exchangeResult, now);
             persistAttemptStatus(attempt, STATUS_EXCHANGE_UNKNOWN, null, null);
-            return failureOutcome(request, deploymentId, attempt.getIntendedSecurityNo(),
+            return auditedFailureOutcome(request, deploymentId, attempt.getIntendedSecurityNo(),
                     "UNKNOWN_REMOTE_OUTCOME", remoteIp, "unexpected post-redemption failure");
         }
 
@@ -1111,7 +1111,7 @@ public class OneIdAuthorizationFlowService {
                         return null;
                     });
                     persistAttemptStatus(attempt, STATUS_FAILED, null, null);
-                    return failureOutcome(request, deploymentId, attempt.getIntendedSecurityNo(),
+                    return auditedFailureOutcome(request, deploymentId, attempt.getIntendedSecurityNo(),
                             "UAO_SWITCH_MISMATCH", remoteIp,
                             "broker UAO claim missing or did not match requested UAO switch");
                 }
@@ -1152,7 +1152,7 @@ public class OneIdAuthorizationFlowService {
                     true, requested.resolvePath(request.getContextPath()), null, stepUpOutcome.supportRef());
         } catch (RuntimeException postRedemptionError) {
             persistAttemptStatus(attempt, STATUS_EXCHANGE_UNKNOWN, null, null);
-            return failureOutcome(request, deploymentId, attempt.getIntendedSecurityNo(),
+            return auditedFailureOutcome(request, deploymentId, attempt.getIntendedSecurityNo(),
                     "UNKNOWN_REMOTE_OUTCOME", remoteIp, "post-redemption completion failure");
         }
     }
@@ -1502,8 +1502,8 @@ public class OneIdAuthorizationFlowService {
     }
 
     /**
-     * Ends a callback whose keys cannot be loaded. When an audit row is written the user gets
-     * its reference. The settings page's Validate shows the administrator the same cause.
+     * Ends a callback whose keys cannot be loaded. The user gets the audit reference.
+     * The settings page's Validate shows the administrator the same cause.
      */
     private CallbackOutcome keyFailure(
             HttpServletRequest request,
@@ -1516,7 +1516,7 @@ public class OneIdAuthorizationFlowService {
         // The exception's text can hold the path and the alias, so only its kind is logged.
         logger.error("ONE ID callback ended, {}: {}", detail, kindOf(failure));
         persistAttemptStatus(attempt, STATUS_FAILED, null, null);
-        return failureOutcome(request, deploymentId, attempt.getIntendedSecurityNo(), reasonCode, remoteIp, detail);
+        return auditedFailureOutcome(request, deploymentId, attempt.getIntendedSecurityNo(), reasonCode, remoteIp, detail);
     }
 
     private static String kindOf(RuntimeException failure) {
@@ -1534,19 +1534,27 @@ public class OneIdAuthorizationFlowService {
             String reasonCode,
             String remoteIp,
             String detail) {
-        // An unavailable deployment or a coalesced rejection has no audit row for support to find.
-        String ref = null;
-        if (deploymentId != null) {
-            boolean coalesce = securityNo == null || "RATE_LIMITED".equals(reasonCode);
-            if (!coalesce
-                    || rateLimiter.tryAcquireAuditLogSlot(
-                            "cb_reject",
-                            OneIdRateLimiter.hashRateLimitIp(remoteIp) + ":"
-                                    + (reasonCode != null ? reasonCode : "UNKNOWN"))) {
-                ref = auditService.record(deploymentId, "ONEID_CALLBACK_REJECTED", "DENIED",
-                        reasonCode, securityNo, securityNo, null, remoteIp, null, detail);
-            }
+        // Before the claim, repeated anonymous rejections and throttled requests can share an audit row.
+        boolean coalesce = securityNo == null || "RATE_LIMITED".equals(reasonCode);
+        if (deploymentId == null || (coalesce && !rateLimiter.tryAcquireAuditLogSlot(
+                "cb_reject", OneIdRateLimiter.hashRateLimitIp(remoteIp) + ":"
+                        + (reasonCode != null ? reasonCode : "UNKNOWN")))) {
+            return statusRedirectOutcome(request, reasonCode, null);
         }
+        return auditedFailureOutcome(request, deploymentId, securityNo, reasonCode, remoteIp, detail);
+    }
+
+    // Each claimed attempt needs its own audit and reference. Direct sign-ins have no intended
+    // security number, and several clinicians can share the same clinic address.
+    private CallbackOutcome auditedFailureOutcome(
+            HttpServletRequest request,
+            String deploymentId,
+            Integer securityNo,
+            String reasonCode,
+            String remoteIp,
+            String detail) {
+        String ref = auditService.record(deploymentId, "ONEID_CALLBACK_REJECTED", "DENIED",
+                reasonCode, securityNo, securityNo, null, remoteIp, null, detail);
         return statusRedirectOutcome(request, reasonCode, ref);
     }
 

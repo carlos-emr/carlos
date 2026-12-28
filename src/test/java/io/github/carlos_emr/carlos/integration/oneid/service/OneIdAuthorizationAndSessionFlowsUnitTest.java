@@ -72,6 +72,7 @@ import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.security.interfaces.RSAPrivateKey;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -90,8 +91,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -799,6 +802,38 @@ class OneIdAuthorizationAndSessionFlowsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should audit each claimed Direct sign-in when two exchanges time out at the same clinic address")
+    void shouldAuditEachDirectSignIn_whenTwoExchangesTimeOutAtTheSameAddress() {
+        OneIdRegistrationProfile profile = sampleProfile(OneIdResponseMode.QUERY);
+        when(profileLoader.decryptSecrets(any())).thenReturn(OneIdProfileRuntimeLoader.ProfileSecrets.EMPTY);
+        when(keystoreAccess.loadValidatedRsaKey(any(), any(), any(), any())).thenReturn(
+                new OneIdKeystoreAccess.LoadedRsaKeyEntry("rp-sign-1", mock(RSAPrivateKey.class), null, null));
+        when(tokenExchangeClient.exchangeCode(any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenReturn(new OneIdTokenExchangeClient.TokenExchangeResult(
+                        OneIdTokenExchangeClient.ExchangeStatus.EXCHANGE_UNKNOWN,
+                        null, null, null, null, null, 0L, Set.of(), "UNKNOWN_REMOTE_OUTCOME:TIMEOUT", null, null));
+        String firstRef = "ONEID-1111111111111111";
+        String secondRef = "ONEID-2222222222222222";
+        when(auditService.record(eq(DEPLOY_ID), eq("ONEID_CALLBACK_REJECTED"), eq("DENIED"),
+                eq("UNKNOWN_REMOTE_OUTCOME"), any(), any(), any(), eq("127.0.0.1"), any(), any()))
+                .thenReturn(firstRef, secondRef);
+
+        var first = returnFromOneId(flowService, profile, 77L);
+        assertThat(persistedAttempt().getStatus()).isEqualTo(OneIdAuthorizationFlowService.STATUS_EXCHANGE_UNKNOWN);
+        clearInvocations(authAttemptDao);
+        var second = returnFromOneId(flowService, profile, 78L);
+        assertThat(persistedAttempt().getStatus()).isEqualTo(OneIdAuthorizationFlowService.STATUS_EXCHANGE_UNKNOWN);
+
+        assertThat(first.supportRef()).isEqualTo(firstRef);
+        assertThat(first.redirectPath()).contains("&ref=" + firstRef);
+        assertThat(second.supportRef()).isEqualTo(secondRef);
+        assertThat(second.redirectPath()).contains("&ref=" + secondRef);
+        verify(auditService, times(2)).record(eq(DEPLOY_ID), eq("ONEID_CALLBACK_REJECTED"), eq("DENIED"),
+                eq("UNKNOWN_REMOTE_OUTCOME"), any(), any(), any(), eq("127.0.0.1"), any(),
+                eq("ambiguous socket timeout during token exchange"));
+    }
+
+    @Test
     @DisplayName("should quarantine live raw broker tokens when token validation throws after code exchange succeeded")
     void shouldQuarantineRawBrokerTokens_whenTokenValidationFailsAfterCodeExchange(@TempDir Path keyFolder) throws Exception {
         OneIdKeyFileFixture.addKey(keyFolder.resolve("keys.p12"), "new", "-validity", "30");
@@ -862,23 +897,28 @@ class OneIdAuthorizationAndSessionFlowsUnitTest extends CarlosUnitTestBase {
     /** Sends a user to ONE ID and back with a code. */
     private OneIdAuthorizationFlowService.CallbackOutcome returnFromOneId(
             OneIdAuthorizationFlowService flowService, OneIdRegistrationProfile profile) {
+        return returnFromOneId(flowService, profile, 77L);
+    }
+
+    private OneIdAuthorizationFlowService.CallbackOutcome returnFromOneId(
+            OneIdAuthorizationFlowService flowService, OneIdRegistrationProfile profile, long attemptId) {
         when(profileLoader.loadActiveProfile()).thenReturn(Optional.of(
                 new OneIdProfileRuntimeLoader.LoadedProfile(activeConfig(true, true, false), profile)));
-        MockHttpServletRequest launch = new MockHttpServletRequest("GET", "/carlos/oneId/login/start");
+        MockHttpServletRequest launch = new MockHttpServletRequest("POST", "/carlos/oneId/login");
         launch.setContextPath("/carlos");
         MockHttpServletResponse launched = new MockHttpServletResponse();
         OneIdAuthorizationFlowService.LaunchOutcome sentToOneId = flowService.launchAuthorization(
                 launch, launched, OneIdAuthorizationFlowService.FLOW_DIRECT_LOGIN, null, null,
-                OneIdReturnDestination.PROVIDER_ONEID_ACCOUNT, null, "127.0.0.1");
+                OneIdReturnDestination.ONEID_DIRECT_CHALLENGE, null, "127.0.0.1");
         assertThat(sentToOneId.launched()).as("launch reason %s", sentToOneId.reasonCode()).isTrue();
         OneIdAuthAttempt attempt = persistedAttempt();
-        attempt.setId(77L);
+        attempt.setId(attemptId);
         when(authAttemptDao.findByStateSha256(attempt.getStateSha256())).thenReturn(Optional.of(attempt));
-        when(authAttemptDao.claimAtomically(eq(77L), any(), eq("CLAIMED"), any())).thenReturn(1);
+        when(authAttemptDao.claimAtomically(eq(attemptId), any(), eq("CLAIMED"), any())).thenReturn(1);
 
         MockHttpServletRequest back = new MockHttpServletRequest("GET", "/carlos/oneId/callback");
         back.setContextPath("/carlos");
-        back.setQueryString("code=authcode77&" + parameter(sentToOneId.authorizeRedirectUrl(), "state")
+        back.setQueryString("code=authcode" + attemptId + "&" + parameter(sentToOneId.authorizeRedirectUrl(), "state")
                 + "&iss=" + URLEncoder.encode(profile.getIssuer(), StandardCharsets.UTF_8));
         String[] cookie = launched.getHeader("Set-Cookie").split(";", 2)[0].split("=", 2);
         back.setCookies(new Cookie(cookie[0], cookie[1]));
