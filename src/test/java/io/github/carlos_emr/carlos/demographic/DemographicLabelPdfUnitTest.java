@@ -140,6 +140,59 @@ class DemographicLabelPdfUnitTest {
         assertThat(response.getErrorMessage()).isEqualTo("Unable to generate patient label");
     }
 
+    @Test
+    void shouldApplyDefaultAndPreserveExplicitQueryTimeout_onPreparedStatement() throws Exception {
+        String defaultJrxml = """
+                <jasperReport name="defaultTimeoutLabel" pageWidth="300" pageHeight="75" columnWidth="300" leftMargin="0" rightMargin="0" topMargin="0" bottomMargin="0">
+                  <query><![CDATA[SELECT 'name' AS NAME]]></query>
+                  <field name="NAME" class="java.lang.String"/>
+                  <title height="20"><element kind="textField" x="0" y="0" width="280" height="20"><expression>$F{NAME}</expression></element></title>
+                </jasperReport>
+                """;
+        String explicitJrxml = """
+                <jasperReport name="explicitTimeoutLabel" pageWidth="300" pageHeight="75" columnWidth="300" leftMargin="0" rightMargin="0" topMargin="0" bottomMargin="0">
+                  <property name="net.sf.jasperreports.jdbc.query.timeout" value="15"/>
+                  <query><![CDATA[SELECT 'name' AS NAME]]></query>
+                  <field name="NAME" class="java.lang.String"/>
+                  <title height="20"><element kind="textField" x="0" y="0" width="280" height="20"><expression>$F{NAME}</expression></element></title>
+                </jasperReport>
+                """;
+        assertQueryTimeoutApplied(defaultJrxml, 30);
+        assertQueryTimeoutApplied(explicitJrxml, 15);
+    }
+
+    private static void assertQueryTimeoutApplied(String jrxml, int expectedSeconds) throws Exception {
+        Connection raw = DriverManager.getConnection("jdbc:h2:mem:timeoutLabelPdf_" + expectedSeconds);
+        var recordedTimeout = new java.util.concurrent.atomic.AtomicInteger(-1);
+        Connection spyConn = (Connection) java.lang.reflect.Proxy.newProxyInstance(
+                Connection.class.getClassLoader(),
+                new Class<?>[] {Connection.class},
+                (proxy, method, args) -> {
+                    Object res = method.invoke(raw, args);
+                    if (res instanceof java.sql.PreparedStatement ps) {
+                        return java.lang.reflect.Proxy.newProxyInstance(
+                                java.sql.PreparedStatement.class.getClassLoader(),
+                                new Class<?>[] {java.sql.PreparedStatement.class},
+                                (p, m, a) -> {
+                                    if ("setQueryTimeout".equals(m.getName()) && a != null && a.length == 1) {
+                                        recordedTimeout.set((Integer) a[0]);
+                                    }
+                                    return m.invoke(ps, a);
+                                });
+                    }
+                    return res;
+                });
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        try (MockedStatic<LegacyJdbcQuery> jdbc = mockStatic(LegacyJdbcQuery.class)) {
+            jdbc.when(LegacyJdbcQuery::getConnection).thenReturn(spyConn);
+            DemographicLabelPdf.write(response, Map.of(),
+                    new java.io.ByteArrayInputStream(jrxml.getBytes(java.nio.charset.StandardCharsets.UTF_8)), null);
+        }
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(recordedTimeout.get()).isEqualTo(expectedSeconds);
+        assertThat(raw.isClosed()).isTrue();
+    }
+
     private static void assertDiagnostic(LogCapture logs, String context, String exceptionType) {
         assertThat(logs.events()).hasSize(1);
         var event = logs.events().getFirst();
