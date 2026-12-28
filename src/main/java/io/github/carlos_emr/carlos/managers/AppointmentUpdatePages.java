@@ -109,13 +109,18 @@ public final class AppointmentUpdatePages {
         return timestampOnly(after, Integer.MAX_VALUE, limit, fetch, filter, updated, identity, true);
     }
 
+    /** Filtered SOAP feeds that query the DAO directly have the same page bounds as timestamp feeds. */
+    public static void checkSoapFeedLimit(int limit) {
+        if (limit < 0 || limit > io.github.carlos_emr.carlos.commn.dao.AbstractDao.MAX_LIST_RETURN_SIZE) {
+            throw new InvalidFeedLimitException(limit);
+        }
+    }
+
     /** Reads a SOAP feed, including the last visible timestamp group, using stable raw batches. */
     static <T> List<T> soapFeed(Date after, boolean inclusive, int limit,
             BiFunction<Position, Integer, List<T>> fetch, Function<List<T>, List<T>> filter,
             Function<T, Date> updated, ToIntFunction<T> identity) {
-        if (limit < 0 || limit > io.github.carlos_emr.carlos.commn.dao.AbstractDao.MAX_LIST_RETURN_SIZE) {
-            throw new InvalidFeedLimitException(limit);
-        }
+        checkSoapFeedLimit(limit);
         if (after == null || limit == 0) return List.of();
         // All persisted IDs are positive. These two sentinels include or exclude the starting second.
         int afterId = inclusive ? 0 : Integer.MAX_VALUE;

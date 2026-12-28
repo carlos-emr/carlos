@@ -12,6 +12,8 @@ import io.github.carlos_emr.carlos.commn.model.PreventionExt;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService;
 import io.github.carlos_emr.carlos.managers.AppointmentUpdateException;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.MeasurementManager;
+import io.github.carlos_emr.carlos.managers.MeasurementManagerImpl;
 import io.github.carlos_emr.carlos.managers.PatientConsentManager;
 import io.github.carlos_emr.carlos.managers.PreventionManager;
 import io.github.carlos_emr.carlos.managers.ScheduleManager;
@@ -178,6 +180,46 @@ class SoapEndpointUnitTest {
                 """);
         assertThat(repeated.getStatus()).isEqualTo(200);
         verify(demographics).getDemographics(new Integer[]{42, 43});
+    }
+
+    @Test
+    void shouldExplainAnOversizedPage_onEachFilteredFeed() throws Exception {
+        assertFilteredFeedLimit(new AllergyWs(), "_allergy", "getAllergiesByProgramProviderDemographicDate");
+        assertFilteredFeedLimit(new MeasurementWs(), "_measurement", "getMeasurementsByProgramProviderDemographicDate");
+        assertFilteredFeedLimit(new PreventionWs(mock(PreventionManager.class), mock(PreventionDateService.class),
+                mock(CdsLegacyProjectionService.class)), "_prevention", "getPreventionsByProgramProviderDemographicDate");
+        assertFilteredFeedLimit(new PrescriptionWs(), "_rx", "getPrescriptionsByProgramProviderDemographicDate");
+    }
+
+    private void assertFilteredFeedLimit(AbstractWs service, String object, String operation) throws Exception {
+        grant(service, object, "r");
+        assertFault(service.getClass(), service, """
+                <ws:%1$s><arg3>2026-01-02T00:00:00Z</arg3><arg4>5001</arg4></ws:%1$s>
+                """.formatted(operation), "Server", "Requested too large of a result list size : 5001");
+    }
+
+    @Test
+    void shouldExplainInvalidMeasurements_withoutExposingUnexpectedErrors() throws Exception {
+        var service = new MeasurementWs();
+        var policy = grant(service, "_measurement", "w");
+        when(policy.hasPrivilege(caller, "_measurement", "w", "123")).thenReturn(true);
+        when(policy.isAllowedAccessToPatientRecord(caller, 123)).thenReturn(true);
+        ReflectionTestUtils.setField(service, "measurementManager", new MeasurementManagerImpl());
+        String payload = """
+                <ws:addMeasurement><arg0><dateObserved>%s</dateObserved>
+                    <demographicId>123</demographicId><providerNo>%s</providerNo>
+                </arg0></ws:addMeasurement>
+                """;
+        assertFault(MeasurementWs.class, service, payload.formatted("2026-01-02T00:00:00Z", "1234567"),
+                "Server", "Invalid measurement providerNo");
+        assertFault(MeasurementWs.class, service, payload.formatted("0900-01-02T00:00:00Z", "123"),
+                "Server", "Timestamp is outside the supported database DATETIME range");
+
+        var manager = mock(MeasurementManager.class);
+        ReflectionTestUtils.setField(service, "measurementManager", manager);
+        when(manager.addMeasurement(eq(caller), any())).thenThrow(new IllegalArgumentException("private details"));
+        assertFault(MeasurementWs.class, service, payload.formatted("2026-01-02T00:00:00Z", "123"),
+                "Server", "SOAP service failed");
     }
 
     @Test
