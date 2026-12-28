@@ -346,7 +346,7 @@
         "scripts/native-form-browser/native-form-browser-checks.js"
       ],
       "source": "scripts/native-form-browser/native-form-browser-checks.js",
-      "sourceSha256": "b4d9759dfefe8a6550d6e8020d670fe87da134c087b3b178c062c873ed7094ac",
+      "sourceSha256": "3fa592bef9b32b12ba32a8bc7dfb34aa4c8501a7072ee81f032addecae2668d7",
       "timeoutSeconds": 600,
       "minimumAssertions": 500,
       "requiredCases": [
@@ -613,6 +613,9 @@
         "keeps nothing by itself in river-walk, so that they are not overwritten",
         "keeps nothing by itself in kite-club, so that they are not overwritten",
         "leaves the form untouched and the draft pending when a question no longer fits",
+        "leaves the form untouched when a draft row mixes known and unknown answers",
+        "serializes a draft decision and a manual save with discard first",
+        "serializes a draft decision and a manual save with save first",
         "says with the offer that the record is another one by now, and no longer than the offer stands",
         "stay until they are discarded when nothing of them fits the record any more, and cannot be used",
         "says that they could not be discarded, and still offers them",

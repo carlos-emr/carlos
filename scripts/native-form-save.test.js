@@ -60,7 +60,7 @@ function editor(t, {values = {}, initial, draft, unavailable = [], behaviour = {
         withoutControl: () => ({answers: [], details: []}), textOf: () => 'Check dose',
         sentenceOfFinding: () => 'Check dose', wording: text => text};
     const session = new Session(data, model, view);
-    session.commands = {start: noop};
+    session.commands = {start: (_source, action) => action()};
     session.server.send = async (url, body) => { requests.push(body); return {state: 'ok', data: {}}; };
     session.start();
     return {model, session, requests, events, dialogs, addresses, notices, restore: () => notices.draft.actions[0].run()};
