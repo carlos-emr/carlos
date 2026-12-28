@@ -379,6 +379,26 @@ class RestSpringWebMvcParityUnitTest {
     }
 
     @Test
+    void shouldMatchLiteralSegmentsBeforeDecodingPathVariables() throws Exception {
+        var request = new MockHttpServletRequest("GET", "/ws/rs/parity/name/%6De");
+        request.setServletPath("/ws/rs");
+        request.setPathInfo("/parity/name/me");
+        request.addHeader(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE);
+        var response = new MockHttpServletResponse();
+        servlet.service(request, response);
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentAsString()).isEqualTo("{\"value\":\"me\"}");
+
+        assertThat(dispatch("GET", "/parity/name/me;v=1", null, null, null, null)
+                .getContentAsString()).contains("current");
+        for (String verb : List.of("GET", "DELETE", "OPTIONS")) {
+            assertThat(dispatch(verb, "/parity/n%61me/me", null, null, null, null).getStatus()).isEqualTo(404);
+        }
+        var methods = dispatch("OPTIONS", "/parity/name/%63reate", null, null, null, null);
+        assertThat(methods.getHeader(HttpHeaders.ALLOW)).doesNotContain("POST");
+    }
+
+    @Test
     void shouldKeepEncodedExtensionAsData_whenServletPathInfoIsDecoded() throws Exception {
         var request = new MockHttpServletRequest("GET", "/ws/rs/parity/name/June.%78ml");
         request.setServletPath("/ws/rs");

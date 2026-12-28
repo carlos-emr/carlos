@@ -42,6 +42,7 @@ import org.springframework.http.converter.ByteArrayHttpMessageConverter;
 import org.springframework.http.converter.FormHttpMessageConverter;
 import org.springframework.http.converter.HttpMessageConverter;
 import org.springframework.http.converter.StringHttpMessageConverter;
+import org.springframework.http.server.PathContainer;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.util.StringUtils;
@@ -68,6 +69,7 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestBodyAdviceAd
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 import org.springframework.web.servlet.mvc.method.annotation.RequestResponseBodyMethodProcessor;
+import org.springframework.web.util.ServletRequestPathUtils;
 
 /** A single, explicitly configured REST surface. Spring owns all resources, advice and providers. */
 public record RestApplication(List<?> resources, List<?> providers, List<RestRequestFilter> filters) {
@@ -408,14 +410,37 @@ public record RestApplication(List<?> resources, List<?> providers, List<RestReq
         @Override
         protected RequestMappingInfo getMatchingMapping(RequestMappingInfo info, HttpServletRequest request) {
             if (RestScalarArgumentResolver.missingContentType(request) && !info.getConsumesCondition().isEmpty()) {
-                return info.mutate().consumes(new String[0]).build().getMatchingCondition(request);
+                info = info.mutate().consumes(new String[0]).build();
             }
-            return super.getMatchingMapping(info, request);
+            RequestMappingInfo match = super.getMatchingMapping(info, request);
+            if (match != null) {
+                String path = ServletRequestPathUtils.getCachedPathValue(request);
+                if (path.indexOf('%') >= 0 && !matchesRawPath(match, rawPath(path))) {
+                    return null;
+                }
+            }
+            return match;
+        }
+
+        // Jersey matches literal segments before decoding variables. Only check the raw shape
+        // here, leaving extraction and decoding of path variables to Spring.
+        private static PathContainer rawPath(String path) {
+            return PathContainer.parsePath(path, PathContainer.Options.create('/', false));
+        }
+
+        private static boolean matchesRawPath(RequestMappingInfo info, PathContainer path) {
+            return info.getPathPatternsCondition().getPatterns().stream().anyMatch(pattern -> pattern.matches(path));
         }
 
         @Override
         protected HandlerMethod handleNoMatch(Set<RequestMappingInfo> infos, String lookupPath,
                                               HttpServletRequest request) throws ServletException {
+            // Apply the same constraint to partial matches used for OPTIONS and protocol errors.
+            if (lookupPath.indexOf('%') >= 0) {
+                PathContainer path = rawPath(lookupPath);
+                infos = infos.stream().filter(info -> matchesRawPath(info, path))
+                        .collect(Collectors.toCollection(LinkedHashSet::new));
+            }
             if (RestScalarArgumentResolver.missingContentType(request)) {
                 Set<RequestMappingInfo> withoutConsumes = infos.stream()
                         .map(info -> info.getConsumesCondition().isEmpty()
