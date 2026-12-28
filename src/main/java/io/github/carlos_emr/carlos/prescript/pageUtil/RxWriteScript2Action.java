@@ -1821,7 +1821,8 @@ public final class RxWriteScript2Action extends ActionSupport {
             } else if (elem.equals("durationUnit_" + num)) {
                 if (val.isEmpty() || Strings.CI.equals(val, "null")) {
                     writeRestoredPropertyValue(current.getDurationUnit());
-                } else {
+                } else if (!val.equals(formText(current.getDurationUnit()))) {
+                    // Blur posts even an untouched historical unit. Only validate and normalize a new value.
                     String normalizedUnit = normalizeDurationUnit(val);
                     if (normalizedUnit == null) return reportInvalidDuration();
                     rx.setDurationUnit(normalizedUnit);

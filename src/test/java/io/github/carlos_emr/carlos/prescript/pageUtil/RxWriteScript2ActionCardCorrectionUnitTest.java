@@ -4662,6 +4662,24 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         assertThat(card.getCatalogRoute()).isEmpty();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"d", "w", "m", "D", "Y"})
+    void shouldKeepUnchangedRenewalExempt_whenTabbingPastRecordedDurationUnit(String unit) throws Exception {
+        stageRecordedMedication("1", "bottle");
+        card.setSpecial("1 drop OD");
+        card.setDuration("1");
+        card.setDurationUnit(unit);
+        request.setParameter("parameterValue", "updateProperty");
+        request.setParameter("elementId", "durationUnit_1");
+        request.setParameter("propertyValue", card.getDurationUnit());
+
+        assertThat(action.execute()).isNull();
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentAsString()).isEmpty();
+        assertThat(card.isUnchangedIssuedRenewal()).isTrue();
+        assertThat(card.getDurationUnit()).isEqualTo(unit);
+    }
+
     @Test
     void shouldValidateDurationUnitAndEmitPolicyViolations_inUpdateProperty() throws Exception {
         card.setBrandName("TIMOLOL");
