@@ -938,6 +938,7 @@ public class RxPrescriptionData {
             copy.startDateUnknown = startDateUnknown;
             copy.patientCompliance = patientCompliance;
             copy.special = special;
+            copy.issuedCardDirections = issuedCardDirections;
             copy.genericName = genericName;
             copy.archived = archived;
             copy.atcCode = atcCode;
@@ -993,6 +994,7 @@ public class RxPrescriptionData {
          */
         public void applyCalculation(Prescription calculated, int sequence) {
             special = calculated.special;
+            issuedCardDirections = calculated.issuedCardDirections;
             route = calculated.route;
             method = calculated.method;
             takeMin = calculated.takeMin;
@@ -1442,6 +1444,7 @@ public class RxPrescriptionData {
         boolean startDateUnknown = false;
         Boolean patientCompliance = null;
         String special = null;
+        private String issuedCardDirections;
         String genericName = null;
         boolean archived = false; // ADDED BY JAY DEC 3 2002
         String atcCode = null;
@@ -2415,7 +2418,26 @@ public class RxPrescriptionData {
             this.outsideProviderOhip = outsideProviderOhip;
         }
 
+        /**
+         * Retains the exact directions still displayed in the editor when Save and Print
+         * replaces the draft text with a formatted prescription. Subsequent quantity or
+         * repeat edits can make the printed footer differ from the current card values.
+         *
+         * @param text String formatted prescription including the product and footer
+         */
+        public void retainIssuedText(String text) {
+            String directions = issuedCardDirections == null ? Objects.toString(special, "") : issuedCardDirections;
+            setSpecial(text);
+            issuedCardDirections = directions;
+        }
+
+        /** @return String original editor text for a retained issued card, or null after a directions edit */
+        public String issuedCardDirections() {
+            return issuedCardDirections;
+        }
+
         public void setSpecial(String RHS) {
+            issuedCardDirections = null;
 
             //if (RHS == null || RHS.length() < 6) {
             if (RHS == null || RHS.length() < 4) {

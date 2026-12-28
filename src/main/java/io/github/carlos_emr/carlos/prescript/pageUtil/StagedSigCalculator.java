@@ -310,14 +310,17 @@ public final class StagedSigCalculator {
      * @return String directions text without leading product heading
      */
     public static String productDirections(Prescription card) {
+        if (card.issuedCardDirections() != null) {
+            return card.issuedCardDirections();
+        }
         String written = Objects.toString(card.getSpecial(), "");
         String name = card.getPrescribingName();
         if (name.isBlank() || !written.stripLeading().startsWith(name)) {
             return written;
         }
-        // A clinician can start the editable text with the product name. On a new parsed card,
-        // require a dispensing footer before treating that name as a generated heading.
-        if (card.getCardOrigin() == StagedSig.CardOrigin.NEW && card.isDirectionsParsed()
+        // Parsed edits are raw textarea content, including edits to renewals and favorites.
+        // Require a dispensing footer before treating a leading name as a generated heading.
+        if (card.isDirectionsParsed()
                 && written.equals(PrescriptionDispensingFooter.removeFrom(written, card.getRecordedQuantity(),
                 card.getRecordedUnitName(), card.getRecordedRepeat(), card.getSpecialInstruction(), card.getNosubs()))) {
             return written;

@@ -1209,6 +1209,21 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @ValueSource(strings = {"Metformin Take 1 tablet BID x 7 days", "Metformin\nTake 1 tablet BID x 7 days"})
     void shouldSaveTheAuthoredProductPrefix_whenRenamingACustomCard(String directions) throws Exception {
+        assertRenamedDirectionsSaved(directions);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldKeepTheAuthoredProductPrefix_whenEditingAndRenamingACarriedCard(boolean favorite) throws Exception {
+        if (favorite) {
+            card.markFavoriteTemplate();
+        } else {
+            stageRecordedMedication("14", null);
+        }
+        assertRenamedDirectionsSaved("Metformin Take 1 tablet BID x 7 days");
+    }
+
+    private void assertRenamedDirectionsSaved(String directions) throws Exception {
         card.setBrandName(null);
         card.setCustomName("Metformin");
         calculate("parseInstructions", "instruction", directions);
@@ -1220,6 +1235,28 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         request.setParameter("instructions_1", directions);
         saveStagedQuantity(card.getDispenseQuantityText());
         assertThat(card.getSpecial()).contains(directions);
+    }
+
+    @Test
+    void shouldRecalculateFromTheVisibleDirections_whenRenamingAfterSaveAndQuantityEdit() throws Exception {
+        calculateCustomStrength();
+        request.setParameter("calculationAck_1", Integer.toString(card.getCalculationSequence()));
+        request.setParameter("instructions_1", MASS_DIRECTIONS);
+        saveStagedQuantity("28");
+        assertThat(card.getSpecial()).contains("Qty:28");
+
+        request.setParameter("quantityTyped", "true");
+        calculate("updateQty", "quantity", "21");
+        renameCustom("Metformin 1000 mg");
+
+        assertThat(card.getSpecial()).isEqualTo(MASS_DIRECTIONS);
+        assertThat(card.getTakeMax()).isEqualTo(1f);
+        assertThat(card.getFrequencyCode()).isEqualTo("BID");
+        assertThat(card.getDispenseQuantityText()).isEqualTo("21");
+        action = new RxWriteScript2Action(mockSignatureStampService);
+        request.setParameter("calculationAck_1", Integer.toString(card.getCalculationSequence()));
+        saveStagedQuantity("21");
+        assertThat(card.getSpecial()).containsOnlyOnce(MASS_DIRECTIONS).contains("Qty:21").doesNotContain("Qty:28");
     }
 
     @Test

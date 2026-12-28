@@ -2366,7 +2366,7 @@ public final class RxWriteScript2Action extends ActionSupport {
 
                     rx.retainStructuredDirections();
                     draftInstructions.put(current, rx.getSpecial());
-                    rx.setSpecial(special.trim());
+                    rx.retainIssuedText(special.trim());
                     validatedCards.put(current, rx);
                 }
             } catch (PrescriptionDispensingFooter.ConflictingInstructionsException conflict) {
