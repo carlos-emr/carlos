@@ -17,6 +17,8 @@ import jakarta.xml.soap.MessageFactory;
 import jakarta.xml.soap.MimeHeaders;
 import jakarta.xml.soap.SOAPException;
 import jakarta.xml.ws.soap.SOAPFaultException;
+import org.apache.commons.io.ByteOrderMark;
+import org.apache.commons.io.input.BOMInputStream;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.web.HttpRequestHandler;
 import org.w3c.dom.Element;
@@ -67,8 +69,13 @@ final class SoapEndpoint implements HttpRequestHandler {
             }
             var headers = new MimeHeaders();
             headers.setHeader("Content-Type", contentType);
-            var message = MessageFactory.newInstance().createMessage(headers, request.getInputStream());
-            binding.invoke(policy.payload(message), response);
+            // SAAJ fails to recognize an XML declaration following a UTF-8 BOM.
+            // Preflight and byte limits saw the original bytes. Preserve other byte-order marks.
+            try (var body = BOMInputStream.builder().setInputStream(request.getInputStream())
+                    .setByteOrderMarks(ByteOrderMark.UTF_8).get()) {
+                var message = MessageFactory.newInstance().createMessage(headers, body);
+                binding.invoke(policy.payload(message), response);
+            }
         } catch (SOAPFaultException fault) {
             var detail = fault.getFault();
             int status = response.getStatus() >= 400 ? response.getStatus() : 500;

@@ -152,6 +152,15 @@ class SoapInboundHardeningIntegrationTest {
         assertThat(response.body()).contains("<return>alive</return>");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"text/xml", "text/xml; charset=UTF-8"})
+    void shouldReadAnXmlDeclarationAfterAUtf8ByteOrderMark(String contentType) throws Exception {
+        String xml = "\uFEFF<?xml version=\"1.0\" encoding=\"UTF-8\"?>" + soapEnvelope("utf8");
+        var response = post(contentType, null, xml.getBytes(StandardCharsets.UTF_8));
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.body()).contains("<return>alive</return>");
+    }
+
     @Test
     @DisplayName("should reject oversized fixed-length SOAP POST with HTTP 413 over live HTTP")
     void shouldRejectOversizedFixedLengthSoap_withHttp413OverHttp() throws Exception {

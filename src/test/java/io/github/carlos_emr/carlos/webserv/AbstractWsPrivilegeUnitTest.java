@@ -253,6 +253,29 @@ class AbstractWsPrivilegeUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldKeepMissingAndEmptyDemographicReadsSeparateFromServiceFaults() {
+        var caller = loggedInInfo("101");
+        var policy = mock(SecurityInfoManager.class);
+        when(policy.hasPrivilege(caller, "_demographic", "r", null)).thenReturn(true);
+        when(policy.hasPrivilege(caller, "_demographic", "r", "42")).thenReturn(true);
+        when(policy.isAllowedAccessToPatientRecord(caller, 42)).thenReturn(true);
+        var manager = mock(DemographicManager.class);
+        var service = new TestDemographicWs(caller, policy);
+        ReflectionTestUtils.setField(service, "demographicManager", manager);
+
+        assertThat(service.getDemographics(null)).isEmpty();
+        assertThat(service.getDemographics(new Integer[0])).isEmpty();
+        verifyNoInteractions(manager);
+        assertThat(service.getDemographic2(42)).isNull();
+        verify(manager).getDemographic(caller, 42);
+
+        when(manager.searchDemographicsByAttributes(caller, null, "Jane", null, null, null, null, null,
+                null, null, null, 0, 10)).thenReturn(null);
+        assertThat(service.searchDemographicsByAttributes(null, "Jane", null, null, null, null, null,
+                null, null, null, 0, 10)).isEmpty();
+    }
+
+    @Test
     @DisplayName("demographic batch reads enforce per-patient privileges before loading data")
     void shouldRequirePerDemographicPrivilege_beforeBatchLoad() {
         SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
