@@ -51,9 +51,10 @@ function newWindow(url) {
     return false;
 }
 
-function getDrugRefStatus() {
+function getDrugRefStatus(autoRefresh = false) {
 	const check = ++drugRefStatusChecks;
-	const data = "method=verify";
+	// Both inactivity filters must ignore the delayed check.
+	const data = autoRefresh ? "method=verify&autoRefresh=true" : "method=verify";
 	const url = "${carlos:forJavaScript(ctx)}" + "/rx/updateDrugrefDB";
 
 	var csrfEl = document.querySelector('input[name="CSRF-TOKEN"]');
@@ -114,7 +115,7 @@ function recheckDrugRefWhenVisible() {
         document.addEventListener('visibilitychange', recheckDrugRefWhenVisible, { once: true });
         return;
     }
-    return getDrugRefStatus();
+    return getDrugRefStatus(true);
 }
 
 function setDrugRefHeaderWarning(message) {

@@ -117,7 +117,7 @@ for (const timestamp of ['2026-09-09', 'not-a-timestamp']) {
 
 function prescriptionHeader() {
   const source = fs.readFileSync(path.join(root, 'rx/TopLinks2.jspf'), 'utf8');
-  const script = source.slice(source.indexOf('function getDrugRefStatus()'), source.indexOf('document.addEventListener("DOMContentLoaded"'));
+  const script = source.slice(source.indexOf('function getDrugRefStatus('), source.indexOf('document.addEventListener("DOMContentLoaded"'));
   const nodes = Object.fromEntries(['drugrefHeaderAlert', 'drugrefHeaderMetadata', 'dbDateTime', 'drugDatabaseVersion', 'drugDatabase'].map(id => [id, { textContent: '', hidden: false }]));
   const timers = [];
   const context = vm.createContext({
@@ -141,7 +141,7 @@ function verifyResponse(lastUpdate, cached = false) {
   return { ok: true, headers, json: async () => ({ lastUpdate, version: 'fixture', drugDatabase: 'DPD' }) };
 }
 
-test('a cached prescription header exposes a masked outage after one ordinary verify', async () => {
+test('a cached prescription header rechecks once without extending the idle session', async () => {
   const { context, nodes, timers } = prescriptionHeader();
   const requests = [];
   context.fetch = async (url, options) => {
@@ -152,7 +152,7 @@ test('a cached prescription header exposes a masked outage after one ordinary ve
   assert.equal(nodes.drugrefHeaderAlert.hidden, true);
   assert.deepEqual(timers.map(timer => timer.delay), [60000]);
   await timers.shift().fn();
-  assert.deepEqual(requests, ['method=verify', 'method=verify']);
+  assert.deepEqual(requests, ['method=verify', 'method=verify&autoRefresh=true']);
   assert.equal(nodes.drugrefHeaderAlert.hidden, false);
   assert.equal(nodes.drugrefHeaderAlert.textContent, 'unavailable');
   assert.equal(nodes.drugrefHeaderMetadata.hidden, true);
