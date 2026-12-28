@@ -485,7 +485,9 @@ public class SmartAdminService {
      * marks all prior active keys as retired so they leave JWKS after the OIDC verification grace
      * window. Serializes concurrent rotations via the singleton configuration row lock.
      */
-    @Transactional
+    // Match withdrawal: after waiting for the shared change lock, read the preceding
+    // writer's committed state instead of retaining a pre-lock MariaDB snapshot.
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public SmartSigningKey rotateSigningKey(LoggedInInfo admin, String algorithm) {
         requireAdmin(admin, "w");
         beginKeyChange(admin.getLoggedInProviderNo());

@@ -336,7 +336,8 @@ class SmartAuthorizationDaoMariaDbIntegrationTest {
     @Test
     @DisplayName("should end the whole family when two requests bring the same refresh token")
     void shouldRevokeFamily_whenRefreshTokenIsUsedTwiceAtOnce() throws Exception {
-        Map<String, Object> token = exchange(issueCode("launch offline_access user/ServiceRequest.cruds"));
+        String code = issueCode("launch offline_access user/ServiceRequest.cruds");
+        Map<String, Object> token = exchange(code);
         String refreshToken = (String) token.get("refresh_token");
         AtomicReference<CompletableFuture<Map<String, Object>>> second = new AtomicReference<>();
         authorizationDao.setBeforeRenewedGrant(() -> {
@@ -344,17 +345,36 @@ class SmartAuthorizationDaoMariaDbIntegrationTest {
             second.set(CompletableFuture.supplyAsync(() -> refresh(refreshToken, null)));
             try {
                 second.get().get(1, TimeUnit.SECONDS);
-            } catch (TimeoutException | ExecutionException | InterruptedException e) {
-                // It waits for the first request or was refused; both are looked at below.
+            } catch (TimeoutException | ExecutionException expected) {
+                // The second transaction either waits for issuance or revokes first.
+                // Check its actual result after the first transaction finishes.
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException(interrupted);
             }
         });
 
-        Map<String, Object> renewed = refresh(refreshToken, null);
+        Map<String, Object> renewed = null;
+        try {
+            renewed = refresh(refreshToken, null);
+            assertThat((String) renewed.get("access_token")).isNotBlank();
+        } catch (SmartProtocolException denied) {
+            // If revocation committed first, the final parent check must refuse issuance.
+            assertThat(denied).hasMessage("Refresh grant was concurrently revoked");
+        }
 
         assertThatThrownBy(() -> second.get().get(20, TimeUnit.SECONDS))
                 .hasCauseInstanceOf(SmartProtocolException.class);
-        assertThatThrownBy(() -> service.authenticateBearerToken((String) renewed.get("access_token"), "corr-twice"))
+        SmartAuthorization original = stored(code);
+        assertThat(original.getStatus()).isEqualTo(SmartAuthorization.STATUS_REVOKED);
+        assertThat(original.getRevocationReason()).isEqualTo("REFRESH_TOKEN_REUSE");
+        assertThatThrownBy(() -> service.authenticateBearerToken((String) token.get("access_token"), "corr-original"))
                 .isInstanceOf(SmartProtocolException.class);
+        if (renewed != null) {
+            String replacement = (String) renewed.get("access_token");
+            assertThatThrownBy(() -> service.authenticateBearerToken(replacement, "corr-twice"))
+                    .isInstanceOf(SmartProtocolException.class);
+        }
     }
 
     @Test
