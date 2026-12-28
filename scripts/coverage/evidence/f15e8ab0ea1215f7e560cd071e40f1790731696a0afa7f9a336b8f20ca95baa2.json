@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "b3e2e2bb3590f0f2e5bf34a45a24fb98c9dd2f0b",
+  "comparisonSha256": "c5d5352fbd1722f994af63bb166db24b5142034f0ee02c722f4b6d4eb3d623db",
+  "baselineCommit": "0901d019df457b2432ffb496331c6c82d52bdb04",
+  "baselineSourceTree": "b3e2e2bb3590f0f2e5bf34a45a24fb98c9dd2f0b",
+  "baselineReportSha256": "c17ba14d85953d505d2c4ea73bf4e55470fda6cef10f846882ec9c0840c986af",
+  "baselineLane": "JDK 25 focused Maven unit and integration tests for PR 7535 review fixes",
+  "baselineTests": {
+    "tests": 1850,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/Hl7textResultsData.java": {
+      "lines": 60.10362694300518,
+      "instructions": 53.45699831365936,
+      "branches": 45.04716981132076,
+      "executableLines": 386,
+      "sourceBlob": "b452657f0aa98963e981eb253a11a45f188d11f9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxUpdateDrugref2Action.java": {
+      "lines": 100.0,
+      "instructions": 98.43137254901961,
+      "branches": 100.0,
+      "executableLines": 37,
+      "sourceBlob": "2a8f8a11259356bf176aab801bf65c9ae369617b"
+    }
+  }
+}
