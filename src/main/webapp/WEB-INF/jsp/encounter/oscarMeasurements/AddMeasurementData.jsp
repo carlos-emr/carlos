@@ -86,7 +86,6 @@
     if (session.getAttribute("user") == null) response.sendRedirect(request.getContextPath() + "/logoutPage");
     String demographic_no = request.getParameter("demographic_no");
     String id = request.getParameter("id");
-    String measurement = request.getParameter("measurement");
     String[] measurements = request.getParameterValues("measurement");
     String temp = request.getParameter("template");
 
@@ -98,6 +97,28 @@
     MeasurementFlowSheet mFlowsheet = templateConfig.getFlowSheet(temp, LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), Integer.parseInt(demographic_no));
     EctMeasurementTypeBeanHandler mType = new EctMeasurementTypeBeanHandler();
 
+    // Resolve before numbering the form. The calendars, BMI script and save action all
+    // index just the rendered rows. A returned form still uses its original row numbers.
+    record EntryRow(int sourceIndex, EctMeasurementTypesBean type, Validations validations) {}
+    List<EntryRow> rows = new ArrayList<>();
+    List<String> unavailable = new ArrayList<>();
+    for (int i = 0; measurements != null && i < measurements.length; i++) {
+        var entry = mType.getEntryType(measurements[i]);
+        if (entry.unavailable()) {
+            unavailable.add(measurements[i]);
+        } else if (entry.type() != null) {
+            String rule = entry.type().getValidation();
+            try {
+                // The popup also needs the full rule for the dropdown, not just its name.
+                Validations validation = rule == null || rule.isEmpty() ? null : validationsDao.find(Integer.parseInt(rule));
+                rows.add(new EntryRow(i, entry.type(), validation));
+            } catch (org.springframework.dao.DataAccessException | org.springframework.transaction.TransactionException
+                    | jakarta.persistence.PersistenceException failure) {
+                application.log("Unable to load measurement validation (" + failure.getClass().getSimpleName() + ")");
+                unavailable.add(measurements[i]);
+            }
+        }
+    }
 
     Hashtable existingPrevention = null;
 
@@ -270,7 +291,7 @@
             }
 
             function masterDateFill(v) {
-                var x =<%= (int) measurements.length %>; <%-- measurements.length is a server-side int — no XSS risk --%>
+                var x =<%= rows.size() %>;
 
 
                 for (i = 0; i <= x; i++) {
@@ -433,22 +454,34 @@
                 <% String val = "";
                     String saveAction = "encounter/Measurements2";
                     String comment = "";
-                    Hashtable h = null;
+                    Map<String, Object> h = Collections.emptyMap();
                     if (id != null) {
                         saveAction = "encounter/oscarMeasurements/DeleteData2";
-                        h = EctMeasurementsDataBeanHandler.getMeasurementDataById(id);
+                        if (!rows.isEmpty()) {
+                            h = EctMeasurementsDataBeanHandler.getMeasurementDataById(id);
+                        } else if (!unavailable.isEmpty() && measurements.length == 1) {
+                            h = EctMeasurementsDataBeanHandler.getMeasurementDataById(
+                                    id, Integer.parseInt(demographic_no), measurements[0]);
+                        }
                         prevDate = (String) h.get("dateObserved");
                         val = (String) h.get("value");
                         comment = (String) h.get("comments");
                     }
+                    boolean showForm = id == null ? !rows.isEmpty() : !h.isEmpty();
                 %>
+
+                <% for (String code : unavailable) { %>
+                <p role="alert"><strong><carlos:encode value='<%= code %>' context="html"/></strong>
+                    <fmt:message key="encounter.healthtracker.entryUnavailable"/></p>
+                <% } %>
+                <% if (!showForm && unavailable.isEmpty()) { %>
+                <p role="alert"><fmt:message key="encounter.healthtracker.entryUnavailable"/></p>
+                <% } %>
 
                 <!-- Place Master Calendar Input Here -->
                 <%
-                    int iDate;
-                    //only display if more than one measurement
-                    if (measurements.length > 1) {
-                        iDate = measurements.length;    //create a master date value
+                    int iDate = rows.size();
+                    if (showForm && iDate > 1) {
                 %>
                 <fieldset>
                     <legend><b>Master Date/Time</b></legend>
@@ -468,47 +501,52 @@
                 <br/>
                 <%
                         iDate = iDate + 1; //after names are assigned to input above increasing iDate for the Cal script
-                    } else {
-                        iDate = measurements.length;
                     }
                 %>
                 <!-- END of Master Calendar Input -->
 
+                <% if (showForm) { %>
                 <form action="${pageContext.request.contextPath}/<%=saveAction%>" id="measurementForm" method="post">
                     <% if (id == null) { %>
                     <input type="hidden" name="carlosFormSubmission" value="<carlos:encode value='<%= FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.ENCOUNTER_MEASUREMENTS, String.valueOf(Integer.parseInt(demographic_no))) %>' context="htmlAttribute"/>">
                     <% } %>
-                    <input type="hidden" name="numType" value="<%= (int) measurements.length %>"/> <%-- measurements.length is a server-side int — no XSS risk --%>
+                    <input type="hidden" name="numType" value="<%= rows.size() %>"/>
                     <input type="hidden" name="groupName" value=""/>
                     <input type="hidden" name="css" value=""/>
                     <input type="hidden" name="demographicNo" value="<carlos:encode value='<%= demographic_no %>' context="htmlAttribute"/>"/>
                     <input type="hidden" name="inputFrom" value="AddMeasurementData"/>
                     <input type="hidden" name="template" value="<carlos:encode value='<%= temp %>' context="htmlAttribute"/>"/>
 
+                    <% if (id != null) { %>
+                    <input type="hidden" name="id" value="<carlos:encode value='<%= id %>' context="htmlAttribute"/>"/>
+                    <input type="hidden" name="deleteCheckbox" id="deleteCheck" value="<carlos:encode value='<%= id %>' context="htmlAttribute"/>"/>
+                    <%-- The saved reading can still be viewed and deleted without its entry rule. --%>
+                    <% if (rows.isEmpty()) { %>
+                    <fieldset>
+                        <legend><carlos:encode value='<%= (String) h.get("typeDisplayName") %>' context="html"/></legend>
+                        <carlos:encode value='<%= prevDate %>' context="html"/>
+                        <strong><carlos:encode value='<%= val %>' context="html"/></strong>
+                        <carlos:encode value='<%= (String) h.get("measuringInstruction") %>' context="html"/>
+                        <p><carlos:encode value='<%= comment %>' context="html"/></p>
+                    </fieldset>
+                    <% }
+                    } %>
                     <%
-                        int ctr = 0;
                         EctMeasurementsForm ectMeasurementsForm = (EctMeasurementsForm) request.getAttribute("EctMeasurementsForm");
 
-                        for (int i = 0; i < measurements.length; i++) {
-                            measurement = measurements[i];
+                        for (int ctr = 0; ctr < rows.size(); ctr++) {
+                            EntryRow row = rows.get(ctr);
+                            int i = row.sourceIndex();
+                            String measurement = measurements[i];
                             Map<String, String> h2 = mFlowsheet.getMeasurementFlowSheetInfo(measurement);
-
-                            EctMeasurementTypesBean mtypeBean = mType.getMeasurementType(measurement);
-                            Validations validations = null;
-
-                            if (mtypeBean != null && mtypeBean.getValidation() != null && !mtypeBean.getValidation().isEmpty()) {
-                                validations = validationsDao.find(Integer.parseInt(mtypeBean.getValidation()));
-                            }
+                            EctMeasurementTypesBean mtypeBean = row.type();
+                            Validations validations = row.validations();
 
                             if (ectMeasurementsForm != null && !ectMeasurementsForm.isEmpty()) {
-
-                                h = new Hashtable(ectMeasurementsForm.values);
-
-                                prevDate = (String) h.get("date-" + ctr);
-                                val = (String) h.get("inputValue-" + ctr);
-                                comment = (String) h.get("comments-" + ctr);
+                                prevDate = (String) ectMeasurementsForm.getValue("date-" + i);
+                                val = (String) ectMeasurementsForm.getValue("inputValue-" + i);
+                                comment = (String) ectMeasurementsForm.getValue("comments-" + i);
                             }
-                            if (mtypeBean != null) {
                     %>
 
 
@@ -519,11 +557,6 @@
                            value="<carlos:encode value='<%= mtypeBean.getTypeDisplayName() %>' context="htmlAttribute"/>"/>
                     <input type="hidden" name="<%= "validation-" + ctr %>"
                            value="<carlos:encode value='<%= mtypeBean.getValidation() %>' context="htmlAttribute"/>"/>
-
-                    <% if (id != null) { %>
-                    <input type="hidden" name="id" value="<carlos:encode value='<%= id %>' context="htmlAttribute"/>"/>
-                    <input type="hidden" name="deleteCheckbox" id="deleteCheck" value="<carlos:encode value='<%= id %>' context="htmlAttribute"/>"/>
-                    <% } %>
 
                     <div class="prevention">
                         <fieldset>
@@ -596,11 +629,6 @@
                             </div>
                             <br/>
 
-                            <div id="errorDiv" style="display:none">
-                                <ul id="errorList" style="color:red">
-
-                                </ul>
-                            </div>
                             <fieldset>
                                 <legend>Comments</legend>
                                 <textarea name="<%= "comments-" + ctr %>"><carlos:encode value='<%= comment %>' context="html"/></textarea>
@@ -609,10 +637,10 @@
 
 
                     </div>
-                    <% }
-                        ctr++;
-                    } // end for loop
-                    %>
+                    <% } %>
+                    <div id="errorDiv" style="display:none">
+                        <ul id="errorList" style="color:red"></ul>
+                    </div>
                     <script type="text/javascript">
                         hideExtraName(document.getElementById('providerDrop'));
                     </script>
@@ -625,6 +653,7 @@
                     <input type="button" id="saveMeasurement" value="Save" onClick="doSubmit();">
                     <%}%>
                 </form>
+                <% } %>
             </td>
         </tr>
         <tr>
@@ -636,6 +665,7 @@
             </td>
         </tr>
     </table>
+    <% if (showForm) { %>
     <script type="text/javascript">
         <%-- A saved reading opens read-only: Delete is its only action. Disable only the visible data
              controls. Never touch a hidden input: a disabled control is left out of the submission,
@@ -746,6 +776,7 @@
 
         });
     </script>
+    <% } %>
     </body>
 </html>
 <%!

@@ -315,6 +315,21 @@ class EctMeasurementsDataBeanHandlerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldReturnSavedReadingOnlyForTheRequestedPatientAndType_whenEntryMetadataIsUnavailable() {
+        Object[] joined = row("FAKE comment", new Date());
+        Measurement reading = (Measurement) joined[0];
+        reading.setDemographicId(123);
+        reading.setType("AACP");
+        when(measurementDao.findMeasurementsAndProviders(7)).thenReturn(Collections.singletonList(joined));
+
+        assertThat(EctMeasurementsDataBeanHandler.getMeasurementDataById("7", 123, "AACP"))
+                .containsEntry("value", "Yes").containsEntry("comments", "FAKE comment");
+        assertThat(EctMeasurementsDataBeanHandler.getMeasurementDataById("7", 124, "AACP")).isEmpty();
+        assertThat(EctMeasurementsDataBeanHandler.getMeasurementDataById("7", 123, "WT")).isEmpty();
+        assertThat(EctMeasurementsDataBeanHandler.getMeasurementDataById("7", 123, null)).isEmpty();
+    }
+
+    @Test
     @DisplayName("should load a reading by id when its comment and observation date are null")
     void shouldLoadReadingById_whenCommentAndObservedDateAreNull() {
         when(measurementDao.findMeasurementsAndProviders(7))

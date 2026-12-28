@@ -41,22 +41,27 @@ import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.dao.PrescriptionDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.dao.ValidationsDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.FlowSheetUserCreated;
 import io.github.carlos_emr.carlos.commn.model.Flowsheet;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
+import io.github.carlos_emr.carlos.commn.model.MeasurementType;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
 import io.github.carlos_emr.carlos.dxresearch.bean.dxResearchBean;
 import io.github.carlos_emr.carlos.dxresearch.bean.dxResearchBeanHandler;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementTypes;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctMeasurementsForm;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import jakarta.servlet.http.HttpServletRequest;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -101,6 +106,7 @@ class FlowsheetPagesJspIntegrationTest {
 
     private static final String FLOWSHEET = "/WEB-INF/jsp/encounter/oscarMeasurements/TemplateFlowSheet.jsp";
     private static final String HEALTH_TRACKER = "/WEB-INF/jsp/encounter/oscarMeasurements/HealthTracker.jsp";
+    private static final String ADD_MEASUREMENT = "/WEB-INF/jsp/encounter/oscarMeasurements/AddMeasurementData.jsp";
     private static final String MANAGE_FLOWSHEETS = "/WEB-INF/jsp/admin/manageFlowsheets.jsp";
     private static final String OLDER_CHART_LINKS = "/WEB-INF/jsp/casemgmt/navigation.jsp";
     private static final String PATIENT = "101";
@@ -113,6 +119,12 @@ class FlowsheetPagesJspIntegrationTest {
     private final FlowsheetDao settings = mock(FlowsheetDao.class);
     private final MeasurementDao measurements = mock(MeasurementDao.class);
     private final MeasurementTypeDao types = mock(MeasurementTypeDao.class);
+    private final ValidationsDao validations = mock(ValidationsDao.class);
+    private final MeasurementTypes registry = MeasurementTypes.getInstance();
+    @SuppressWarnings("unchecked")
+    private final AtomicReference<Object> catalog = (AtomicReference<Object>) ReflectionTestUtils.getField(registry, "catalog");
+    private final Object previousCatalog = catalog.get();
+    private final Object previousRetry = ReflectionTestUtils.getField(registry, "retryAfterNanos");
     /** Flowsheets whose own right lets the role read only. */
     private final Set<String> readOnly = new HashSet<>();
     private final FlowSheetUserCreated ownVersion = new FlowSheetUserCreated();
@@ -122,6 +134,8 @@ class FlowsheetPagesJspIntegrationTest {
 
     @BeforeEach
     void startClinic() throws Exception {
+        catalog.set(null);
+        ReflectionTestUtils.setField(registry, "retryAfterNanos", null);
         ReflectionTestUtils.setField(ownVersion, "id", 1);
         ownVersion.setName("fprv");
         ownVersion.setDisplayName("FAKE own version");
@@ -165,7 +179,7 @@ class FlowsheetPagesJspIntegrationTest {
         when(patients.getDemographic(any(), eq(PATIENT))).thenReturn(patient);
 
         server = JspRenderServer.builder(files)
-                .jsp(FLOWSHEET, HEALTH_TRACKER, MANAGE_FLOWSHEETS, OLDER_CHART_LINKS)
+                .jsp(FLOWSHEET, HEALTH_TRACKER, ADD_MEASUREMENT, MANAGE_FLOWSHEETS, OLDER_CHART_LINKS)
                 // It keeps the date DAO of its first use in a static field.
                 .isolateClass(dxResearchBean.class).isolateClass(dxResearchBeanHandler.class)
                 .bean(PartialDateDao.class, mock(PartialDateDao.class))
@@ -190,12 +204,15 @@ class FlowsheetPagesJspIntegrationTest {
                 .bean(MeasurementDao.class, measurements)
                 .bean(MeasurementsExtDao.class, mock(MeasurementsExtDao.class))
                 .bean(ProviderDao.class, mock(ProviderDao.class))
-                .bean(ValidationsDao.class, mock(ValidationsDao.class))
+                .bean(ProviderDataDao.class, mock(ProviderDataDao.class))
+                .bean(ValidationsDao.class, validations)
                 .start();
     }
 
     @AfterEach
     void stopClinic() throws Exception {
+        catalog.set(previousCatalog);
+        ReflectionTestUtils.setField(registry, "retryAfterNanos", previousRetry);
         MeasurementTemplateFlowSheetConfig.INSTANCE.set(previousConfiguration);
         if (server != null) {
             server.close();
@@ -203,7 +220,6 @@ class FlowsheetPagesJspIntegrationTest {
     }
 
     @Test
-    @SuppressWarnings("unchecked")
     void shouldShowWeightHistoryAndDisableEntry_whenMeasurementTypeLookupTimesOut() throws Exception {
         Files.writeString(files.resolve("tracker.xml"), """
                 <flowsheet name="tracker" display_name="Health Tracker">
@@ -223,21 +239,119 @@ class FlowsheetPagesJspIntegrationTest {
         when(types.findAll()).thenThrow(timeout);
         when(types.findByType("WT")).thenThrow(timeout);
 
-        MeasurementTypes registry = MeasurementTypes.getInstance();
-        var catalog = (AtomicReference<Object>) ReflectionTestUtils.getField(registry, "catalog");
-        Object previousRetry = ReflectionTestUtils.getField(registry, "retryAfterNanos");
-        Object previousCatalog = catalog.getAndSet(null);
-        try {
-            ReflectionTestUtils.setField(registry, "retryAfterNanos", null);
-            var page = open(HEALTH_TRACKER, "tracker").document();
+        var page = open(HEALTH_TRACKER, "tracker").document();
 
-            assertThat(page.select("#wrap-WT .history-value .value").eachText()).containsExactly("72.5");
-            assertThat(page.select("#wrap-WT .alert-warning").text()).isNotBlank();
-            assertThat(page.select("#wrap-WT input")).isEmpty();
-        } finally {
-            catalog.set(previousCatalog);
-            ReflectionTestUtils.setField(registry, "retryAfterNanos", previousRetry);
+        assertThat(page.select("#wrap-WT .history-value .value").eachText()).containsExactly("72.5");
+        assertThat(page.select("#wrap-WT .alert-warning").text()).isNotBlank();
+        assertThat(page.select("#wrap-WT input")).isEmpty();
+    }
+
+    @Test
+    void shouldKeepAddAllRowsAndCalendarAligned_whenOneLookupFailsAndAnotherTypeIsMissing() throws Exception {
+        var timeout = new QueryTimeoutException("FAKE timeout");
+        var weight = type(2, "WT");
+        var height = type(3, "HT");
+        var bmi = type(4, "BMI");
+        when(types.findAll()).thenReturn(List.of(type(1, "BP"), weight, height, bmi)).thenThrow(timeout);
+        registry.reInit();
+        registry.reInit(); // The stale BP definition cannot be used for entry.
+        when(types.findByType("BP")).thenThrow(timeout);
+        when(types.findByType("WT")).thenReturn(List.of(weight));
+        when(types.findByType("HT")).thenReturn(List.of(height));
+        when(types.findByType("BMI")).thenReturn(List.of(bmi));
+        EctMeasurementsForm submitted = new EctMeasurementsForm();
+        submitted.setValue("inputValue-0", "120/80");
+        submitted.setValue("inputValue-1", "72.5");
+        submitted.setValue("inputValue-3", "180");
+        submitted.setValue("date-3", "2026-01-02 10:30");
+        submitted.setValue("comments-3", "FAKE height comment");
+
+        var rendered = popup("BP", "WT", "GONE", "HT", "BMI").render(request -> {
+            logIn(request);
+            request.setAttribute("actionErrors", List.of("FAKE error"));
+            request.setAttribute("EctMeasurementsForm", submitted);
+        }).assertOk();
+
+        var page = rendered.document();
+        assertThat(page.select("[role=alert] strong").eachText()).containsExactly("BP");
+        assertThat(page.select(".action-errors li").text()).isEqualTo("FAKE error");
+        assertThat(page.select("#errorList")).hasSize(1);
+        assertThat(page.select("input[name=numType]").val()).isEqualTo("3");
+        assertThat(page.select("input[name=measurement]").eachAttr("value")).containsExactly("WT", "HT", "BMI");
+        assertThat(page.select("input[name^=inputType-]").eachAttr("name")).containsExactly("inputType-0", "inputType-1", "inputType-2");
+        assertThat(page.select("input[name^=inputMInstrc-]").eachAttr("value")).containsExactly("WT units", "HT units", "BMI units");
+        assertThat(page.select("#inputValue-0").val()).isEqualTo("72.5");
+        assertThat(page.select("#inputValue-1").val()).isEqualTo("180");
+        assertThat(page.select("#prevDate1").val()).isEqualTo("2026-01-02 10:30");
+        assertThat(page.select("textarea[name=comments-1]").val()).isEqualTo("FAKE height comment");
+        assertThat(page.select("#prevDate3[onchange*=masterDateFill]")).hasSize(1);
+        assertThat(rendered.body()).contains("inputField: \"prevDate3\"").doesNotContain("prevDate4");
+        assertThat(page.select("#measurementForm #saveMeasurement")).hasSize(1);
+        assertThat(page.select("input[name=carlosFormSubmission]").val()).isNotBlank();
+    }
+
+    @Test
+    void shouldOfferNoSaveOrCalendar_whenNoEntryRuleCanBeLoaded() throws Exception {
+        var weight = type(1, "WT");
+        weight.setValidation("15");
+        when(types.findAll()).thenReturn(List.of(weight));
+        when(validations.find(15)).thenThrow(new QueryTimeoutException("FAKE validation timeout"));
+
+        var page = popup("WT", "GONE").render(this::logIn).assertOk().document();
+
+        assertThat(page.select("[role=alert]").text()).contains("WT", "temporarily unavailable");
+        assertThat(page.select("#measurementForm, #saveMeasurement, #deleteButton, input[id^=prevDate]")).isEmpty();
+
+        var missing = popup("GONE").render(this::logIn).assertOk().document();
+        assertThat(missing.select("[role=alert]").text()).isNotBlank();
+        assertThat(missing.select("#measurementForm")).isEmpty();
+    }
+
+    @Test
+    void shouldKeepSavedReadingAndDelete_whenEntryLookupTimesOut() throws Exception {
+        var timeout = new QueryTimeoutException("FAKE timeout");
+        when(types.findAll()).thenThrow(timeout);
+        when(types.findByType("WT")).thenThrow(timeout);
+        Measurement reading = new Measurement();
+        ReflectionTestUtils.setField(reading, "id", 17);
+        reading.setType("WT");
+        reading.setDemographicId(Integer.valueOf(PATIENT));
+        reading.setDataField("72.5");
+        reading.setComments("FAKE saved comment");
+        when(measurements.findMeasurementsAndProviders(17)).thenReturn(
+                List.<Object[]>of(new Object[] {reading, type(1, "WT"), new Provider()}));
+
+        var page = popup("WT").parameter("id", "17").render(this::logIn).assertOk().document();
+
+        assertThat(page.select("#measurementForm").text()).contains("72.5", "FAKE saved comment");
+        assertThat(page.select("#measurementForm").attr("action")).endsWith("/DeleteData2");
+        assertThat(page.select("input[name=deleteCheckbox]").val()).isEqualTo("17");
+        assertThat(page.select("input[name=demographicNo]").val()).isEqualTo(PATIENT);
+        assertThat(page.select("#deleteButton")).hasSize(1);
+        assertThat(page.select("#saveMeasurement, input[name^=inputValue-]")).isEmpty();
+
+        reading.setDemographicId(102);
+        var mismatch = popup("WT").parameter("id", "17").render(this::logIn).assertOk().document();
+        assertThat(mismatch.select("#measurementForm")).isEmpty();
+        assertThat(mismatch.text()).doesNotContain("72.5", "FAKE saved comment");
+    }
+
+    private MeasurementType type(int id, String code) {
+        MeasurementType type = new MeasurementType();
+        ReflectionTestUtils.setField(type, "id", id);
+        type.setType(code);
+        type.setTypeDisplayName(code);
+        type.setMeasuringInstruction(code + " units");
+        return type;
+    }
+
+    private JspRenderServer.Request popup(String... codes) {
+        MeasurementTemplateFlowSheetConfig.getInstance().reloadFlowsheets();
+        var popup = server.request(ADD_MEASUREMENT).parameter("demographic_no", PATIENT).parameter("template", "tracker");
+        for (String code : codes) {
+            popup.parameter("measurement", code);
         }
+        return popup;
     }
 
     @Test
@@ -326,15 +440,19 @@ class FlowsheetPagesJspIntegrationTest {
         return open(HEALTH_TRACKER, "tracker").document().select("#tracker-bar a[href*=template]:not([href$=tracker])").eachText();
     }
 
-    private JspRenderServer.RenderedPage open(String page, String template) throws Exception {
+    private void logIn(HttpServletRequest request) {
         LoggedInInfo user = mock(LoggedInInfo.class);
         when(user.getLoggedInProviderNo()).thenReturn(PROVIDER);
+        request.getSession().setAttribute("user", PROVIDER);
+        request.getSession().setAttribute("userrole", "doctor");
+        request.setAttribute("flowsheetWriteAccess", true);
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
+    }
+
+    private JspRenderServer.RenderedPage open(String page, String template) throws Exception {
         return server.request(page).parameter("demographic_no", PATIENT).parameter("template", template)
                 .render(request -> {
-                    request.getSession().setAttribute("user", PROVIDER);
-                    request.getSession().setAttribute("userrole", "doctor");
-                    request.setAttribute("flowsheetWriteAccess", true);
-                    LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
+                    logIn(request);
                     if (OLDER_CHART_LINKS.equals(page)) {
                         // Its access tag asks the web application's own context.
                         WebApplicationContext beans = mock(WebApplicationContext.class);

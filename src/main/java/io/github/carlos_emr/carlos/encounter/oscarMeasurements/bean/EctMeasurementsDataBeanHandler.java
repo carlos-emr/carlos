@@ -39,6 +39,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Vector;
+import java.util.function.Predicate;
 
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
@@ -282,9 +283,22 @@ public class EctMeasurementsDataBeanHandler {
     }
 
     public static Hashtable<String, Object> getMeasurementDataById(String id) {
+        return getMeasurementDataById(id, reading -> true);
+    }
+
+    /** Match the saved reading to the open chart before showing it without an entry definition. */
+    public static Hashtable<String, Object> getMeasurementDataById(String id, int demographicNo, String typeCode) {
+        return getMeasurementDataById(id, reading -> Integer.valueOf(demographicNo).equals(reading.getDemographicId())
+                && typeCode != null && typeCode.equals(reading.getType()));
+    }
+
+    private static Hashtable<String, Object> getMeasurementDataById(String id, Predicate<Measurement> matches) {
         MeasurementDao dao = SpringUtils.getBean(MeasurementDao.class);
         for (Object[] i : dao.findMeasurementsAndProviders(ConversionUtils.fromIntString(id))) {
             Measurement m = (Measurement) i[0];
+            if (!matches.test(m)) {
+                continue;
+            }
             MeasurementType mt = (MeasurementType) i[1];
             Provider p = (Provider) i[2];
             return toHashTable(m, mt, p);
