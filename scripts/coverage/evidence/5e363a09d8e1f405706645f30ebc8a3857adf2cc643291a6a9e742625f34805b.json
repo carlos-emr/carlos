@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "ffe5f66c646fe0515192c71283a11140118d539f",
+  "comparisonSha256": "22b64bcd7b550f985a34efed3651e8d562049c27859306bcec54efaec6857304",
+  "baselineCommit": "4d9367ee7c82bdb1b7c4aa208ab5061e6fff6d97",
+  "baselineSourceTree": "ffe5f66c646fe0515192c71283a11140118d539f",
+  "baselineReportSha256": "904d8c91bdf7e51c20ce0dc8a7aa9aedc6295b3ecded6d33f90e22222181b497",
+  "baselineLane": "JDK 25 focused Maven unit and integration tests for PR 7535 review fixes",
+  "baselineTests": {
+    "tests": 2275,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/flowsheet/Flowsheet2Action.java": {
+      "lines": 90.86538461538461,
+      "instructions": 87.37949167397021,
+      "branches": 79.59183673469387,
+      "executableLines": 208,
+      "sourceBlob": "482ad470e4140f610b134967a1036094733e7443"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/FlowSheetUserCreatedDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 2,
+      "sourceBlob": "8accb2bcc8709b9e7abd136e9cac303113f14152"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/data/ImportMeasurementTypes.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 31,
+      "sourceBlob": "cbf6bb0b65a5597744a2453498fd7240a658c508"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/CMLHandler.java": {
+      "lines": 91.56626506024097,
+      "instructions": 97.16312056737588,
+      "branches": 90.78947368421052,
+      "executableLines": 83,
+      "sourceBlob": "5514a4d1ed36f5eae482fae3cfa884744e028636"
+    }
+  }
+}
