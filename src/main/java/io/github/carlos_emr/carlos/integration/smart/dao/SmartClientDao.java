@@ -61,17 +61,8 @@ public class SmartClientDao extends AbstractDaoImpl<SmartClient> {
      * @return Optional&lt;SmartClient&gt; matching client if present
      */
     public Optional<SmartClient> findByClientIdWithLock(String clientId, LockModeType lockMode) {
-        if (clientId == null || clientId.isBlank()) {
-            return Optional.empty();
-        }
-        TypedQuery<SmartClient> query = entityManager.createQuery(
-                "SELECT c FROM SmartClient c WHERE c.clientId = :clientId", SmartClient.class);
-        query.setParameter("clientId", clientId);
-        if (lockMode != null) {
-            query.setLockMode(lockMode);
-        }
-        // The column's collation ignores case, so the row can hold an id in other letters.
-        return query.getResultList().stream().filter(client -> clientId.equals(client.getClientId())).findFirst();
+        return findByClientIdCaseInsensitive(clientId, lockMode)
+                .filter(client -> clientId.equals(client.getClientId()));
     }
 
     /**
@@ -103,9 +94,9 @@ public class SmartClientDao extends AbstractDaoImpl<SmartClient> {
     }
 
     /**
-     * Finds a registered SMART client matching {@code clientId} case-insensitively with an optional
-     * lock mode so administrative registration and revocation resolve MariaDB's case-insensitive
-     * unique index cleanly to the canonical stored {@code client_id}.
+     * Resolves the stored identifier for administration using the case-insensitive collation of
+     * {@code uq_fhir_smart_client_id}. Keep the column unmodified so locking reads can use the
+     * unique index. Protocol callers must use {@link #findByClientIdWithLock} for exact matching.
      *
      * @param clientId String OAuth2 client identifier
      * @param lockMode LockModeType optional pessimistic lock mode (nullable for unlocked read)
@@ -116,13 +107,12 @@ public class SmartClientDao extends AbstractDaoImpl<SmartClient> {
             return Optional.empty();
         }
         TypedQuery<SmartClient> query = entityManager.createQuery(
-                "SELECT c FROM SmartClient c WHERE LOWER(c.clientId) = :clientId", SmartClient.class);
-        query.setParameter("clientId", clientId.toLowerCase(java.util.Locale.ROOT));
+                "SELECT c FROM SmartClient c WHERE c.clientId = :clientId", SmartClient.class);
+        query.setParameter("clientId", clientId);
         if (lockMode != null) {
             query.setLockMode(lockMode);
         }
-        List<SmartClient> rows = query.getResultList();
-        return rows.isEmpty() ? Optional.empty() : Optional.of(rows.getFirst());
+        return query.getResultList().stream().findFirst();
     }
 
     /**

@@ -314,6 +314,13 @@ class SmartAdminServiceIntegrationTest {
         session.clear();
         assertThat(client().isEnabled()).isFalse();
         assertThat(grant(activeGrant).getStatus()).isEqualTo(SmartAuthorization.STATUS_REVOKED);
+
+        service.setClientEnabled(administrator, "fake-CLIENT", true);
+        assertThat(client().isEnabled()).isTrue();
+        String renewedGrant = grantOf("FAKE-client", SmartAuthorization.STATUS_ACTIVE);
+        service.setClientEnabled(administrator, "fake-CLIENT", false);
+        assertThat(client().isEnabled()).isFalse();
+        assertThat(grant(renewedGrant).getStatus()).isEqualTo(SmartAuthorization.STATUS_REVOKED);
     }
 
     @ParameterizedTest(name = "[{index}] {0}")

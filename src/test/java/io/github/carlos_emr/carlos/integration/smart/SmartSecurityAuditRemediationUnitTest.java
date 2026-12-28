@@ -1033,6 +1033,8 @@ class SmartSecurityAuditRemediationUnitTest {
 
         SmartClientDao clientDao = mock(SmartClientDao.class);
         when(clientDao.findByClientId(CLIENT_ID)).thenReturn(Optional.of(existingClient));
+        when(clientDao.findByClientIdCaseInsensitive(CLIENT_ID, LockModeType.PESSIMISTIC_WRITE))
+                .thenReturn(Optional.of(existingClient));
 
         SmartGrantRevocationCollaborator revoker = mock(SmartGrantRevocationCollaborator.class);
         SecurityInfoManager sec = mock(SecurityInfoManager.class);
@@ -1814,7 +1816,7 @@ class SmartSecurityAuditRemediationUnitTest {
                 null, jwksUri, null, List.of(REDIRECT_URI), scopes);
         assertThat(client.isEnabled()).isTrue();
         client.setId(42L);
-        when(clients.findByClientIdWithLock(CLIENT_ID, LockModeType.PESSIMISTIC_WRITE))
+        when(clients.findByClientIdCaseInsensitive(CLIENT_ID, LockModeType.PESSIMISTIC_WRITE))
                 .thenReturn(Optional.of(client));
 
         service.registerClient(admin, CLIENT_ID, "Name", SmartClient.AUTH_PRIVATE_KEY_JWT,
@@ -1847,7 +1849,8 @@ class SmartSecurityAuditRemediationUnitTest {
         var client = service.registerClient(admin, CLIENT_ID, "Name", SmartClient.AUTH_CLIENT_SECRET_BASIC,
                 secret, null, null, List.of(REDIRECT_URI), "launch patient/Patient.rs", true);
         client.setId(42L);
-        when(clients.findByClientId(CLIENT_ID)).thenReturn(Optional.of(client));
+        when(clients.findByClientIdCaseInsensitive(CLIENT_ID, LockModeType.PESSIMISTIC_WRITE))
+                .thenReturn(Optional.of(client));
         String stored = client.getClientSecretHash();
         service.registerClient(admin, CLIENT_ID, "Rename", SmartClient.AUTH_CLIENT_SECRET_BASIC,
                 secret, null, null, List.of(REDIRECT_URI), "launch patient/Patient.rs", true);

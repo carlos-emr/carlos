@@ -729,6 +729,9 @@ class SmartSecurityPersistenceIntegrationTest {
     @DisplayName("should enforce exact-case client_id matching, case-insensitive lookup, and enabled redirect URI projection in SmartClientDao")
     void shouldEnforceExactCaseAndProjectEnabledRedirectUris_inSmartClientDao() {
         SmartClientDao clientDao = wireDao(new SmartClientDao(), em1);
+        // Mirror the case-insensitive unique client_id index from the MariaDB migration.
+        inTx(em1, () -> em1.createNativeQuery(
+                "ALTER TABLE fhir_smart_client ALTER COLUMN client_id VARCHAR_IGNORECASE(128) NOT NULL").executeUpdate());
 
         SmartClient enabled = new SmartClient();
         enabled.setClientId("FAKE-MixedCase-Client");
@@ -769,6 +772,8 @@ class SmartSecurityPersistenceIntegrationTest {
         assertThat(clientDao.findByClientId("fake-mixedcase-client")).isEmpty();
         assertThat(inTx(em1, () -> clientDao.findByClientIdWithLock("FAKE-MixedCase-Client", LockModeType.PESSIMISTIC_WRITE)))
                 .isPresent();
+        assertThat(inTx(em1, () -> clientDao.findByClientIdWithLock("fake-mixedcase-client", LockModeType.PESSIMISTIC_READ)))
+                .isEmpty();
         assertThat(inTx(em1, () -> clientDao.findByClientIdCaseInsensitive("fake-mixedcase-client", LockModeType.PESSIMISTIC_WRITE)))
                 .isPresent()
                 .get()

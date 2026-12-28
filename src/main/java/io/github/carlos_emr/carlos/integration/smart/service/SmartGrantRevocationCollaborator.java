@@ -30,6 +30,7 @@ import io.github.carlos_emr.carlos.integration.smart.dao.SmartAuthorizationDao;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartClientDao;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartLaunchContextDao;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
+import io.github.carlos_emr.carlos.integration.smart.model.SmartClient;
 import io.github.carlos_emr.carlos.utility.DatabaseWriteConflict;
 import jakarta.persistence.LockModeType;
 import java.security.SecureRandom;
@@ -239,11 +240,8 @@ public class SmartGrantRevocationCollaborator {
         if (clientDao == null) {
             return clientId;
         }
-        var locked = clientDao.findByClientIdWithLock(clientId, LockModeType.PESSIMISTIC_WRITE);
-        if (locked.isEmpty()) {
-            locked = clientDao.findByClientIdCaseInsensitive(clientId, LockModeType.PESSIMISTIC_WRITE);
-        }
-        return locked.map(io.github.carlos_emr.carlos.integration.smart.model.SmartClient::getClientId).orElse(clientId);
+        return clientDao.findByClientIdCaseInsensitive(clientId, LockModeType.PESSIMISTIC_WRITE)
+                .map(SmartClient::getClientId).orElse(clientId);
     }
 
     /**

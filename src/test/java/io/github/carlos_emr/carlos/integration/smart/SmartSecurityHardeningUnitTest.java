@@ -31,6 +31,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.nimbusds.jose.JWSAlgorithm;
@@ -140,6 +141,15 @@ class SmartSecurityHardeningUnitTest {
         return "Basic " + Base64.getEncoder().encodeToString((clientId + ":" + secret).getBytes(StandardCharsets.UTF_8));
     }
 
+    private static SmartAuthorizationService authorizationService(
+            SmartPlatformConfigDao configDao, SmartClientDao clientDao, Clock clock) {
+        return new SmartAuthorizationService(
+                configDao, clientDao, mock(SmartLaunchContextDao.class), mock(SmartAuthorizationDao.class),
+                mock(SmartReplayProtectionService.class), mock(SmartJwtAssertionVerifier.class),
+                mock(SmartIdTokenIssuer.class), mock(SmartDirectOneIdVerifier.class),
+                new SmartOriginValidator(), mock(SecurityInfoManager.class), mock(SmartAuditService.class), clock);
+    }
+
     @Test
     @DisplayName("should validate token request syntax before client lookup and unify SMART client-auth failure messages")
     void shouldValidateSyntaxBeforeLookupAndUnifyClientAuthMessages_whenExchangingToken() {
@@ -150,12 +160,7 @@ class SmartSecurityHardeningUnitTest {
         when(clientDao.findByClientId(CLIENT_ID)).thenReturn(Optional.of(basic));
         when(clientDao.findByClientId("FAKE-missing")).thenReturn(Optional.empty());
 
-        SmartAuthorizationService svc = new SmartAuthorizationService(
-                configDao, clientDao, mock(SmartLaunchContextDao.class), mock(SmartAuthorizationDao.class),
-                mock(SmartReplayProtectionService.class), mock(SmartJwtAssertionVerifier.class),
-                mock(SmartIdTokenIssuer.class), mock(SmartDirectOneIdVerifier.class),
-                new SmartOriginValidator(), mock(SecurityInfoManager.class), mock(SmartAuditService.class),
-                Clock.fixed(T0, ZoneOffset.UTC));
+        SmartAuthorizationService svc = authorizationService(configDao, clientDao, Clock.fixed(T0, ZoneOffset.UTC));
 
         // 1. Unsupported grant_type rejected BEFORE client lookup (400 unsupported_grant_type)
         assertThatThrownBy(() -> svc.exchangeToken(new SmartAuthorizationService.TokenRequest(
@@ -268,12 +273,7 @@ class SmartSecurityHardeningUnitTest {
                 .thenReturn(List.of("[\"https://app2.example.test/cb\"]"))
                 .thenReturn(List.of("[\"https://app3.example.test/cb\"]"));
 
-        SmartAuthorizationService authSvc = new SmartAuthorizationService(
-                configDao, clientDao, mock(SmartLaunchContextDao.class), mock(SmartAuthorizationDao.class),
-                mock(SmartReplayProtectionService.class), mock(SmartJwtAssertionVerifier.class),
-                mock(SmartIdTokenIssuer.class), mock(SmartDirectOneIdVerifier.class),
-                new SmartOriginValidator(), mock(SecurityInfoManager.class), mock(SmartAuditService.class),
-                mutableClock);
+        SmartAuthorizationService authSvc = authorizationService(configDao, clientDao, mutableClock);
 
         assertThat(authSvc.resolveRegisteredCorsOrigins()).containsExactly("https://app1.example.test");
         // Within 30s TTL: cache hit, no extra DB query.
@@ -314,6 +314,36 @@ class SmartSecurityHardeningUnitTest {
         }
         assertThat(authSvc.resolveRegisteredCorsOrigins()).containsExactly("https://app3.example.test");
         verify(clientDao, times(3)).findEnabledRedirectUrisJson();
+    }
+
+    @Test
+    void shouldDiscardOldCorsSnapshot_whenAdminCommitsDuringLookup() throws Exception {
+        SmartPlatformConfigDao configDao = mock(SmartPlatformConfigDao.class);
+        when(configDao.findSingleton()).thenReturn(Optional.of(enabledConfig()));
+        SmartClientDao clientDao = mock(SmartClientDao.class);
+        var reading = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        when(clientDao.findEnabledRedirectUrisJson()).thenAnswer(ignored -> {
+            reading.countDown();
+            assertThat(release.await(10, TimeUnit.SECONDS)).isTrue();
+            return List.of("[\"https://old.example.test/cb\"]");
+        }).thenReturn(List.of("[\"https://new.example.test/cb\"]"));
+        var service = authorizationService(configDao, clientDao, Clock.fixed(T0, ZoneOffset.UTC));
+
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var oldLookup = pool.submit(service::resolveRegisteredCorsOrigins);
+            try {
+                assertThat(reading.await(5, TimeUnit.SECONDS)).isTrue();
+                // The commit callback must finish even while the old database read is paused.
+                pool.submit(service::invalidateCorsOriginCache).get(5, TimeUnit.SECONDS);
+            } finally {
+                release.countDown();
+            }
+            assertThat(oldLookup.get(5, TimeUnit.SECONDS)).containsExactly("https://old.example.test");
+        }
+
+        assertThat(service.resolveRegisteredCorsOrigins()).containsExactly("https://new.example.test");
+        verify(clientDao, times(2)).findEnabledRedirectUrisJson();
     }
 
     @Test
@@ -491,9 +521,12 @@ class SmartSecurityHardeningUnitTest {
         String fits = "b".repeat(249);
         SmartClient client = service.registerClient(admin, id, "FAKE", SmartClient.AUTH_CLIENT_SECRET_BASIC,
                 fits, null, null, redirects, scopes);
+        verify(clients).findByClientIdCaseInsensitive(id, LockModeType.PESSIMISTIC_WRITE);
         verify(clients).persist(client);
+        verifyNoMoreInteractions(clients);
         client.setId(1L);
-        when(clients.findByClientIdWithLock(id, LockModeType.PESSIMISTIC_WRITE)).thenReturn(Optional.of(client));
+        when(clients.findByClientIdCaseInsensitive(id, LockModeType.PESSIMISTIC_WRITE))
+                .thenReturn(Optional.of(client));
         for (String oversized : List.of(fits + "b", "b".repeat(256), "b".repeat(247) + "+")) {
             assertThatThrownBy(() -> service.registerClient(admin, id, "FAKE", SmartClient.AUTH_CLIENT_SECRET_BASIC,
                     oversized, null, null, redirects, scopes))
@@ -516,9 +549,6 @@ class SmartSecurityHardeningUnitTest {
         when(admin.getLoggedInProviderNo()).thenReturn("999998");
 
         SmartClient canonical = basicClient("FAKE-MixedCase", "FAKE-secret-01234567890123456789012345");
-        when(clientDao.findByClientIdWithLock("fake-mixedcase", LockModeType.PESSIMISTIC_WRITE))
-                .thenReturn(Optional.empty());
-        when(clientDao.findByClientId("fake-mixedcase")).thenReturn(Optional.empty());
         when(clientDao.findByClientIdCaseInsensitive("fake-mixedcase", LockModeType.PESSIMISTIC_WRITE))
                 .thenReturn(Optional.of(canonical));
 
@@ -552,6 +582,9 @@ class SmartSecurityHardeningUnitTest {
             TransactionSynchronizationManager.clearSynchronization();
         }
         verify(revoker).revokeByClientId("FAKE-MixedCase", "CLIENT_DISABLED");
+        verify(clientDao, times(2)).findByClientIdCaseInsensitive("fake-mixedcase", LockModeType.PESSIMISTIC_WRITE);
+        verify(clientDao).merge(canonical);
+        verifyNoMoreInteractions(clientDao);
         verify(jwksVerifier).invalidateClientJwks("FAKE-MixedCase");
         verify(authSvc).invalidateCorsOriginCache();
 

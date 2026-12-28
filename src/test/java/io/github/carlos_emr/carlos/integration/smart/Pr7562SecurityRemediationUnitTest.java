@@ -255,11 +255,13 @@ class Pr7562SecurityRemediationUnitTest {
 
         // MED-1 + MED-2: Client revocation locks SmartClient row, invalidates launch contexts,
         // revokes grants, evicts pending consent, and evicts remote JWKS cache.
-        when(clientDao.findByClientIdWithLock(CLIENT_ID, LockModeType.PESSIMISTIC_WRITE))
-                .thenReturn(Optional.of(new SmartClient()));
+        SmartClient client = new SmartClient();
+        client.setClientId(CLIENT_ID);
+        when(clientDao.findByClientIdCaseInsensitive(CLIENT_ID, LockModeType.PESSIMISTIC_WRITE))
+                .thenReturn(Optional.of(client));
         when(authDao.revokeByClientId(CLIENT_ID, "ADMIN_SMART_CLIENT_REVOKE", NOW)).thenReturn(1);
         assertThat(collab.revokeByClientId(CLIENT_ID, "ADMIN_SMART_CLIENT_REVOKE")).isEqualTo(1);
-        verify(clientDao).findByClientIdWithLock(CLIENT_ID, LockModeType.PESSIMISTIC_WRITE);
+        verify(clientDao).findByClientIdCaseInsensitive(CLIENT_ID, LockModeType.PESSIMISTIC_WRITE);
         verify(launchDao).invalidateByClientId(CLIENT_ID, NOW);
         verify(authDao).revokeByClientId(CLIENT_ID, "ADMIN_SMART_CLIENT_REVOKE", NOW);
         verify(authSvc, org.mockito.Mockito.atLeastOnce()).invalidatePendingConsentsByClientId(CLIENT_ID);
@@ -292,7 +294,7 @@ class Pr7562SecurityRemediationUnitTest {
         existing.setClientId(CLIENT_ID);
         existing.setAuthMethod(SmartClient.AUTH_PRIVATE_KEY_JWT);
         existing.setJwksJson(original);
-        when(clientDao.findByClientIdWithLock(CLIENT_ID, LockModeType.PESSIMISTIC_WRITE))
+        when(clientDao.findByClientIdCaseInsensitive(CLIENT_ID, LockModeType.PESSIMISTIC_WRITE))
                 .thenReturn(Optional.of(existing));
         List<String> redirects = List.of("https://app.example.org/cb");
 
@@ -378,7 +380,7 @@ class Pr7562SecurityRemediationUnitTest {
         existing.setAuthMethod(SmartClient.AUTH_PRIVATE_KEY_JWT);
         existing.setJwksUri("https://app.example.org/jwks.json");
         existing.setJwksJson(publicJwks);
-        when(clientDao.findByClientIdWithLock(CLIENT_ID, LockModeType.PESSIMISTIC_WRITE))
+        when(clientDao.findByClientIdCaseInsensitive(CLIENT_ID, LockModeType.PESSIMISTIC_WRITE))
                 .thenReturn(Optional.of(existing));
 
         SmartClient updated = adminService.registerClient(

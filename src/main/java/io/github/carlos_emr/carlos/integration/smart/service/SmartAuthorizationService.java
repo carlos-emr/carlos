@@ -67,6 +67,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -104,7 +105,6 @@ public class SmartAuthorizationService {
     /** TTL for cached registered CORS origins (multi-node safe bounded staleness). */
     static final Duration CORS_ORIGINS_CACHE_TTL = Duration.ofSeconds(30);
 
-    private static final String CORS_ORIGINS_CACHE_KEY = "cors-origins";
     private static final int MAX_BASIC_AUTH_HEADER_BYTES = 512;
     private static final String MSG_CLIENT_AUTH_FAILED = "Client authentication failed";
 
@@ -309,7 +309,8 @@ public class SmartAuthorizationService {
             .build();
     private final Cache<String, PendingConsent> pendingConsents;
     private final Cache<Long, String> activeHandleByLaunchId;
-    private final Cache<String, Set<String>> corsOriginsCache;
+    private final AtomicLong corsOriginsGeneration = new AtomicLong();
+    private final Cache<Long, Set<String>> corsOriginsCache;
     private AccountLivenessResolver accountLivenessResolver;
     private PlatformTransactionManager transactionManager;
     private CaseManagementManager caseManagementManager;
@@ -536,20 +537,16 @@ public class SmartAuthorizationService {
      * @return Set&lt;String&gt; canonical HTTPS origins
      */
     public Set<String> resolveRegisteredCorsOrigins() {
-        Set<String> cached = corsOriginsCache.getIfPresent(CORS_ORIGINS_CACHE_KEY);
-        if (cached != null) {
-            return cached;
-        }
-        Set<String> computed = executeInTransaction(true, this::loadRegisteredCorsOrigins);
-        corsOriginsCache.put(CORS_ORIGINS_CACHE_KEY, computed);
-        return computed;
+        return corsOriginsCache.get(corsOriginsGeneration.get(),
+                ignored -> executeInTransaction(true, this::loadRegisteredCorsOrigins));
     }
 
     /**
-     * Evicts the cached registered SMART CORS origins after administrative platform or client updates.
+     * Advance the key after commit so an in-flight read can only populate the old generation.
+     * The commit callback must not wait for a cache loader that may need its database connection.
      */
     public void invalidateCorsOriginCache() {
-        corsOriginsCache.invalidateAll();
+        corsOriginsGeneration.incrementAndGet();
     }
 
     private Set<String> loadRegisteredCorsOrigins() {

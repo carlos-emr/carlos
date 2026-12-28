@@ -644,8 +644,8 @@ class Pr7562SmartFhirRemediationUnitTest {
         disabledClient.setClientSecretHash(SmartSecretHasher.hashClientSecret("FAKE-secret-1234567890"));
         disabledClient.setRedirectUrisJson("[\"https://app.example.test/cb\"]");
         disabledClient.setAllowedScopes("patient/Patient.rs");
-        when(clientDao.findByClientId(CLIENT_ID)).thenReturn(Optional.of(disabledClient));
-        when(clientDao.findByClientIdWithLock(eq(CLIENT_ID), any())).thenReturn(Optional.of(disabledClient));
+        when(clientDao.findByClientIdCaseInsensitive(CLIENT_ID, LockModeType.PESSIMISTIC_WRITE))
+                .thenReturn(Optional.of(disabledClient));
 
         SmartSigningKeyDao keyDao = mock(SmartSigningKeyDao.class);
         SecurityInfoManager sec = mock(SecurityInfoManager.class);
@@ -677,6 +677,7 @@ class Pr7562SmartFhirRemediationUnitTest {
         withStruts(saveReq, saveResp, () -> {
             saveAction.execute();
             assertThat(saveResp.getStatus()).isEqualTo(303);
+            assertThat(disabledClient.getDisplayName()).isEqualTo("FAKE Updated Name");
             assertThat(disabledClient.isEnabled()).isFalse();
 
             // Unknown actionMode -> 400.

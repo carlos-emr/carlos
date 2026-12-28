@@ -27,7 +27,6 @@ import java.util.stream.Stream;
 import java.util.function.Supplier;
 import java.util.Optional;
 import java.time.Duration;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -313,11 +312,11 @@ public class SmartAdminService {
         String normalizedJwksJson = isPrivateKeyJwt ? trimToNull(jwksJson) : null;
 
         Instant now = clock.instant();
-        SmartClient client = findClientForUpdate(clientId).orElseGet(SmartClient::new);
-        boolean isNew = client.getId() == null;
-        if (isNew
-                && (clientDao.findByClientIdCaseInsensitive(clientId, LockModeType.PESSIMISTIC_WRITE).isPresent()
-                        || isRegisteredInOtherLetters(clientId))) {
+        Optional<SmartClient> registered = clientDao.findByClientIdCaseInsensitive(
+                clientId, LockModeType.PESSIMISTIC_WRITE);
+        boolean isNew = registered.isEmpty();
+        SmartClient client = registered.orElseGet(SmartClient::new);
+        if (!isNew && !clientId.equals(client.getClientId())) {
             throw new SmartClientEntryException("clientId", "smart.admin.error.clientIdCase");
         }
         if (SmartClient.AUTH_CLIENT_SECRET_BASIC.equals(authMethod) && rawClientSecret != null
@@ -379,10 +378,9 @@ public class SmartAdminService {
         if (trimmed == null) {
             throw new SmartProtocolException(400, "invalid_request", "client_id is required");
         }
-        SmartClient client = findClientForUpdate(trimmed)
-                .or(() -> clientDao.findByClientIdCaseInsensitive(trimmed, LockModeType.PESSIMISTIC_WRITE))
+        SmartClient client = clientDao.findByClientIdCaseInsensitive(trimmed, LockModeType.PESSIMISTIC_WRITE)
                 .orElseThrow(() -> new SmartProtocolException(404, "not_found", "Unknown SMART client"));
-        String canonicalClientId = client.getClientId() != null ? client.getClientId() : trimmed;
+        String canonicalClientId = client.getClientId();
         client.setEnabled(enabled);
         client.setLastUpdateUser(admin.getLoggedInProviderNo());
         client.setLastUpdateDate(clock.instant());
@@ -396,11 +394,6 @@ public class SmartAdminService {
                 admin.getLoggedInProviderNo(),
                 enabled ? "SMART_CLIENT_ENABLED" : "SMART_CLIENT_DISABLED",
                 canonicalClientId);
-    }
-
-    private java.util.Optional<SmartClient> findClientForUpdate(String clientId) {
-        java.util.Optional<SmartClient> locked = clientDao.findByClientIdWithLock(clientId, LockModeType.PESSIMISTIC_WRITE);
-        return locked.isPresent() ? locked : clientDao.findByClientId(clientId);
     }
 
     private List<String> validateAndNormalizeClientMetadata(
@@ -664,13 +657,6 @@ public class SmartAdminService {
     }
 
     private record TrustedKey(SmartSigningKey key, Instant replacedAt) {
-    }
-
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE",
-            justification = "Client ids hold ASCII letters, digits, dots, hyphens and underscores only")
-    private boolean isRegisteredInOtherLetters(String clientId) {
-        return clientDao.findAllOrdered().stream()
-                .anyMatch(registered -> clientId.equalsIgnoreCase(registered.getClientId()));
     }
 
     private static boolean holdsSecretKey(String pasted) {
