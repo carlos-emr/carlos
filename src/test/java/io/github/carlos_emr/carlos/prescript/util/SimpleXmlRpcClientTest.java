@@ -34,6 +34,8 @@ import org.xml.sax.SAXParseException;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.SocketException;
 import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -433,32 +435,37 @@ class SimpleXmlRpcClientTest {
 
     @Test
     void shouldCancelThePendingResponse_whenTheCallerIsInterrupted() throws Exception {
-        var started = new CountDownLatch(1);
-        var release = new CountDownLatch(1);
-        mockServer.createContext("/", exchange -> {
-            try (exchange) {
-                started.countDown();
-                release.await(10, TimeUnit.SECONDS);
-            } catch (InterruptedException _) {
-                Thread.currentThread().interrupt();
+        // Observe the HTTP/1.1 peer directly: interrupting get() alone leaves its exchange open.
+        try (var server = new ServerSocket()) {
+            server.bind(new InetSocketAddress("127.0.0.1", 0));
+            server.setSoTimeout(5000);
+            var stalled = new SimpleXmlRpcClient("http://127.0.0.1:" + server.getLocalPort());
+            var outcome = new java.util.concurrent.CompletableFuture<Exception>();
+            Thread caller = Thread.ofPlatform().start(() -> {
+                try {
+                    stalled.execute("identify", new Vector<>());
+                    outcome.complete(null);
+                } catch (Exception failure) {
+                    outcome.complete(failure);
+                }
+            });
+            try (var peer = server.accept()) {
+                peer.setSoTimeout(5000);
+                var request = peer.getInputStream();
+                assertThat(request.read()).isNotNegative();
+                caller.interrupt();
+                assertThat(outcome.get(5, TimeUnit.SECONDS)).isInstanceOf(InterruptedException.class);
+                try {
+                    // EOF or a reset confirms cancellation. An orphaned request times out here
+                    // well before the 30-second RPC deadline.
+                    request.transferTo(java.io.OutputStream.nullOutputStream());
+                } catch (SocketException _) {
+                    // The peer reset the connection instead of sending a FIN.
+                }
+            } finally {
+                caller.interrupt();
+                caller.join(5000);
             }
-        });
-        var outcome = new java.util.concurrent.CompletableFuture<Exception>();
-        Thread caller = Thread.ofPlatform().start(() -> {
-            try {
-                client.execute("identify", new Vector<>());
-                outcome.complete(null);
-            } catch (Exception failure) {
-                outcome.complete(failure);
-            }
-        });
-        try {
-            assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
-            caller.interrupt();
-            assertThat(outcome.get(5, TimeUnit.SECONDS)).isInstanceOf(InterruptedException.class);
-        } finally {
-            release.countDown();
-            caller.join(5000);
         }
     }
 
