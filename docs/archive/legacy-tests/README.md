@@ -27,10 +27,6 @@ Require a running CARLOS instance and browser environment.
 - 10 test classes, ~51 test methods
 - Uses TestNG framework (not JUnit)
 
-### `selenium-ide/` — Selenium IDE Test Suites
-Legacy Selenium IDE recorded test suites for MyOSCAR integration.
-These are HTML-based Selenium IDE scripts, not Java tests.
-
 ## Restoration
 
 If these tests need to be restored for integration testing environments,

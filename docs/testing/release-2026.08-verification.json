@@ -67,7 +67,7 @@
       "sources": [
         "scripts/run-playwright-suite.js",
         "scripts/playwright-suite-manifest.test.js",
-        "scripts/framingham-ukpds-calculator.test.js",
+        "scripts/legacy-calculator-bookmarks.test.js",
         "scripts/nginx-rate-limit.test.js",
         "scripts/check-ci-permission-test.sh",
         "scripts/ci/permission-cases.json",
@@ -75,7 +75,7 @@
       ],
       "implementation": "Add an opt-in strict release mode and a Node result gate. Treat required SKIP, known-fail, unexpected-pass, TODO, cancellation, empty selection, missing structured result, timeout and cleanup failure as incomplete verification. Retain the existing diagnostic classifications.",
       "cases": "Exercise the outcome truth table using real child exit statuses and malformed/missing JUnit; cleanup failure overrides SKIP/known-fail; duplicate names, omitted shards and profile/province filters cannot hide checks.",
-      "acceptance": "All 29 active and five retired browser expectations and five retired Node TODOs receive a fresh disposition; an ordinary exit 0 is insufficient for release completion.",
+      "acceptance": "Every active and retired browser expectation and former Node TODO in the outcome ledger receives a fresh disposition; an ordinary exit 0 is insufficient for release completion.",
       "requiredChecks": [
         "evidence-self-tests",
         "coverage-self-tests",
@@ -860,8 +860,8 @@
         "scripts/ci/lifecycle_baselines.py",
         "scripts/ci/test_lifecycle_baselines.py"
       ],
-      "implementation": "Execute actual clinical JavaScript and persisted workflows for the older-main form/measurement/prevention/rule changes; promote the HDL defect regressions once the product is fixed. Require distinct pinned beta5, current-main beta6 and previous beta8 installs on ON/BC. Beta5 exercises V1.0.59.27\u201332 and the CLI transition from 1.3.0, beta6 starts on 1.3.1, and beta8 upgrades directly from 1.3.5. A source-identical current-main install alone does not cover historical migration.",
-      "cases": "Framingham/UKPDS HDL equal/greater than total and stale-answer clearing; renal thresholds/source selection; WHtR and waist units; valid/impossible dates and leap/DST days; missing patient/catalog/rules; age/sex/hide filters; shared/private/null flowsheet scopes; selected preventions in print; duplicate linked diagnosis/drug and intact long lab values.",
+      "implementation": "Execute actual clinical JavaScript and persisted workflows for the older-main form/measurement/prevention/rule changes. Verify that the retired risk calculator is absent from the webapp and its URLs remain blocked. Require distinct pinned beta5, current-main beta6 and previous beta8 installs on ON/BC. Beta5 exercises V1.0.59.27\u201332 and the CLI transition from 1.3.0, beta6 starts on 1.3.1, and beta8 upgrades directly from 1.3.5. A source-identical current-main install alone does not cover historical migration.",
+      "cases": "Retired calculator files, menu entries and bookmarked URLs; renal thresholds/source selection; WHtR and waist units; valid/impossible dates and leap/DST days; missing patient/catalog/rules; age/sex/hide filters; shared/private/null flowsheet scopes; selected preventions in print; duplicate linked diagnosis/drug and intact long lab values.",
       "acceptance": "Clinical calculations use the intended inputs, invalid input clears stale results, persisted dates/values are exact, and no missing-data case logs an error per prevention type.",
       "requiredChecks": [
         "evidence-self-tests",
@@ -880,7 +880,6 @@
         "fixture-hrm-report-list",
         "fixture-messenger-reply-form",
         "fixture-search-sort-messenger-inbox",
-        "fixture-clinical-risk",
         "installed-package-reinstall"
       ]
     },
@@ -1239,7 +1238,6 @@
         "fixture-hrm-report-list",
         "fixture-messenger-reply-form",
         "fixture-search-sort-messenger-inbox",
-        "fixture-clinical-risk",
         "production-js-view-coverage",
         "fixture-ci-browser"
       ]
@@ -1689,10 +1687,8 @@
         "npm": "10.9.9"
       },
       "requiredCases": [
-        "Framingham refuses HDL equal to total cholesterol and clears stale risk",
-        "Framingham refuses HDL above total cholesterol and clears stale risk",
-        "UKPDS refuses HDL equal to total cholesterol and clears stale risk",
-        "UKPDS refuses HDL above total cholesterol and clears stale risk",
+        "the webapp excludes all retired Framingham/UKPDS calculator files",
+        "the chart menu and both saved bookmarks keep the retired risk calculation out of clinical use",
         "shouldConfigureWsServicesRateLimits_forEveryProxyingServer",
         "Rx cleanup removes owned note extensions before parents with foreign keys enabled",
         "Rx cleanup removes owned note extensions before parents with foreign keys disabled",
@@ -11046,26 +11042,6 @@
       "repetitions": 1,
       "reason": "Same-WAR resource budgets, independent clinical oracles, controlled mutation/fault sensitivity and privacy log review.",
       "packaged": true
-    },
-    {
-      "id": "fixture-clinical-risk",
-      "kind": "command",
-      "profiles": [
-        "all"
-      ],
-      "repetitions": 1,
-      "command": [
-        "node",
-        "scripts/clinical-risk-browser-check.js"
-      ],
-      "environment": {
-        "RELEASE_JS_COVERAGE": "{run}/javascript-coverage.json"
-      },
-      "timeoutSeconds": 120,
-      "runtimeConstraints": {
-        "node": "22",
-        "npm": "10.9.9"
-      }
     },
     {
       "id": "java-browser-pdf",

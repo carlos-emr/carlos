@@ -22,7 +22,12 @@
   Toronto, Ontario, Canada
 -->
 
-# MyDrugref Integration Documentation
+# MyDrugref Integration (Historical)
+
+CARLOS [removed the MyDrugref integration](https://github.com/carlos-emr/carlos/commit/9f36490dcdc4c2eeb971d76351833f3f7ec9b836)
+in August 2025. The configuration and troubleshooting steps below describe older installations.
+For current deployments, see the [DrugRef service](drugref-service.md) and
+[decision support guidelines](dsGuideline.md).
 
 ## Overview
 
@@ -150,16 +155,9 @@ Each provider needs a MyDrugref ID stored in the `property` table:
 ## Data Validation
 
 ### Guideline XML Schema
-Guidelines received from MyDrugref are validated against `dsGuideline.xsd`:
-- **Location**: `/src/main/resources/dsGuideline.xsd`
-- **Purpose**: Ensures guideline structure integrity
-- **Validation occurs**: Before storing guidelines locally
-
-### Schema Structure
-The XSD validates:
-- **Conditions**: age, sex, diagnosis codes, drugs, notes
-- **Consequences**: warnings, strength recommendations, consent requirements
-- **Operators**: Logical conditions for guideline application
+The former MyDrugref service validated downloaded guidelines against a bundled
+XML schema before storing them locally. It checked condition types, operators
+and warning strengths. CARLOS no longer ships this schema.
 
 ## Error Handling
 
@@ -256,8 +254,7 @@ If migrating to a different drug reference service:
 
 ### Internal Resources
 - Configuration files: System properties
-- Schema documentation: `/docs/dsGuideline.md`
-- Source code: `/src/main/java/org/oscarehr/decisionSupport/`
+- [Current guideline XML format](dsGuideline.md)
 
 ### External Dependencies
 - XML-RPC library (Apache XML-RPC)

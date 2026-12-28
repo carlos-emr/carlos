@@ -22,56 +22,26 @@
   Toronto, Ontario, Canada
 -->
 
-# Decision Support Guideline XSD Schema
+# Decision Support Guideline XML
 
-## Overview
-The `dsGuideline.xsd` file is an XML Schema Definition that validates the structure of decision support guidelines used by the CARLOS EMR system. These guidelines are used to provide clinical decision support based on various patient conditions.
+[`DSGuidelineFactory.createGuidelineFromXml`](../src/main/java/io/github/carlos_emr/carlos/decisionSupport/model/DSGuidelineFactory.java)
+parses guideline XML directly. The retired MyDrugref service used a separate
+XML schema to check downloads. CARLOS no longer ships that schema.
 
-## Location History
-- **Originally**: `/src/main/resources/k2a/dsGuideline.xsd` - Was incorrectly placed in a K2A-specific directory
-- **Current**: `/src/main/resources/dsGuideline.xsd` - Moved to resources root as part of K2A removal (August 2025)
+## Example
 
-## Purpose
-This schema is used by the `DSServiceMyDrugref` service to validate XML guideline documents retrieved from the MyDrugref service. The validation ensures that guideline XML documents conform to the expected structure before they are processed and stored in the system.
-
-## Schema Structure
-The schema defines a guideline structure with the following components:
-
-### Condition Types
-- **age**: Age-based conditions for guidelines
-- **sex**: Gender-specific conditions
-- **dxcodes**: Diagnosis code conditions (ICD codes)
-- **drugs**: Drug/medication-related conditions
-- **notes**: Clinical note-based conditions
-
-### Consequence Types
-- **warning**: Clinical warnings to display
-- **strength**: Strength recommendations
-- **patientConsent**: Patient consent requirements
-
-## Usage
-The schema is referenced in:
-- `org.oscarehr.decisionSupport.service.DSServiceMyDrugref.java` - Method `isValidGuidelineXml()`
-
-## Example Guideline XML
 ```xml
-<guideline>
+<guideline title="Example">
     <conditions>
-        <condition type="age">
-            <value>65</value>
-            <operator>greater_than</operator>
-        </condition>
-        <condition type="drugs">
-            <value>warfarin</value>
-        </condition>
+        <condition type="dxcodes" any="icd9:250"/>
     </conditions>
-    <consequences>
-        <consequence type="warning">
-            <value>Monitor INR closely</value>
-        </consequence>
-    </consequences>
+    <consequence>
+        <warning strength="warning">Example message</warning>
+    </consequence>
 </guideline>
 ```
 
-## Note
-This schema is NOT specific to K2A integration. It's a general-purpose schema for decision support guidelines that happens to have been stored in the k2a directory historically. The schema is used for validating guidelines from MyDrugref and potentially other decision support sources.
+The `type` attribute selects a [condition module](../src/main/java/io/github/carlos_emr/carlos/decisionSupport/model/DSDemographicAccess.java).
+Operators such as `any`, `all` and `not` are attributes on the condition.
+The parser accepts `warning` and `recommendation` as warning strengths and
+defaults to `warning` when the attribute is absent.
