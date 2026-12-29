@@ -48,11 +48,11 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingFavoritesDao;
 import io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingFavorite;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess;
@@ -143,8 +143,9 @@ public class ReportReassignController extends PageSupport {
     }
 
     // FindSecBugs UNVALIDATED_REDIRECT: the redirect path comes from a fixed route table; every appended value is URI-component encoded.
-    @RequestMapping(path = {"/oscarMDS/ReportReassign", "/lab/CA/ALL/Forward", "/lab/CA/BC/Forward",
-            "/lab/CA/ON/Forward", "/oscarMDS/Forward"}, method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping({"/oscarMDS/ReportReassign", "/lab/CA/ALL/Forward", "/lab/CA/BC/Forward",
+            "/lab/CA/ON/Forward", "/oscarMDS/Forward"})
+    @RequiresSignIn("answers a missing _lab, _hrm or _edoc right in its own way")
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "the redirect path comes from a fixed route table and every appended value is URI-component encoded")
     public String execute(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -156,11 +157,6 @@ public class ReportReassignController extends PageSupport {
                 return refuse(response, true, HttpServletResponse.SC_FORBIDDEN);
             }
             throw new SecurityException("missing required sec object (_lab)");
-        }
-
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            return refuse(response, ajax, HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         }
 
         String providerNo = loggedInInfo.getLoggedInProviderNo();

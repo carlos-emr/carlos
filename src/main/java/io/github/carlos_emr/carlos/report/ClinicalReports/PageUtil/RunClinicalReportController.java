@@ -45,11 +45,12 @@ import jakarta.servlet.http.HttpSession;
 import java.util.Map;
 import java.util.AbstractMap;
 import java.util.Arrays;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.IncidentLog;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.InvalidRuleDefinitionException;
@@ -61,8 +62,6 @@ import io.github.carlos_emr.carlos.report.ClinicalReports.Numerator;
 import io.github.carlos_emr.carlos.report.ClinicalReports.ReportEvaluator;
 import io.github.carlos_emr.carlos.report.data.ReportLimitNotice;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.util.WebUtils;
 
 @PageController
@@ -73,21 +72,12 @@ public class RunClinicalReportController extends PageSupport {
     /** Maximum number of completed {@link ReportEvaluator} entries retained in the user's HTTP session. */
     public static final int MAX_SESSION_HISTORY_ENTRIES = 20;
 
-    private final SecurityInfoManager securityInfoManager;
-
-    public RunClinicalReportController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-    @RequestMapping(path = "/RunClinicalReport", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/RunClinicalReport")
+    @RequiresPrivilege("_report")
     @Outcome(view = "/WEB-INF/jsp/report/ClinicalReports.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/error/errorpage.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response)
             throws IOException, ServletException {
-
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_report", "r", null)) {
-            throw new SecurityException("missing required sec object (_report)");
-        }
 
         String numeratorId = request.getParameter("numerator");
         String denominatorId = request.getParameter("denominator");

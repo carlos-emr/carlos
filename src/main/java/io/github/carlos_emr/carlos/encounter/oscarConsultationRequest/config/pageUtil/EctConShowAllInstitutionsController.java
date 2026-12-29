@@ -34,36 +34,22 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 
 @PageController
 public class EctConShowAllInstitutionsController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
-    public EctConShowAllInstitutionsController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-    @RequestMapping(path = "/encounter/ShowAllInstitutions", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/encounter/ShowAllInstitutions")
+    @RequiresPrivilege({"_admin", "_admin.consult"})
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/DisplayInstitution.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response,
             @RequestParam(required = false) String id, @RequestParam(required = false) String name)
             throws ServletException, IOException {
-
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null
-                || (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)
-                        && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.consult", "r", null))) {
-            throw new SecurityException("missing required sec object (_admin.consult)");
-        }
 
         if (id == null || !id.matches("[0-9]{1,9}")) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid institution");

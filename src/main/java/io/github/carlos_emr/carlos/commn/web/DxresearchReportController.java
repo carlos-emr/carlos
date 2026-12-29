@@ -32,9 +32,11 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.report.export.DxResearchExcel;
 import io.github.carlos_emr.carlos.report.export.ScopedExportDrafts;
 import io.github.carlos_emr.carlos.utility.ContentDispositionHeader;
@@ -51,8 +53,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.owasp.encoder.Encode;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 
 import io.github.carlos_emr.carlos.commn.dao.AbstractCodeSystemDao;
@@ -187,15 +187,13 @@ public class DxresearchReportController extends PageSupport {
         }
     }
 
-    @RequestMapping(path = "/report/DxresearchReport", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/report/DxresearchReport")
+    @RequiresPrivilege("_report")
     @Outcome(view = "/WEB-INF/jsp/oscarReport/oscarReportDxReg.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/error/errorpage.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response,
             @RequestParam(required = false) String quickListName) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_report", "r", null)) {
-            throw new SecurityException("missing required sec object (_report)");
-        }
 
         String method = request.getParameter("method");
         // editDesc rewrites a coding system's description for every chart and report that shows the

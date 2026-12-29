@@ -29,9 +29,11 @@
 
 package io.github.carlos_emr.carlos.billings.ca.bc.administration;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.bc.WcbContactPhone;
 
 import java.io.IOException;
@@ -50,8 +52,6 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.WcbDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.Wcb;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
@@ -91,8 +91,6 @@ public class TeleplanCorrectionWcbController extends PageSupport {
     private static final Pattern BILL_NUMBER = Pattern.compile("\\d{1,9}");
     private static final Pattern FEE_ITEM = Pattern.compile("[0-9]{5}");
 
-    private final SecurityInfoManager securityInfoManager;
-
     static Logger log = MiscUtils.getLogger();
 
     private final BillingDao billingDao;
@@ -101,11 +99,9 @@ public class TeleplanCorrectionWcbController extends PageSupport {
     private final PlatformTransactionManager platformTransactionManager;
     private final BillingmasterDAO billingmasterDAO;
 
-    public TeleplanCorrectionWcbController(SecurityInfoManager securityInfoManager,
-            @Qualifier("billingBCDaoImpl") BillingDao billingDao, WcbDao wcbDao, DemographicManager demographicManager,
+    public TeleplanCorrectionWcbController(@Qualifier("billingBCDaoImpl") BillingDao billingDao, WcbDao wcbDao, DemographicManager demographicManager,
             PlatformTransactionManager platformTransactionManager,
             @Qualifier("billingmasterDAO") BillingmasterDAO billingmasterDAO) {
-        this.securityInfoManager = securityInfoManager;
         this.billingDao = billingDao;
         this.wcbDao = wcbDao;
         this.demographicManager = demographicManager;
@@ -114,17 +110,12 @@ public class TeleplanCorrectionWcbController extends PageSupport {
     }
 
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
-    @RequestMapping(path = "/billing/CA/BC/billingTeleplanCorrectionWCB",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/billing/CA/BC/billingTeleplanCorrectionWCB")
+    @RequiresPrivilege(value = "_admin.billing", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/billingTeleplanCorrectionWCB.jsp")
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute TeleplanCorrectionWcbForm form)
             throws IOException, ServletException {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_admin.billing)");
-        }
-
         // A GET opens the correction page, as the simulation's claim links do; Submit and Settle Bill post it
         // (the reprocessBill model, #4343). The page posts its bill as id and billingNo, and its buttons as submit.
         boolean save = request.getParameter("id") != null || request.getParameter("billingNo") != null

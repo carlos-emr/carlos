@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.integration.ereferral.web;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.integration.ereferral.retry.EReferralRetryWorkerService;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
@@ -38,8 +39,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 /**
@@ -66,19 +66,12 @@ public class RequeueEReferralMessageController extends PageSupport {
         this.retryWorkerService = Objects.requireNonNull(retryWorkerService, "retryWorkerService");
     }
 
-    @RequestMapping(path = "/admin/ereferral/requeueMessage", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/admin/ereferral/requeueMessage")
+    @RequiresPrivilege(value = SmartPrivileges.EREFERRAL_ADMIN, level = SecurityInfoManager.WRITE)
     public String execute(HttpServletRequest request, HttpServletResponse response,
             @RequestParam(required = false) Long messageLogId) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.EREFERRAL_ADMIN, "w", null)) {
-            throw new SecurityException("missing required sec object (" + SmartPrivileges.EREFERRAL_ADMIN + ")");
-        }
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
         if (!availability.isOntarioBillingRegion()) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;

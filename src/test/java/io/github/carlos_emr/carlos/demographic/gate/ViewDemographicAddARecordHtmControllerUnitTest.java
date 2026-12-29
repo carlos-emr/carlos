@@ -62,16 +62,16 @@ class ViewDemographicAddARecordHtmControllerUnitTest {
     void shouldOpenTheForm_withDemographicWriteAccess() throws Exception {
         when(security.hasPrivilege(loggedInInfo, "_demographic", "w", null)).thenReturn(true);
 
-        assertThat(new ViewDemographicAddARecordHtmController(security).execute(request)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(new ViewDemographicAddARecordHtmController().execute(/*request:request*/)).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
     void shouldRefuse_withoutDemographicWriteAccess() {
         when(security.hasPrivilege(loggedInInfo, "_demographic", "w", null)).thenReturn(false);
 
-        ViewDemographicAddARecordHtmController action = new ViewDemographicAddARecordHtmController(security);
+        ViewDemographicAddARecordHtmController action = new ViewDemographicAddARecordHtmController();
 
-        assertThatThrownBy(() -> action.execute(request))
+        assertThatThrownBy(() -> action.execute(/*request:request*/))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_demographic)");
     }

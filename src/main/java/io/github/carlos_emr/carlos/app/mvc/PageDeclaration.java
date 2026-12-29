@@ -21,8 +21,10 @@ import org.springframework.core.annotation.MergedAnnotations;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -56,6 +58,9 @@ final class PageDeclaration {
             RequiresPrivilege.class, RequiresSignIn.class, PublicPage.class, Deprecated.class);
     private static final Set<Class<?>> ON_OUTCOME_HANDLER = Set.of(BarePage.class, Outcome.class, Outcomes.class,
             RequiresPrivilege.class, RequiresSignIn.class, PublicPage.class, Deprecated.class);
+
+    /** Each of them says whether the handler writes; a plain {@code @RequestMapping} would leave it open. */
+    private static final Set<Class<?>> ADDRESSES = Set.of(GetMapping.class, PostMapping.class, GetOrPostMapping.class);
 
     private static final Set<Class<?>> PLAIN_ARGUMENTS = Set.of(HttpServletRequest.class, HttpServletResponse.class,
             LoggedInInfo.class, Locale.class, Model.class, BindingResult.class, PageMessages.class);
@@ -142,12 +147,20 @@ final class PageDeclaration {
      */
     private void checkAnnotations() {
         Set<Class<?>> onHandler = standard ? ON_HANDLER : ON_OUTCOME_HANDLER;
+        int addresses = 0;
         for (Annotation annotation : method.getAnnotations()) {
             Class<? extends Annotation> type = annotation.annotationType();
-            if (type != RequestMapping.class && !type.isAnnotationPresent(RequestMapping.class)
-                    && !onHandler.contains(type)) {
+            if (type == RequestMapping.class || type.isAnnotationPresent(RequestMapping.class)) {
+                addresses++;
+                if (standard && !ADDRESSES.contains(type)) {
+                    mistakes.add("use @GetMapping, @PostMapping or @GetOrPostMapping");
+                }
+            } else if (!onHandler.contains(type)) {
                 mistakes.add("nothing acts on @" + type.getSimpleName() + " on a page handler");
             }
+        }
+        if (addresses > 1) {
+            mistakes.add("only the first of its " + addresses + " mappings would count");
         }
         for (Annotation annotation : controller.getAnnotations()) {
             Class<? extends Annotation> type = annotation.annotationType();

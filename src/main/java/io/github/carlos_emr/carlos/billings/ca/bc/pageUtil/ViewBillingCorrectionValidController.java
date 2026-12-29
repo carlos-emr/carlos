@@ -15,16 +15,14 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 import java.util.regex.Pattern;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * View gate for {@code billing/CA/BC/billingCorrectionValid.jsp}. Enforces
@@ -50,16 +48,12 @@ public final class ViewBillingCorrectionValidController extends PageSupport {
     /** At most the ten digits of {@link Integer#MAX_VALUE}, the largest invoice number. */
     private static final Pattern INVOICE_NUMBER = Pattern.compile("[0-9]{1,10}");
 
-    private final SecurityInfoManager securityInfoManager;
     private final BillingCorrectionSubmitService submitService;
 
     /**
-     * @param securityInfoManager the privilege check
      * @param submitService reads the invoice's state when the entry page posted none
      */
-    public ViewBillingCorrectionValidController(SecurityInfoManager securityInfoManager,
-                                             BillingCorrectionSubmitService submitService) {
-        this.securityInfoManager = securityInfoManager;
+    public ViewBillingCorrectionValidController(BillingCorrectionSubmitService submitService) {
         this.submitService = submitService;
     }
 
@@ -72,21 +66,10 @@ public final class ViewBillingCorrectionValidController extends PageSupport {
      * @throws Exception if the underlying Struts framework signals an error
      * @since 2026-04-13
      */
-    @RequestMapping(path = "/billing/CA/BC/ViewBillingCorrectionValid",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/billing/CA/BC/ViewBillingCorrectionValid")
+    @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/billingCorrectionValid.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
-
+    public String execute(HttpServletRequest request) throws Exception {
         String rowState = request.getParameter(ROW_STATE_ATTRIBUTE);
         if (rowState == null || !ROW_STATE.matcher(rowState).matches()) {
             rowState = currentRowState(request.getParameter("xml_billing_no"));

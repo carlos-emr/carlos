@@ -27,9 +27,11 @@ import java.sql.SQLException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.lab.service.LabPdfPreviewSettings;
 import io.github.carlos_emr.carlos.lab.service.LabPdfPreviewSettingsService;
@@ -39,8 +41,6 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import org.apache.logging.log4j.Logger;
 import org.springframework.dao.PessimisticLockingFailureException;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Lab Display Settings admin page ({@code admin/LabDisplaySettings}): whether PDFs embedded in
@@ -81,13 +81,13 @@ public class LabDisplaySettingsController extends PageSupport {
         this.previewSettingsService = previewSettingsService;
     }
 
-    @RequestMapping(path = "/admin/LabDisplaySettings", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/admin/LabDisplaySettings")
+    @RequiresPrivilege("_admin")
     @Outcome(view = "/WEB-INF/jsp/admin/labDisplaySettings.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) {
         String method = request.getMethod();
         boolean saveIntent = "Save".equals(request.getParameter("dboperation"));
-        if ((!"GET".equals(method) && !"HEAD".equals(method) && !"POST".equals(method))
-                || (saveIntent && !"POST".equals(method))) {
+        if (saveIntent && !"POST".equals(method)) {
             response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             response.setHeader("Allow", saveIntent ? "POST" : "GET, HEAD, POST");
             return NONE;

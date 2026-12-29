@@ -30,9 +30,11 @@
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 
 import java.io.IOException;
@@ -51,10 +53,8 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
-
 @PageController
+@RequiresPrivilege("_rx")
 public final class RxViewScriptController extends PageSupport {
     private static final String SAVE_AND_PRINT = "saveAndPrint";
 
@@ -69,14 +69,14 @@ public final class RxViewScriptController extends PageSupport {
         this.stashSaves = stashSaves;
     }
 
-    @RequestMapping(path = "/carlosrx/viewScript", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/carlosrx/viewScript")
     @Outcome(name = "viewScript", view = "/WEB-INF/jsp/carlosrx/ViewScript2.jsp")
     public String viewScript(HttpServletRequest request, HttpServletResponse response)
             throws IOException, ServletException {
         return execute(request, response);
     }
 
-    @RequestMapping(path = "/rx/viewScript", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/rx/viewScript")
     @Outcome(name = "viewScript", view = "/WEB-INF/jsp/rx/ViewScript2.jsp")
     public String rxViewScript(HttpServletRequest request, HttpServletResponse response)
             throws IOException, ServletException {
@@ -104,9 +104,6 @@ public final class RxViewScriptController extends PageSupport {
             throws IOException, ServletException {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "r", null)) {
-            throw new SecurityException("missing required sec object (_rx)");
-        }
 
         if ("true".equals(request.getParameter(SAVE_AND_PRINT)) && !"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");

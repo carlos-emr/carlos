@@ -29,9 +29,11 @@
 
 package io.github.carlos_emr.carlos.messenger.config.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.GroupsDao;
 import io.github.carlos_emr.carlos.commn.model.Groups;
 import io.github.carlos_emr.carlos.managers.MessengerGroupManager;
@@ -53,8 +55,6 @@ import java.util.ResourceBundle;
 
 import org.apache.logging.log4j.Logger;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -117,7 +117,8 @@ public class MsgMessengerAdminController extends PageSupport {
      *         {@code _admin} read (view/fetch) or write (mutating method) privilege
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @RequestMapping(path = "/messenger", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/messenger")
+    @RequiresPrivilege("_admin")
     @Outcome(view = "/WEB-INF/jsp/messenger/config/MessengerAdmin.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute MsgMessengerAdminForm form) throws java.io.IOException {
@@ -130,7 +131,7 @@ public class MsgMessengerAdminController extends PageSupport {
         boolean isMutation = "add".equals(method) || "remove".equals(method)
                 || "create".equals(method) || "delete".equals(method) || "update".equals(method);
 
-        String providerNo = loggedInInfo == null ? "anon" : loggedInInfo.getLoggedInProviderNo();
+        String providerNo = loggedInInfo.getLoggedInProviderNo();
         if (isMutation) {
             if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)) {
                 logger.warn("MsgMessengerAdmin denied: provider={} method={} lacks _admin write",
@@ -143,12 +144,6 @@ public class MsgMessengerAdminController extends PageSupport {
                 response.setHeader("Allow", "POST");
                 response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
                 return NONE;
-            }
-        } else {
-            if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)) {
-                logger.warn("MsgMessengerAdmin denied: provider={} lacks _admin read (method={})",
-                        LogSafe.sanitize(providerNo), LogSafe.sanitize(method));
-                throw new SecurityException("missing required sec object (_admin)");
             }
         }
 

@@ -121,7 +121,7 @@ class ViewSearchRefDocAjaxControllerUnitTest extends CarlosUnitTestBase {
 
     private ViewSearchRefDocAjaxController newAction() {
         return new ViewSearchRefDocAjaxController(
-                mockSecurityInfoManager, mockProfessionalSpecialistDao, mockConsultationServiceDao);
+                mockProfessionalSpecialistDao, mockConsultationServiceDao);
     }
 
     private static ProfessionalSpecialist makePs(String refNo, String last, String first, String spec) {

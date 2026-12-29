@@ -255,31 +255,45 @@ public abstract class CarlosWebTestBase extends CarlosTestBase {
     }
 
     /**
-     * Configure security to allow a specific privilege
+     * Configure security to allow a specific privilege. As in the application, a right to write includes the
+     * right to update, and that includes the right to read.
      */
     protected void allowPrivilege(String secObject, String privilege) {
-        when(mockSecurityInfoManager.hasPrivilege(
-            any(LoggedInInfo.class),
-            eq(secObject),
-            eq(privilege),
-            any()
-        )).thenReturn(true);
+        List<String> levels = switch (privilege) {
+            case SecurityInfoManager.WRITE -> List.of(SecurityInfoManager.WRITE, SecurityInfoManager.UPDATE, SecurityInfoManager.READ);
+            case SecurityInfoManager.UPDATE -> List.of(SecurityInfoManager.UPDATE, SecurityInfoManager.READ);
+            default -> List.of(privilege);
+        };
+        for (String level : levels) {
+            when(mockSecurityInfoManager.hasPrivilege(
+                any(LoggedInInfo.class),
+                eq(secObject),
+                eq(level),
+                any()
+            )).thenReturn(true);
+        }
     }
 
     /**
-     * Calls a controller directly, without the page servlet
+     * Calls a controller as the page servlet does: with the HTTP method and the right that it declares. When no
+     * address leads to {@code execute}, all addresses of the controller must declare the same.
      *
      * @param more what the handler takes besides the request and the response, see {@link PageRequests#call}
      */
     protected String executeAction(PageSupport action, Object... more) throws Exception {
-        return executeActionMethod(action, "execute", more);
+        return PageRequests.isHandler(action, "execute")
+                ? executeActionMethod(action, "execute", more)
+                : PageRequests.answer(action, mockSecurityInfoManager, mockRequest, mockResponse, more);
     }
 
     /**
-     * Calls one handler method of a controller directly, without the page servlet
+     * Calls one handler method of a controller as the page servlet does: with the HTTP method and the right that it
+     * declares. A method without an address is called directly.
      */
     protected String executeActionMethod(PageSupport action, String methodName, Object... more) throws Exception {
-        return PageRequests.call(action, methodName, mockRequest, mockResponse, more);
+        return PageRequests.isHandler(action, methodName)
+                ? PageRequests.answer(action, methodName, mockSecurityInfoManager, mockRequest, mockResponse, more)
+                : PageRequests.call(action, methodName, mockRequest, mockResponse, more);
     }
 
     /**

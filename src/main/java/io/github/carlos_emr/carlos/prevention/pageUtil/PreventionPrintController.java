@@ -47,12 +47,11 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.prevention.PreventionData;
 import io.github.carlos_emr.carlos.prevention.dto.PreventionSourceUnavailableException;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -88,11 +87,9 @@ public class PreventionPrintController extends PageSupport {
     private static final Pattern DEMOGRAPHIC_NO = Pattern.compile("[1-9]\\d{0,9}");
     private static final byte[] PDF_MAGIC = "%PDF-".getBytes(StandardCharsets.ISO_8859_1);
 
-    private final transient SecurityInfoManager securityInfoManager;
     private final transient PreventionPrintLoader printLoader;
 
-    public PreventionPrintController(SecurityInfoManager securityInfoManager, PreventionPrintLoader printLoader) {
-        this.securityInfoManager = securityInfoManager;
+    public PreventionPrintController(PreventionPrintLoader printLoader) {
         this.printLoader = printLoader;
     }
 
@@ -107,16 +104,12 @@ public class PreventionPrintController extends PageSupport {
      * @return {@code NONE} when the PDF, or a 400 for a malformed or unknown patient, was
      *         written; {@code "error"} to show the Preventions page with its print error banner
      * @throws IOException if the response cannot be written
-     * @throws SecurityException if the logged-in user lacks {@code _prevention} read privilege
      */
-    @RequestMapping(path = "/prevention/printPrevention", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/prevention/printPrevention")
+    @RequiresPrivilege("_prevention")
     @Outcome(name = "error", view = "/WEB-INF/jsp/prevention/index.jsp", onFailure = true)
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_prevention", "r", null)) {
-            throw new SecurityException("missing required sec object (_prevention)");
-        }
 
         String demographicNo = request.getParameter("demographicNo");
         if (demographicNo == null || !DEMOGRAPHIC_NO.matcher(demographicNo).matches()) {

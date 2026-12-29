@@ -27,10 +27,12 @@
 
 package io.github.carlos_emr.carlos.appt.web;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
@@ -38,7 +40,6 @@ import io.github.carlos_emr.carlos.commn.model.AppointmentType;
 import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.LabelValueBean;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import jakarta.servlet.ServletException;
@@ -51,8 +52,6 @@ import java.util.List;
 
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Backs the Appointment Types list and editor reached from
@@ -102,32 +101,25 @@ public class AppointmentTypeController extends PageSupport {
     private static final String FLASH_MESSAGE_KEY =
             AppointmentTypeController.class.getName() + ".flashMessage";
 
-    private final transient SecurityInfoManager securityInfoManager;
     private final AppointmentTypeDao appointmentTypeDao;
     private final SiteDao siteDao;
 
-    public AppointmentTypeController(SecurityInfoManager securityInfoManager, AppointmentTypeDao appointmentTypeDao,
+    public AppointmentTypeController(AppointmentTypeDao appointmentTypeDao,
             SiteDao siteDao) {
-        this.securityInfoManager = securityInfoManager;
         this.appointmentTypeDao = appointmentTypeDao;
         this.siteDao = siteDao;
     }
 
     private List<Site> activeSites;
 
-    @RequestMapping(path = "/appointment/appointmentTypeAction", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/appointment/appointmentTypeAction")
+    @RequiresPrivilege(value = {"_admin.schedule", "_admin"}, level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/appointment/appointmentTypeList.jsp")
     @Outcome(name = "failure", view = "/WEB-INF/jsp/appointment/appointmentTypeList.jsp")
     @Outcome(name = "redirect", redirect = "/appointment/appointmentTypeAction")
     public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute AppointmentTypeForm form,
             Model model, PageMessages messages)
             throws IOException, ServletException {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin.schedule", "w", null)
-                && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)) {
-            throw new SecurityException("missing required sec object (_admin.schedule or _admin)");
-        }
-
         String sOper = request.getParameter("oper");
         if (isMutation(sOper) && !"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");

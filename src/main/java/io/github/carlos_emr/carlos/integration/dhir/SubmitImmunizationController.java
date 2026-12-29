@@ -33,6 +33,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -44,8 +45,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.hl7.fhir.dstu3.model.Bundle;
 import org.hl7.fhir.dstu3.model.Immunization;
 import org.hl7.fhir.dstu3.model.Patient;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -67,21 +67,11 @@ public class SubmitImmunizationController extends PageSupport {
         this.dhirSubmissionManager = dhirSubmissionManager;
     }
 
-    @RequestMapping(path = "/dhir/submit", method = RequestMethod.POST)
+    @PostMapping("/dhir/submit")
+    @RequiresPrivilege(value = "_prevention", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/prevention/dhirSubmission.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null) {
-            throw new SecurityException("DHIR submission requires an authenticated session");
-        }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_prevention", "w", null)) {
-            throw new SecurityException("missing required sec object (_prevention)");
-        }
         response.setHeader("Cache-Control", "no-store");
         try {
             request.setAttribute("dhirSubmitted", submit(request, loggedInInfo));
@@ -96,7 +86,7 @@ public class SubmitImmunizationController extends PageSupport {
     private boolean submit(HttpServletRequest request, LoggedInInfo actor) throws IOException {
         var session = request.getSession(false);
         String uuid = request.getParameter("uuid");
-        if (session == null || uuid == null || uuid.isBlank()
+        if (uuid == null || uuid.isBlank()
                 || !(session.getAttribute("bundles") instanceof Map<?, ?> bundles)) return false;
         Object value;
         synchronized (session) {
@@ -117,7 +107,7 @@ public class SubmitImmunizationController extends PageSupport {
             }
         }
         String provider = actor.getLoggedInProviderNo();
-        if (patient == null || patient <= 0 || ids.isEmpty() || provider == null || provider.isBlank()) return false;
+        if (patient == null || patient <= 0 || ids.isEmpty()) return false;
         if (!securityInfoManager.hasPrivilege(actor, "_prevention", "w", patient.toString())
                 || !securityInfoManager.isAllowedAccessToPatientRecord(actor, patient)) {
             throw new SecurityException("missing required sec object (_prevention)");

@@ -33,42 +33,27 @@ package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypesBeanHandler;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
-
 @PageController
 public final class EctSetupDisplayMeasurementTypesController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
-    public EctSetupDisplayMeasurementTypesController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-    @RequestMapping(path = "/encounter/oscarMeasurements/SetupDisplayMeasurementTypes",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/encounter/oscarMeasurements/SetupDisplayMeasurementTypes")
+    @RequiresPrivilege(value = {"_admin", "_admin.measurements"}, level = SecurityInfoManager.WRITE)
     @Outcome(name = "continue", view = "/WEB-INF/jsp/encounter/oscarMeasurements/DisplayMeasurementTypes.jsp")
     public String execute(HttpServletRequest request)
             throws Exception {
 
-        if (securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin", "w", null) || securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin.measurements", "w", null)) {
+        EctMeasurementTypesBeanHandler hd = new EctMeasurementTypesBeanHandler();
+        HttpSession session = request.getSession();
+        session.setAttribute("measurementTypes", hd); // nosemgrep: tainted-session-from-http-request -- DAO result bean from EctMeasurementTypesBeanHandler
 
-            EctMeasurementTypesBeanHandler hd = new EctMeasurementTypesBeanHandler();
-            HttpSession session = request.getSession();
-            session.setAttribute("measurementTypes", hd); // nosemgrep: tainted-session-from-http-request -- DAO result bean from EctMeasurementTypesBeanHandler
-
-            return "continue";
-
-        } else {
-            throw new SecurityException("Access Denied!"); //missing required sec object (_admin)
-
-        }
+        return "continue";
     }
 }

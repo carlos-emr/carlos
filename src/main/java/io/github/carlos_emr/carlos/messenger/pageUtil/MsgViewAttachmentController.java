@@ -35,17 +35,16 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.model.MessageTbl;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 
 /**
@@ -81,15 +80,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 @PageController
 public class MsgViewAttachmentController extends PageSupport {
     /**
-     * Security manager for enforcing read permissions on messaging operations.
-     */
-    private final transient SecurityInfoManager securityInfoManager;
-
-    public MsgViewAttachmentController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-    /**
      * Executes the attachment viewing workflow.
      * 
      * <p>This method performs the following operations:</p>
@@ -111,18 +101,13 @@ public class MsgViewAttachmentController extends PageSupport {
      * @return SUCCESS constant to forward to attachment display page
      * @throws IOException if there's an I/O error
      * @throws ServletException if there's a servlet processing error
-     * @throws SecurityException if user lacks read permissions for messaging
      */
-    @RequestMapping(path = "/messenger/ViewAttach", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/messenger/ViewAttach")
+    @RequiresPrivilege("_msg")
     @Outcome(view = "/WEB-INF/jsp/messenger/ViewAttachment.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response,
             @RequestParam(required = false) String attachId)
             throws IOException, ServletException {
-
-        // Verify user has read permission for messages
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_msg", "r", null)) {
-            throw new SecurityException("missing required sec object (_msg)");
-        }
 
         // Retrieve message and extract attachment data
         MessageTbl m = MsgAttachmentAccess.find(LoggedInInfo.getLoggedInInfoFromSession(request),

@@ -39,41 +39,24 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.encounter.immunization.config.data.EctImmImmunizationSetData;
 
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 @PageController
 public class EctImmInitConfigDeleteImmuSetController extends PageSupport {
     private static final String OPERATION_DELETE = "delete";
     private static final String OPERATION_RESTORE = "restore";
 
-    private final SecurityInfoManager securityInfoManager;
-
-    public EctImmInitConfigDeleteImmuSetController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-    @RequestMapping(path = "/encounter/immunization/config/deleteImmunizationSet",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/encounter/immunization/config/deleteImmunizationSet")
+    @RequiresPrivilege(value = "_demographic", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/encounter/immunization/config/AdministrateImmunizationSets.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute EctImmInitConfigDeleteImmuSetForm form)
             throws ServletException, IOException {
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_demographic", "w", null)) {
-            throw new SecurityException("missing required sec object (_demographic)");
-        }
-
         // The buttons send these fixed values; their labels are translated and are never compared here.
         boolean delete = OPERATION_DELETE.equals(form.getOperation());
         if (!delete && !OPERATION_RESTORE.equals(form.getOperation())) {

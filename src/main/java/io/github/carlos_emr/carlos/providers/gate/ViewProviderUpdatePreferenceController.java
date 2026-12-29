@@ -14,9 +14,9 @@ package io.github.carlos_emr.carlos.providers.gate;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -36,22 +36,8 @@ public final class ViewProviderUpdatePreferenceController extends BaseProviderVi
         super(securityInfoManager);
     }
 
-    @Override
-    protected String getSecurityObject() {
-        return "_pref";
-    }
-
-    @Override
-    protected String getAccessRight() {
-        return "w";
-    }
-
-    @Override
-    protected boolean requirePost() {
-        return true;
-    }
-
-    @RequestMapping(path = "/provider/ViewProviderUpdatePreference", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/provider/ViewProviderUpdatePreference")
+    @RequiresPrivilege(value = "_pref", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/provider/providerupdatepreference.jsp")
     public String viewProviderUpdatePreference(HttpServletRequest request, HttpServletResponse response)
             throws Exception {

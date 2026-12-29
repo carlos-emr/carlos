@@ -33,6 +33,7 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.ExportedForm;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycle;
@@ -314,16 +315,20 @@ class NativeFormRoutesUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"GET", "HEAD", "PUT", "DELETE", "post", "OPTIONS"})
+    @ValueSource(strings = {"GET", "HEAD", "PUT", "DELETE", "post"})
     void shouldRefuseEveryOtherMethod_beforeAnythingRuns(String method) throws Exception {
-        for (FormRouteController action : List.of(new NativeFormSaveController(forms, audit), new NativeFormDraftController(forms, audit), new NativeFormInvokeController(forms, audit),
-                new NativeFormWindowController(forms, audit), new NativeFormReportController(forms, audit, catalog))) {
+        Map<String, FormRouteController> handlers = Map.of("nativeSave", new NativeFormSaveController(forms, audit),
+                "nativeDraft", new NativeFormDraftController(forms, audit),
+                "nativeInvoke", new NativeFormInvokeController(forms, audit),
+                "nativeWindow", new NativeFormWindowController(forms, audit),
+                "nativeReport", new NativeFormReportController(forms, audit, catalog));
+        for (Map.Entry<String, FormRouteController> handler : handlers.entrySet()) {
             Exchange exchange = Exchange.post("/form/x", SAVE);
             exchange.request.setMethod(method);
 
-            action.execute(exchange.request, exchange.response);
+            DeclaredMethods.refuse(handler.getValue(), handler.getKey(), exchange.request, exchange.response);
 
-            assertRefused(exchange, 405, "invalid");
+            assertThat(exchange.response.getStatus()).isEqualTo(405);
             assertThat(exchange.response.getHeader("Allow")).isEqualTo("POST");
         }
         verifyNoInteractions(forms, audit, catalog);

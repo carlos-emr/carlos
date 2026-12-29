@@ -17,6 +17,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.PrescriptionDao;
 import io.github.carlos_emr.carlos.commn.model.Prescription;
 import io.github.carlos_emr.carlos.managers.RxSourceVersionValidator;
@@ -25,8 +26,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import java.util.Objects;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Mutation gate for prescription Additional Notes. Enforces {@code _rx} w,
@@ -50,24 +50,10 @@ public final class ViewAddRxCommentController extends PageSupport {
         this.validator = validator;
     }
 
-    @RequestMapping(path = {"/carlosrx/ViewAddRxComment", "/rx/ViewAddRxComment"},
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping({"/carlosrx/ViewAddRxComment", "/rx/ViewAddRxComment"})
+    @RequiresPrivilege(value = "_rx", level = SecurityInfoManager.WRITE)
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null) {
-            throw new SecurityException("missing required sec object (_rx)");
-        }
-        // Establish the coarse role before parsing attacker-controlled parameters. Unauthorized
-        // callers must receive the same denial whether those parameters are valid or malformed.
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_rx", SecurityInfoManager.WRITE, null)) {
-            throw new SecurityException("missing required sec object (_rx)");
-        }
-
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
 
         int scriptNo;
         try {

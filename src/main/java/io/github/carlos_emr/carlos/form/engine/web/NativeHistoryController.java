@@ -22,6 +22,7 @@ package io.github.carlos_emr.carlos.form.engine.web;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
@@ -32,8 +33,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Locale;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.GetMapping;
 
 /** {@code form/nativeHistory}: the saved records of one form of one patient, whether or not the form is installed. */
 @PageController
@@ -49,16 +49,12 @@ public class NativeHistoryController extends PageSupport {
         this.audit = audit;
     }
 
-    @RequestMapping(path = "/form/nativeHistory", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping("/form/nativeHistory")
+    @RequiresSignIn("checks _demographic for the patient")
     @Outcome(view = "/WEB-INF/jsp/form/engine/history.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response)
             throws IOException, ServletException {
-        if (!FormRouteController.reads(request)) {
-            JsonReply.allowOnly(response, "GET, HEAD");
-            return NONE;
-        }
         LoggedInInfo user = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (user == null) throw new SecurityException("missing required sec object (_form)");
         response.setHeader(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER, NativeFormController.POLICY);
         JsonReply.noStore(response);
         Locale locale = PageTexts.locale(user, request);

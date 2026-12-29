@@ -37,9 +37,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.PMmodule.utility.UtilDateUtilities;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.ProviderInboxItem;
 import io.github.carlos_emr.carlos.commn.model.Queue;
@@ -82,8 +84,6 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.dao.DataAccessException;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -157,7 +157,8 @@ public class DmsInboxManageController extends PageSupport {
         return true;
     }
 
-    @RequestMapping(path = "/documentManager/inboxManage", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/documentManager/inboxManage")
+    @RequiresSignIn("which right it needs depends on the request: _edoc or _lab")
     @Outcome(name = "dms_index", view = "/WEB-INF/jsp/oscarMDS/Index.jsp")
     @Outcome(name = "dms_page", view = "/WEB-INF/jsp/oscarMDS/Page.jsp")
     @Outcome(name = "document_in_queues", view = "/WEB-INF/jsp/oscarMDS/documentsInQueues.jsp")

@@ -33,6 +33,7 @@ package io.github.carlos_emr.carlos.prescript.pageUtil;
 import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyWrite;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
@@ -61,10 +62,10 @@ import io.github.carlos_emr.carlos.prescript.data.RxPatientData;
 
 
 import org.apache.commons.lang3.StringUtils;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 @PageController
+@RequiresPrivilege(value = "_allergy", level = SecurityInfoManager.WRITE)
 public final class RxAddAllergyController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
 
@@ -89,16 +90,6 @@ public final class RxAddAllergyController extends PageSupport {
      */
     public String execute(HttpServletRequest request, HttpServletResponse response)
             throws IOException, ServletException {
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_allergy", "w", null)) {
-            throw new SecurityException("missing required sec object (_allergy)");
-        }
-
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-
         // The write target is the patient the request explicitly names (demographicNo), never the
         // session's last-opened Rx patient (per-patient state, #3875). The rendered form's own
         // formDemographicNo must name that same patient: a request naming one patient while the
@@ -346,14 +337,13 @@ public final class RxAddAllergyController extends PageSupport {
         return succeed(patient.getDemographicNo());
     }
 
-    @RequestMapping(path = {"/rx/addAllergy", "/rx/addAllergy2"}, method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping({"/rx/addAllergy", "/rx/addAllergy2"})
     public String addAllergy(HttpServletRequest request, HttpServletResponse response)
             throws IOException, ServletException {
         return thenShow("/rx/showAllergy", execute(request, response));
     }
 
-    @RequestMapping(path = {"/carlosrx/addAllergy", "/carlosrx/addAllergy2"},
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping({"/carlosrx/addAllergy", "/carlosrx/addAllergy2"})
     public String addCarlosRxAllergy(HttpServletRequest request, HttpServletResponse response)
             throws IOException, ServletException {
         return thenShow("/carlosrx/allergies", execute(request, response));

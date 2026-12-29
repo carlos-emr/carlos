@@ -81,7 +81,7 @@ class ViewClinicNbrManageControllerUnitTest {
             loginMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                     .thenReturn(info);
 
-            ViewClinicNbrManageController action = new ViewClinicNbrManageController(security, dao);
+            ViewClinicNbrManageController action = new ViewClinicNbrManageController(dao);
             assertThatThrownBy(() -> action.execute(request))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_admin)");
@@ -111,7 +111,7 @@ class ViewClinicNbrManageControllerUnitTest {
             loginMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                     .thenReturn(info);
 
-            ViewClinicNbrManageController action = new ViewClinicNbrManageController(security, dao);
+            ViewClinicNbrManageController action = new ViewClinicNbrManageController(dao);
             String result = action.execute(request);
 
             assertThat(result).isEqualTo(PageSupport.SUCCESS);

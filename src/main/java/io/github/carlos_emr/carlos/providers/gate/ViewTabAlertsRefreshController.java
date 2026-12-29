@@ -18,13 +18,12 @@ import java.util.Map;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View gate for {@code provider/tabAlertsRefresh.jsp}, the fragment the schedule polls to
@@ -56,16 +55,6 @@ public final class ViewTabAlertsRefreshController extends BaseProviderViewGateCo
     }
 
     @Override
-    protected String getSecurityObject() {
-        return "_appointment";
-    }
-
-    @Override
-    protected String getAccessRight() {
-        return "r";
-    }
-
-    @Override
     protected String checkRequest(HttpServletRequest request, HttpServletResponse response,
                                   LoggedInInfo loggedInInfo) throws IOException {
         String tab = request.getParameter("id");
@@ -80,7 +69,8 @@ public final class ViewTabAlertsRefreshController extends BaseProviderViewGateCo
         return null;
     }
 
-    @RequestMapping(path = "/provider/ViewTabAlertsRefresh", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/provider/ViewTabAlertsRefresh")
+    @RequiresPrivilege("_appointment")
     @Outcome(view = "/WEB-INF/jsp/provider/tabAlertsRefresh.jsp")
     public String viewTabAlertsRefresh(HttpServletRequest request, HttpServletResponse response) throws Exception {
         return execute(request, response);

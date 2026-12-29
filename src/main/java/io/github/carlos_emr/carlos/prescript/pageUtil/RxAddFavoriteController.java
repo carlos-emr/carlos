@@ -33,6 +33,7 @@ package io.github.carlos_emr.carlos.prescript.pageUtil;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 
 import java.io.IOException;
@@ -54,10 +55,10 @@ import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 
 
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 @PageController
+@RequiresPrivilege(value = "_rx", level = SecurityInfoManager.WRITE)
 public final class RxAddFavoriteController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
     private final DrugDao drugDao;
@@ -68,35 +69,34 @@ public final class RxAddFavoriteController extends PageSupport {
     }
 
 
-    @RequestMapping(path = "/carlosrx/addFavoriteStaticScript", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/carlosrx/addFavoriteStaticScript")
     @Outcome(view = "/WEB-INF/jsp/carlosrx/StaticScript2.jsp")
     public String addFavoriteStaticScript(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RxAddFavoriteForm form)
             throws IOException, ServletException {
         return execute(request, response, form);
     }
 
-    @RequestMapping(path = "/carlosrx/addFavoriteWriteScript", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/carlosrx/addFavoriteWriteScript")
     @Outcome(view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
     public String addFavoriteWriteScript(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RxAddFavoriteForm form)
             throws IOException, ServletException {
         return execute(request, response, form);
     }
 
-    @RequestMapping(path = {"/carlosrx/addFavorite2", "/rx/addFavorite2"},
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping({"/carlosrx/addFavorite2", "/rx/addFavorite2"})
     public String addFavorite2(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RxAddFavoriteForm form)
             throws IOException, ServletException {
         return execute(request, response, form);
     }
 
-    @RequestMapping(path = "/rx/addFavoriteStaticScript", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/rx/addFavoriteStaticScript")
     @Outcome(view = "/WEB-INF/jsp/rx/StaticScript2.jsp")
     public String rxAddFavoriteStaticScript(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RxAddFavoriteForm form)
             throws IOException, ServletException {
         return execute(request, response, form);
     }
 
-    @RequestMapping(path = "/rx/addFavoriteWriteScript", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/rx/addFavoriteWriteScript")
     @Outcome(view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
     public String rxAddFavoriteWriteScript(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RxAddFavoriteForm form)
             throws IOException, ServletException {
@@ -118,17 +118,8 @@ public final class RxAddFavoriteController extends PageSupport {
     @SuppressWarnings("java:S2445")
     public String execute(HttpServletRequest request, HttpServletResponse response, RxAddFavoriteForm form)
             throws IOException, ServletException {
-        // Adding a favourite writes provider data: POST-only (CSRFGuard does not check GET) (#3908).
-        if (RxFavoriteAccess.refuseUnlessPost(request, response)) {
-            return NONE;
-        }
-
         if ("addFav2".equals(request.getParameter("parameterValue"))) {
             return addFav2(request, response);
-        }
-
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_rx", "w", null)) {
-            throw new SecurityException("missing required sec object (_rx)");
         }
 
         // A saved drug is favourited without touching any stash, but only after authorising the
@@ -185,10 +176,6 @@ public final class RxAddFavoriteController extends PageSupport {
         // Adding a favourite writes provider data: POST-only (CSRFGuard does not check GET) (#3908).
         if (RxFavoriteAccess.refuseUnlessPost(request, response)) {
             return NONE;
-        }
-
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_rx", "w", null)) {
-            throw new SecurityException("missing required sec object (_rx)");
         }
 
         String randomId = request.getParameter("randomId");

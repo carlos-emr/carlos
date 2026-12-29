@@ -2,16 +2,13 @@ package io.github.carlos_emr.carlos.eform;
 
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 import org.jsoup.internal.StringUtil;
 import org.owasp.encoder.Encode;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Struts2 action for logging errors that occur during eForm processing.
@@ -36,12 +33,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
  */
 @PageController
 public class EformLogErrorController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
-    public EformLogErrorController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
     /**
      * Processes and logs eForm errors received via HTTP request parameters.
      *
@@ -67,18 +58,9 @@ public class EformLogErrorController extends PageSupport {
      * @return String Always returns null to prevent view rendering
      * @throws Exception if an error occurs during error logging or parameter processing
      */
-    @RequestMapping(path = "/eform/logEformError", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_eform", "r", null)) {
-            throw new SecurityException("missing required sec object (_eform)");
-        }
-
+    @PostMapping("/eform/logEformError")
+    @RequiresPrivilege("_eform")
+    public String execute(HttpServletRequest request) throws Exception {
         String formId = request.getParameter("formId");
         String error = request.getParameter("error");
 

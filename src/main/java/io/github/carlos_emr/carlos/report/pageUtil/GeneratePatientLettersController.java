@@ -34,12 +34,11 @@ import java.io.IOException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.report.data.PatientLetterBatchService;
 import io.github.carlos_emr.carlos.report.letter.PatientLetterRenderException;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -49,27 +48,17 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 @PageController
 public class GeneratePatientLettersController extends PageSupport {
     private static final Logger log = MiscUtils.getLogger();
-    private final SecurityInfoManager securityInfoManager;
     private final PatientLetterBatchService patientLetterBatchService;
 
-    public GeneratePatientLettersController(SecurityInfoManager securityInfoManager,
-            PatientLetterBatchService patientLetterBatchService) {
-        this.securityInfoManager = securityInfoManager;
+    public GeneratePatientLettersController(PatientLetterBatchService patientLetterBatchService) {
         this.patientLetterBatchService = patientLetterBatchService;
     }
 
-    @RequestMapping(path = "/report/GenerateLetters", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/report/GenerateLetters")
+    @RequiresPrivilege("_report")
     @Outcome(name = "input", view = "/WEB-INF/jsp/report/GenerateLetters.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo info = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(info, "_report", "r", null)) {
-            throw new SecurityException("missing required sec object (_report)");
-        }
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
         String[] demos = request.getParameterValues("demos");
         if (demos == null || demos.length == 0) {
             request.setAttribute(GenerateEnvelopesController.NO_PATIENTS_SELECTED_ATTRIBUTE, Boolean.TRUE);

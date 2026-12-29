@@ -25,10 +25,10 @@ package io.github.carlos_emr.carlos.integration.ereferral.web;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralWorkflowService;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
@@ -119,7 +119,8 @@ public class ViewEReferralDetailController extends PageSupport {
         this.caseManagementManager = caseManagementManager;
     }
 
-    @RequestMapping(path = "/ereferral/viewDetail", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping("/ereferral/viewDetail")
+    @RequiresSignIn("answers a missing _con or _ereferral right in its own way")
     @Outcome(view = "/WEB-INF/jsp/integration/ereferral/detail.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response,
             @RequestParam(required = false) String serviceRequestId) throws IOException {
@@ -133,11 +134,6 @@ public class ViewEReferralDetailController extends PageSupport {
         }
         if (!availability.isOntarioBillingRegion()) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
-            return NONE;
-        }
-        if (!"GET".equals(request.getMethod())) {
-            response.setHeader("Allow", "GET");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
         if (serviceRequestId == null || !serviceRequestId.matches("^[A-Za-z0-9._-]{1,128}$")) {

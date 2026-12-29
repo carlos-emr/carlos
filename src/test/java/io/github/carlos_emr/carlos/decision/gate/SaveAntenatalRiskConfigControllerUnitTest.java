@@ -87,7 +87,7 @@ class SaveAntenatalRiskConfigControllerUnitTest extends CarlosUnitTestBase {
     void shouldReject_missingFormPrivilege() throws Exception {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_form", "w", null)).thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute(request, response))
+        assertThatThrownBy(() -> action.execute(/*response:response*/ request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_form w");
         verify(configService, never()).save(any());
@@ -99,7 +99,7 @@ class SaveAntenatalRiskConfigControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)).thenReturn(false);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.misc", "w", null)).thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute(request, response))
+        assertThatThrownBy(() -> action.execute(/*response:response*/ request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_admin.misc w");
         verify(configService, never()).save(any());
@@ -111,7 +111,7 @@ class SaveAntenatalRiskConfigControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)).thenReturn(false);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.misc", "w", null)).thenReturn(true);
 
-        String result = action.execute(request, response);
+        String result = action.execute(/*response:response*/ request);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         verify(configService).save("<riskFactors/>");
@@ -125,7 +125,7 @@ class SaveAntenatalRiskConfigControllerUnitTest extends CarlosUnitTestBase {
     void shouldReject_nonPostRequest(String method) throws Exception {
         request.setMethod(method);
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(/*response:response*/ request)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(securityInfoManager);
@@ -138,7 +138,7 @@ class SaveAntenatalRiskConfigControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should audit the configuration replacement only after a successful store")
     void shouldAudit_onSuccessfulSave() throws Exception {
-        action.execute(request, response);
+        action.execute(/*response:response*/ request);
 
         logActionMock.verify(() -> LogAction.addLogSynchronous(
                 eq("999998"),
@@ -154,7 +154,7 @@ class SaveAntenatalRiskConfigControllerUnitTest extends CarlosUnitTestBase {
         doThrow(new IOException("disk full"))
                 .when(configService).save("<riskFactors/>");
 
-        action.execute(request, response);
+        action.execute(/*response:response*/ request);
 
         logActionMock.verifyNoInteractions();
     }
@@ -165,7 +165,7 @@ class SaveAntenatalRiskConfigControllerUnitTest extends CarlosUnitTestBase {
         doThrow(new InvalidConfigurationException("invalid structure"))
                 .when(configService).save("<riskFactors/>");
 
-        String result = action.execute(request, response);
+        String result = action.execute(/*response:response*/ request);
 
         assertThat(result).isEqualTo(PageSupport.INPUT);
         assertThat(request.getAttribute("riskEditorError")).isEqualTo("invalid structure");
@@ -178,7 +178,7 @@ class SaveAntenatalRiskConfigControllerUnitTest extends CarlosUnitTestBase {
         doThrow(new IOException("filesystem details"))
                 .when(configService).save("<riskFactors/>");
 
-        String result = action.execute(request, response);
+        String result = action.execute(/*response:response*/ request);
 
         assertThat(result).isEqualTo(PageSupport.INPUT);
         assertThat(request.getAttribute("riskEditorError").toString())

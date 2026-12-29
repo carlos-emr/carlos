@@ -301,13 +301,13 @@ class ReportFormMutatorActionsUnitTest extends CarlosUnitTestBase {
     @DisplayName("DemographicSetEligibilityController rejects GET with 405 and enforces _report write on POST")
     void shouldEnforcePostAndWritePrivilege_inDemographicSetEligibilityController() throws Exception {
         request.setMethod("GET");
-        assertThat(newController(DemographicSetEligibilityController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(newController(DemographicSetEligibilityController.class).execute(/*response:response*/ request)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
 
         request.setMethod("POST");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", "w", null)).thenReturn(false);
-        assertThatThrownBy(() -> newController(DemographicSetEligibilityController.class).execute(request, response))
+        assertThatThrownBy(() -> newController(DemographicSetEligibilityController.class).execute(/*response:response*/ request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_report)");
 
@@ -316,7 +316,7 @@ class ReportFormMutatorActionsUnitTest extends CarlosUnitTestBase {
         request.setParameter("delete", "Delete");
         request.setParameter("demoNo", new String[]{"101", "102"});
         try (MockedConstruction<DemographicSets> sets = mockConstruction(DemographicSets.class)) {
-            assertThat(newController(DemographicSetEligibilityController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(newController(DemographicSetEligibilityController.class).execute(/*response:response*/ request)).isEqualTo(PageSupport.SUCCESS);
             verify(sets.constructed().getFirst()).setDemographicDelete("DiabetesSet", "101");
             verify(sets.constructed().getFirst()).setDemographicDelete("DiabetesSet", "102");
         }

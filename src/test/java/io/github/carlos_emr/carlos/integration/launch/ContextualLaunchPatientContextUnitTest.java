@@ -251,7 +251,7 @@ class ContextualLaunchPatientContextUnitTest {
         // The server cannot tell which of them has come back; only the window knows its patient.
         request.setMethod("GET");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), clinician());
-        var resume = new EConsultResumeController(securityInfoManager, new SmartFeatureAvailability(() -> "ON"),
+        var resume = new EConsultResumeController(new SmartFeatureAvailability(() -> "ON"),
                 providerOf(launchService));
         assertThat(resume.execute(request, new MockHttpServletResponse())).isEqualTo("success");
 

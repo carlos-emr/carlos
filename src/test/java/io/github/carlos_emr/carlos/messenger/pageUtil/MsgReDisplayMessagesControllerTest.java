@@ -74,7 +74,7 @@ class MsgReDisplayMessagesControllerTest extends CarlosWebTestBase {
         setSessionAttribute("user", TEST_PROVIDER);
 
         getMockRequest().setMethod("POST");
-        action = newController(MsgReDisplayMessagesController.class, mockSecurityInfoManager);
+        action = newController(MsgReDisplayMessagesController.class);
     }
 
     private void setUpValidSession() {

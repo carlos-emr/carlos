@@ -31,13 +31,14 @@
 package io.github.carlos_emr.carlos.lab.ca.bc.PathNet.pageUtil;
 
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.FileValidationException;
@@ -59,24 +60,19 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class LabUploadController extends PageSupport implements UploadReceiver {
     private static final String REQUEST_ATTRIBUTE_OUTCOME = "outcome";
     private static final String OUTCOME_EXCEPTION = "exception";
 
-    private final SecurityInfoManager securityInfoManager;
     Logger _logger = MiscUtils.getLogger();
 
-    @RequestMapping(path = "/lab/labUpload", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/lab/labUpload")
+    @RequiresPrivilege(value = "_lab", level = SecurityInfoManager.WRITE)
     @Outcome(name = "input", view = "/WEB-INF/jsp/lab/CA/BC/LabUpload.jsp")
     @Outcome(view = "/WEB-INF/jsp/lab/CA/BC/LabUpload.jsp")
     public String execute(HttpServletRequest request) {
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_lab", "w", null)) {
-            throw new SecurityException("missing required sec object (_lab)");
-        }
         if (isInitialFormRequest(request)) {
             return SUCCESS;
         }
@@ -169,10 +165,6 @@ public class LabUploadController extends PageSupport implements UploadReceiver {
 
     private boolean isInitialFormRequest(HttpServletRequest request) {
         return "GET".equals(request.getMethod()) && importFile == null && uploadValidationError == null;
-    }
-
-    public LabUploadController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
     }
 
     /**

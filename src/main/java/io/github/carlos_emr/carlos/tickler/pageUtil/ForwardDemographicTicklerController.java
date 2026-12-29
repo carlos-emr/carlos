@@ -34,9 +34,11 @@ import java.util.Map;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.documentManager.TicklerAttachmentService;
@@ -44,8 +46,6 @@ import io.github.carlos_emr.carlos.documentManager.data.TicklerAttachmentParamet
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.owasp.encoder.Encode;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.demographic.data.DemographicNameAgeString;
 
 /**
@@ -68,22 +68,17 @@ public class ForwardDemographicTicklerController extends PageSupport {
      */
     public static final String PATIENT_DROPPED_FOR_DOCUMENT = "ticklerPatientDroppedForDocument";
 
-    private final SecurityInfoManager securityInfoManager;
     private final TicklerAttachmentService ticklerAttachmentService;
 
-    ForwardDemographicTicklerController(SecurityInfoManager securityInfoManager,
-                                     TicklerAttachmentService ticklerAttachmentService) {
-        this.securityInfoManager = securityInfoManager;
+    ForwardDemographicTicklerController(TicklerAttachmentService ticklerAttachmentService) {
         this.ticklerAttachmentService = ticklerAttachmentService;
     }
 
-    @RequestMapping(path = "/tickler/ForwardDemographicTickler", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/tickler/ForwardDemographicTickler")
+    @RequiresPrivilege(value = "_tickler", level = SecurityInfoManager.UPDATE)
     @Outcome(view = "/WEB-INF/jsp/tickler/ticklerAdd.jsp")
     public String execute(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", "u", null)) {
-            throw new SecurityException("missing required sec object (_tickler)");
-        }
 
         String demoNo = request.getParameter("demographic_no");
         String providerNo = request.getParameter("providerNo");

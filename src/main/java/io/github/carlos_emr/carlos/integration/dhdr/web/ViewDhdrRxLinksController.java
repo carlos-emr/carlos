@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.integration.dhdr.web;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.integration.dhdr.assembler.DhdrRxLinksViewModelAssembler;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrAvailability;
 import io.github.carlos_emr.carlos.integration.dhdr.service.DhdrAvailabilityResolver;
@@ -41,8 +42,7 @@ import java.io.IOException;
 import java.util.ResourceBundle;
 
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.GetMapping;
 
 /**
  * {@code GET dhdr/rxLinks?demographicNo=N}: the DHDR links fragment the prescribing screen loads
@@ -78,16 +78,12 @@ public class ViewDhdrRxLinksController extends PageSupport {
         this.assembler = assembler;
     }
 
-    @RequestMapping(path = "/dhdr/rxLinks", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping("/dhdr/rxLinks")
+    @RequiresSignIn("checks _rx for the patient")
     @Outcome(view = "/WEB-INF/jsp/dhdr/rxLinks.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         RxRequestedPatientAccess.require(securityInfoManager, loggedInInfo, request, "_rx", "r");
-        if (!"GET".equals(request.getMethod())) {
-            response.setHeader("Allow", "GET");
-            DhdrWebReplies.sendError(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
         DhdrAvailability availability = availabilityResolver.getObject().resolve();
         if (!availability.isOntario()) {
             DhdrWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);

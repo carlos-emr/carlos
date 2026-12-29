@@ -45,10 +45,12 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.ContactDao;
 import io.github.carlos_emr.carlos.commn.dao.ContactSpecialtyDao;
@@ -80,8 +82,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpecialistContactEditPersister;
 import org.springframework.beans.BeanUtils;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 import io.github.carlos_emr.CarlosProperties;
 
@@ -172,7 +172,8 @@ public class ContactController extends PageSupport {
      *
      * @return the Struts result of the selected target
      */
-    @RequestMapping(path = "/demographic/Contact", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/demographic/Contact")
+    @RequiresSignIn("checks _demographic, for the patient when the request names one")
     @Outcome(name = "phoneError", view = "/WEB-INF/jsp/common/phoneFormError.jsp")
     @Outcome(name = "pForm", view = "/WEB-INF/jsp/demographic/addEditProfessionalContact.jsp")
     @Outcome(name = "cForm", view = "/WEB-INF/jsp/demographic/addEditContact.jsp")
@@ -303,9 +304,6 @@ public class ContactController extends PageSupport {
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     private String saveManagedContacts(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null) {
-            throw new SecurityException(CONTACT_WRITE_ACCESS_REQUIRED);
-        }
 
         int demographicNo = authorizedContactPatientId(loggedInInfo, request.getParameter("demographic_no"));
         String forward = "windowClose";
@@ -334,7 +332,7 @@ public class ContactController extends PageSupport {
     }
 
     private int authorizedContactPatientId(LoggedInInfo loggedInInfo, String submittedPatient) {
-        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w", submittedPatient)) {
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w", submittedPatient)) {
             throw new SecurityException(CONTACT_WRITE_ACCESS_REQUIRED);
         }
         int demographicNo = positiveContactId(submittedPatient);
@@ -666,7 +664,7 @@ public class ContactController extends PageSupport {
      */
     private void requireDirectoryRight(HttpServletRequest request, String right) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", right, null)) {
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", right, null)) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
     }
@@ -707,7 +705,7 @@ public class ContactController extends PageSupport {
         List<ContactSpecialty> specialtyList = null;
 
         LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (login == null || !securityInfoManager.hasPrivilege(login, "_demographic", "w", null)) {
+        if (!securityInfoManager.hasPrivilege(login, "_demographic", "w", null)) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
 
@@ -919,7 +917,7 @@ public class ContactController extends PageSupport {
         // The same directory write right saveContact requires; this route writes
         // ProfessionalContact, ProfessionalSpecialist and DemographicContact rows
         // and previously checked nothing (issue #3682).
-        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w", null)) {
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w", null)) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
         try {

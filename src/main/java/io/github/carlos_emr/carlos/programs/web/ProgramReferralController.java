@@ -21,11 +21,13 @@
  */
 package io.github.carlos_emr.carlos.programs.web;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.model.ClinicalProgram;
 import io.github.carlos_emr.carlos.commn.model.ClinicalProgramReferral;
@@ -37,8 +39,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -56,7 +56,6 @@ public class ProgramReferralController extends PageSupport {
 
     private static final long serialVersionUID = 1L;
 
-    private final SecurityInfoManager securityInfoManager;
     private final ProgramReferralManager referralManager;
     private final ClinicalProgramManager clinicalProgramManager;
 
@@ -67,14 +66,14 @@ public class ProgramReferralController extends PageSupport {
     @FormField
     private ProgramReferralFormDto referralForm = new ProgramReferralFormDto();
 
-    public ProgramReferralController(SecurityInfoManager securityInfoManager, ProgramReferralManager referralManager,
+    public ProgramReferralController(ProgramReferralManager referralManager,
             ClinicalProgramManager clinicalProgramManager) {
-        this.securityInfoManager = securityInfoManager;
         this.referralManager = referralManager;
         this.clinicalProgramManager = clinicalProgramManager;
     }
 
-    @RequestMapping(path = "/programs/ProgramReferral", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/programs/ProgramReferral")
+    @RequiresPrivilege(value = "_program", level = SecurityInfoManager.WRITE)
     @Outcome(name = "form", view = "/WEB-INF/jsp/programs/programReferralForm.jsp")
     @Outcome(view = "/WEB-INF/jsp/programs/programReferralForm.jsp")
     @Outcome(name = "input", status = 400)
@@ -83,7 +82,6 @@ public class ProgramReferralController extends PageSupport {
 
         String rawMethod = method != null ? method : request.getParameter("method");
         String action = StringUtils.trimToEmpty(rawMethod).toLowerCase(Locale.ROOT);
-        requireProgramPrivilege(loggedInInfo, "w");
         if ("refer".equals(action)) {
             if (!"POST".equalsIgnoreCase(request.getMethod())) {
                 response.setHeader("Allow", "POST");
@@ -93,12 +91,6 @@ public class ProgramReferralController extends PageSupport {
             return refer(loggedInInfo, request, messages);
         }
         return form(loggedInInfo, request);
-    }
-
-    private void requireProgramPrivilege(LoggedInInfo loggedInInfo, String right) {
-        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_program", right, null)) {
-            throw new SecurityException("missing required sec object (_program)");
-        }
     }
 
     private String form(LoggedInInfo loggedInInfo, HttpServletRequest request) {

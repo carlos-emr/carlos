@@ -50,9 +50,6 @@ public class ViewDocumentReadController extends PageSupport {
 
     public final String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "r", null)) {
-            throw new SecurityException("missing required sec object (_edoc r)");
-        }
         return afterPrivilegeGranted(request, response, securityInfoManager, loggedInInfo);
     }
 

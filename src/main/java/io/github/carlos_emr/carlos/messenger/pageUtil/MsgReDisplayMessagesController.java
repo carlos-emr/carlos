@@ -39,6 +39,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.model.MessageList;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -46,8 +47,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 /**
@@ -79,15 +79,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 @PageController
 public class MsgReDisplayMessagesController extends PageSupport {
     /**
-     * Security manager for enforcing write permissions on messaging operations.
-     */
-    private final transient SecurityInfoManager securityInfoManager;
-
-    public MsgReDisplayMessagesController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-    /**
      * Executes the bulk message operation for selected messages.
      *
      * <p>This method performs the following operations:</p>
@@ -106,27 +97,15 @@ public class MsgReDisplayMessagesController extends PageSupport {
      *         bean's provider does not match the logged-in user (defensive check)
      */
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
-    @RequestMapping(path = "/messenger/ReDisplayMessages", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/messenger/ReDisplayMessages")
+    @RequiresPrivilege(value = "_msg", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/messenger/DisplayMessages.jsp")
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     public String execute(HttpServletRequest request, HttpServletResponse response,
             @RequestParam(required = false) String[] messageNo)
             throws IOException, ServletException {
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-
         // Validate session and permissions
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null || loggedInInfo.getLoggedInProviderNo() == null) {
-            throw new SecurityException("No valid session found");
-        }
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_msg", "w", null)) {
-            throw new SecurityException("missing required sec object (_msg)");
-        }
 
         // Retrieve session bean for provider context
         MsgSessionBean bean = (MsgSessionBean) request.getSession().getAttribute("msgSessionBean");

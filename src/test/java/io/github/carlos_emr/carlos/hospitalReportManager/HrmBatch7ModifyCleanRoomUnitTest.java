@@ -153,7 +153,7 @@ class HrmBatch7ModifyCleanRoomUnitTest extends CarlosUnitTestBase {
                 hrmProviderRoutingService,
                 mrpRoutingService,
                 transactionManager);
-        action = new HrmReportModifyController(securityInfoManager, mutationService);
+        action = new HrmReportModifyController(mutationService);
 
         loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");

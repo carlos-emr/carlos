@@ -22,21 +22,18 @@
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.on.service.DiagCodeDescriptionPersister;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingDiagCodeUpdateViewModel;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingDiagCodeViewModelAssembler;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Mutation gate for {@code billing/CA/ON/billingDigUpdate.jsp}, the
@@ -55,34 +52,18 @@ public class BillingDiagUpdateController extends PageSupport {
     /** Request parameter prefix for the edited description: {@code desc_<dxCode>}. */
     static final String DESCRIPTION_PARAM_PREFIX = "desc_";
 
-    private final SecurityInfoManager securityInfoManager;
-
     private final BillingDiagCodeViewModelAssembler billingDxCodeAssembler;
     private final DiagCodeDescriptionPersister diagCodeDescriptionPersister;
 
-    public BillingDiagUpdateController(SecurityInfoManager securityInfoManager,
-                                    BillingDiagCodeViewModelAssembler billingDxCodeAssembler,
+    public BillingDiagUpdateController(BillingDiagCodeViewModelAssembler billingDxCodeAssembler,
                                     DiagCodeDescriptionPersister diagCodeDescriptionPersister) {
-        this.securityInfoManager = securityInfoManager;
         this.billingDxCodeAssembler = billingDxCodeAssembler;
         this.diagCodeDescriptionPersister = diagCodeDescriptionPersister;
     }
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @RequestMapping(path = "/billing/CA/ON/BillingDigUpdate", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/billing/CA/ON/BillingDigUpdate")
+    @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/billingDigUpdate.jsp")
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
-
-        if (!"POST".equalsIgnoreCase(request.getMethod())) {
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-
+    public String execute(HttpServletRequest request) throws Exception {
         // The code is read from the "Update <code>" submit value the same way
         // the persister reads it, so both name the same row (four-character
         // codes included). The new description is the input named desc_<code>.

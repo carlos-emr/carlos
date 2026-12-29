@@ -15,14 +15,12 @@ package io.github.carlos_emr.carlos.admin.gate;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View gate for {@code admin/keygen/createKey.jsp}. Enforces {@code _admin}
@@ -36,21 +34,10 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public final class ViewKeygenCreateKeyController extends PageSupport {
 
-    private final SecurityInfoManager securityInfoManager;
-
-    public ViewKeygenCreateKeyController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-    @RequestMapping(path = "/admin/ViewKeygenCreateKey", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/admin/ViewKeygenCreateKey")
+    @RequiresPrivilege(value = "_admin", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/admin/keygen/createKey.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)) {
-            throw new SecurityException("missing required sec object (_admin)");
-        }
-
         // createKey.jsp generates and stores a key pair for any request that names a service, so
         // a request carrying `name` is a write and must arrive as the page's own POST. A plain GET
         // without `name` still opens the empty form from the Key Manager's Create New Key button

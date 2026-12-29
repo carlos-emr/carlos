@@ -23,14 +23,14 @@
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdAuthorizationFlowService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 /**
@@ -56,13 +56,10 @@ public final class OneIdCallbackContinueController extends OneIdControllerSuppor
         this.authFlowService = authFlowService;
     }
 
-    @RequestMapping(path = "/oneId/callbackContinue", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping("/oneId/callbackContinue")
+    @PublicPage
     public String execute(HttpServletRequest req, HttpServletResponse resp,
             @RequestParam(required = false) String ct) throws Exception {
-        if (!"GET".equalsIgnoreCase(req.getMethod())) {
-            return rejectMethod(resp, "GET");
-        }
-
         if (!availability.isOntarioBillingRegion()) {
             return sendUnavailable(resp, availability);
         }

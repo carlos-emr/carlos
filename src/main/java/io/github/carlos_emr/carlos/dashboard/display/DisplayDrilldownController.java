@@ -37,12 +37,12 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.model.IndicatorTemplate;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.dashboard.display.beans.DrilldownBean;
@@ -73,7 +73,8 @@ public class DisplayDrilldownController extends PageSupport {
         this.providerDao = providerDao;
     }
 
-    @RequestMapping(path = "/web/dashboard/display/DrilldownDisplay", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/web/dashboard/display/DrilldownDisplay")
+    @RequiresPrivilege("_dashboardDrilldown")
     @Outcome(view = "/WEB-INF/jsp/web/dashboard/display/DrilldownDisplay.jsp")
     @Outcome(name = "unauthorized", view = "/WEB-INF/jsp/error/securityError.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/error/failure.jsp")
@@ -88,17 +89,9 @@ public class DisplayDrilldownController extends PageSupport {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_dashboardDrilldown", SecurityInfoManager.READ, null)) {
-            if (loggedInInfo != null && loggedInInfo.getLoggedInProvider() != null) {
-                logger.info("Provider " + loggedInInfo.getLoggedInProvider().getProviderNo() + " does not have read permission on _dashboardDrilldown sec object");
-            }
-            return "unauthorized";
-        }
         if (!securityInfoManager.hasPrivilege(loggedInInfo,
                 "_dxresearch", SecurityInfoManager.WRITE, null)) {
-            if (loggedInInfo != null && loggedInInfo.getLoggedInProvider() != null) {
-                logger.info("Provider " + loggedInInfo.getLoggedInProvider().getProviderNo() + " does not have write permission on _dxresearch sec object");
-            }
+            logger.info("Provider " + loggedInInfo.getLoggedInProvider().getProviderNo() + " does not have write permission on _dxresearch sec object");
             return "unauthorized";
         }
 
@@ -152,10 +145,6 @@ public class DisplayDrilldownController extends PageSupport {
     public String getDrilldownBySharedMetricSetName(HttpServletRequest request, HttpServletResponse response) {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_dashboardDrilldown", SecurityInfoManager.READ, null)) {
-            return "unauthorized";
-        }
 
         String metricSetName = request.getParameter("sharedMetricSetName");
 

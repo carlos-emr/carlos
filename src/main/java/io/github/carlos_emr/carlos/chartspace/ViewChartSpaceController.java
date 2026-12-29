@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.chartspace;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.encounter.data.EctProgram;
@@ -33,8 +34,7 @@ import io.github.carlos_emr.carlos.carlosrx.RxPageResolver;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.GetMapping;
 
 import java.util.Optional;
 
@@ -80,7 +80,8 @@ public class ViewChartSpaceController extends PageSupport {
         this.pages = pages;
     }
 
-    @RequestMapping(path = "/encounter/chartspace", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping("/encounter/chartspace")
+    @RequiresSignIn("which right it needs depends on the request: _pref")
     @Outcome(view = "/WEB-INF/jsp/chartspace/chartSpace.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         Optional<ChartSpaceRequestValidator.Validated> validated = validator.validate(request, response);

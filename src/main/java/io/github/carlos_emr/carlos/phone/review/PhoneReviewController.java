@@ -4,9 +4,11 @@
  */
 package io.github.carlos_emr.carlos.phone.review;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -18,9 +20,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Objects;
 import java.util.UUID;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /** Administration review and the sole mutator, a per-list acknowledgment. */
 @PageController
@@ -35,13 +34,11 @@ public class PhoneReviewController extends PageSupport {
         this.clinics = clinics;
     }
 
-    @RequestMapping(path = "/admin/phoneReview", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/admin/phoneReview")
+    @RequiresPrivilege("_admin")
     @Outcome(view = "/WEB-INF/jsp/admin/phoneReview.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         var login = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!security.hasPrivilege(login, "_admin", "r", null)) {
-            throw new SecurityException("missing required sec object (_admin)");
-        }
         response.setHeader("Cache-Control", "no-store");
         String method = Objects.toString(request.getParameter("method"), "view");
         boolean mark = "markSeen".equals(method);

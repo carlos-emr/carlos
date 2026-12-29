@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdDeploymentTrustRoots;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.crypto.OneIdKeyring;
@@ -39,8 +40,7 @@ import java.net.URI;
 import java.util.Locale;
 
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * {@code POST /oneId/login} — Anonymous stateless-CSRF-protected Direct ONE ID Login launch action.
@@ -75,12 +75,9 @@ public final class OneIdLoginController extends OneIdControllerSupport {
         this.trustRoots = trustRoots;
     }
 
-    @RequestMapping(path = "/oneId/login", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/oneId/login")
+    @PublicPage
     public String execute(HttpServletRequest req, HttpServletResponse resp) throws Exception {
-        if (!"POST".equalsIgnoreCase(req.getMethod())) {
-            return rejectMethod(resp, "POST");
-        }
-
         if (!availability.isOntarioBillingRegion()) {
             return sendUnavailable(resp, availability);
         }

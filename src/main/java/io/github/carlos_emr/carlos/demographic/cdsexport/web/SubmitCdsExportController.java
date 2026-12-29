@@ -23,14 +23,14 @@ package io.github.carlos_emr.carlos.demographic.cdsexport.web;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportService;
 import java.util.Map;
 import java.util.Set;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -54,13 +54,9 @@ public class SubmitCdsExportController extends PageSupport {
         this.securityInfoManager = securityInfoManager;
     }
 
-    @RequestMapping(path = "/form/cdsExportSubmit", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/form/cdsExportSubmit")
+    @RequiresSignIn("answers a missing _demographic or _cds_export right with JSON")
     public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute SubmitCdsExportForm form) throws Exception {
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(jakarta.servlet.http.HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
         try {
             var actor = web.authorize(request, securityInfoManager);
             web.parameters(

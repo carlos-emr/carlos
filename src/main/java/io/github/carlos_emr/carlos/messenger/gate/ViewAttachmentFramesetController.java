@@ -21,18 +21,12 @@
  */
 package io.github.carlos_emr.carlos.messenger.gate;
 
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.GetMapping;
 
 /**
  * View gate for {@code messenger/attachmentFrameset.jsp} — the PDF-attachment
@@ -46,29 +40,10 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public final class ViewAttachmentFramesetController extends PageSupport {
 
-    private final transient SecurityInfoManager securityInfoManager;
-
-    public ViewAttachmentFramesetController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @RequestMapping(path = "/messenger/attachmentFrameset", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping("/messenger/attachmentFrameset")
+    @RequiresPrivilege("_msg")
     @Outcome(view = "/WEB-INF/jsp/messenger/attachmentFrameset.jsp")
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String method = request.getMethod();
-        if (!"GET".equalsIgnoreCase(method) && !"HEAD".equalsIgnoreCase(method)) {
-            response.setHeader("Allow", "GET, HEAD");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null
-                || !securityInfoManager.hasPrivilege(loggedInInfo, "_msg", "r", null)) {
-            throw new SecurityException("missing required sec object (_msg r)");
-        }
+    public String execute() throws Exception {
         return SUCCESS;
     }
 }

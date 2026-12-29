@@ -77,7 +77,7 @@ class ChartSpaceWidgetOptionsControllerUnitTest {
         when(securityInfoManager.hasPrivilege(any(), eq("_pref"), eq("w"), eq(null))).thenReturn(true);
         measurements = mock(MeasurementReadingLoader.class);
         links = mock(LinksWidgetType.class);
-        action = new ChartSpaceWidgetOptionsController(securityInfoManager, measurements, links);
+        action = new ChartSpaceWidgetOptionsController(measurements, links);
     }
 
     private static EForm form(Integer id, String name) {

@@ -120,7 +120,7 @@ class LetterAddresseeSearchControllerUnitTest extends CarlosUnitTestBase {
 
     private JsonNode search(String keyword) throws Exception {
         if (keyword != null) request.setParameter("keyword", keyword);
-        assertThat(new LetterAddresseeSearchController(security, specialists).execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(new LetterAddresseeSearchController(specialists).execute(request, response)).isEqualTo(PageSupport.NONE);
         return new ObjectMapper().readTree(response.getContentAsString());
     }
 

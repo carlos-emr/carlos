@@ -33,13 +33,13 @@ import java.util.Objects;
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 
@@ -50,7 +50,6 @@ import io.github.carlos_emr.carlos.billings.ca.on.dto.FeeScheduleValidationError
 import io.github.carlos_emr.carlos.billings.ca.on.service.FeeScheduleImportService;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 /**
@@ -63,12 +62,9 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  */
 @PageController
 public class ScheduleOfBenefitsUploadController extends PageSupport implements UploadReceiver {
-    private final SecurityInfoManager securityInfoManager;
     private final FeeScheduleImportService feeScheduleImportService;
 
-    public ScheduleOfBenefitsUploadController(SecurityInfoManager securityInfoManager,
-                                           FeeScheduleImportService feeScheduleImportService) {
-        this.securityInfoManager = securityInfoManager;
+    public ScheduleOfBenefitsUploadController(FeeScheduleImportService feeScheduleImportService) {
         this.feeScheduleImportService = feeScheduleImportService;
     }
 
@@ -83,7 +79,8 @@ public class ScheduleOfBenefitsUploadController extends PageSupport implements U
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @RequestMapping(path = "/billing/CA/ON/benefitScheduleUpload", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/billing/CA/ON/benefitScheduleUpload")
+    @RequiresPrivilege(value = "_admin.billing", level = SecurityInfoManager.WRITE)
     @Outcome(name = "input", view = "/WEB-INF/jsp/billing/CA/ON/ScheduleOfBenefitsUpload.jsp")
     @Outcome(name = "view", redirect = "/billing/CA/ON/ViewBenefitScheduleUpload")
     @Outcome(name = "forceUpdate", forward = "/billing/CA/ON/benefitScheduleChange")
@@ -91,11 +88,6 @@ public class ScheduleOfBenefitsUploadController extends PageSupport implements U
     @Outcome(name = "exception", view = "/WEB-INF/jsp/billing/CA/ON/ScheduleOfBenefitsUpload.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String execute(HttpServletRequest request) throws java.io.IOException {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_admin.billing)");
-        }
-
         // POST-only for multipart file upload + fee preview. Legacy GET
         // bookmarks for this URL are read-only form requests; route those to
         // the sibling view action instead of returning 405.

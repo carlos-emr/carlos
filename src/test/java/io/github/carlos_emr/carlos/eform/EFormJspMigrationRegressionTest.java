@@ -590,6 +590,7 @@ class EFormJspMigrationRegressionTest {
         PageRoutes.Route present = PageRoutes.of(address);
         assertThat(present.controllerType()).as("%s controller", address).isEqualTo(controller);
         assertThat(PageRoutes.of(alias)).as("%s must be answered exactly as %s", alias, address).isEqualTo(new PageRoutes.Route(
-                alias, present.methods(), present.controller(), present.handler(), present.flags(), present.outcomes()));
+                alias, present.methods(), present.controller(), present.handler(), present.flags(), present.outcomes(),
+                present.answers()));
     }
 }

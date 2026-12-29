@@ -74,28 +74,28 @@ class ViewSharedOutcomesDashboardControllerTest extends CarlosUnitTestBase {
 
     @Test
     void shouldReturnSuccess_whenAuthorized() throws Exception {
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(/*request:mockRequest*//*response:mockResponse*/)).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
     void shouldThrow_whenSessionMissing() {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(null);
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(/*request:mockRequest*//*response:mockResponse*/)).isInstanceOf(SecurityException.class);
     }
 
     @Test
     void shouldThrow_whenPrivilegeDenied() {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_dashboardDisplay"), eq("r"), isNull()))
                 .thenReturn(false);
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> action.execute(/*request:mockRequest*//*response:mockResponse*/)).isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_dashboardDisplay r");
     }
 
     @Test
     void shouldSend405_onPost() throws Exception {
         mockRequest.setMethod("POST");
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(/*request:mockRequest*//*response:mockResponse*/)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
     }
 }

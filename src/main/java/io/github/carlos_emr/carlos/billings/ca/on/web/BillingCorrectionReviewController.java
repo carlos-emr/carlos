@@ -24,14 +24,12 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingCorrectionReviewViewModel;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Compatibility Struts boundary for the ON correction review URL.
@@ -39,25 +37,10 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public class BillingCorrectionReviewController extends PageSupport {
 
-    private final SecurityInfoManager securityInfoManager;
-
-    public BillingCorrectionReviewController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-    @RequestMapping(path = "/billing/CA/ON/BillingCorrectionReview", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/billing/CA/ON/BillingCorrectionReview")
+    @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/billingCorrectionReview.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
-
-        if (!BillingRequestGuards.requirePost(request, response)) {
-            return NONE;
-        }
-
+    public String execute(HttpServletRequest request) {
         if (request.getAttribute("reviewModel") == null) {
             request.setAttribute("reviewModel", BillingCorrectionReviewViewModel.builder().build());
         }

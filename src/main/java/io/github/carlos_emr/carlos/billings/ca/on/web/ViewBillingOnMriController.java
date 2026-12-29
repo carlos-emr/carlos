@@ -21,25 +21,17 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import java.io.IOException;
-
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnMriViewModel;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.sec.UnauthenticatedRejectionResolver;
-import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
 
-import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnMriViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingDataLoadException;
 
@@ -57,51 +49,16 @@ import io.github.carlos_emr.carlos.billings.ca.on.service.BillingDataLoadExcepti
  */
 @PageController
 public class ViewBillingOnMriController extends PageSupport {
-    private static final Logger LOGGER = MiscUtils.getLogger();
-
-    private final SecurityInfoManager securityInfoManager;
     private final BillingOnMriViewModelAssembler billingONMRIAssembler;
-    public ViewBillingOnMriController(SecurityInfoManager securityInfoManager,
-                                    BillingOnMriViewModelAssembler billingONMRIAssembler) {
-        this.securityInfoManager = securityInfoManager;
+    public ViewBillingOnMriController(BillingOnMriViewModelAssembler billingONMRIAssembler) {
         this.billingONMRIAssembler = billingONMRIAssembler;
     }
 
-    @RequestMapping(path = "/billing/CA/ON/ViewBillingONMRI", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/billing/CA/ON/ViewBillingONMRI")
+    @RequiresPrivilege("_billing")
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/billingONMRI.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
+    public String execute(HttpServletRequest request) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        // Reject sessionless requests up front. SecurityInfoManagerImpl.hasPrivilege
-        // dereferences loggedInInfo and emits an internal ERROR log on null, which
-        // pollutes the log signal for real privilege denials.
-        if (loggedInInfo == null) {
-            try {
-                UnauthenticatedRejectionResolver.rejectUnauthenticatedRequest(request, response);
-            } catch (IOException e) {
-                LOGGER.warn(
-                        "Unable to reject unauthenticated billing MRI request: method={}, uri={}, remote={}",
-                        LogSafe.sanitize(request.getMethod()),
-                        LogSafe.sanitizeUri(request.getRequestURI()),
-                        LogSafe.sanitize(request.getRemoteAddr()),
-                        e);
-                if (!response.isCommitted()) {
-                    response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-                } else {
-                    LOGGER.error(
-                            "Unable to reject unauthenticated billing MRI request after response commit: "
-                                    + "method={}, uri={}, remote={}",
-                            LogSafe.sanitize(request.getMethod()),
-                            LogSafe.sanitizeUri(request.getRequestURI()),
-                            LogSafe.sanitize(request.getRemoteAddr()),
-                            e);
-                }
-            }
-            return NONE;
-        }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
 
         BillingOnMriViewModel model;
         try {

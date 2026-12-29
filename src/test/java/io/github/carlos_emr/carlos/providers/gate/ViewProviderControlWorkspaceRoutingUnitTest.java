@@ -91,7 +91,7 @@ class ViewProviderControlWorkspaceRoutingUnitTest {
     }
 
     private String execute() throws Exception {
-        return new ViewProviderControlController(security, preferences).execute(request, response);
+        return new ViewProviderControlController(security, preferences).providercontrol(request, response);
     }
 
     @Test

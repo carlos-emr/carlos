@@ -70,7 +70,7 @@ class MsgAdjustAttachmentsControllerTest extends CarlosWebTestBase {
         String key = LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY";
         setSessionAttribute(key, mockLoggedInInfo);
 
-        action = newController(MsgAdjustAttachmentsController.class, mockSecurityInfoManager);
+        action = newController(MsgAdjustAttachmentsController.class);
     }
 
     @Test

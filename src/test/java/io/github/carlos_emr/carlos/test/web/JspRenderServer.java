@@ -17,6 +17,7 @@ import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.ServletContextEvent;
 import jakarta.servlet.ServletContextListener;
@@ -118,7 +119,7 @@ import org.springframework.web.context.support.GenericWebApplicationContext;
  *
  * <p>With {@link Builder#controller(Class, Supplier)} the real page servlet runs here as well. A
  * request that starts with {@link #open(String)} then goes through the controller of that address
- * to the page it chooses.</p>
+ * to the page it chooses. Provider 999998 is signed in for it, unless the test's setup changes that.</p>
  *
  * <p>Usage:</p>
  * <pre>{@code
@@ -652,7 +653,7 @@ public final class JspRenderServer implements AutoCloseable {
         }
         String page = request.address ? request.target : "/" + include(request.target);
         String token = UUID.randomUUID().toString();
-        PendingRender render = new PendingRender(page, setup);
+        PendingRender render = new PendingRender(page, request.address, setup);
         pending.put(token, render);
         try {
             String form = encode(request.parameters);
@@ -1067,13 +1068,15 @@ public final class JspRenderServer implements AutoCloseable {
 
     private static final class PendingRender {
         private final String page;
+        private final boolean signedIn;
         private final RequestSetup setup;
         private final CountDownLatch completed = new CountDownLatch(1);
         private Throwable setupFailure;
         private Throwable failure;
 
-        private PendingRender(String page, RequestSetup setup) {
+        private PendingRender(String page, boolean signedIn, RequestSetup setup) {
             this.page = page;
+            this.signedIn = signedIn;
             this.setup = setup;
         }
     }
@@ -1101,6 +1104,9 @@ public final class JspRenderServer implements AutoCloseable {
                 ClassLoader webappLoader = requestThread.getContextClassLoader();
                 try {
                     requestThread.setContextClassLoader(JspRenderServer.class.getClassLoader());
+                    if (render.signedIn && LoggedInInfo.getLoggedInInfoFromSession(request) == null) {
+                        PageServletFixture.signIn(request.getSession());
+                    }
                     render.setup.prepare(request);
                 } catch (Exception | Error failure) {
                     render.setupFailure = failure;

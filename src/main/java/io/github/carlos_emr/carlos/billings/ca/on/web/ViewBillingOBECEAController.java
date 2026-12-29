@@ -12,13 +12,12 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.providers.gate.BaseProviderViewGateController;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -36,17 +35,8 @@ public class ViewBillingOBECEAController extends BaseProviderViewGateController 
         super(securityInfoManager);
     }
 
-    @Override
-    protected String getSecurityObject() {
-        return "_admin.billing";
-    }
-
-    @Override
-    protected String getAccessRight() {
-        return "w";
-    }
-
-    @RequestMapping(path = "/billing/CA/ON/ViewBillingOBECEA", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/billing/CA/ON/ViewBillingOBECEA")
+    @RequiresPrivilege(value = "_admin.billing", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/billingOBECEA.jsp")
     public String viewBillingOBECEA(HttpServletRequest request, HttpServletResponse response) throws Exception {
         return execute(request, response);

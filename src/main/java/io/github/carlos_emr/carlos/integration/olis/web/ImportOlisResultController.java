@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.integration.olis.web;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
@@ -59,8 +60,7 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * {@code POST olis/import}: imports selected OLIS FHIR R4 or HL7 result(s) into the
@@ -123,17 +123,13 @@ public class ImportOlisResultController extends PageSupport {
      * @return String {@link #NONE}
      * @throws IOException if writing the JSON response fails
      */
-    @RequestMapping(path = "/olis/import", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/olis/import")
+    @RequiresSignIn("checks _lab, _olis and _demographic, for the patient when the request names one")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         Integer demographicNo = OlisWebReplies.parsePositiveInt(request.getParameter("demographicNo"));
         OlisPrivileges.requireClinicalAccess(securityInfoManager, loggedInInfo, "w", demographicNo);
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            OlisWebReplies.sendError(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
         if (!featureAvailability.isAvailable()) {
             OlisWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);
             return NONE;

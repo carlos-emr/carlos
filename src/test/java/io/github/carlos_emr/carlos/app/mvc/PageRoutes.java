@@ -16,6 +16,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 
 /**
  * The published page addresses, for tests that rely on one of them: where it leads and what it shows.
@@ -38,9 +39,18 @@ public final class PageRoutes {
     private PageRoutes() {
     }
 
-    /** The route of an address, which must exist, for example {@code /tickler/AddTickler}. */
+    /** The one route of an address, for example {@code /tickler/AddTickler}. */
     public static Route of(String address) {
-        List<Route> found = ROUTES.stream().filter(route -> route.address().equals(address)).toList();
+        return only(ROUTES.stream().filter(route -> route.address().equals(address)).toList(), address);
+    }
+
+    /** The route of an address for one HTTP method, where showing and saving have a handler each. */
+    public static Route of(String address, String method) {
+        return only(ROUTES.stream().filter(route -> route.address().equals(address) && route.takes(method)).toList(),
+                method + " " + address);
+    }
+
+    private static Route only(List<Route> found, String address) {
         if (found.size() != 1) {
             throw new AssertionError(found.size() + " routes for the address " + address);
         }
@@ -52,7 +62,7 @@ public final class PageRoutes {
         return ROUTES.stream().anyMatch(route -> route.address().equals(address));
     }
 
-    /** Every route, ordered by address. */
+    /** Every route, ordered by address; an address with two handlers has two. */
     public static List<Route> all() {
         return ROUTES;
     }
@@ -67,19 +77,27 @@ public final class PageRoutes {
     }
 
     /**
-     * One address and the handler behind it.
+     * One address and a handler behind it.
      *
      * @param address what follows the context path
      * @param methods the HTTP methods; GET includes HEAD
      * @param controller the name of the controller class
      * @param handler the name of the method that answers
-     * @param flags {@code bare}, {@code uploads} and {@code on-failure:<outcome>}
-     * @param outcomes where the outcomes lead, for example {@code success} to {@code view:/WEB-INF/jsp/x.jsp}
+     * @param flags who may use it ({@code right:<object>,<object>:<level>}, {@code sign-in} or {@code public}),
+     *              {@code bare}, {@code uploads} and {@code on-failure:<outcome>}
+     * @param outcomes where the declared outcomes lead, for example {@code success} to
+     *                 {@code view:/WEB-INF/jsp/x.jsp}
+     * @param answers where a controller without declared outcomes leads, in the same form
      */
     public record Route(String address, Set<String> methods, String controller, String handler, Set<String> flags,
-                        Map<String, String> outcomes) {
+                        Map<String, String> outcomes, Set<String> answers) {
 
         private static final String VIEW = "view:";
+
+        /** Whether the handler takes requests with this method; HEAD comes with GET. */
+        public boolean takes(String method) {
+            return methods.contains(method.equals("HEAD") ? "GET" : method);
+        }
 
         /** The controller class, not initialised. */
         public Class<?> controllerType() {
@@ -121,10 +139,20 @@ public final class PageRoutes {
             return target.substring(VIEW.length());
         }
 
-        /** The files that the outcomes show. */
+        /** The only file that this address shows. */
+        public String page() {
+            List<String> pages = pages();
+            if (pages.size() != 1) {
+                throw new AssertionError(address + " shows " + pages);
+            }
+            return pages.getFirst();
+        }
+
+        /** The files that this address shows. */
         public List<String> pages() {
-            return outcomes.values().stream().filter(target -> target.startsWith(VIEW))
-                    .map(target -> target.substring(VIEW.length())).distinct().toList();
+            return Stream.concat(outcomes.values().stream(), answers.stream())
+                    .filter(target -> target.startsWith(VIEW)).map(target -> target.substring(VIEW.length()))
+                    .distinct().toList();
         }
     }
 
@@ -142,18 +170,25 @@ public final class PageRoutes {
         return routes;
     }
 
-    private static Route route(String row) {
+    /** Reads one row of the table. */
+    static Route route(String row) {
         String[] cells = row.split("\t", -1);
         if (cells.length != 5) {
             throw new IllegalStateException("Not a row of the route table: " + row);
         }
         String[] handler = cells[2].split("#");
         Map<String, String> outcomes = new LinkedHashMap<>();
-        for (String outcome : words(cells[4], " ")) {
-            int equals = outcome.indexOf('=');
-            outcomes.put(outcome.substring(0, equals), outcome.substring(equals + 1));
+        Set<String> answers = new LinkedHashSet<>();
+        for (String answer : words(cells[4], " ")) {
+            int equals = answer.indexOf('=');
+            if (equals >= 0 && equals < answer.indexOf(':')) {
+                outcomes.put(answer.substring(0, equals), answer.substring(equals + 1));
+            } else {
+                answers.add(answer);
+            }
         }
-        return new Route(cells[0], words(cells[1], ","), handler[0], handler[1], words(cells[3], " "), outcomes);
+        return new Route(cells[0], words(cells[1], ","), handler[0], handler[1], words(cells[3], " "), outcomes,
+                answers);
     }
 
     private static Set<String> words(String cell, String separator) {

@@ -31,13 +31,13 @@
 package io.github.carlos_emr.carlos.login;
 
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.util.WebUtils;
 import io.github.carlos_emr.carlos.app.ContainerRequestPath;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.*;
 import io.github.carlos_emr.carlos.utility.*;
@@ -367,8 +367,8 @@ public final class Login2Action extends PageSupport {
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
-    @RequestMapping(path = {"/login", "/forcepasswordresetSubmit", "/mfa/loginMfa"},
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping({"/login", "/forcepasswordresetSubmit", "/mfa/loginMfa"})
+    @PublicPage
     @Outcome(name = "provider", redirect = "/provider/providercontrol")
     @Outcome(name = "error", view = "/WEB-INF/jsp/login/loginfailed.jsp")
     @Outcome(name = "mfaHandler", view = "/WEB-INF/jsp/mfa/mfa_handler.jsp")

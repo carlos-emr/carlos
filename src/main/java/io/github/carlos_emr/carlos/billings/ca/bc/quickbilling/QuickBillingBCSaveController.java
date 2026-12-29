@@ -34,7 +34,6 @@ import java.util.ArrayList;
 import java.util.List;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 
 
@@ -50,47 +49,26 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.model.ProviderData;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingFormData;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingSessionBean;
-import io.github.carlos_emr.carlos.billings.ca.on.web.BillingRequestGuards;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 @PageController
 public class QuickBillingBCSaveController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
-    public QuickBillingBCSaveController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-
     /**
      * Saves the bills the quick billing page collected in this session. POST only: the page's Save form posts, and a
      * GET or HEAD is refused with 405 before the session's bills are read or written.
      */
-    @RequestMapping(path = "/saveQuickBillingBC", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/saveQuickBillingBC")
+    @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     @Outcome(name = "saved", forward = "/quickBillingBC")
     @Outcome(name = "error", view = "/WEB-INF/jsp/billing/CA/BC/quickBillingBC.jsp?saved=false")
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request)
             throws ServletException, IOException {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
-        // The route's "save" prefix is refused for GET by HttpMethodGuardFilter too; this is the action's own guard.
-        if (!BillingRequestGuards.requirePost(request, response)) {
-            return NONE;
-        }
-        if (request.getSession().getAttribute("user") == null) {
-            return "Logout";
-        }
-
-
         // Saves the bills the quick billing page collected in this session's form.
         QuickBillingBCHandler quickBillingHandler =
                 new QuickBillingBCHandler(QuickBillingBCFormBean.fromSession(request.getSession()));

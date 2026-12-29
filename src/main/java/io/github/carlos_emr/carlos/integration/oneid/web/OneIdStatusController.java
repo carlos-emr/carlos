@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.integration.oneid.web;
 import io.github.carlos_emr.carlos.app.mvc.BarePage;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdPrivileges;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdErrorCatalog;
@@ -37,8 +38,7 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 import org.apache.commons.lang3.StringUtils;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.GetMapping;
 
 /**
  * {@code GET /oneId/status} — Localized read-only failure and recovery view (a bare page, zero
@@ -102,16 +102,11 @@ public final class OneIdStatusController extends OneIdControllerSupport {
         this.securityInfoManager = securityInfoManager;
     }
 
-    @RequestMapping(path = "/oneId/status", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping("/oneId/status")
+    @PublicPage
     @BarePage
     @Outcome(view = "/WEB-INF/jsp/login/oneIdStatus.jsp")
     public String execute(HttpServletRequest req, HttpServletResponse resp) throws Exception {
-        String method = req.getMethod();
-
-        if (!"GET".equalsIgnoreCase(method) && !"HEAD".equalsIgnoreCase(method)) {
-            return rejectMethod(resp, "GET, HEAD");
-        }
-
         if (!availability.isOntarioBillingRegion()) {
             return sendUnavailable(resp, availability);
         }

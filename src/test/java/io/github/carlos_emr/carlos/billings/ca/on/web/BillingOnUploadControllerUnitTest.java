@@ -92,7 +92,7 @@ class BillingOnUploadControllerUnitTest extends CarlosUnitTestBase {
     void shouldRenderForm_onGetRequest() {
         request.setMethod("GET");
 
-        String result = new BillingOnUploadController(securityInfoManager).execute(request);
+        String result = new BillingOnUploadController().execute(/*request:request*/);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
     }
@@ -101,7 +101,7 @@ class BillingOnUploadControllerUnitTest extends CarlosUnitTestBase {
     void shouldRenderForm_onPostRequest() {
         request.setMethod("POST");
 
-        String result = new BillingOnUploadController(securityInfoManager).execute(request);
+        String result = new BillingOnUploadController().execute(/*request:request*/);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
     }
@@ -111,7 +111,7 @@ class BillingOnUploadControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(any(), eq("_admin.billing"), eq("w"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> new BillingOnUploadController(securityInfoManager).execute(request))
+        assertThatThrownBy(() -> new BillingOnUploadController().execute(/*request:request*/))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_admin.billing");
     }

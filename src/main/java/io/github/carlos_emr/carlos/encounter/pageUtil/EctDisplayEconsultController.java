@@ -22,9 +22,11 @@
  */
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.integration.launch.service.ContextualLaunchService;
@@ -45,8 +47,6 @@ import java.util.Date;
 import java.util.List;
 
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Clean-room encounter left-navigation tile mapped to {@code encounter/displayEconsultation}
@@ -91,7 +91,7 @@ public class EctDisplayEconsultController extends EctDisplayController {
     public boolean getInfo(EctSessionBean bean, HttpServletRequest request, PageMessages messages,
             NavBarDisplayDAO dao) {
         LoggedInInfo loggedInInfo = getLoggedInInfo(request);
-        if (loggedInInfo == null || bean == null) {
+        if (bean == null) {
             return false;
         }
         String rawDemo = bean.getDemographicNo();
@@ -232,7 +232,8 @@ public class EctDisplayEconsultController extends EctDisplayController {
         }
     }
 
-    @RequestMapping(path = "/encounter/displayEconsultation", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/encounter/displayEconsultation")
+    @RequiresSignIn("checks _eChart for the patient; a box that needs a right the user lacks stays empty")
     @Outcome(view = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/encounter/LeftNavBarError.jsp", onFailure = true)
     public String displayEconsultation(HttpServletRequest request, HttpServletResponse response, PageMessages messages)

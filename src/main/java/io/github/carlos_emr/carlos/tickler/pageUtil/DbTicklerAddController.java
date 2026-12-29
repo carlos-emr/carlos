@@ -36,6 +36,7 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.IssueDAO;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
@@ -65,8 +66,7 @@ import java.util.Set;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Struts2 action that migrates the server-side logic from {@code tickler/dbTicklerAdd.jsp}.
@@ -131,27 +131,14 @@ public final class DbTicklerAddController extends PageSupport {
      * @throws SecurityException if the user lacks {@code _tickler} write privilege
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
-    @RequestMapping(path = "/tickler/DbTicklerAdd", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/tickler/DbTicklerAdd")
+    @RequiresPrivilege(value = "_tickler", level = SecurityInfoManager.WRITE)
     @Outcome(name = "recipientRefused", view = "/WEB-INF/jsp/tickler/ticklerRecipientRefused.jsp")
     @Outcome(view = "/WEB-INF/jsp/tickler/dbTicklerAdd.jsp")
-    @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        // Security check — requires _tickler write privilege
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", "w", null)) {
-            response.sendRedirect(request.getContextPath() + "/securityError?type=_tickler");
-            return NONE;
-        }
-
-        // Enforce POST
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
-            return NONE;
-        }
 
         String moduleId = request.getParameter("demographic_no");
         // The creator is the authenticated provider. The form still posts user_no, but a hidden

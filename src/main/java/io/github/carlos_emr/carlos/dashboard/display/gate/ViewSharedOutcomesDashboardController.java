@@ -21,19 +21,12 @@
  */
 package io.github.carlos_emr.carlos.dashboard.display.gate;
 
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.GetMapping;
 
 /**
  * View gate for {@code web/dashboard/display/sharedOutcomesDashboard.jsp} —
@@ -45,12 +38,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public final class ViewSharedOutcomesDashboardController extends PageSupport {
 
-    private final SecurityInfoManager securityInfoManager;
-
-    public ViewSharedOutcomesDashboardController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
     /**
      * Validates authorization then forwards to the shared-outcomes dashboard JSP.
      *
@@ -60,29 +47,10 @@ public final class ViewSharedOutcomesDashboardController extends PageSupport {
      *         {@code _dashboardDisplay r}
      * @throws Exception propagated from Struts I/O
      */
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @RequestMapping(path = "/web/dashboard/display/sharedOutcomesDashboard",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping("/web/dashboard/display/sharedOutcomesDashboard")
+    @RequiresPrivilege("_dashboardDisplay")
     @Outcome(view = "/WEB-INF/jsp/web/dashboard/display/sharedOutcomesDashboard.jsp")
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null) {
-            MiscUtils.getLogger().warn("Denied sharedOutcomesDashboard: no session");
-            throw new SecurityException("missing session");
-        }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_dashboardDisplay", "r", null)) {
-            MiscUtils.getLogger().warn("Denied sharedOutcomesDashboard: provider={} lacks _dashboardDisplay r",
-                    loggedInInfo.getLoggedInProviderNo());
-            throw new SecurityException("missing required sec object (_dashboardDisplay r)");
-        }
-
-        String method = request.getMethod();
-        if (!"GET".equalsIgnoreCase(method) && !"HEAD".equalsIgnoreCase(method)) {
-            response.setHeader("Allow", "GET, HEAD");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
+    public String execute() throws Exception {
         return SUCCESS;
     }
 }

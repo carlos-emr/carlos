@@ -132,7 +132,7 @@ class AddEditServiceCodeControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldReturnSuccess_whenAuthorizedGetWithoutMutationIntent() throws Exception {
         AddEditServiceCodeController action = new AddEditServiceCodeController(
-                mockSecurityInfoManager, mockAssembler, mockServiceCodePersister);
+                mockAssembler, mockServiceCodePersister);
         assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
         verify(mockServiceCodePersister, never()).saveOrAdd(any());
         verify(mockAssembler).assemble(any(HttpServletRequest.class), same(mockLoggedInInfo), isNull());
@@ -144,7 +144,7 @@ class AddEditServiceCodeControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("action", "delete");
 
         AddEditServiceCodeController action = new AddEditServiceCodeController(
-                mockSecurityInfoManager, mockAssembler, mockServiceCodePersister);
+                mockAssembler, mockServiceCodePersister);
         assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
         verify(mockServiceCodePersister, never()).saveOrAdd(any());
     }
@@ -162,7 +162,7 @@ class AddEditServiceCodeControllerUnitTest extends CarlosUnitTestBase {
         when(mockServiceCodePersister.saveOrAdd(any())).thenReturn(result);
 
         AddEditServiceCodeController action = new AddEditServiceCodeController(
-                mockSecurityInfoManager, mockAssembler, mockServiceCodePersister);
+                mockAssembler, mockServiceCodePersister);
 
         assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
         verify(mockServiceCodePersister).saveOrAdd(any(ServiceCodePersister.AddEditServiceCodeRequest.class));
@@ -177,7 +177,7 @@ class AddEditServiceCodeControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("action", "delete");
 
         AddEditServiceCodeController action = new AddEditServiceCodeController(
-                mockSecurityInfoManager, mockAssembler, mockServiceCodePersister);
+                mockAssembler, mockServiceCodePersister);
         assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
@@ -192,7 +192,7 @@ class AddEditServiceCodeControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(null);
 
         AddEditServiceCodeController action = new AddEditServiceCodeController(
-                mockSecurityInfoManager, mockAssembler, mockServiceCodePersister);
+                mockAssembler, mockServiceCodePersister);
         assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("missing session");
@@ -204,7 +204,7 @@ class AddEditServiceCodeControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(false);
 
         AddEditServiceCodeController action = new AddEditServiceCodeController(
-                mockSecurityInfoManager, mockAssembler, mockServiceCodePersister);
+                mockAssembler, mockServiceCodePersister);
         assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_admin.billing");

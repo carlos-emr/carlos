@@ -29,16 +29,16 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.model.AppointmentStatus;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 import io.github.carlos_emr.carlos.appt.status.service.AppointmentStatusMgr;
 
@@ -72,7 +72,8 @@ public class AppointmentStatusController extends PageSupport {
 
     private static final Logger logger = MiscUtils.getLogger();
 
-    @RequestMapping(path = "/appointment/apptStatusSetting", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/appointment/apptStatusSetting")
+    @RequiresPrivilege("_admin.schedule")
     @Outcome(view = "/WEB-INF/jsp/appointment/appointmentstatussetting.jsp")
     @Outcome(name = "edit", view = "/WEB-INF/jsp/appointment/appointmentstatusedit.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute AppointmentStatusForm form,

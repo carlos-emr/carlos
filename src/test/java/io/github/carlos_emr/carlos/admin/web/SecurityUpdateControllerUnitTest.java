@@ -117,7 +117,6 @@ class SecurityUpdateControllerUnitTest extends CarlosUnitTestBase {
 
     private String execute() throws Exception {
         return new SecurityUpdateController(
-                methodSecurity,
                 new SecurityRecordUpdateService(securityDao, mock(SecurityArchiveDao.class), securityManager,
                         targetValidator, revocationService),
                 targetValidator).execute(request, response);

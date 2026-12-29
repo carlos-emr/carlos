@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.integration.olis.web;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
@@ -44,8 +45,7 @@ import java.util.List;
 import java.util.Objects;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.GetMapping;
 
 /**
  * {@code GET olis/search}: renders the clinician OLIS Patient Lab Search page
@@ -100,7 +100,8 @@ public class ViewOlisSearchController extends PageSupport {
      * @return String Struts result ({@link #SUCCESS} or {@link #NONE})
      * @throws IOException if writing an HTTP error fails
      */
-    @RequestMapping(path = "/olis/search", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping("/olis/search")
+    @RequiresSignIn("checks _lab, _olis and _demographic, for the patient when the request names one")
     @Outcome(view = "/WEB-INF/jsp/olis/search.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -108,11 +109,6 @@ public class ViewOlisSearchController extends PageSupport {
         Integer demographicNo = OlisWebReplies.parsePositiveInt(request.getParameter("demographicNo"));
         String demoParam = demographicNo == null ? null : String.valueOf(demographicNo);
         OlisPrivileges.requireClinicalAccess(securityInfoManager, loggedInInfo, "r", demographicNo);
-        if (!"GET".equals(request.getMethod())) {
-            response.setHeader("Allow", "GET");
-            OlisWebReplies.sendError(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
         if (!featureAvailability.isAvailable()) {
             OlisWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);
             return NONE;

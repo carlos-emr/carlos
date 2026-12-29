@@ -32,6 +32,7 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.phone.PhoneColumnForm;
 import java.io.IOException;
 import java.util.ResourceBundle;
@@ -43,41 +44,27 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.commn.dao.InstitutionDao;
 import io.github.carlos_emr.carlos.commn.model.Institution;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 @PageController
 public class EctConAddInstitutionController extends PageSupport {
     private final InstitutionDao institutionDao;
-    private final SecurityInfoManager securityInfoManager;
 
-    public EctConAddInstitutionController(InstitutionDao institutionDao, SecurityInfoManager securityInfoManager) {
+    public EctConAddInstitutionController(InstitutionDao institutionDao) {
         this.institutionDao = institutionDao;
-        this.securityInfoManager = securityInfoManager;
     }
 
-    @RequestMapping(path = "/encounter/AddInstitution", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/encounter/AddInstitution")
+    @RequiresPrivilege(value = {"_admin", "_admin.consult"}, level = SecurityInfoManager.WRITE)
     @Outcome(name = "phoneError", view = "/WEB-INF/jsp/common/phoneFormError.jsp")
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/AddInstitution.jsp")
     @Outcome(name = "edited", view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/EditInstitutions.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute EctConAddInstitutionForm form,
             Model model, PageMessages messages)
             throws ServletException, IOException {
-
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_admin,_admin.consult", "w", null)) {
-            throw new SecurityException("missing required sec object (_admin.consult)");
-        }
-
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
 
         int whichType = form.getWhichType();
         if (whichType != 1 && whichType != 2) {

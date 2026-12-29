@@ -28,19 +28,16 @@ import java.util.regex.Pattern;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.SearchRefDocViewModel;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View gate for billing/CA/ON/searchRefDoc.jsp. Enforces _billing r privilege
@@ -59,23 +56,15 @@ public class ViewSearchRefDocController extends PageSupport {
     private static final Pattern PATH_PATTERN = Pattern.compile(
             "^document\\.forms\\[(\\d+)\\]\\.elements\\['([a-zA-Z0-9_.]+)'\\]\\.value$");
 
-    private final SecurityInfoManager securityInfoManager;
     private final ProfessionalSpecialistDao professionalSpecialistDao;
 
-    public ViewSearchRefDocController(SecurityInfoManager securityInfoManager,
-                                   ProfessionalSpecialistDao professionalSpecialistDao) {
-        this.securityInfoManager = securityInfoManager;
+    public ViewSearchRefDocController(ProfessionalSpecialistDao professionalSpecialistDao) {
         this.professionalSpecialistDao = professionalSpecialistDao;
     }
-    @RequestMapping(path = "/billing/CA/ON/ViewSearchRefDoc", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/billing/CA/ON/ViewSearchRefDoc")
+    @RequiresPrivilege("_billing")
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/searchRefDoc.jsp")
     public String execute(HttpServletRequest request) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
-
         request.setAttribute("refDocModel", assembleViewModel(request));
 
         return SUCCESS;

@@ -127,7 +127,7 @@ class ApplyPractitionerPremiumControllerUnitTest extends CarlosUnitTestBase {
         String result = newController(ApplyPractitionerPremiumController.class).execute(request, response);
         if (PageSupport.SUCCESS.equals(result)) {
             // SUCCESS is forwarded to this real controller (/billing/CA/ON/ViewGenRADesc); same request method.
-            return new ViewGenRaDescController(security, assembler, totals).execute(request, response);
+            return new ViewGenRaDescController(assembler, totals).execute(/*response:response*/ request);
         }
         return result;
     }

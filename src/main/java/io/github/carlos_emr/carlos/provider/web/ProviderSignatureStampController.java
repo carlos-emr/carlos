@@ -28,9 +28,11 @@
 package io.github.carlos_emr.carlos.provider.web;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.app.mvc.upload.ContentType;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
@@ -62,8 +64,6 @@ import java.util.List;
 import java.util.Set;
 
 import org.springframework.dao.DataAccessException;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -99,16 +99,12 @@ public class ProviderSignatureStampController extends PageSupport implements Upl
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @RequestMapping(path = "/provider/providerSignatureStamp", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/provider/providerSignatureStamp")
+    @RequiresSignIn("which right it needs depends on the request: _pref")
     @Outcome(name = "input", status = 400)
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String execute(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null) {
-            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-            writeJson(response, "{\"success\":false,\"error\":\"Session expired\"}");
-            return NONE;
-        }
         String method = request.getParameter("method");
         if (method == null) {
             writeJson(response, "{\"success\":false,\"error\":\"No method specified\"}");

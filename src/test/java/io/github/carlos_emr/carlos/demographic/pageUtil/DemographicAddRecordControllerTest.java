@@ -91,7 +91,7 @@ class DemographicAddRecordControllerTest extends CarlosWebTestBase {
         String key = LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY";
         setSessionAttribute(key, mockLoggedInInfo);
 
-        action = newController(DemographicAddRecordController.class, mockSecurityInfoManager, mockDemographicDao, mockDemographicCustDao);
+        action = newController(DemographicAddRecordController.class, mockDemographicDao, mockDemographicCustDao);
     }
 
     private void postValidNewPatient() {

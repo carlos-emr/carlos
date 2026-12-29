@@ -23,8 +23,7 @@ import java.util.MissingResourceException;
 import java.util.ResourceBundle;
 
 import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -32,6 +31,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
@@ -94,22 +94,13 @@ public class DownloadEFormPdfController extends PageSupport {
         this.eFormDataDao = eFormDataDao;
     }
 
-    @RequestMapping(path = "/eform/downloadEFormPdf", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/eform/downloadEFormPdf")
+    @RequiresSignIn("checks _eform for the patient")
     @Outcome(name = "renderBusy", view = "/WEB-INF/jsp/eform/EFormRenderCapacity.jsp")
     @Outcome(name = "missingContent", view = "/WEB-INF/jsp/eform/EFormRenderMissingContent.jsp")
     @Outcome(name = "download", view = "/WEB-INF/jsp/eform/efmshowform_data.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/eform/efmshowform_data.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) {
-        // Exact comparison, not equalsIgnoreCase. This is an ALLOW-list — anything that is not
-        // exactly "POST" is refused — so exact matching is the strictly stricter choice, and HTTP
-        // method tokens are case-sensitive uppercase ASCII (RFC 9110 §9.1). Note the inverse holds
-        // for a deny-list ("is this GET?"), where case-insensitive is the safe form; see
-        // SaveEFormAsEDocController, which is written as an allow-list for exactly this reason.
-        if (!"POST".equals(request.getMethod())) {
-            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-
         String fdid = request.getParameter("fdid");
         String demographicNo = request.getParameter("demographicNo");
         int fdidValue;

@@ -38,7 +38,7 @@ class AssignTicklerControllerUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(eq(user), anyString(), anyString(), isNull())).thenReturn(true);
         ticklers = mock(TicklerManager.class);
         when(ticklers.addTickler(eq(user), any())).thenReturn(true);
-        action = new AssignTicklerController(security, ticklers, mock(ProviderManager2.class));
+        action = new AssignTicklerController(ticklers, mock(ProviderManager2.class));
         request.setParameter("demographics", "101,102");
         request.setParameter("serviceDate", "12-31-2030");
         request.setParameter("serviceTime", "10:30 AM");

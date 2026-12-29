@@ -22,18 +22,16 @@
 package io.github.carlos_emr.carlos.common.gate;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.GetMapping;
 
 /**
  * View gate for common/OntarioMDRedirect.jsp — SSO redirect to Ontario MD. Requires both _admin r (to read the Ontario MD config) and _eChart r (clinical context). GET/HEAD only.
@@ -47,29 +45,17 @@ public final class ViewOntarioMDRedirectController extends PageSupport {
         this.securityInfoManager = securityInfoManager;
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @RequestMapping(path = "/common/OntarioMDRedirect", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping("/common/OntarioMDRedirect")
+    @RequiresPrivilege("_admin")
     @Outcome(view = "/WEB-INF/jsp/common/OntarioMDRedirect.jsp")
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
+    public String execute(HttpServletRequest request) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null) {
-            MiscUtils.getLogger().warn("Denied OntarioMDRedirect: no session");
-            throw new SecurityException("missing session");
-        }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)
-                || !securityInfoManager.hasPrivilege(loggedInInfo, "_eChart", "r", null)) {
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_eChart", "r", null)) {
             MiscUtils.getLogger().warn("Denied OntarioMDRedirect: provider={} lacks _admin r + _eChart r",
                     loggedInInfo.getLoggedInProviderNo());
             throw new SecurityException("missing required sec object (_admin r + _eChart r)");
         }
 
-        String method = request.getMethod();
-        if (!"GET".equalsIgnoreCase(method) && !"HEAD".equalsIgnoreCase(method)) {
-            response.setHeader("Allow", "GET, HEAD");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
         return SUCCESS;
     }
 }

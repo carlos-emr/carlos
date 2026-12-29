@@ -41,18 +41,18 @@ import java.util.Properties;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.report.data.QueryByExampleAccessDeniedException;
 import io.github.carlos_emr.carlos.report.data.QueryByExampleScopeRefusedException;
 import io.github.carlos_emr.carlos.report.data.ReportingAccountUnavailableException;
 import io.github.carlos_emr.carlos.report.data.ReportingConnectionService;
 import io.github.carlos_emr.carlos.report.data.RptByExampleData;
 import io.github.carlos_emr.carlos.report.data.QueryByExampleValidationException;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.commn.dao.ReportByExamplesDao;
 import io.github.carlos_emr.carlos.commn.model.ReportByExamples;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -64,8 +64,6 @@ import io.github.carlos_emr.carlos.report.bean.RptByExampleQueryBeanHandler;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts2 action for the Query-by-Example report tool. Allows authorized report users
@@ -86,29 +84,17 @@ public class RptByExampleController extends PageSupport {
     public static final String ENABLED_PROPERTY = "QUERY_BY_EXAMPLE_ENABLED";
 
     private final ReportByExamplesDao dao;
-    private final SecurityInfoManager securityInfoManager;
 
-    RptByExampleController(SecurityInfoManager securityInfoManager, ReportByExamplesDao dao) {
-        this.securityInfoManager = securityInfoManager;
+    RptByExampleController(ReportByExamplesDao dao) {
         this.dao = dao;
     }
 
-    // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
-    @RequestMapping(path = "/oscarReport/RptByExample", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/oscarReport/RptByExample")
+    @RequiresPrivilege({"_admin", "_admin.reporting"})
     @Outcome(view = "/WEB-INF/jsp/oscarReport/RptByExample.jsp")
-    @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RptByExampleForm form)
+    public String execute(HttpServletRequest request, @ModelAttribute RptByExampleForm form)
             throws ServletException, IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null) {
-            response.sendRedirect(request.getContextPath() + "/logout.htm");
-            return NONE;
-        }
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", SecurityInfoManager.READ, null)
-                && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.reporting", SecurityInfoManager.READ, null)) {
-            throw new SecurityException("missing required sec object (_admin or _admin.reporting)");
-        }
 
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 

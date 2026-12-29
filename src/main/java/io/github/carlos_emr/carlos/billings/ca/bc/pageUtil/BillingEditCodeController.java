@@ -46,10 +46,10 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.model.BillingService;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingCodeData;
@@ -57,18 +57,14 @@ import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 @PageController
 public final class BillingEditCodeController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
     private static final ObjectMapper objectMapper = new ObjectMapper();
     private final BillingServiceDao billingServiceDao;
 
-    public BillingEditCodeController(SecurityInfoManager securityInfoManager, BillingServiceDao billingServiceDao) {
-        this.securityInfoManager = securityInfoManager;
+    public BillingEditCodeController(BillingServiceDao billingServiceDao) {
         this.billingServiceDao = billingServiceDao;
     }
 
@@ -123,27 +119,14 @@ public final class BillingEditCodeController extends PageSupport {
     }
 
 
-    @RequestMapping(path = "/billing/CA/BC/billingEditCode", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/billing/CA/BC/billingEditCode")
+    @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/billingCodeAdjust.jsp")
     @Outcome(name = "private", view = "/WEB-INF/jsp/billing/CA/BC/billingPrivateCodeAdjust.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute BillingEditCodeForm form,
             PageMessages messages)
             throws IOException, ServletException {
         // Every form and request on the code edit page posts.
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-
-        if (request.getSession().getAttribute("user") == null) {
-            return "Logout";
-        }
-
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
 
         // Each branch runs only after the checks above.
         String method = request.getParameter("method");

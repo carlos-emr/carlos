@@ -36,8 +36,6 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.util.WebUtils;
 import java.util.HashMap;
 import java.util.List;
@@ -45,8 +43,10 @@ import java.util.List;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.db.ReportSession;
 import io.github.carlos_emr.carlos.report.data.ReportBusyNotice;
@@ -60,19 +60,11 @@ import net.sf.jasperreports.engine.JasperPrint;
 import net.sf.jasperreports.engine.JasperReport;
 import net.sf.jasperreports.engine.query.JRJdbcQueryExecuterFactory;
 
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-
 /** Renders complete referral-label batches, preserving the selection if generation fails. */
 @PageController
 public class PrintReferralLabelController extends PageSupport {
     /** Maximum label count per request, including duplicates, to bound rendering work. */
     public static final int MAX_LABELS_PER_BATCH = 200;
-    private final SecurityInfoManager securityInfoManager;
-
-    public PrintReferralLabelController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
 
     JasperReport loadTemplate() throws Exception {
         Path custom = Path.of(System.getProperty("user.home"), "reflabel.xml");
@@ -107,12 +99,9 @@ public class PrintReferralLabelController extends PageSupport {
 
     private static final class MissingReferralException extends Exception { }
 
-    @RequestMapping(path = "/printReferralLabelAction", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/printReferralLabelAction")
+    @RequiresPrivilege("_demographic")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
-            throw new SecurityException("missing required sec object (_demographic)");
-        }
         boolean checklist = "true".equals(request.getParameter("useCheckList"));
         List<String> ids = new ArrayList<>();
         Object selected = null;

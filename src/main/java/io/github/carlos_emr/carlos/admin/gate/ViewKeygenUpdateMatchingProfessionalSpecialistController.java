@@ -12,17 +12,13 @@
  */
 package io.github.carlos_emr.carlos.admin.gate;
 
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * View gate for {@code admin/keygen/updateMatchingProfessionalSpecialist.jsp}. Enforces {@code _admin}
@@ -36,28 +32,10 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public final class ViewKeygenUpdateMatchingProfessionalSpecialistController extends PageSupport {
 
-    private final SecurityInfoManager securityInfoManager;
-
-    public ViewKeygenUpdateMatchingProfessionalSpecialistController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-    @RequestMapping(path = "/admin/ViewKeygenUpdateMatchingProfessionalSpecialist",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/admin/ViewKeygenUpdateMatchingProfessionalSpecialist")
+    @RequiresPrivilege(value = "_admin", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/admin/keygen/updateMatchingProfessionalSpecialist.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)) {
-            throw new SecurityException("missing required sec object (_admin)");
-        }
-
-        if (!"POST".equals(request.getMethod())) {
-            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            response.setHeader("Allow", "POST");
-            return NONE;
-        }
-
+    public String execute() throws Exception {
         return SUCCESS;
     }
 }

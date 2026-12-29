@@ -44,9 +44,11 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
@@ -80,8 +82,6 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * BC invoice list, single-bill adjust page and their saves ({@code billing/CA/BC/reprocessBill}).
@@ -127,8 +127,6 @@ public class BillingReProcessBillController extends PageSupport {
     /** A Bill Status checkbox value: {@code <invoice>_<billingmaster number>}. */
     private static final Pattern BILL_CHECK = Pattern.compile("\\d{1,9}_\\d{1,9}");
 
-    private final SecurityInfoManager securityInfoManager;
-
     private static final Logger logger = MiscUtils.getLogger();
     private final BillingDao billingDao;
 
@@ -140,12 +138,10 @@ public class BillingReProcessBillController extends PageSupport {
     private final BillingServiceDao billingServiceDao;
     private final GstSettingsService gstSettingsService;
 
-    public BillingReProcessBillController(SecurityInfoManager securityInfoManager,
-            @Qualifier("billingBCDaoImpl") BillingDao billingDao,
+    public BillingReProcessBillController(@Qualifier("billingBCDaoImpl") BillingDao billingDao,
             @Qualifier("billingmasterDAO") BillingmasterDAO billingmasterDAO,
             PlatformTransactionManager platformTransactionManager, BillingServiceDao billingServiceDao,
             GstSettingsService gstSettingsService) {
-        this.securityInfoManager = securityInfoManager;
         this.billingDao = billingDao;
         this.billingmasterDAO = billingmasterDAO;
         this.platformTransactionManager = platformTransactionManager;
@@ -153,22 +149,13 @@ public class BillingReProcessBillController extends PageSupport {
         this.gstSettingsService = gstSettingsService;
     }
 
-    @RequestMapping(path = "/billing/CA/BC/reprocessBill", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/billing/CA/BC/reprocessBill")
+    @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/adjustBill.jsp")
     @Outcome(name = "save", view = "/WEB-INF/jsp/billing/CA/BC/billStatus.jsp")
     @Outcome(name = "list", view = "/WEB-INF/jsp/billing/CA/BC/billStatus.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute BillingReProcessBillForm form)
             throws IOException, ServletException {
-        if (request.getSession().getAttribute("user") == null) {
-            return "Logout";
-        }
-
-
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
-
         if (!BcBillingRequestGuards.requireBcProvince(response)) {
             return NONE;
         }

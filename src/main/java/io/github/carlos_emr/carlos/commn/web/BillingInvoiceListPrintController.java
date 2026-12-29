@@ -14,10 +14,9 @@ package io.github.carlos_emr.carlos.commn.web;
 
 import io.github.carlos_emr.carlos.app.mvc.BarePage;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.BillingONManager;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -25,11 +24,12 @@ import jakarta.servlet.http.HttpServletResponse;
 @PageController
 public class BillingInvoiceListPrintController extends BillingInvoiceController {
 
-    public BillingInvoiceListPrintController(SecurityInfoManager securityInfoManager, BillingONManager billingManager) {
-        super(securityInfoManager, billingManager);
+    public BillingInvoiceListPrintController(BillingONManager billingManager) {
+        super(billingManager);
     }
 
-    @RequestMapping(path = "/BillingInvoiceListPrint", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/BillingInvoiceListPrint")
+    @RequiresPrivilege("_billing")
     @BarePage
     @Override
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {

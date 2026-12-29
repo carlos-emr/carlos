@@ -45,6 +45,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -60,8 +61,7 @@ import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
  * @author jackson
  */
 import org.apache.commons.lang3.StringUtils;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 @PageController
 public class SendMostResponProvController extends PageSupport {
@@ -78,20 +78,12 @@ public class SendMostResponProvController extends PageSupport {
         this.providerDao = providerDao;
     }
 
-    @RequestMapping(path = "/oscarMDS/SendMRP", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/oscarMDS/SendMRP")
+    @RequiresPrivilege(value = "_lab", level = SecurityInfoManager.WRITE)
     public String execute(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
 
         // Routing a document or lab into a provider's inbox is a write; every caller posts.
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_lab", "w", null)) {
-            throw new SecurityException("missing required sec object (_lab)");
-        }
 
         String demoId = request.getParameter("demoId");
         String docLabId = request.getParameter("docLabId");

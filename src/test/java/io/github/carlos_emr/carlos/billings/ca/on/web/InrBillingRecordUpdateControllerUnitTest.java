@@ -114,7 +114,7 @@ class InrBillingRecordUpdateControllerUnitTest extends CarlosUnitTestBase {
 
         InrBillingRecordUpdateController action = newController(InrBillingRecordUpdateController.class);
 
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse, PageRequests.messages()))
+        assertThatThrownBy(() -> action.execute(/*response:mockResponse*/ mockRequest, PageRequests.messages()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_admin.billing");
     }
@@ -127,7 +127,7 @@ class InrBillingRecordUpdateControllerUnitTest extends CarlosUnitTestBase {
 
         InrBillingRecordUpdateController action = newController(InrBillingRecordUpdateController.class);
 
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse, PageRequests.messages())).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(/*response:mockResponse*/ mockRequest, PageRequests.messages())).isInstanceOf(SecurityException.class);
         verify(mockBillingInrDao, never()).find(anyInt());
         verify(mockBillingInrDao, never()).merge(any(BillingInr.class));
     }
@@ -139,7 +139,7 @@ class InrBillingRecordUpdateControllerUnitTest extends CarlosUnitTestBase {
 
         InrBillingRecordUpdateController action = newController(InrBillingRecordUpdateController.class);
 
-        assertThat(action.execute(mockRequest, mockResponse, PageRequests.messages())).isEqualTo(PageSupport.ERROR);
+        assertThat(action.execute(/*response:mockResponse*/ mockRequest, PageRequests.messages())).isEqualTo(PageSupport.ERROR);
         assertThat((String) mockRequest.getAttribute("errorCode")).isEqualTo("Missing billing INR number.");
         verify(mockBillingInrDao, never()).merge(any(BillingInr.class));
     }
@@ -152,7 +152,7 @@ class InrBillingRecordUpdateControllerUnitTest extends CarlosUnitTestBase {
 
         InrBillingRecordUpdateController action = newController(InrBillingRecordUpdateController.class);
 
-        assertThat(action.execute(mockRequest, mockResponse, PageRequests.messages())).isEqualTo(PageSupport.ERROR);
+        assertThat(action.execute(/*response:mockResponse*/ mockRequest, PageRequests.messages())).isEqualTo(PageSupport.ERROR);
         assertThat((String) mockRequest.getAttribute("errorCode")).isEqualTo("Invalid billing INR number.");
         verify(mockBillingInrDao, never()).merge(any(BillingInr.class));
     }
@@ -165,7 +165,7 @@ class InrBillingRecordUpdateControllerUnitTest extends CarlosUnitTestBase {
 
         InrBillingRecordUpdateController action = newController(InrBillingRecordUpdateController.class);
 
-        assertThat(action.execute(mockRequest, mockResponse, PageRequests.messages())).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(/*response:mockResponse*/ mockRequest, PageRequests.messages())).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(405);
         verify(mockBillingInrDao, never()).merge(any(BillingInr.class));
     }
@@ -178,7 +178,7 @@ class InrBillingRecordUpdateControllerUnitTest extends CarlosUnitTestBase {
 
         InrBillingRecordUpdateController action = newController(InrBillingRecordUpdateController.class);
 
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse, PageRequests.messages()))
+        assertThatThrownBy(() -> action.execute(/*response:mockResponse*/ mockRequest, PageRequests.messages()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_admin.billing");
     }
@@ -197,7 +197,7 @@ class InrBillingRecordUpdateControllerUnitTest extends CarlosUnitTestBase {
 
         // Action returns SUCCESS even on validation failures (the JSP renders
         // the errorCode banner) but the merge MUST NOT have been called.
-        assertThat(action.execute(mockRequest, mockResponse, PageRequests.messages())).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(/*response:mockResponse*/ mockRequest, PageRequests.messages())).isEqualTo(PageSupport.SUCCESS);
         verify(mockBillingInrDao, never()).merge(any(BillingInr.class));
         assertThat((String) mockRequest.getAttribute("errorCode"))
                 .contains("Service code not found");
@@ -227,7 +227,7 @@ class InrBillingRecordUpdateControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("demo_hin", "1234567890 ");
         mockRequest.setParameter("demo_dob", "19800102 ");
 
-        assertThat(newController(InrBillingRecordUpdateController.class).execute(mockRequest, mockResponse, PageRequests.messages())).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(InrBillingRecordUpdateController.class).execute(/*response:mockResponse*/ mockRequest, PageRequests.messages())).isEqualTo(PageSupport.SUCCESS);
 
         verify(mockBillingInrDao).merge(inr);
         assertThat(inr.getHin()).isEqualTo("1234567890");
@@ -238,7 +238,7 @@ class InrBillingRecordUpdateControllerUnitTest extends CarlosUnitTestBase {
     void shouldKeepHinAndDobNull_whenThePostOmitsThem() throws Exception {
         BillingInr inr = stubUpdatePost();
 
-        assertThat(newController(InrBillingRecordUpdateController.class).execute(mockRequest, mockResponse, PageRequests.messages())).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(InrBillingRecordUpdateController.class).execute(/*response:mockResponse*/ mockRequest, PageRequests.messages())).isEqualTo(PageSupport.SUCCESS);
 
         verify(mockBillingInrDao).merge(inr);
         assertThat(inr.getHin()).isNull();

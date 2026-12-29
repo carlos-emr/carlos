@@ -37,9 +37,11 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.ProviderManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.commn.dao.MsgDemoMapDao;
@@ -47,8 +49,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 
 
@@ -136,17 +136,12 @@ public class MsgDisplayDemographicMessagesController extends PageSupport {
      * @throws ServletException if there's a servlet processing error
      * @throws SecurityException if the user lacks required permissions
      */
-    @RequestMapping(path = "/messenger/DisplayDemographicMessages", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/messenger/DisplayDemographicMessages")
+    @RequiresPrivilege("_msg")
     @Outcome(name = "demoMsg", view = "/WEB-INF/jsp/messenger/DisplayDemographicMessages.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response,
             @RequestParam(required = false) String[] messageNo)
             throws IOException, ServletException {
-
-        // Verify user has permission to read messages
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_msg", "r", null)) {
-            throw new SecurityException("missing required sec object (_msg)");
-        }
-
 
         MiscUtils.getLogger().debug("this is displayDemographicMessages.Action");
 

@@ -22,19 +22,16 @@
 package io.github.carlos_emr.carlos.admin.web;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Security gate for the Admin Save My Group page.
@@ -49,36 +46,22 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public class AdminSaveMyGroupController extends PageSupport {
 
-    private final transient SecurityInfoManager securityInfoManager;
     private final transient UserAdminTargetValidator targetValidator;
 
     /**
      * Creates the controller with its collaborators.
      *
-     * @param securityInfoManager SecurityInfoManager the privilege checker
      * @param targetValidator     UserAdminTargetValidator multisite site-scope validator
      */
-    public AdminSaveMyGroupController(SecurityInfoManager securityInfoManager,
-                                   UserAdminTargetValidator targetValidator) {
-        this.securityInfoManager = securityInfoManager;
+    public AdminSaveMyGroupController(UserAdminTargetValidator targetValidator) {
         this.targetValidator = targetValidator;
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @RequestMapping(path = "/admin/AdminSaveMyGroup", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/admin/AdminSaveMyGroup")
+    @RequiresPrivilege(value = "_admin.schedule.groupCreate", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/admin/adminsavemygroup.jsp")
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
+    public String execute(HttpServletRequest request) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin.schedule.groupCreate", "w", null)) {
-            throw new SecurityException("missing required sec object (_admin.schedule.groupCreate)");
-        }
-
-        if (!"POST".equalsIgnoreCase(request.getMethod())) {
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
-            return NONE;
-        }
 
         if (targetValidator.isSiteScoped(loggedInInfo)) {
             String[] nums = request.getParameterValues("data");

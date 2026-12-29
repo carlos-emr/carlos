@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingCorrectionReviewViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.command.BillingCorrectionLineCommand;
 import io.github.carlos_emr.carlos.billings.ca.on.command.BillingCorrectionValidationCommand;
@@ -32,10 +33,8 @@ import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationExc
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingCorrectionReviewDraft;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingCorrectionReviewViewModel;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 import java.util.ArrayList;
 import java.util.Enumeration;
@@ -44,8 +43,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Struts boundary for preparing the ON billing correction review.
@@ -55,32 +53,20 @@ public class BillingCorrectionValidController extends PageSupport {
 
     static final String REVIEW = "review";
 
-    private final SecurityInfoManager securityInfoManager;
     private final BillingCorrectionReviewPreparationService preparationService;
     private final BillingCorrectionReviewViewModelAssembler reviewViewModelAssembler;
 
-    public BillingCorrectionValidController(SecurityInfoManager securityInfoManager,
-                                         BillingCorrectionReviewPreparationService preparationService,
+    public BillingCorrectionValidController(BillingCorrectionReviewPreparationService preparationService,
                                          BillingCorrectionReviewViewModelAssembler reviewViewModelAssembler) {
-        this.securityInfoManager = securityInfoManager;
         this.preparationService = preparationService;
         this.reviewViewModelAssembler = reviewViewModelAssembler;
     }
 
-    @RequestMapping(path = "/billing/CA/ON/BillingCorrectionValid", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/billing/CA/ON/BillingCorrectionValid")
+    @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     @Outcome(name = "review", view = "/WEB-INF/jsp/billing/CA/ON/billingCorrectionReview.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/billing/CA/ON/billingCorrectionSubmit.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
-
-        if (!BillingRequestGuards.requirePost(request, response)) {
-            return NONE;
-        }
-
+    public String execute(HttpServletRequest request) {
         try {
             BillingCorrectionReviewDraft draft = preparationService.prepareReviewDraft(toCommand(request));
             BillingCorrectionReviewViewModel model = reviewViewModelAssembler.assemble(draft);

@@ -38,19 +38,18 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormsDao;
 import io.github.carlos_emr.carlos.commn.model.ProviderData;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts2 action for viewing messages by their position in a demographic-specific message list.
@@ -79,16 +78,10 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @Deprecated
 public class MsgViewMessageByPositionController extends PageSupport {
 
-    /**
-     * Security manager for enforcing read permissions on messaging operations.
-     */
-    private final transient SecurityInfoManager securityInfoManager;
     private final ProviderDataDao providerDataDao;
     private final FormsDao formsDao;
 
-    public MsgViewMessageByPositionController(SecurityInfoManager securityInfoManager,
-            ProviderDataDao providerDataDao, FormsDao formsDao) {
-        this.securityInfoManager = securityInfoManager;
+    public MsgViewMessageByPositionController(ProviderDataDao providerDataDao, FormsDao formsDao) {
         this.providerDataDao = providerDataDao;
         this.formsDao = formsDao;
     }
@@ -111,17 +104,13 @@ public class MsgViewMessageByPositionController extends PageSupport {
      *         chart or missing position, or a 500 for a database failure
      * @throws IOException if there's an I/O error
      * @throws ServletException if there's a servlet processing error
-     * @throws SecurityException if user lacks read permissions for messaging
      */
-    @RequestMapping(path = "/messenger/ViewMessageByPosition", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/messenger/ViewMessageByPosition")
+    @RequiresPrivilege("_msg")
     public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute MsgViewMessageByPositionForm form)
             throws IOException, ServletException {
         form.setMessageID(null);
 
-        // Verify user has read permission for messages
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_msg", "r", null)) {
-            throw new SecurityException("missing required sec object (_msg)");
-        }
         form.setDemographic_no(request.getParameter("demographic_no"));
         if (!MsgAttachmentAccess.canReadChart(LoggedInInfo.getLoggedInInfoFromSession(request), form.getDemographic_no())) {
             response.sendError(404);

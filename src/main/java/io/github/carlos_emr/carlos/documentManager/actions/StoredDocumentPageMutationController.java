@@ -26,6 +26,7 @@ package io.github.carlos_emr.carlos.documentManager.actions;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
 import io.github.carlos_emr.carlos.documentManager.StoredDocumentRevision;
 import io.github.carlos_emr.carlos.documentManager.mutation.DocumentPageMutationCommand;
@@ -41,8 +42,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * POST-only action handling {@code documentManager/SplitDocument}
@@ -74,13 +74,9 @@ public class StoredDocumentPageMutationController extends PageSupport {
         this.mutationService = mutationService;
     }
 
-    @RequestMapping(path = "/documentManager/SplitDocument", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/documentManager/SplitDocument")
+    @RequiresSignIn("answers a missing _edoc right with JSON")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        if (!"POST".equalsIgnoreCase(request.getMethod())) {
-            writeResult(response, DocumentPageMutationResult.methodNotAllowed());
-            return NONE;
-        }
-
         Operation operation = Operation.fromMethod(request.getParameter("method"));
         if (operation == null) {
             writeResult(response, DocumentPageMutationResult.error(

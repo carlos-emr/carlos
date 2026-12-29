@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.integration.olis.web;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.integration.cms.dto.CmsCallScope;
@@ -67,8 +68,7 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * {@code POST olis/consentContext}: records the clinician's decision to override, resolves the active
@@ -145,17 +145,13 @@ public class SubmitOlisConsentContextController extends PageSupport {
      * @return String {@link #NONE}
      * @throws IOException if writing the JSON response fails
      */
-    @RequestMapping(path = "/olis/consentContext", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/olis/consentContext")
+    @RequiresSignIn("checks _lab, _olis and _demographic, for the patient when the request names one")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         Integer demographicNo = OlisWebReplies.parsePositiveInt(request.getParameter("demographicNo"));
         OlisPrivileges.requireClinicalAccess(securityInfoManager, loggedInInfo, "r", demographicNo);
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            OlisWebReplies.sendError(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
         if (!featureAvailability.isAvailable()) {
             OlisWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);
             return NONE;

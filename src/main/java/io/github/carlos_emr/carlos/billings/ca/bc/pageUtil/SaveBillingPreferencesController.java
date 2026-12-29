@@ -30,16 +30,15 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.commons.lang3.StringUtils;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.model.Property;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -47,7 +46,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingPreference;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingPreferencesDAO;
-import io.github.carlos_emr.carlos.billings.ca.on.web.BillingRequestGuards;
 
 import java.util.List;
 
@@ -72,14 +70,10 @@ import java.util.List;
 @PageController
 public class SaveBillingPreferencesController
         extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
     private final BillingPreferencesDAO billingPreferencesDAO;
     private final PropertyDao propertyDao;
 
-    public SaveBillingPreferencesController(SecurityInfoManager securityInfoManager,
-            @Qualifier("billingPreferencesDAO") BillingPreferencesDAO billingPreferencesDAO, PropertyDao propertyDao) {
-        this.securityInfoManager = securityInfoManager;
+    public SaveBillingPreferencesController(@Qualifier("billingPreferencesDAO") BillingPreferencesDAO billingPreferencesDAO, PropertyDao propertyDao) {
         this.billingPreferencesDAO = billingPreferencesDAO;
         this.propertyDao = propertyDao;
     }
@@ -104,18 +98,11 @@ public class SaveBillingPreferencesController
      *
      * @return String "success" to forward to the result page, or {@code NONE} after a 405 for a request that is not a POST
      */
-    @RequestMapping(path = "/billing/CA/BC/saveBillingPreferencesAction",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/billing/CA/BC/saveBillingPreferencesAction")
+    @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     @Outcome(forward = "/billing/CA/BC/viewBillingPreferencesAction")
-    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute SaveBillingPreferencesForm form) {
+    public String execute(HttpServletRequest request, @ModelAttribute SaveBillingPreferencesForm form) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
-        // The preferences page posts; a GET or HEAD is refused before any preference is read or written.
-        if (!BillingRequestGuards.requirePost(request, response)) {
-            return NONE;
-        }
         // The preferences are the signed-in provider's own; a provider number posted with the form is not used. The
         // form never filled it, and an empty one stored the preferences as clinic-wide settings (issue #4936).
         form.setProviderNo(loggedInInfo.getLoggedInProviderNo());

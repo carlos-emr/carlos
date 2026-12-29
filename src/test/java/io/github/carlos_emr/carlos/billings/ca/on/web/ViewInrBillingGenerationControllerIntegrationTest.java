@@ -172,7 +172,7 @@ class ViewInrBillingGenerationControllerIntegrationTest extends CarlosTestBase {
     }
 
     private ViewInrBillingGenerationController newAction() {
-        return new ViewInrBillingGenerationController(securityInfoManager, billingInrDao, billingDao,
+        return new ViewInrBillingGenerationController(billingInrDao, billingDao,
                 billingDetailDao, new InrBatchBillingService(billingInrDao, assembler, transactions));
     }
 
@@ -274,7 +274,7 @@ class ViewInrBillingGenerationControllerIntegrationTest extends CarlosTestBase {
         request.setParameter("xml_appointment_date", day);
         if (ontario) {
             var claimWriter = beans.createBean(BillingOnClaimPersister.class);
-            return new ViewOnInrBillingGenerationController(securityInfoManager, billingInrDao, claimWriter,
+            return new ViewOnInrBillingGenerationController(billingInrDao, claimWriter,
                     new InrBatchBillingService(billingInrDao, assembler, transactions)).execute(request, response);
         }
         return newAction().execute(request, response);
@@ -427,7 +427,7 @@ class ViewInrBillingGenerationControllerIntegrationTest extends CarlosTestBase {
             actual.addItemRecord(call.getArgument(0), call.getArgument(1));
             return null;
         }).when(failing).addItemRecord(org.mockito.ArgumentMatchers.anyList(), org.mockito.ArgumentMatchers.anyInt());
-        var action = new ViewOnInrBillingGenerationController(securityInfoManager, billingInrDao,
+        var action = new ViewOnInrBillingGenerationController(billingInrDao,
                 failing, new InrBatchBillingService(billingInrDao, assembler, transactions));
 
         assertThatThrownBy(() -> action.execute(request, response)).hasMessage("synthetic failure on the second Ontario claim");
@@ -455,8 +455,7 @@ class ViewInrBillingGenerationControllerIntegrationTest extends CarlosTestBase {
             billingDetailDao.persist(invocation.getArgument(0));
             return null;
         }).when(failingOnSecondRow).persist(any(BillingDetail.class));
-        ViewInrBillingGenerationController action = new ViewInrBillingGenerationController(securityInfoManager,
-                billingInrDao, billingDao, failingOnSecondRow, new InrBatchBillingService(billingInrDao, assembler, transactions));
+        ViewInrBillingGenerationController action = new ViewInrBillingGenerationController(billingInrDao, billingDao, failingOnSecondRow, new InrBatchBillingService(billingInrDao, assembler, transactions));
 
         assertThatThrownBy(() -> action.execute(request, response))
                 .isInstanceOf(IllegalStateException.class)

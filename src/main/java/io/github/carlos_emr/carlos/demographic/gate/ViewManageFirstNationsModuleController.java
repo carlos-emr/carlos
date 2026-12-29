@@ -14,15 +14,14 @@ package io.github.carlos_emr.carlos.demographic.gate;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View gate for {@code demographic/manageFirstNationsModule.jsp}. Enforces {@code _demographic}
@@ -41,8 +40,8 @@ public final class ViewManageFirstNationsModuleController extends PageSupport {
         this.securityInfoManager = securityInfoManager;
     }
 
-    @RequestMapping(path = "/demographic/ViewManageFirstNationsModule",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/demographic/ViewManageFirstNationsModule")
+    @RequiresSignIn("checks _demographic for the patient")
     @Outcome(view = "/WEB-INF/jsp/demographic/manageFirstNationsModule.jsp")
     public String execute(HttpServletRequest request) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);

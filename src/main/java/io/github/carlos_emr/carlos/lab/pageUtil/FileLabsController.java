@@ -38,6 +38,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -48,8 +49,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 @PageController
 public class FileLabsController extends PageSupport {
@@ -58,10 +58,10 @@ public class FileLabsController extends PageSupport {
     public FileLabsController() {
     }
 
-    @RequestMapping(path = "/oscarMDS/FileLabs", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/oscarMDS/FileLabs")
+    @RequiresSignIn("checks _edoc, _demographic, _hrm and _lab, for the patient when the request names one")
     public String execute(HttpServletRequest request, HttpServletResponse response) {
         if ("fileLabAjax".equals(request.getParameter("method"))) return fileLabAjax(request, response);
-        if (!requirePost(request, response)) return NONE;
         ArrayNode files;
         ArrayList<String[]> selection = new ArrayList<>();
         try {
@@ -87,7 +87,6 @@ public class FileLabsController extends PageSupport {
     }
 
     public String fileLabAjax(HttpServletRequest request, HttpServletResponse response) {
-        if (!requirePost(request, response)) return NONE;
         Integer document = null;
         boolean success;
         try {
@@ -109,13 +108,6 @@ public class FileLabsController extends PageSupport {
         String[] values = request.getParameterValues(name);
         if (values == null || values.length != 1) throw new IllegalArgumentException("Missing or ambiguous filing selection");
         return values[0];
-    }
-
-    private boolean requirePost(HttpServletRequest request, HttpServletResponse response) {
-        if ("POST".equals(request.getMethod())) return true;
-        response.setHeader("Allow", "POST");
-        writeOutcome(response, 405, false, false, null, null);
-        return false;
     }
 
     private void writeFailure(HttpServletResponse response, RuntimeException failure, Integer document) {

@@ -34,19 +34,18 @@ import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.integration.mcedt.DelegateFactory;
 import io.github.carlos_emr.carlos.integration.mcedt.McedtMessageCreator;
-import io.github.carlos_emr.carlos.integration.mcedt.McedtSecurity;
 
 import ca.ontario.health.edt.Detail;
 import ca.ontario.health.edt.DetailData;
@@ -57,10 +56,11 @@ import ca.ontario.health.edt.TypeListResult;
 
 
 @PageController
+@RequiresPrivilege("_admin.billing")
 public class ResourceController extends PageSupport {
     private static Logger logger = MiscUtils.getLogger();
 
-    @RequestMapping(path = "/mcedt/kaimcedt", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/mcedt/kaimcedt")
     @Outcome(view = "/WEB-INF/jsp/mcedt/mailbox/index.jsp")
     @Outcome(name = "successUserDownload", view = "/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=download")
     @Outcome(name = "successUserSent", view = "/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=sent")
@@ -80,7 +80,7 @@ public class ResourceController extends PageSupport {
         model.addAttribute("status", form.getStatus());
     }
 
-    @RequestMapping(path = "/mcedt/openAutoUpload", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/mcedt/openAutoUpload")
     @Outcome(view = "/WEB-INF/jsp/mcedt/mailbox/autoUpload.jsp")
     public String openAutoUpload(HttpServletRequest request, @ModelAttribute MailboxFilterForm form,
             PageMessages messages) throws Exception {
@@ -88,7 +88,6 @@ public class ResourceController extends PageSupport {
     }
 
     public String execute(HttpServletRequest request, MailboxFilterForm form, PageMessages messages) throws Exception {
-        McedtSecurity.requireRead(request);
         String method = request.getParameter("method");
         if ("loadDownloadList".equals(method)) {
             return loadDownloadList(request, form, messages);

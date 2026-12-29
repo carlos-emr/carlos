@@ -40,6 +40,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -58,8 +59,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Validates, trial-prints, and stores an HTML patient letter template for the Generate Letters workflow.
@@ -108,24 +108,14 @@ public class ManagePatientLettersController extends PageSupport implements Uploa
      * @return String Struts result name ({@code INPUT}, {@code SUCCESS}, {@code NONE}, or
      *         {@code "success_manage_from_prevention"})
      */
-    @RequestMapping(path = "/report/ManageLetters", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/report/ManageLetters")
+    @RequiresPrivilege(value = {"_admin.reporting", "_admin"}, level = SecurityInfoManager.WRITE)
     @Outcome(name = "input", view = "/WEB-INF/jsp/report/ManageLetters.jsp")
     @Outcome(view = "/WEB-INF/jsp/report/GenerateLetters.jsp")
     @Outcome(name = "success_manage_from_prevention", view = "/WEB-INF/jsp/prevention/PreventionReporting.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo info = LoggedInInfo.getLoggedInInfoFromSession(request);
         PatientLetterTemplateAccess.requireManage(securityInfoManager, info);
-
-        // Saving a template is a mutation: refuse GET/HEAD before touching the upload or the DAO.
-        if (!"POST".equals(request.getMethod())) {
-            try {
-                response.setHeader("Allow", "POST");
-                response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            } catch (IOException e) {
-                log.warn("Unable to send 405 for non-POST letter template upload", e);
-            }
-            return NONE;
-        }
 
         if (log.isTraceEnabled()) {
             log.trace("Start of ManagePatientLetters Action");

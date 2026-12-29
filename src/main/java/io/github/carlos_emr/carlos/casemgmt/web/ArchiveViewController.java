@@ -33,32 +33,22 @@ import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 @PageController
 public class ArchiveViewController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
     private final ProgramManager programManager;
 
-    public ArchiveViewController(SecurityInfoManager securityInfoManager, ProgramManager programManager) {
-        this.securityInfoManager = securityInfoManager;
+    public ArchiveViewController(ProgramManager programManager) {
         this.programManager = programManager;
     }
 
-    @RequestMapping(path = "/ArchiveView", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/ArchiveView")
+    @RequiresPrivilege("_demographic")
     @Outcome(name = "view", redirect = "/provider/providercontrol")
     public String execute(HttpServletRequest request) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
-            throw new SecurityException("missing required sec object (_demographic)");
-        }
-
         if ("cmm".equals(request.getParameter("method"))) {
             return cmm(request);
         }

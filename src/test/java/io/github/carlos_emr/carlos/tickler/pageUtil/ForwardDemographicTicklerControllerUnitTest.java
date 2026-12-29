@@ -86,7 +86,7 @@ class ForwardDemographicTicklerControllerUnitTest {
         if (demographicNo != null) {
             request.setParameter("demographic_no", demographicNo);
         }
-        return new ForwardDemographicTicklerController(securityInfoManager, ticklerAttachmentService).execute(request);
+        return new ForwardDemographicTicklerController(ticklerAttachmentService).execute(request);
     }
 
     private Object dropped() {

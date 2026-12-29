@@ -34,20 +34,19 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.eform.EFormExportZip;
 import io.github.carlos_emr.carlos.form.service.FormXmlImportService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.FileValidationException;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.util.JDBCUtil;
 import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.HttpServletRequest;
@@ -66,16 +65,11 @@ import java.util.zip.ZipFile;
 @PageController
 public class FrmXmlUploadController extends PageSupport implements UploadReceiver {
     private static final Logger LOGGER = MiscUtils.getLogger();
-    private static final String ADMIN_SECURITY_OBJECT = "_admin";
-    private static final String ADMIN_EFORM_SECURITY_OBJECT = "_admin.eform";
-    private static final String WRITE_PRIVILEGE = "w";
     private static final String EFORM_IMPORT_FAILURE_KEY = "form.xmlUpload.failure";
 
-    private final SecurityInfoManager securityInfoManager;
     private final FormXmlImportService formXmlImportService;
 
-    public FrmXmlUploadController(SecurityInfoManager securityInfoManager, FormXmlImportService formXmlImportService) {
-        this.securityInfoManager = securityInfoManager;
+    public FrmXmlUploadController(FormXmlImportService formXmlImportService) {
         this.formXmlImportService = formXmlImportService;
     }
 
@@ -98,24 +92,15 @@ public class FrmXmlUploadController extends PageSupport implements UploadReceive
      * @throws IllegalArgumentException if the uploaded file path fails validation
      * @throws Exception if the legacy entry-by-entry import path fails
      */
-    @RequestMapping(path = "/form/xmlUpload", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/form/xmlUpload")
+    @RequiresPrivilege(value = {"_admin.eform", "_admin"}, level = SecurityInfoManager.WRITE)
     @Outcome(name = "input", view = "/WEB-INF/jsp/form/formXmlUpload.jsp")
     @Outcome(view = "/WEB-INF/jsp/form/formXmlUploadSuccess.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/form/formXmlUpload.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response)
             throws Exception {
         response.setHeader("Cache-Control", "no-store");
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
-            return NONE;
-        }
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, ADMIN_EFORM_SECURITY_OBJECT, WRITE_PRIVILEGE, null)
-                && !securityInfoManager.hasPrivilege(loggedInInfo, ADMIN_SECURITY_OBJECT, WRITE_PRIVILEGE, null)) {
-            throw new SecurityException("missing required sec object (_admin.eform or _admin)");
-        }
         if (uploadValidationError != null) {
             addActionError(uploadValidationError);
             return forwardActionErrors(request);

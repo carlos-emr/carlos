@@ -90,7 +90,7 @@ class UnlinkDemographicControllerUnitTest extends CarlosUnitTestBase {
     }
 
     private UnlinkDemographicController action() {
-        return new UnlinkDemographicController(securityInfoManager, unlinkService);
+        return new UnlinkDemographicController(unlinkService);
     }
 
     private JsonNode answer() throws Exception {

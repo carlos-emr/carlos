@@ -38,6 +38,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -51,8 +52,7 @@ import io.github.carlos_emr.carlos.util.UtilDateUtilities;
  */
 
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 @PageController
 public class FrmFormAddRHWorkFlowController extends PageSupport {
@@ -65,7 +65,8 @@ public class FrmFormAddRHWorkFlowController extends PageSupport {
         this.platformTransactionManager = platformTransactionManager;
     }
 
-    @RequestMapping(path = "/form/AddRHWorkFlow", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/form/AddRHWorkFlow")
+    @RequiresPrivilege(value = "_form", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/form/formRhImmuneGlobulin.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) {
         String demographicNo = RhFormRequestGuard.authorize(request, response, securityInfoManager);

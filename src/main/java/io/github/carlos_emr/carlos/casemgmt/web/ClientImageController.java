@@ -33,12 +33,12 @@ import org.springframework.dao.DataAccessException;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.app.mvc.upload.ContentType;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 import io.github.carlos_emr.carlos.casemgmt.model.ClientImage;
 import io.github.carlos_emr.carlos.casemgmt.service.ClientImageManager;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -89,14 +89,12 @@ public class ClientImageController extends PageSupport implements UploadReceiver
     }
 
     // Execute on struts action call — routes to saveImage or deleteImage based on method parameter
-    @RequestMapping(path = "/ClientImage", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/ClientImage")
+    @RequiresPrivilege(value = "_demographic", level = SecurityInfoManager.WRITE)
     @Outcome(name = "photoError", view = "/WEB-INF/jsp/casemgmt/uploadimage.jsp")
     @Outcome(name = "input", view = "/WEB-INF/jsp/casemgmt/uploadimage.jsp")
     @Outcome(view = "/WEB-INF/jsp/casemgmt/uploadimage.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) {
-        validateWritePrivilege(request);
-        if (!isPostRequest(request, response)) return NONE;
-
         String method = request.getParameter("method");
         if ("deleteImage".equals(method)) {
             return doDeleteImage(request, response);

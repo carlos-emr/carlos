@@ -107,7 +107,7 @@ class OnMohLReportWorkflowUnitTest {
             loginMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                     .thenReturn(loggedInInfo);
 
-            OnMohLReportController action = new OnMohLReportController(security, validator, assembler);
+            OnMohLReportController action = new OnMohLReportController(validator, assembler);
             assertThatThrownBy(() -> action.execute(request, response))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_admin.billing)");
@@ -134,7 +134,7 @@ class OnMohLReportWorkflowUnitTest {
             loginMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                     .thenReturn(loggedInInfo);
 
-            OnMohLReportController action = new OnMohLReportController(security, validator, assembler);
+            OnMohLReportController action = new OnMohLReportController(validator, assembler);
             assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         }
 
@@ -169,7 +169,7 @@ class OnMohLReportWorkflowUnitTest {
             loginMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                     .thenReturn(loggedInInfo);
 
-            OnMohLReportController action = new OnMohLReportController(security, validator, assembler);
+            OnMohLReportController action = new OnMohLReportController(validator, assembler);
             assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         }
 
@@ -214,7 +214,7 @@ class OnMohLReportWorkflowUnitTest {
             loginMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                     .thenReturn(loggedInInfo);
 
-            OnMohLReportController action = new OnMohLReportController(security, validator, assembler);
+            OnMohLReportController action = new OnMohLReportController(validator, assembler);
             assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         }
 
@@ -235,7 +235,7 @@ class OnMohLReportWorkflowUnitTest {
             loginMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                     .thenReturn(loggedInInfo);
 
-            OnMohLReportController action = new OnMohLReportController(security, validator, assembler);
+            OnMohLReportController action = new OnMohLReportController(validator, assembler);
             assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         }
 
@@ -359,7 +359,7 @@ class OnMohLReportWorkflowUnitTest {
             loginMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                     .thenReturn(loggedInInfo);
 
-            OnMohLReportController action = new OnMohLReportController(security, validator, assembler);
+            OnMohLReportController action = new OnMohLReportController(validator, assembler);
             assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             assertThat(request.getAttribute(OnMohLReportController.VIEW_MODEL_ATTR)).isNull();

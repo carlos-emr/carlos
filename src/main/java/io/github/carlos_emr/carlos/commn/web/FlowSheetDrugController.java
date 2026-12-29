@@ -40,6 +40,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetDrugDao;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetDxDao;
 import io.github.carlos_emr.carlos.commn.model.FlowSheetDrug;
@@ -49,8 +50,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Struts 2 action for managing flowsheet drug and diagnosis associations.
@@ -98,19 +98,13 @@ public class FlowSheetDrugController extends PageSupport {
      */
     // FindSecBugs UNVALIDATED_REDIRECT: the target is this application's flowsheet route, with a numeric patient
     // number and a URL-encoded template name, never a caller-supplied address.
-    @RequestMapping(path = "/encounter/oscarMeasurements/FlowSheetDrugAction",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/encounter/oscarMeasurements/FlowSheetDrugAction")
+    @RequiresSignIn("checks _demographic for the patient")
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is this application's flowsheet route with a numeric patient and an encoded template, not a caller-supplied address")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         String demographicNo = request.getParameter("demographic");
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_demographic", "w", demographicNo)) {
             throw new SecurityException("missing required sec object (_demographic)");
-        }
-        // HTTP method names are case-sensitive (RFC 9110), so only an exact POST may link.
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
         }
         String method = request.getParameter("method");
         String flowsheet = request.getParameter("flowsheet");

@@ -31,15 +31,15 @@ package io.github.carlos_emr.carlos.provider.web;
 import java.util.Comparator;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.CtlBillingServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao;
@@ -123,6 +123,7 @@ import io.github.carlos_emr.carlos.util.LabelValueBean;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 @PageController
+@RequiresPrivilege("_pref")
 public class ProviderPropertyController extends PageSupport {
     private static final Logger logger = MiscUtils.getLogger();
     private static final String TICKLER_DEFAULT = "default";
@@ -162,7 +163,7 @@ public class ProviderPropertyController extends PageSupport {
         this.providerSiteDao = providerSiteDao;
     }
 
-    @RequestMapping(path = "/setProviderStaleDate", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/setProviderStaleDate")
     @Outcome(name = "phoneError", view = "/WEB-INF/jsp/common/phoneFormError.jsp")
     @Outcome(view = "/WEB-INF/jsp/provider/setNoteStaleDate.jsp")
     @Outcome(name = "gen", view = "/WEB-INF/jsp/provider/setGenProperty.jsp")
@@ -189,7 +190,7 @@ public class ProviderPropertyController extends PageSupport {
         return execute(request, response, messages);
     }
 
-    @RequestMapping(path = "/setTicklerPreferences", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/setTicklerPreferences")
     @Outcome(view = "/WEB-INF/jsp/provider/setTicklerPreferences.jsp")
     @Outcome(name = "complete", view = "/WEB-INF/jsp/provider/setTicklerPreferences.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/provider/setTicklerPreferences.jsp?error")
@@ -211,9 +212,6 @@ public class ProviderPropertyController extends PageSupport {
      */
     public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null || loggedInInfo.getLoggedInProviderNo() == null) {
-            throw new SecurityException("No valid session found");
-        }
 
         String method = request.getParameter("method");
         boolean isMutating = method != null && methodMap.containsKey(method) && !method.startsWith("view");

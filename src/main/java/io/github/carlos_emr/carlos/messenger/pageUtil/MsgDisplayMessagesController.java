@@ -34,9 +34,11 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.model.MessageList;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.ProviderManager2;
@@ -47,8 +49,6 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts2 action for displaying and managing the main message inbox/outbox interface.
@@ -149,7 +149,8 @@ public class MsgDisplayMessagesController extends PageSupport {
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
-    @RequestMapping(path = "/messenger/DisplayMessages", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/messenger/DisplayMessages")
+    @RequiresPrivilege("_msg")
     @Outcome(view = "/WEB-INF/jsp/messenger/DisplayMessages.jsp")
     @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute MsgDisplayMessagesForm form)
@@ -160,14 +161,7 @@ public class MsgDisplayMessagesController extends PageSupport {
                 || request.getParameter("btnUnread") != null;
         MsgSessionBean bean = null;
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null || loggedInInfo.getLoggedInProviderNo() == null) {
-            throw new SecurityException("No valid session found");
-        }
 
-        // Verify user has read permission for page load (mutation operations check write below)
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_msg", "r", null)) {
-            throw new SecurityException("missing required sec object (_msg)");
-        }
         if (mutation && !"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);

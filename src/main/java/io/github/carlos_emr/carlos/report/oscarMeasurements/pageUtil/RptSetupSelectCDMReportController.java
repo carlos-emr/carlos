@@ -38,35 +38,20 @@ import jakarta.servlet.http.HttpServletRequest;
 
 
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public final class RptSetupSelectCDMReportController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
-    public RptSetupSelectCDMReportController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-
-    @RequestMapping(path = "/oscarReport/oscarMeasurements/SetupSelectCDMReport",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/oscarReport/oscarMeasurements/SetupSelectCDMReport")
+    @RequiresPrivilege("_report")
     @Outcome(name = "continue", view = "/WEB-INF/jsp/oscarReport/oscarMeasurements/SelectCDMReport.jsp")
     public String execute(HttpServletRequest request)
             throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_report", "r", null)) {
-            throw new SecurityException("missing required sec object (_report)");
-        }
-
-
         RptGroupNameBeanHandler hd = new RptGroupNameBeanHandler();
         Collection groups = hd.getGroupNameVector();
 

@@ -130,15 +130,13 @@ class SiblingViewBillingOnActionPrivilegeUnitTest extends CarlosUnitTestBase {
         return Stream.of(
                 org.junit.jupiter.params.provider.Arguments.of(
                         "ViewBillingOnMriController",
-                        (Callable<String>) () -> new ViewBillingOnMriController(mockSecurityInfoManager,
-                                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnMriViewModelAssembler.class)).execute(mockRequest, mockResponse)),
+                        (Callable<String>) () -> new ViewBillingOnMriController(org.mockito.Mockito.mock(io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnMriViewModelAssembler.class)).execute(/*response:mockResponse*/ mockRequest)),
                 org.junit.jupiter.params.provider.Arguments.of(
                         "ViewBillingOnNewReportController",
-                        (Callable<String>) () -> new ViewBillingOnNewReportController(mockSecurityInfoManager,
-                                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnNewReportViewModelAssembler.class)).execute(mockRequest)),
+                        (Callable<String>) () -> new ViewBillingOnNewReportController(org.mockito.Mockito.mock(io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnNewReportViewModelAssembler.class)).execute(mockRequest)),
                 org.junit.jupiter.params.provider.Arguments.of(
                         "ViewBillingOnThirdPartyPaymentsController",
-                        (Callable<String>) () -> new ViewBillingOnThirdPartyPaymentsController(mockSecurityInfoManager).execute(mockRequest)),
+                        (Callable<String>) () -> new ViewBillingOnThirdPartyPaymentsController().execute(/*request:mockRequest*/)),
                 org.junit.jupiter.params.provider.Arguments.of(
                         "ViewBillingOhipSimulationController",
                         (Callable<String>) () -> new ViewBillingOhipSimulationController(mockSecurityInfoManager,
@@ -146,8 +144,7 @@ class SiblingViewBillingOnActionPrivilegeUnitTest extends CarlosUnitTestBase {
                 org.junit.jupiter.params.provider.Arguments.of(
                         "ViewOnGenRaController",
                         (Callable<String>) () -> {
-                            return new ViewOnGenRaController(mockSecurityInfoManager,
-                                    org.mockito.Mockito.mock(io.github.carlos_emr.carlos.billings.ca.on.assembler.OnRaViewModelAssembler.class)).execute(mockRequest);
+                            return new ViewOnGenRaController(org.mockito.Mockito.mock(io.github.carlos_emr.carlos.billings.ca.on.assembler.OnRaViewModelAssembler.class)).execute(mockRequest);
                         }));
     }
 

@@ -23,16 +23,11 @@ package io.github.carlos_emr.carlos.messenger.pageUtil;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
-
-import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 
 /**
  * View gate for the message composition form (CreateMessage.jsp).
@@ -56,34 +51,18 @@ public final class MsgViewCreateMessageController extends PageSupport {
     /** The message a view's Compose link opens a new message from. */
     static final String FORWARD_MESSAGE_PARAMETER = "forwardMessage";
 
-    private static final Logger logger = MiscUtils.getLogger();
-
-    private final transient SecurityInfoManager securityInfoManager;
-
-    public MsgViewCreateMessageController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
     /**
      * Validates the current user's {@code _msg} read privilege before forwarding
      * to the compose-form JSP via the Struts {@code success} result.
      *
      * @return {@link #SUCCESS} when access is authorized
      * @throws Exception never thrown here; declared to satisfy the overridden signature
-     * @throws SecurityException if the current user lacks {@code _msg} read privilege
      * @since 2026-04-13
      */
-    @RequestMapping(path = "/messenger/ViewCreateMessage", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/messenger/ViewCreateMessage")
+    @RequiresPrivilege("_msg")
     @Outcome(view = "/WEB-INF/jsp/messenger/CreateMessage.jsp")
     public String execute(HttpServletRequest request) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_msg", "r", null)) {
-            logger.warn("MsgViewCreateMessageController denied: provider={} lacks _msg read",
-                    loggedInInfo == null ? "anon" : loggedInInfo.getLoggedInProviderNo());
-            throw new SecurityException("missing required sec object (_msg)");
-        }
-
         // A message view's Compose link names its message: this compose window gets a key of its
         // own that starts with the items saved for that message. The document-transfer step
         // redirects here with the new key it staged its items under. Either way this window sends

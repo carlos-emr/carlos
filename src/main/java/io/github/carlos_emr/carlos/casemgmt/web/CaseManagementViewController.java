@@ -52,15 +52,15 @@ import org.apache.commons.lang3.StringUtils;
 import org.owasp.encoder.Encode;
 import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartSessionKeys;
 import io.github.carlos_emr.carlos.casemgmt.common.Colour;
@@ -182,7 +182,8 @@ public class CaseManagementViewController extends PageSupport {
         objectMapper.registerModule(module);
     }
     
-    @RequestMapping(path = "/CaseManagementView", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/CaseManagementView")
+    @RequiresSignIn("checks _eChart, _casemgmt.notes and _dxresearch, for the patient when the request names one")
     @Outcome(name = "ajaxView", view = "/WEB-INF/jsp/casemgmt/ChartNotes.jsp")
     @Outcome(name = "ajaxDisplayNotes", view = "/WEB-INF/jsp/casemgmt/ChartNotesAjax.jsp")
     @Outcome(name = "page.casemgmt.view", view = "/WEB-INF/jsp/casemgmt/encounterLayout.jsp")
@@ -1537,7 +1538,6 @@ public class CaseManagementViewController extends PageSupport {
 
     public String search(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null) throw new SecurityException("missing session");
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         String programId = ChartProgramContext.resolve(request);

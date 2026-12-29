@@ -36,14 +36,13 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * The schedule banner's Consultations entry point ({@code encounter/IncomingConsultation}).
@@ -55,23 +54,18 @@ import org.springframework.web.bind.annotation.RequestMethod;
  */
 @PageController
 public class EctIncomingConsultationController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
     private final ConsultationListFilterResolver filterResolver;
 
-    EctIncomingConsultationController(SecurityInfoManager securityInfoManager,
-                                   ConsultationListFilterResolver filterResolver) {
-        this.securityInfoManager = securityInfoManager;
+    EctIncomingConsultationController(ConsultationListFilterResolver filterResolver) {
         this.filterResolver = filterResolver;
     }
 
-    @RequestMapping(path = "/encounter/IncomingConsultation", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/encounter/IncomingConsultation")
+    @RequiresPrivilege(value = "_con", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/ViewConsultationRequests.jsp")
     public String execute(HttpServletRequest request)
             throws ServletException, IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_con", "w", null)) {
-            throw new SecurityException("missing required sec object (_con)");
-        }
 
         filterResolver.publish(request, loggedInInfo, null, null);
         return SUCCESS;

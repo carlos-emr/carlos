@@ -22,21 +22,18 @@
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.OnRaSummaryViewModel;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.OnRaSummaryViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.service.OnRaSummaryTotalsService;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Mutation gate for {@code billing/CA/ON/onGenRASummary.jsp}. The legacy JSP
@@ -52,36 +49,20 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public class ViewOnGenRaSummaryController extends PageSupport {
 
-    private final SecurityInfoManager securityInfoManager;
-
     private final OnRaSummaryViewModelAssembler onGenRASummaryAssembler;
     private final OnRaSummaryTotalsService totalsService;
 
-    public ViewOnGenRaSummaryController(SecurityInfoManager securityInfoManager,
-                                      OnRaSummaryViewModelAssembler onGenRASummaryAssembler,
+    public ViewOnGenRaSummaryController(OnRaSummaryViewModelAssembler onGenRASummaryAssembler,
                                       OnRaSummaryTotalsService totalsService) {
-        this.securityInfoManager = securityInfoManager;
         this.onGenRASummaryAssembler = onGenRASummaryAssembler;
         this.totalsService = totalsService;
     }
     private OnRaSummaryViewModel model;
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @RequestMapping(path = "/billing/CA/ON/ViewOnGenRASummary", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/billing/CA/ON/ViewOnGenRASummary")
+    @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/onGenRASummary.jsp")
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
-
-        if (!"POST".equalsIgnoreCase(request.getMethod())) {
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-
+    public String execute(HttpServletRequest request) throws Exception {
         String proNo = request.getParameter("proNo");
         model = onGenRASummaryAssembler.assemble(request.getParameter("rano"), proNo);
         // The RA list opens the summary with no provider, which the assembler reads as

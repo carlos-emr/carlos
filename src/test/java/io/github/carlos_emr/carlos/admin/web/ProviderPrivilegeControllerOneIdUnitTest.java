@@ -113,7 +113,7 @@ class ProviderPrivilegeControllerOneIdUnitTest extends CarlosUnitTestBase {
 
     private ProviderPrivilegeController action(String billRegion,
             ObjectProvider<OneIdLifecycleInvalidationService> lifecycleProvider) {
-        return new ProviderPrivilegeController(securityInfoManager, providerPrivilegeService,
+        return new ProviderPrivilegeController(providerPrivilegeService,
                 new OneIdFeatureAvailability(() -> billRegion), lifecycleProvider, roles);
     }
 

@@ -29,14 +29,14 @@
 
 package io.github.carlos_emr.carlos.report.oscarMeasurements.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctValidation;
 import io.github.carlos_emr.carlos.report.oscarMeasurements.data.RptMeasurementsData;
@@ -51,22 +51,17 @@ import java.util.List;
 
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class RptInitializeFrequencyOfRelevantTestsCDMReportController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
     private final MeasurementDao measurementDao;
 
-    public RptInitializeFrequencyOfRelevantTestsCDMReportController(SecurityInfoManager securityInfoManager,
-            MeasurementDao measurementDao) {
-        this.securityInfoManager = securityInfoManager;
+    public RptInitializeFrequencyOfRelevantTestsCDMReportController(MeasurementDao measurementDao) {
         this.measurementDao = measurementDao;
     }
 
-    @RequestMapping(path = "/oscarReport/oscarMeasurements/InitializeFrequencyOfRelevantTestsCDMReport",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/oscarReport/oscarMeasurements/InitializeFrequencyOfRelevantTestsCDMReport")
+    @RequiresPrivilege("_report")
     @Outcome(name = "input",
             view = "/WEB-INF/jsp/oscarReport/oscarMeasurements/InitializeFrequencyOfRelevantTestsCDMReport.jsp")
     @Outcome(view = "/WEB-INF/jsp/oscarReport/oscarMeasurements/CDMReport.jsp")
@@ -78,9 +73,6 @@ public class RptInitializeFrequencyOfRelevantTestsCDMReportController extends Pa
             return INPUT;
         }
 
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_report", "r", null)) {
-            throw new SecurityException("missing required sec object (_report)");
-        }
         if (!CdmReportContexts.bind(request)) {
             CdmReportContexts.refuse(response, messages);
             return NONE;

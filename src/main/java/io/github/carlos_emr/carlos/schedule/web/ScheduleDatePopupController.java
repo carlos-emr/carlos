@@ -23,14 +23,13 @@ package io.github.carlos_emr.carlos.schedule.web;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Gate action for the individual schedule date popup editor.
@@ -53,19 +52,13 @@ public final class ScheduleDatePopupController extends PageSupport {
      * Validates that the caller holds either _admin.schedule w or _appointment w.
      *
      * @return String {@link #SUCCESS} when access is allowed
-     * @throws SecurityException when neither privilege is held
      * @since 2026-04-05
      */
-    @RequestMapping(path = "/schedule/DatePopup", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/schedule/DatePopup")
+    @RequiresPrivilege(value = {"_admin.schedule", "_appointment"}, level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/schedule/scheduledatepopup.jsp")
     public String execute(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        boolean hasScheduleAdmin = securityInfoManager.hasPrivilege(loggedInInfo, "_admin.schedule", "w", null);
-        boolean hasAppointment = securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", "w", null);
-        if (!hasScheduleAdmin && !hasAppointment) {
-            throw new SecurityException("missing required sec object (_admin.schedule or _appointment)");
-        }
 
         ScheduleSiteAccessValidator.requireProviderAccess(
                 securityInfoManager, loggedInInfo, request.getParameter("provider_no"), false);

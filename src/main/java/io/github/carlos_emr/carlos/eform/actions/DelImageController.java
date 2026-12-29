@@ -41,9 +41,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.eform.EFormLibraryAccess;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.ScheduleNav;
@@ -54,32 +53,21 @@ import io.github.carlos_emr.carlos.eform.EFormPdfPages;
 import io.github.carlos_emr.CarlosProperties;
 
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 @PageController
 public class DelImageController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
     private final EFormDao eFormDao;
 
-    public DelImageController(SecurityInfoManager securityInfoManager, EFormDao eFormDao) {
-        this.securityInfoManager = securityInfoManager;
+    public DelImageController(EFormDao eFormDao) {
         this.eFormDao = eFormDao;
     }
 
     // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use.
-    @RequestMapping(path = "/eform/deleteImage", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/eform/deleteImage")
+    @RequiresPrivilege(value = {"_admin.eform", "_admin"}, level = SecurityInfoManager.WRITE)
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-
-        // Require a CSRF-protected method before the privilege check and file operations.
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
-            return NONE;
-        }
-
-        EFormLibraryAccess.requireWrite(securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request));
 
         String imgname = request.getParameter("filename");
         

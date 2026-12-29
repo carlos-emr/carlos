@@ -35,22 +35,20 @@ import java.util.Arrays;
 import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctTypeDisplayNameBeanHandler;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementGroupCreationService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Second step of Customize Measurements ▸ Add Measurement Group: creates the group named in
@@ -67,35 +65,21 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public class EctAddMeasurementGroupController extends PageSupport {
 
-    private final transient SecurityInfoManager securityInfoManager;
     private final transient MeasurementGroupCreationService creationService;
 
-    public EctAddMeasurementGroupController(SecurityInfoManager securityInfoManager,
-                                         MeasurementGroupCreationService creationService) {
-        this.securityInfoManager = securityInfoManager;
+    public EctAddMeasurementGroupController(MeasurementGroupCreationService creationService) {
         this.creationService = creationService;
     }
 
-    @RequestMapping(path = "/encounter/oscarMeasurements/AddMeasurementGroup",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/encounter/oscarMeasurements/AddMeasurementGroup")
+    @RequiresPrivilege(value = {"_admin", "_admin.measurements"}, level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/ProcessEditMeasurementGroupAction.jsp")
     @Outcome(name = "input", view = "/WEB-INF/jsp/encounter/oscarMeasurements/AddMeasurementGroup.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute EctAddMeasurementGroupForm form, BindingResult problems,
+    public String execute(HttpServletRequest request, @ModelAttribute EctAddMeasurementGroupForm form, BindingResult problems,
             PageMessages messages) throws IOException {
         if (problems.hasErrors()) {
             messages.addErrors(problems);
             return INPUT;
-        }
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)
-                && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.measurements", "w", null)) {
-            throw new SecurityException("missing required sec object (_admin.measurements)");
         }
 
         // The Define step accepted only such names, so anything else here was not typed into

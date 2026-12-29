@@ -261,7 +261,7 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             EctConDeleteServicesForm form = new EctConDeleteServicesForm();
             form.setService(new String[] {"53"});
 
-            assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(/*request:request*//*response:response*/ form)).isEqualTo(PageSupport.SUCCESS);
 
             assertThat(service.getActive()).isEqualTo(ConsultationServiceDao.INACTIVE);
             verify(services).find(Integer.valueOf(53));
@@ -282,7 +282,7 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             form.setServiceId("53");
             form.setSpecialists(new String[] {"9001"});
 
-            assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(/*request:request*//*response:response*/ form)).isEqualTo(PageSupport.SUCCESS);
 
             ArgumentCaptor<ServiceSpecialists> added = ArgumentCaptor.forClass(ServiceSpecialists.class);
             verify(assignments).findByServiceId(53);
@@ -303,7 +303,7 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             form.setId("12");
             form.setSpecialists(new String[] {"4"});
 
-            assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(/*request:request*//*response:response*/ form)).isEqualTo(PageSupport.SUCCESS);
 
             verify(links).findByInstitutionId(12);
             verify(links).persist(any());

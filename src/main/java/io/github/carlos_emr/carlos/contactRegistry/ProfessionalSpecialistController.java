@@ -2,8 +2,10 @@ package io.github.carlos_emr.carlos.contactRegistry;
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.managers.ProfessionalSpecialistsManager;
 import io.github.carlos_emr.carlos.utility.JsonUtil;
@@ -13,10 +15,6 @@ import io.github.carlos_emr.carlos.form.JSONUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts2 action class for managing professional specialist contact registry operations in the OpenO EMR system.
@@ -40,13 +38,9 @@ import org.springframework.web.bind.annotation.RequestMethod;
  */
 @PageController
 public class ProfessionalSpecialistController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
     private final ProfessionalSpecialistsManager professionalSpecialistsManager;
 
-    public ProfessionalSpecialistController(SecurityInfoManager securityInfoManager,
-            ProfessionalSpecialistsManager professionalSpecialistsManager) {
-        this.securityInfoManager = securityInfoManager;
+    public ProfessionalSpecialistController(ProfessionalSpecialistsManager professionalSpecialistsManager) {
         this.professionalSpecialistsManager = professionalSpecialistsManager;
     }
 
@@ -61,12 +55,10 @@ public class ProfessionalSpecialistController extends PageSupport {
      *
      * @throws NumberFormatException if the id parameter cannot be parsed as an integer
      */
-    @RequestMapping(path = "/getProfessionalSpecialist", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/getProfessionalSpecialist")
+    @RequiresPrivilege("_con")
     public void get(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_con", "r", null)) {
-            throw new SecurityException("missing required sec object (_con)");
-        }
         String specialistId = request.getParameter("id");
         ProfessionalSpecialist professionalSpecialist = null;
 
@@ -111,12 +103,10 @@ public class ProfessionalSpecialistController extends PageSupport {
      *   <li>Returns nothing if keyword not provided or no matches found</li>
      * </ul>
      */
-    @RequestMapping(path = "/searchProfessionalSpecialist", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/searchProfessionalSpecialist")
+    @RequiresPrivilege("_admin")
     public void search(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)) {
-            throw new SecurityException("missing required sec object (_admin)");
-        }
         String search_keyword = request.getParameter("keyword");
         List<ProfessionalSpecialist> professionalSpecialist = null;
 

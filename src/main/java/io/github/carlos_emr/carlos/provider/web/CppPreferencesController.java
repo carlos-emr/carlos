@@ -34,9 +34,11 @@ import java.util.HashMap;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -44,27 +46,13 @@ import io.github.carlos_emr.carlos.log.LogAction;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
-
 @PageController
 public class CppPreferencesController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
-    public CppPreferencesController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-
-    @RequestMapping(path = "/provider/CppPreferences", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/provider/CppPreferences")
+    @RequiresPrivilege(value = "_pref", level = SecurityInfoManager.WRITE)
     @Outcome(name = "form", view = "/WEB-INF/jsp/provider/cpp_preferences.jsp")
     @Outcome(name = "exit", view = "/WEB-INF/jsp/encounter/close.jsp")
     public String execute(HttpServletRequest request) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_pref", "w", null)) {
-            throw new SecurityException("missing required sec object (_pref)");
-        }
-
         if ("save".equals(request.getParameter("method"))) {
             return save(request);
         }

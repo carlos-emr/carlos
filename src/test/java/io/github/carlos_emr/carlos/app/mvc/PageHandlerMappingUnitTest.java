@@ -55,6 +55,11 @@ class PageHandlerMappingUnitTest {
         public void write(HttpServletRequest request) {
             request.setAttribute("ran", "write");
         }
+
+        @GetOrPostMapping({"/alike", "/alike/too"})
+        public void alike(HttpServletRequest request) {
+            request.setAttribute("ran", "alike");
+        }
     }
 
     /** Inherits a handler and adds one. */
@@ -71,6 +76,7 @@ class PageHandlerMappingUnitTest {
             "GET|/form/anything|200|any", "POST|/form/save|200|save", "GET|/form/save|405|NULL",
             "GET|/form|404|NULL", "GET|/form/|200|any", "GET|/form/a/b|404|NULL",
             "GET|/both|200|read", "HEAD|/both|200|read", "POST|/both|200|write", "PUT|/both|405|NULL",
+            "GET|/alike|200|alike", "HEAD|/alike|200|alike", "POST|/alike/too|200|alike", "PUT|/alike|405|NULL",
             "GET|/other name.do|200|read", "GET|/more|200|More"})
     @DisplayName("should find the handler by address and method")
     void shouldFindHandler_byAddressAndMethod(String method, String address, int status, String ran) throws Exception {
@@ -98,6 +104,7 @@ class PageHandlerMappingUnitTest {
                 Arguments.of(ByParameter.class, "params can only refuse a parameter"),
                 Arguments.of(ByHeader.class, "chosen by address and HTTP method only"),
                 Arguments.of(OnClass.class, "write the whole address on the method"),
+                Arguments.of(TwoMappings.class, "only the first of its 2 mappings would count"),
                 Arguments.of(Options.class, "OPTIONS is answered"), Arguments.of(Trace.class, "TRACE for none"),
                 Arguments.of(Hidden.class, "public instance method"),
                 Arguments.of(OtherArgument.class, "nothing says where the argument String"),
@@ -170,6 +177,14 @@ class PageHandlerMappingUnitTest {
     @RequestMapping("/section")
     public static class OnClass {
         @GetMapping("/page")
+        public void page() {
+        }
+    }
+
+    @PageController
+    public static class TwoMappings {
+        @GetMapping("/page")
+        @PostMapping("/save")
         public void page() {
         }
     }

@@ -27,18 +27,17 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnCorrectionViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionService;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
  * Thin Struts2 gate for the Ontario billing-correction <em>3rd-party
@@ -68,47 +67,25 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  */
 @PageController
 public class AddThirdPartyPaymentController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
     private final BillingOnCorrectionViewModelAssembler assembler;
     private final BillingCorrectionService service;
     private final transient PlatformTransactionManager transactionManager;
 
-    public AddThirdPartyPaymentController(SecurityInfoManager securityInfoManager,
-                              BillingOnCorrectionViewModelAssembler assembler,
+    public AddThirdPartyPaymentController(BillingOnCorrectionViewModelAssembler assembler,
                               BillingCorrectionService service,
                               PlatformTransactionManager transactionManager) {
-        this.securityInfoManager = securityInfoManager;
         this.assembler = assembler;
         this.service = service;
         this.transactionManager = transactionManager;
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @RequestMapping(path = "/billing/CA/ON/Add3rdPartyPayment", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/billing/CA/ON/Add3rdPartyPayment")
+    @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/billingONCorrection.jsp")
     @Outcome(name = "correctionSaved", view = "/WEB-INF/jsp/billing/CA/ON/billingCorrectionSaved.jsp")
     @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String execute(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (loggedInInfo == null) {
-            throw new SecurityException("missing session");
-        }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
-
-        // POST-only — recording a payment is a state mutation.
-        if (!"POST".equalsIgnoreCase(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            try {
-                response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            } catch (java.io.IOException ignore) {
-                // Container is shutting down or response already committed.
-            }
-            return NONE;
-        }
 
         String invoiceNo = request.getParameter("billing_no");
         FormSubmissionGuard.Attempt attempt = FormSubmissionGuard.attempt(request.getSession(),

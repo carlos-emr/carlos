@@ -12,12 +12,11 @@
  */
 package io.github.carlos_emr.carlos.providers.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -39,17 +38,8 @@ public final class ViewAppointmentAdminDayController extends BaseProviderViewGat
         super(securityInfoManager);
     }
 
-    @Override
-    protected String getSecurityObject() {
-        return ProviderAppointmentReadGate.SECURITY_OBJECT;
-    }
-
-    @Override
-    protected String getAccessRight() {
-        return ProviderAppointmentReadGate.ACCESS_RIGHT;
-    }
-
-    @RequestMapping(path = "/provider/ViewAppointmentAdminDay", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/provider/ViewAppointmentAdminDay")
+    @RequiresPrivilege("_appointment")
     @Outcome(view = "/WEB-INF/jsp/provider/appointmentprovideradminday.jsp")
     public String viewAppointmentAdminDay(HttpServletRequest request, HttpServletResponse response) throws Exception {
         return execute(request, response);

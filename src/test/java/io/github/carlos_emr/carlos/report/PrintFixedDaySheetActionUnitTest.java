@@ -33,7 +33,6 @@ class PrintFixedDaySheetActionUnitTest extends CarlosUnitTestBase {
             var action = pages.getBean(PrintLabDaySheetController.class);
             assertThat(action).isNotSameAs(pages.getBean(PrintLabDaySheetController.class));
             assertThat(org.springframework.test.util.ReflectionTestUtils.getField(action, "reportService")).isSameAs(service);
-            assertThat(org.springframework.test.util.ReflectionTestUtils.getField(action, "securityInfoManager")).isSameAs(security);
         }
     }
 
@@ -60,7 +59,7 @@ class PrintFixedDaySheetActionUnitTest extends CarlosUnitTestBase {
         doThrow(FixedDaySheetReportService.InvalidDateException.class).when(service).writePdf(any(), any(), any(), any());
         var request = new MockHttpServletRequest();
         var response = new MockHttpServletResponse();
-        assertThat(new PrintLabDaySheetController(security, service).execute(request, response)).isEqualTo("none");
+        assertThat(new PrintLabDaySheetController(service).execute(request, response)).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getContentType()).isNull();
         assertThat(response.getContentAsByteArray()).isEmpty();
@@ -75,7 +74,7 @@ class PrintFixedDaySheetActionUnitTest extends CarlosUnitTestBase {
         var request = new MockHttpServletRequest();
         var response = new MockHttpServletResponse();
         try (var logs = LogCapture.forLogger(PrintLabDaySheetController.class)) {
-            assertThat(new PrintLabDaySheetController(security, service).execute(request, response)).isEqualTo("none");
+            assertThat(new PrintLabDaySheetController(service).execute(request, response)).isEqualTo("none");
             assertThat(logs.events()).isEmpty();
         }
         assertThat(response.getStatus()).isEqualTo(503);
@@ -94,7 +93,7 @@ class PrintFixedDaySheetActionUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
         when(security.hasPrivilege(same(login), eq("_report"), eq("r"), isNull())).thenReturn(allowed);
         if (fails) doThrow(new java.io.IOException("synthetic export failure")).when(service).writePdf(any(), any(), any(), any());
-        var action = new PrintLabDaySheetController(security, service);
+        var action = new PrintLabDaySheetController(service);
         if (!allowed) {
             assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
             verifyNoInteractions(service);

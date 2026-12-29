@@ -38,8 +38,10 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.ServiceSpecialistsDao;
 import io.github.carlos_emr.carlos.commn.model.ConsultationServices;
@@ -48,13 +50,8 @@ import io.github.carlos_emr.carlos.commn.model.ServiceSpecialists;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.data.ConsultationServiceDto;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.data.SpecialistDto;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.data.SpecialistWithServiceDto;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts2 action providing AJAX endpoints for consultation service and specialist lookups.
@@ -76,15 +73,12 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public class ConsultationLookupController extends PageSupport {
 
-    private final SecurityInfoManager securityInfoManager;
     private final ConsultationServiceDao consultationServiceDao;
     private final ServiceSpecialistsDao serviceSpecialistsDao;
 
     private ObjectMapper objectMapper = new ObjectMapper();
 
-    public ConsultationLookupController(SecurityInfoManager securityInfoManager,
-            ConsultationServiceDao consultationServiceDao, ServiceSpecialistsDao serviceSpecialistsDao) {
-        this.securityInfoManager = securityInfoManager;
+    public ConsultationLookupController(ConsultationServiceDao consultationServiceDao, ServiceSpecialistsDao serviceSpecialistsDao) {
         this.consultationServiceDao = consultationServiceDao;
         this.serviceSpecialistsDao = serviceSpecialistsDao;
     }
@@ -94,13 +88,9 @@ public class ConsultationLookupController extends PageSupport {
      *
      * @return String action result (null if response already written, ERROR on failure)
      */
-    @RequestMapping(path = "/encounter/ConsultationLookup2Action", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/encounter/ConsultationLookup2Action")
+    @RequiresPrivilege("_con")
     public String execute(HttpServletRequest request, HttpServletResponse response) {
-        // Security check - user must have consultation read access
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_con", "r", null)) {
-            throw new SecurityException("missing required security object");
-        }
-
         String method = request.getParameter("method");
 
         if ("getServices".equals(method)) {

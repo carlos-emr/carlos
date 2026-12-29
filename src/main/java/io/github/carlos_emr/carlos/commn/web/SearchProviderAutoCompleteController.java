@@ -43,8 +43,10 @@ import jakarta.servlet.http.HttpServletResponse;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 
 import io.github.carlos_emr.carlos.providers.data.ProviderData;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
@@ -52,34 +54,22 @@ import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 /**
  * @author jackson
  */
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class SearchProviderAutoCompleteController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
     private static final ObjectMapper objectMapper = new ObjectMapper();
     private final ProviderDataDao providerDataDao;
 
-    public SearchProviderAutoCompleteController(SecurityInfoManager securityInfoManager,
-            ProviderDataDao providerDataDao) {
-        this.securityInfoManager = securityInfoManager;
+    public SearchProviderAutoCompleteController(ProviderDataDao providerDataDao) {
         this.providerDataDao = providerDataDao;
     }
 
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
-    @RequestMapping(path = "/provider/SearchProvider", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/provider/SearchProvider")
+    @RequiresPrivilege("_admin")
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)) {
-            throw new SecurityException("missing required sec object (_admin)");
-        }
-
         if ("labSearch".equals(request.getParameter("method"))) {
             return labSearch(request, response);
         }

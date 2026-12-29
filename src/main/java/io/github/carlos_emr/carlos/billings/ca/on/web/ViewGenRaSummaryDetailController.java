@@ -22,21 +22,19 @@
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.on.service.RaHeaderTotalsPersister;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.GenerateRaSummaryViewModel;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.GenerateRaSummaryViewModelAssembler;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Mutation gate for {@code billing/CA/ON/genRASummaryDetail.jsp}, the
@@ -51,33 +49,19 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public class ViewGenRaSummaryDetailController extends PageSupport {
 
-    private final SecurityInfoManager securityInfoManager;
-
     private final GenerateRaSummaryViewModelAssembler genRASummaryAssembler;
     private final RaHeaderTotalsPersister raHeaderTotalsPersister;
 
-    public ViewGenRaSummaryDetailController(SecurityInfoManager securityInfoManager,
-                                          GenerateRaSummaryViewModelAssembler genRASummaryAssembler,
+    public ViewGenRaSummaryDetailController(GenerateRaSummaryViewModelAssembler genRASummaryAssembler,
                                           RaHeaderTotalsPersister raHeaderTotalsPersister) {
-        this.securityInfoManager = securityInfoManager;
         this.genRASummaryAssembler = genRASummaryAssembler;
         this.raHeaderTotalsPersister = raHeaderTotalsPersister;
     }
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @RequestMapping(path = "/billing/CA/ON/ViewGenRASummaryDetail", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/billing/CA/ON/ViewGenRASummaryDetail")
+    @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/genRASummaryDetail.jsp")
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
+    public String execute(HttpServletRequest request) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
-
-        if (!"POST".equalsIgnoreCase(request.getMethod())) {
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
 
         GenerateRaSummaryViewModel model = genRASummaryAssembler.assemble(request, loggedInInfo);
         raHeaderTotalsPersister.mergeSummaryTotals(model);

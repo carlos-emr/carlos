@@ -25,15 +25,13 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsClinicalSourceService;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.Set;
 
 import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -41,37 +39,23 @@ import jakarta.servlet.http.HttpServletResponse;
 /** Original logical value download uses exact patient/category/opaque field ownership and bounded streaming. */
 @PageController
 public class CdsSourceFieldContentController extends PageSupport {
-    private final transient SecurityInfoManager securityInfoManager;
     private final transient CdsClinicalSourceService source;
     private final transient CdsWebService web;
 
     public CdsSourceFieldContentController(
             CdsWebService web,
-            CdsClinicalSourceService source,
-            SecurityInfoManager securityInfoManager) {
+            CdsClinicalSourceService source) {
         this.web = web;
-        this.securityInfoManager = securityInfoManager;
         this.source = source;
     }
 
-    @RequestMapping(path = "/demographic/cdsSourceFieldContent", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping("/demographic/cdsSourceFieldContent")
+    @RequiresPrivilege("_demographic")
     @Outcome(name = "input", status = 400)
     public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute CdsSourceFieldContentForm form, BindingResult problems, PageMessages messages) throws Exception {
         if (problems.hasErrors()) {
             messages.addErrors(problems);
             return INPUT;
-        }
-        if (!("GET".equals(request.getMethod()) || "HEAD".equals(request.getMethod()))) {
-            response.setHeader("Allow", "GET, HEAD");
-            response.sendError(405);
-            return NONE;
-        }
-        LoggedInInfo loggedInInfo =
-                request.getSession(false) == null
-                        ? null
-                        : LoggedInInfo.getLoggedInInfoFromSession(request.getSession(false));
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", (String) null)) {
-            throw new SecurityException("missing required sec object (_demographic)");
         }
         try {
             var actor = web.authenticated(request);

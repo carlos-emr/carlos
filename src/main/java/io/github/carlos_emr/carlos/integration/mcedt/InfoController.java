@@ -40,18 +40,18 @@ import ca.ontario.health.edt.Detail;
 import ca.ontario.health.edt.EDTDelegate;
 
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 
 @PageController
 public class InfoController extends PageSupport {
-    @RequestMapping(path = "/mcedt/info", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/mcedt/info")
+    @RequiresPrivilege("_admin.billing")
     @Outcome(name = "info", view = "/WEB-INF/jsp/mcedt/info.jsp")
     public String execute(HttpServletRequest request) throws Exception {
-        McedtSecurity.requireRead(request);
         List<BigInteger> resourceIds = getResourceIds(request);
 
         EDTDelegate delegate = DelegateFactory.getEDTDelegateInstance();

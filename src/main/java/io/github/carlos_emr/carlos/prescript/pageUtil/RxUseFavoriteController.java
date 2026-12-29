@@ -33,6 +33,7 @@ package io.github.carlos_emr.carlos.prescript.pageUtil;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 
 import java.io.IOException;
@@ -52,11 +53,11 @@ import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 
 
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 @PageController
+@RequiresPrivilege(value = "_rx", level = SecurityInfoManager.WRITE)
 public final class RxUseFavoriteController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
 
@@ -64,7 +65,7 @@ public final class RxUseFavoriteController extends PageSupport {
         this.securityInfoManager = securityInfoManager;
     }
 
-    @RequestMapping(path = "/carlosrx/useFavorite", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/carlosrx/useFavorite")
     @Outcome(view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
     @Outcome(name = "useFav2", view = "/WEB-INF/jsp/carlosrx/prescribe.jsp")
     public String useFavorite(HttpServletRequest request, HttpServletResponse response,
@@ -73,7 +74,7 @@ public final class RxUseFavoriteController extends PageSupport {
         return execute(request, response, favoriteId);
     }
 
-    @RequestMapping(path = "/rx/useFavorite", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/rx/useFavorite")
     @Outcome(view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
     @Outcome(name = "useFav2", view = "/WEB-INF/jsp/rx/prescribe.jsp")
     public String rxUseFavorite(HttpServletRequest request, HttpServletResponse response,
@@ -97,17 +98,6 @@ public final class RxUseFavoriteController extends PageSupport {
     public String execute(HttpServletRequest request, HttpServletResponse response, String favoriteId)
             throws IOException, ServletException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "w", null)) {
-            throw new SecurityException("missing required sec object (_rx)");
-        }
-
-        // Staging a favourite changes the patient's stash: POST-only (#3908). SearchDrug3's
-        // useFav2 posts it.
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
-            return NONE;
-        }
 
         if ("useFav2".equals(request.getParameter("parameterValue"))) {
             return useFav2(request, response);
@@ -165,18 +155,6 @@ public final class RxUseFavoriteController extends PageSupport {
     public String useFav2(HttpServletRequest request, HttpServletResponse response)
             throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "w", null)) {
-            throw new SecurityException("missing required sec object (_rx)");
-        }
-
-        // Staging a favourite changes the patient's stash: POST-only (#3908). SearchDrug3's
-        // useFav2 posts it.
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
-            return NONE;
-        }
-
 
         // Setup variables
         // Changes staged Rx state: only the explicitly named patient's bean, never the fallback (#3875),

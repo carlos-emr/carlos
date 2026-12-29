@@ -59,6 +59,7 @@ import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
@@ -89,8 +90,7 @@ import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.utility.ScheduleNav;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 import io.github.carlos_emr.MyDateFormat;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -176,10 +176,6 @@ public class AddEditDocumentController extends PageSupport implements UploadRece
      * @throws SecurityException if the user lacks _edoc write privilege
      */
     public String html5MultiUpload(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_edoc", "w", null)) {
-            throw new SecurityException("missing required sec object (_edoc)");
-        }
-        if (rejectNonPost(request, response)) return NONE;
         String queueId = request.getParameter("queue");
         if (queueId != null && !"-1".equals(queueId)) {
             IncomingDocumentCapacityResponse.requireQueueAccess(securityInfoManager,
@@ -360,7 +356,8 @@ public class AddEditDocumentController extends PageSupport implements UploadRece
      * @return String the Struts2 result name
      * @throws Exception if document processing fails
      */
-    @RequestMapping(path = "/documentManager/addEditDocument", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/documentManager/addEditDocument")
+    @RequiresPrivilege(value = "_edoc", level = SecurityInfoManager.WRITE)
     @Outcome(name = "input", view = "/WEB-INF/jsp/documentManager/uploadInput.jsp")
     @Outcome(name = "failAdd", view = "/WEB-INF/jsp/documentManager/documentReport.jsp")
     @Outcome(name = "failEdit", view = "/WEB-INF/jsp/documentManager/editDocument.jsp")
@@ -382,11 +379,6 @@ public class AddEditDocumentController extends PageSupport implements UploadRece
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
     @SuppressFBWarnings(value = {"UNVALIDATED_REDIRECT", "IMPROPER_UNICODE"}, justification = "Redirects are same-origin application paths; Locale.ROOT module folding uses a closed ASCII allowlist and rejects all non-matching tokens")
     public String execute2(HttpServletRequest request, HttpServletResponse response) {
-        if (rejectNonPost(request, response)) return NONE;
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_edoc", "w", null)) {
-            throw new SecurityException("missing required sec object (_edoc)");
-        }
-
         if (this.getMode().equals("") && this.getFunction().equals("") && this.getFunctionId().equals("")) {
             // file size exceeds the upload limit
             Hashtable errors = new Hashtable();
@@ -669,9 +661,6 @@ public class AddEditDocumentController extends PageSupport implements UploadRece
         boolean attemptedSave = false;
         boolean rollbackConfirmed = false;
 
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_edoc", "w", null)) {
-            throw new SecurityException("missing required sec object (_edoc)");
-        }
         // Outside the form-error catch: a denied source must never render its edit
         // JSP or reach content, reviewer, audit or metadata mutations.
         IncomingDocumentCapacityResponse.requireStoredDocumentWriteAccess(securityInfoManager,
@@ -857,13 +846,6 @@ this.getSource(), 'A', this.getObservationDate(), reviewerId, reviewDateTime, th
             if (sourceLease != null) sourceLease.close();
         }
         return "successEdit";
-    }
-
-    private boolean rejectNonPost(HttpServletRequest request, HttpServletResponse response) {
-        if ("POST".equals(request.getMethod())) return false;
-        response.setHeader("Allow", "POST");
-        response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-        return true;
     }
 
     /** ASCII upload names must fit both the filesystem component and docfilename VARCHAR(255). */

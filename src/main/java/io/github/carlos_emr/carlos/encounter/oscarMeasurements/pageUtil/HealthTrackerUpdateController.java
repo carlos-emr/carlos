@@ -26,6 +26,7 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetCustomizationDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
@@ -50,8 +51,7 @@ import jakarta.servlet.http.HttpSession;
 
 import org.apache.logging.log4j.Logger;
 import org.owasp.encoder.Encode;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 import java.io.IOException;
 import java.util.List;
@@ -113,26 +113,12 @@ public class HealthTrackerUpdateController extends PageSupport {
     }
 
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (the HTTP method name); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @RequestMapping(path = "/encounter/oscarMeasurements/HealthTrackerUpdate",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/encounter/oscarMeasurements/HealthTrackerUpdate")
+    @RequiresPrivilege(value = "_measurement", level = SecurityInfoManager.WRITE)
     @Outcome(name = "failure", view = "/WEB-INF/jsp/encounter/oscarMeasurements/HealthTracker.jsp")
-    @SuppressFBWarnings(value = {"UNVALIDATED_REDIRECT", "IMPROPER_UNICODE"},
-            justification = "UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL. IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (the HTTP method name); not a security or authorization decision")
+    @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) throws IOException {
-        if (!"POST".equalsIgnoreCase(request.getMethod())) {
-            logger.warn("Rejected Health Tracker save with method {} from {}",
-                    LogSafe.sanitize(String.valueOf(request.getMethod())),
-                    LogSafe.sanitize(String.valueOf(request.getRemoteAddr())));
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_measurement", "w", null)) {
-            throw new SecurityException("missing required sec object (_measurement)");
-        }
 
         HttpSession session = request.getSession();
         String providerNo = (String) session.getAttribute("user");

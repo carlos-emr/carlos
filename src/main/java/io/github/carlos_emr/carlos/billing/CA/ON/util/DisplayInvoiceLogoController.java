@@ -29,19 +29,15 @@
 
 package io.github.carlos_emr.carlos.billing.CA.ON.util;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Serves the clinic's invoice letterhead, the image the Ontario third-party invoice
@@ -57,22 +53,15 @@ import org.springframework.web.bind.annotation.RequestMethod;
  */
 @PageController
 public class DisplayInvoiceLogoController extends PageSupport {
-    private final transient SecurityInfoManager securityInfoManager;
     private final InvoiceLetterheadResolver letterhead;
 
-    public DisplayInvoiceLogoController(SecurityInfoManager securityInfoManager,
-                                     InvoiceLetterheadResolver letterhead) {
-        this.securityInfoManager = securityInfoManager;
+    public DisplayInvoiceLogoController(InvoiceLetterheadResolver letterhead) {
         this.letterhead = letterhead;
     }
 
-    @RequestMapping(path = "/billing/ca/on/DisplayInvoiceLogo", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
-
+    @GetOrPostMapping("/billing/ca/on/DisplayInvoiceLogo")
+    @RequiresPrivilege("_billing")
+    public String execute(HttpServletResponse response) throws IOException {
         String logoPath = letterhead.getLogoImgAbsPath();
         File file = logoPath.isEmpty() ? null : InvoiceLetterheadResolver.trustedFile(logoPath);
         String contentType = file == null ? null : InvoiceLetterheadResolver.imageContentType(file.getName());

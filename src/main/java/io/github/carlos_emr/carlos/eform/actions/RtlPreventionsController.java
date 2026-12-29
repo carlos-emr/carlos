@@ -31,11 +31,11 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.managers.PreventionManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -81,13 +81,11 @@ public class RtlPreventionsController extends PageSupport {
 
     private static final Logger logger = LogManager.getLogger(RtlPreventionsController.class);
 
-    private final SecurityInfoManager securityInfoManager;
     private final PreventionManager preventionManager;
     private final PreventionDateService preventionDates;
 
-    public RtlPreventionsController(SecurityInfoManager securityInfoManager, PreventionManager preventionManager,
+    public RtlPreventionsController(PreventionManager preventionManager,
             PreventionDateService preventionDates) {
-        this.securityInfoManager = securityInfoManager;
         this.preventionManager = preventionManager;
         this.preventionDates = preventionDates;
     }
@@ -101,14 +99,11 @@ public class RtlPreventionsController extends PageSupport {
      * @return String always {@code NONE} (response written directly)
      * @throws IOException if the response stream cannot be written to
      */
-    @RequestMapping(path = {"/eform/rtlPreventions", "/eform/rtlPreventions.do"},
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping({"/eform/rtlPreventions", "/eform/rtlPreventions.do"})
+    @RequiresPrivilege("_eform")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         // Mandatory security check — same _eform privilege used by all eForm endpoints
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_eform", "r", null)) {
-            throw new SecurityException("missing required sec object (_eform)");
-        }
 
         // Validate demographic_no: must be digits only. The regex check prevents
         // SQL injection and the parseInt handles overflow (values > Integer.MAX_VALUE).

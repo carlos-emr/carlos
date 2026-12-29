@@ -103,7 +103,7 @@ class ConsultantSearchControllerUnitTest extends CarlosUnitTestBase {
     }
 
     private ConsultantSearchController newAction() {
-        return new ConsultantSearchController(securityInfoManager, consultationRequestDao);
+        return new ConsultantSearchController(consultationRequestDao);
     }
 
     @Test

@@ -21,10 +21,12 @@
  */
 package io.github.carlos_emr.carlos.programs.web;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.programs.dto.ProgramReportRowDto;
 import io.github.carlos_emr.carlos.programs.service.ProgramReferralManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -33,8 +35,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 import java.io.IOException;
 import java.io.PrintWriter;
@@ -63,7 +63,8 @@ public class ProgramReportController extends PageSupport {
         this.referralManager = referralManager;
     }
 
-    @RequestMapping(path = "/programs/ProgramReport", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/programs/ProgramReport")
+    @RequiresPrivilege({"_program", "_admin", "_admin.programs", "_admin.reporting"})
     @Outcome(name = "report", view = "/WEB-INF/jsp/programs/programReport.jsp")
     @Outcome(name = "input", status = 400)
     public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute ProgramReportForm form, BindingResult problems, PageMessages messages) throws IOException {

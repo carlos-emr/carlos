@@ -96,9 +96,9 @@ class BillingResearchCodeUpdateControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("code_b02", "x");
 
         BillingResearchCodeUpdateController action =
-                new BillingResearchCodeUpdateController(mockSecurityInfoManager);
+                new BillingResearchCodeUpdateController();
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.SUCCESS);
         // Suffix is uppercased; order is parameter-iteration-order which is
         // implementation-defined, so just assert the set.
         assertThat(mockRequest.getAttribute("researchCodeCount")).isEqualTo(2);
@@ -111,9 +111,9 @@ class BillingResearchCodeUpdateControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(false);
 
         BillingResearchCodeUpdateController action =
-                new BillingResearchCodeUpdateController(mockSecurityInfoManager);
+                new BillingResearchCodeUpdateController();
 
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
+        assertThatThrownBy(() -> action.execute(/*response:mockResponse*/ mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
     }
@@ -125,9 +125,9 @@ class BillingResearchCodeUpdateControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setMethod("GET");
 
         BillingResearchCodeUpdateController action =
-                new BillingResearchCodeUpdateController(mockSecurityInfoManager);
+                new BillingResearchCodeUpdateController();
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(405);
     }
 
@@ -141,9 +141,9 @@ class BillingResearchCodeUpdateControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("code_d04", "x");
 
         BillingResearchCodeUpdateController action =
-                new BillingResearchCodeUpdateController(mockSecurityInfoManager);
+                new BillingResearchCodeUpdateController();
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.SUCCESS);
         // Total count reflects all 4 matched params; only first 3 slots fill.
         assertThat(mockRequest.getAttribute("researchCodeCount")).isEqualTo(4);
         // researchCode0/1/2 must each be a non-empty 3-char uppercase string.

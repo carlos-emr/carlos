@@ -37,17 +37,15 @@ import jakarta.servlet.http.HttpServletResponse;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import org.apache.commons.lang3.StringUtils;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.appointment.web.NextAppointmentSearchBean;
 import io.github.carlos_emr.carlos.appointment.web.NextAppointmentSearchHelper;
 import io.github.carlos_emr.carlos.appointment.web.NextAppointmentSearchResult;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 /**
@@ -93,10 +91,6 @@ public class FindNextAvailableSlotController extends PageSupport {
      */
     private static final int DEFAULT_TARGET_SLOT_ORDINAL = 3;
 
-    public FindNextAvailableSlotController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
     /**
      * Reads {@code TARGET_SLOT_ORDINAL} from carlos.properties with validation.
      * Falls back to {@value #DEFAULT_TARGET_SLOT_ORDINAL} if the property is absent, non-numeric, or &lt;= 0.
@@ -117,15 +111,9 @@ public class FindNextAvailableSlotController extends PageSupport {
         return DEFAULT_TARGET_SLOT_ORDINAL;
     }
 
-    private final SecurityInfoManager securityInfoManager;
-
-    @RequestMapping(path = "/demographic/FindNextAvailableSlot", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/demographic/FindNextAvailableSlot")
+    @RequiresPrivilege("_appointment")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", "r", null)) {
-            throw new SecurityException("missing required sec object (_appointment)");
-        }
-
         String providerNosParam = StringUtils.trimToNull(request.getParameter("providerNos"));
         if (providerNosParam == null) {
             writeJson(response, Map.of("found", false, "error", "providerNos parameter is required"));

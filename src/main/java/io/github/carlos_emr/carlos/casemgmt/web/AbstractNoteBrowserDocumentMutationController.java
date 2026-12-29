@@ -37,7 +37,6 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 /** Applies the stored document's existing write policy and its actual chart association before mutation. */
 abstract class AbstractNoteBrowserDocumentMutationController<F extends AbstractNoteBrowserDocumentMutationForm> extends PageSupport {
 
-    private static final String METHOD_NOT_ALLOWED = "methodNotAllowed";
     private static final String GENERIC_ERROR_MESSAGE = "Document update failed.";
 
     private String chartContext;
@@ -53,13 +52,6 @@ abstract class AbstractNoteBrowserDocumentMutationController<F extends AbstractN
 
     public String execute(HttpServletRequest request, HttpServletResponse response, F form) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_eChart", "w", null)) {
-            throw new SecurityException("missing required sec object (_eChart w)");
-        }
-
-        if (!"POST".equals(request.getMethod())) {
-            return METHOD_NOT_ALLOWED;
-        }
 
         // Validate before any document change and preserve this window across the redirect.
         chartContext = ChartProgramContext.token(request);

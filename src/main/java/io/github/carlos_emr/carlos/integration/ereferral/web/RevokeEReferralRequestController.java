@@ -24,9 +24,9 @@ package io.github.carlos_emr.carlos.integration.ereferral.web;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -76,21 +76,12 @@ public class RevokeEReferralRequestController extends PageSupport {
         this.caseManagementManager = caseManagementManager;
     }
 
-    @RequestMapping(path = "/ereferral/revokeRequest", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/ereferral/revokeRequest")
+    @RequiresPrivilege(value = {SmartPrivileges.CON, SmartPrivileges.EREFERRAL}, level = SecurityInfoManager.WRITE)
     public String execute(HttpServletRequest request, HttpServletResponse response,
             @RequestParam(required = false) String serviceRequestId) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        boolean hasGlobalWrite = securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.CON, SecurityInfoManager.WRITE, null)
-                || securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.EREFERRAL, SecurityInfoManager.WRITE, null);
-        if (!hasGlobalWrite) {
-            throw new SecurityException("missing required sec object (_con/_ereferral)");
-        }
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
         if (!availability.isOntarioBillingRegion()) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;

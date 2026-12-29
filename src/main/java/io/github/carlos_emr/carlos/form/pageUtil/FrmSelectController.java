@@ -34,31 +34,26 @@ import java.io.IOException;
 import java.util.List;
 
 import jakarta.servlet.ServletException;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.model.EncounterForm;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 
 @PageController
 public class FrmSelectController extends PageSupport {
     private static Logger logger = MiscUtils.getLogger();
-    private final SecurityInfoManager securityInfoManager;
     private final EncounterFormDao encounterFormDao;
 
-    public FrmSelectController(SecurityInfoManager securityInfoManager, EncounterFormDao encounterFormDao) {
-        this.securityInfoManager = securityInfoManager;
+    public FrmSelectController(EncounterFormDao encounterFormDao) {
         this.encounterFormDao = encounterFormDao;
     }
 
@@ -76,26 +71,11 @@ public class FrmSelectController extends PageSupport {
      * @throws ServletException if the servlet container rejects the error response
      * @throws IOException if writing the HTTP 405 response fails
      */
-    @RequestMapping(path = "/form/select", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/form/select")
+    @RequiresPrivilege(value = "_form", level = SecurityInfoManager.WRITE)
     @Outcome(forward = "/form/setupSelect")
-    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute FrmSelectForm form)
+    public String execute(@ModelAttribute FrmSelectForm form)
             throws ServletException, IOException {
-        // Every branch below mutates encounter form display order, and CSRFGuard only
-        // validates non-GET methods — so a crafted GET such as
-        // /form/select?forward=delete&selectedDeleteTypes=... would hide forms for any
-        // signed-in administrator without a token. Reject before the privilege check so
-        // no mutation can fire. Rendering the panel is the separate form/setupSelect route;
-        // the only caller here is the POST form in formselect.jsp.
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
-            return NONE;
-        }
-
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_form", "w", null)) {
-            throw new SecurityException("missing required sec object (_form)");
-        }
-
         String fwd = form.getForward();
         if (fwd != null) {
             // Hide, Up and Down change the forms at one place; shared places would move or hide every form there.

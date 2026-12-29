@@ -30,6 +30,7 @@ import jakarta.servlet.http.HttpSession;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.ProviderManager2;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -39,8 +40,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -63,11 +63,9 @@ public final class MsgTransferPostItemsController extends PageSupport {
 
     private static final Logger logger = MiscUtils.getLogger();
 
-    private final transient SecurityInfoManager securityInfoManager;
     private final ProviderManager2 providerManager2;
 
-    public MsgTransferPostItemsController(SecurityInfoManager securityInfoManager, ProviderManager2 providerManager2) {
-        this.securityInfoManager = securityInfoManager;
+    public MsgTransferPostItemsController(ProviderManager2 providerManager2) {
         this.providerManager2 = providerManager2;
     }
 
@@ -84,24 +82,11 @@ public final class MsgTransferPostItemsController extends PageSupport {
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
-    @RequestMapping(path = "/messenger/Transfer/PostItems", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/messenger/Transfer/PostItems")
+    @RequiresPrivilege(value = "_msg", level = SecurityInfoManager.WRITE)
     @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_msg", "w", null)) {
-            logger.warn("MsgTransferPostItemsController denied: provider={} lacks _msg write",
-                    providerNoOf(loggedInInfo));
-            throw new SecurityException("missing required sec object (_msg)");
-        }
-
-        if (!"POST".equalsIgnoreCase(request.getMethod())) {
-            logger.warn("MsgTransferPostItemsController method not allowed: provider={} method={}",
-                    providerNoOf(loggedInInfo), request.getMethod());
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
 
         String xmlDocRaw = request.getParameter("xmlDoc");
         if (xmlDocRaw == null || xmlDocRaw.isEmpty()) {
@@ -151,9 +136,6 @@ public final class MsgTransferPostItemsController extends PageSupport {
         // A transfer can be the first messaging operation after login. Initialize the
         // compose identity from the authenticated provider, never the chooser's val1.
         String providerNo = providerNoOf(loggedInInfo);
-        if (loggedInInfo == null || providerNo == null || providerNo.isEmpty()) {
-            throw new SecurityException("Unable to initialize messaging session: missing provider");
-        }
         HttpSession session = request.getSession();
         MsgSessionBean bean = (MsgSessionBean) session.getAttribute("msgSessionBean");
         if (bean == null || !providerNo.equals(bean.getProviderNo())) {
@@ -177,7 +159,7 @@ public final class MsgTransferPostItemsController extends PageSupport {
     }
 
     private static String providerNoOf(LoggedInInfo info) {
-        return info == null ? "anon" : info.getLoggedInProviderNo();
+        return info.getLoggedInProviderNo();
     }
 
     private static boolean isDigits(String s) {

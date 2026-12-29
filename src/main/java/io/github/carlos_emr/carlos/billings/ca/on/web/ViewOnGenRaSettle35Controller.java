@@ -22,19 +22,15 @@
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.on.service.OnRaSettlementService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Mutation gate for {@code billing/CA/ON/onGenRAsettle35.jsp}, the I2/35
@@ -50,33 +46,15 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public class ViewOnGenRaSettle35Controller extends PageSupport {
 
-    private final SecurityInfoManager securityInfoManager;
     private final OnRaSettlementService settlementService;
 
-    public ViewOnGenRaSettle35Controller(SecurityInfoManager securityInfoManager,
-                                      OnRaSettlementService settlementService) {
-        this.securityInfoManager = securityInfoManager;
+    public ViewOnGenRaSettle35Controller(OnRaSettlementService settlementService) {
         this.settlementService = settlementService;
     }
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @RequestMapping(path = "/billing/CA/ON/ViewOnGenRAsettle35", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/billing/CA/ON/ViewOnGenRAsettle35")
+    @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/onGenRAsettle35.jsp")
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null) {
-            throw new SecurityException("missing session");
-        }
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
-
-        if (!"POST".equalsIgnoreCase(request.getMethod())) {
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-
+    public String execute(HttpServletRequest request) throws Exception {
         settlementService.settle(request.getParameter("rano"), OnRaSettlementService.Mode.I2_35_WITH_QCODES);
 
         return SUCCESS;

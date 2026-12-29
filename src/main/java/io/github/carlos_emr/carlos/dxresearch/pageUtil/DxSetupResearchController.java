@@ -30,9 +30,11 @@
 
 package io.github.carlos_emr.carlos.dxresearch.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -47,9 +49,6 @@ import io.github.carlos_emr.carlos.dxresearch.bean.dxQuickListItemsHandler;
 import io.github.carlos_emr.carlos.dxresearch.bean.dxResearchBeanHandler;
 import io.github.carlos_emr.carlos.dxresearch.util.dxResearchCodingSystem;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
-
 @PageController
 public final class DxSetupResearchController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
@@ -60,17 +59,15 @@ public final class DxSetupResearchController extends PageSupport {
         this.quickListDao = quickListDao;
     }
 
-    @RequestMapping(path = {"/oscarResearch/oscarDxResearch/setupDxResearch",
-            "/oscarResearch/dxresearch/setupDxResearch"}, method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping({"/oscarResearch/oscarDxResearch/setupDxResearch",
+            "/oscarResearch/dxresearch/setupDxResearch"})
+    @RequiresPrivilege("_dxresearch")
     @Outcome(view = "/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearch.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/error/errorpage.jsp")
     public String execute(HttpServletRequest request)
             throws Exception {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_dxresearch", "r", null)) {
-            throw new SecurityException("missing required sec object (_dxresearch)");
-        }
 
         String demographicNo = canonicalPatientNo(request.getParameter("demographicNo"));
         if (demographicNo == null) {

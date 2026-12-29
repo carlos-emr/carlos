@@ -107,9 +107,9 @@ class BillingDeleteWithBillNoControllerUnitTest {
         mockRequest.setParameter("billNo_old", "42");
 
         BillingDeleteWithBillNoController action = new BillingDeleteWithBillNoController(
-                mockSecurityInfoManager, mockBillingDao, mockCorrectionPrep);
+                mockBillingDao, mockCorrectionPrep);
 
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
+        assertThatThrownBy(() -> action.execute(/*response:mockResponse*/ mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
         verify(mockBillingDao, never()).merge(any());
@@ -124,9 +124,9 @@ class BillingDeleteWithBillNoControllerUnitTest {
         mockRequest.setParameter("billNo_old", "42");
 
         BillingDeleteWithBillNoController action = new BillingDeleteWithBillNoController(
-                mockSecurityInfoManager, mockBillingDao, mockCorrectionPrep);
+                mockBillingDao, mockCorrectionPrep);
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         verify(mockBillingDao, never()).merge(any());
         verify(mockCorrectionPrep, never()).deleteBilling(any(), any(), any());
@@ -167,9 +167,9 @@ class BillingDeleteWithBillNoControllerUnitTest {
         mockRequest.setParameter("billStatus_old", "");
 
         BillingDeleteWithBillNoController action = new BillingDeleteWithBillNoController(
-                mockSecurityInfoManager, mockBillingDao, mockCorrectionPrep);
+                mockBillingDao, mockCorrectionPrep);
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.SUCCESS);
         verify(mockBillingDao, never()).merge(any());
         verify(mockCorrectionPrep, never()).deleteBilling(any(), any(), any());
     }
@@ -399,7 +399,7 @@ class BillingDeleteWithBillNoControllerUnitTest {
         try (MockedStatic<CarlosProperties> singleton = mockStatic(CarlosProperties.class)) {
             singleton.when(CarlosProperties::getInstance).thenReturn(props);
             return new BillingDeleteWithBillNoController(
-                    mockSecurityInfoManager, mockBillingDao, mockCorrectionPrep).execute(mockRequest, mockResponse);
+                    mockBillingDao, mockCorrectionPrep).execute(/*response:mockResponse*/ mockRequest);
         }
     }
 

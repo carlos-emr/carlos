@@ -26,6 +26,7 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.appt.ApptStatusData;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
@@ -38,11 +39,9 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 import java.util.List;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecordService;
@@ -73,38 +72,30 @@ public class BillingDeleteWithoutNoController extends PageSupport {
     /** Struts result name, and the request attribute the cannot-delete JSP tests, for a refused unbill. */
     private static final String CANNOT_DELETE = "cannotDelete";
 
-    private final SecurityInfoManager securityInfoManager;
     private final BillingDao billingDao;
     private final AppointmentArchiveDao appointmentArchiveDao;
     private final OscarAppointmentDao appointmentDao;
     private final BillingCorrectionRecordService correctionPrep;
     private final transient PlatformTransactionManager transactionManager;
 
-    public BillingDeleteWithoutNoController(SecurityInfoManager securityInfoManager,
-                                         BillingDao billingDao,
+    public BillingDeleteWithoutNoController(BillingDao billingDao,
                                          AppointmentArchiveDao appointmentArchiveDao,
                                          OscarAppointmentDao appointmentDao,
                                          BillingCorrectionRecordService correctionPrep,
                                          PlatformTransactionManager transactionManager) {
-        this.securityInfoManager = securityInfoManager;
         this.billingDao = billingDao;
         this.appointmentArchiveDao = appointmentArchiveDao;
         this.appointmentDao = appointmentDao;
         this.correctionPrep = correctionPrep;
         this.transactionManager = transactionManager;
     }
-    @RequestMapping(path = "/billing/CA/ON/BillingDeleteWithoutNo", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/billing/CA/ON/BillingDeleteWithoutNo")
+    @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/billingDeleteWithoutNo.jsp")
     @Outcome(name = "cannotDelete", view = "/WEB-INF/jsp/billing/CA/ON/billingCannotDelete.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/billing/CA/ON/billingCannotDelete.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
+    public String execute(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
-        if (!BillingRequestGuards.requirePost(request, response)) {
-            return NONE;
-        }
 
         String apptNoStr = request.getParameter("appointment_no");
         String curUserNo = loggedInInfo.getLoggedInProviderNo();

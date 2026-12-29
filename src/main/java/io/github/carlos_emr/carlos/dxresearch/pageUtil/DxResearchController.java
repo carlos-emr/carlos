@@ -34,6 +34,7 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 
 import io.github.carlos_emr.carlos.commn.dao.AbstractCodeSystemDao;
@@ -57,8 +58,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 @PageController
 public class DxResearchController extends PageSupport {
@@ -73,23 +73,14 @@ public class DxResearchController extends PageSupport {
         this.codeSystemDaoResolver = codeSystemDaoResolver;
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
-    @RequestMapping(path = "/oscarResearch/oscarDxResearch/dxResearch",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/oscarResearch/oscarDxResearch/dxResearch")
+    @RequiresPrivilege(value = "_dxresearch", level = SecurityInfoManager.WRITE)
     @Outcome(name = "failure", view = "/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearch.jsp")
-    @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
+    @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute DxResearchForm form,
             Model model, PageMessages messages)
             throws ServletException, IOException {
-        if (!"POST".equalsIgnoreCase(request.getMethod())) {
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_dxresearch", "w", null)) {
-            throw new SecurityException("missing required sec object (_dxresearch)");
-        }
-
         //dxResearchForm frm = (dxResearchForm) form;
         //request.getSession().setAttribute("dxResearchForm", frm);
         String codingSystem = form.getSelectedCodingSystem();

@@ -22,16 +22,11 @@
 
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
-import jakarta.servlet.http.HttpServletRequest;
-
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 
 /**
  * Setup action that renders the Add Measurement Style Sheet upload form.
@@ -43,30 +38,16 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public final class EctSetupAddMeasurementStyleSheetController extends PageSupport {
 
-    private final SecurityInfoManager securityInfoManager;
-
-    public EctSetupAddMeasurementStyleSheetController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
     /**
      * Verifies the logged-in user has admin or measurement admin read privileges,
      * then forwards to the stylesheet upload form JSP.
      *
      * @return String {@code "continue"} on successful authorization
-     * @throws SecurityException if the user lacks {@code _admin} or {@code _admin.measurements} read privilege
      */
-    @RequestMapping(path = "/encounter/oscarMeasurements/SetupAddMeasurementStyleSheet",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/encounter/oscarMeasurements/SetupAddMeasurementStyleSheet")
+    @RequiresPrivilege({"_admin", "_admin.measurements"})
     @Outcome(name = "continue", view = "/WEB-INF/jsp/encounter/oscarMeasurements/AddMeasurementStyleSheet.jsp")
-    public String execute(HttpServletRequest request) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)
-                && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.measurements", "r", null)) {
-            throw new SecurityException("missing required security object (_admin or _admin.measurements)");
-        }
-
+    public String execute() {
         return "continue";
     }
 }

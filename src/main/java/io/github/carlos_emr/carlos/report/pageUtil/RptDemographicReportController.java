@@ -39,9 +39,11 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.report.data.AgeMonthsParser;
@@ -53,30 +55,17 @@ import io.github.carlos_emr.carlos.report.data.RptDemographicQuery2Saver;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
-
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-
 @PageController
 public class RptDemographicReportController extends PageSupport {
     private static final Set<String> QUERY_CRITERIA_INTENTS = Set.of(
             "Run Query", "Save Query", "Add to Study", "Run Query And Save to Patient Set");
 
-    private final SecurityInfoManager securityInfoManager;
-
-    public RptDemographicReportController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-    @RequestMapping(path = "/report/DemographicReport", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/report/DemographicReport")
+    @RequiresPrivilege("_report")
     @Outcome(view = "/WEB-INF/jsp/oscarReport/ReportDemographicReport.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response)
             throws IOException, ServletException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_report", "r", null)) {
-            throw new SecurityException("missing required sec object (_report)");
-        }
 
         RptDemographicReport2Form form = submittedForm(request);
         String query = form.getQuery();

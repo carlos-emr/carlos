@@ -20,11 +20,10 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.GetMapping;
 
 /**
  * Admin-gated view endpoint for the form XML import page.
@@ -34,47 +33,17 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public final class ViewFormXmlUploadController extends PageSupport {
 
-    private final transient SecurityInfoManager securityInfoManager;
-
-    /**
-     * Creates the action with a supplied security manager.
-     *
-     * @param securityInfoManager security manager used to authorize page access
-     */
-    ViewFormXmlUploadController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
     /**
      * Forwards authorized GET and HEAD requests to the XML import page.
      *
      * @return {@link #NONE} after forwarding the page or returning a method error
      * @throws ServletException if the request cannot be forwarded
      * @throws IOException if the response cannot send a method error
-     * @throws SecurityException if the caller lacks the required administrative privilege
      */
-    @RequestMapping(path = "/form/formXmlUpload", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping("/form/formXmlUpload")
+    @RequiresPrivilege(value = {"_admin.eform", "_admin"}, level = SecurityInfoManager.WRITE)
     public String execute(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        String method = request.getMethod();
-        if (!"GET".equals(method) && !"HEAD".equals(method)) {
-            response.setHeader("Allow", "GET, HEAD");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null) {
-            throw new SecurityException("missing required sec object (_admin.eform or _admin)");
-        }
-
-        boolean hasEformAdminWrite = securityInfoManager.hasPrivilege(
-                loggedInInfo, "_admin.eform", SecurityInfoManager.WRITE, null);
-        if (!hasEformAdminWrite && !securityInfoManager.hasPrivilege(
-                loggedInInfo, "_admin", SecurityInfoManager.WRITE, null)) {
-            throw new SecurityException("missing required sec object (_admin.eform or _admin)");
-        }
-
         request.getRequestDispatcher("/WEB-INF/jsp/form/formXmlUpload.jsp").forward(request, response);
         return NONE;
     }

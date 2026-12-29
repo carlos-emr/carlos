@@ -31,16 +31,13 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingDiagCodeViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingDiagCodeSearchAjaxViewModel;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * AJAX endpoint for jQuery-UI Autocomplete on ICD-9 diagnostic codes.
@@ -60,33 +57,17 @@ public class ViewBillingDiagSearchAjaxController extends PageSupport {
 
     private static final ObjectMapper JSON_MAPPER = new ObjectMapper();
 
-    private final SecurityInfoManager securityInfoManager;
     private final BillingDiagCodeViewModelAssembler assembler;
 
-    public ViewBillingDiagSearchAjaxController(SecurityInfoManager securityInfoManager,
-                                    BillingDiagCodeViewModelAssembler assembler) {
-        this.securityInfoManager = securityInfoManager;
+    public ViewBillingDiagSearchAjaxController(BillingDiagCodeViewModelAssembler assembler) {
         this.assembler = assembler;
     }
 
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
-    @RequestMapping(path = "/billing/CA/ON/ViewBillingDigSearchAjax", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/billing/CA/ON/ViewBillingDigSearchAjax")
+    @RequiresPrivilege("_billing")
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
     public String execute(HttpServletRequest request, HttpServletResponse response) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (loggedInInfo == null) {
-            try {
-                response.sendError(HttpServletResponse.SC_UNAUTHORIZED);
-            } catch (IOException ignore) {
-                // Container is shutting down or response already committed.
-            }
-            return NONE;
-        }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
-
         BillingDiagCodeSearchAjaxViewModel model = assembler.assembleAjax(request.getParameter("term"));
 
         ArrayNode array = JSON_MAPPER.createArrayNode();

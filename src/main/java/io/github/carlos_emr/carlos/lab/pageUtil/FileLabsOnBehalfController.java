@@ -5,14 +5,13 @@ import java.io.IOException;
 import java.util.Arrays;
 import java.util.Map;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.lab.service.LabFilingService;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -26,7 +25,8 @@ public class FileLabsOnBehalfController extends PageSupport {
         this.labFilingService = labFilingService;
     }
 
-    @RequestMapping(path = "/oscarMDS/FileLabsOnBehalf", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/oscarMDS/FileLabsOnBehalf")
+    @RequiresSignIn("LabFilingService checks _lab for the patient; a refusal is answered with JSON")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         response.setContentType("application/json;charset=UTF-8");
         response.setHeader("Cache-Control", "no-store");

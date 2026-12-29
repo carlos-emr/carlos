@@ -36,38 +36,23 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctTypeDisplayNameBeanHandler;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctValidationsBeanHandler;
 
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public final class EctSetupAddMeasuringInstructionController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
-    public EctSetupAddMeasuringInstructionController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-
-    @RequestMapping(path = "/encounter/oscarMeasurements/SetupAddMeasuringInstruction",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/encounter/oscarMeasurements/SetupAddMeasuringInstruction")
+    @RequiresPrivilege(value = "_admin.measurements", level = SecurityInfoManager.WRITE)
     @Outcome(name = "continue", view = "/WEB-INF/jsp/encounter/oscarMeasurements/AddMeasuringInstruction.jsp")
     public String execute(HttpServletRequest request)
             throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin.measurements", "w", null)) {
-            throw new SecurityException("missing required sec object (_admin.measurements)");
-        }
-
-
         EctTypeDisplayNameBeanHandler typeHd = new EctTypeDisplayNameBeanHandler();
         Collection typeDisplayName = typeHd.getTypeDisplayNameVector();
 

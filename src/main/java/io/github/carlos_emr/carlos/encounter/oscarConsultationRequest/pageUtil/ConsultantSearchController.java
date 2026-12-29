@@ -33,16 +33,13 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.consultation.dto.ConsultantOptionDto;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Read-only JSON endpoint behind the Consultant type-ahead on the Consultations list
@@ -69,34 +66,17 @@ public class ConsultantSearchController extends PageSupport {
 
     private static final ObjectMapper JSON_MAPPER = new ObjectMapper();
 
-    private final SecurityInfoManager securityInfoManager;
     private final ConsultationRequestDao consultationRequestDao;
 
-    public ConsultantSearchController(SecurityInfoManager securityInfoManager,
-                                   ConsultationRequestDao consultationRequestDao) {
-        this.securityInfoManager = securityInfoManager;
+    public ConsultantSearchController(ConsultationRequestDao consultationRequestDao) {
         this.consultationRequestDao = consultationRequestDao;
     }
 
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
-    @RequestMapping(path = "/encounter/consultation/searchConsultants",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/encounter/consultation/searchConsultants")
+    @RequiresPrivilege("_con")
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
     public String execute(HttpServletRequest request, HttpServletResponse response) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (loggedInInfo == null) {
-            try {
-                response.sendError(HttpServletResponse.SC_UNAUTHORIZED);
-            } catch (IOException ignore) {
-                // Container is shutting down or response already committed.
-            }
-            return NONE;
-        }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_con", "r", null)) {
-            throw new SecurityException("missing required sec object (_con)");
-        }
-
         String keyword = request.getParameter("keyword");
         keyword = keyword == null ? "" : keyword.trim();
 

@@ -26,6 +26,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFormConfigurationService;
 import io.github.carlos_emr.carlos.commn.dao.CtlBillingServiceDao;
 import io.github.carlos_emr.carlos.commn.model.CtlBillingService;
@@ -33,7 +34,6 @@ import io.github.carlos_emr.carlos.commn.model.CtlDiagCode;
 import io.github.carlos_emr.carlos.commn.model.CtlBillingType;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import java.util.ArrayList;
 import java.util.List;
@@ -45,8 +45,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Struts2 action to add a new Ontario billing form service type.
@@ -77,14 +76,11 @@ public class ManageBillingFormAddController extends PageSupport {
             + "Group Descriptions at most 30, without line breaks or other control characters.";
     private static final String MSG_BAD_BILL_TYPE = "Error: Invalid bill type.";
 
-    private final transient SecurityInfoManager securityInfoManager;
     private final transient CtlBillingServiceDao ctlBillingServiceDao;
     private final transient BillingFormConfigurationService billingFormConfigurationService;
 
-    public ManageBillingFormAddController(SecurityInfoManager securityInfoManager,
-            CtlBillingServiceDao ctlBillingServiceDao,
+    public ManageBillingFormAddController(CtlBillingServiceDao ctlBillingServiceDao,
             BillingFormConfigurationService billingFormConfigurationService) {
-        this.securityInfoManager = securityInfoManager;
         this.ctlBillingServiceDao = ctlBillingServiceDao;
         this.billingFormConfigurationService = billingFormConfigurationService;
     }
@@ -97,18 +93,10 @@ public class ManageBillingFormAddController extends PageSupport {
      * @throws SecurityException if the user lacks {@code _admin.billing} write privilege
      */
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
-    @RequestMapping(path = "/billing/CA/ON/DbManageBillingformAdd", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/billing/CA/ON/DbManageBillingformAdd")
+    @RequiresPrivilege(value = "_admin.billing", level = SecurityInfoManager.WRITE)
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        if (!BillingRequestGuards.requirePost(request, response)) {
-            return NONE;
-        }
-
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_admin.billing)");
-        }
-
         String typeid = Objects.toString(request.getParameter("typeid"), "");
         String type = Objects.toString(request.getParameter("type"), "");
         String group1 = Objects.toString(request.getParameter("group1"), "");

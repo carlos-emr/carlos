@@ -38,15 +38,13 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.ReportProviderDao;
 import io.github.carlos_emr.carlos.commn.model.ReportProvider;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Struts2 action for managing report provider lists.
@@ -63,11 +61,9 @@ public class DbManageProviderController extends PageSupport {
 
     private static final long serialVersionUID = 1L;
 
-    private final SecurityInfoManager securityInfoManager;
     private final ReportProviderDao reportProviderDao;
 
-    public DbManageProviderController(SecurityInfoManager securityInfoManager, ReportProviderDao reportProviderDao) {
-        this.securityInfoManager = securityInfoManager;
+    public DbManageProviderController(ReportProviderDao reportProviderDao) {
         this.reportProviderDao = reportProviderDao;
     }
 
@@ -82,26 +78,12 @@ public class DbManageProviderController extends PageSupport {
      *         method is not POST
      * @throws Exception if an unexpected error occurs during persistence
      */
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @RequestMapping(path = "/oscarReport/DbManageProvider", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/oscarReport/DbManageProvider")
+    // Changing which providers a report lists is reporting configuration. _admin counts too: a role-level "o" on
+    // _admin.reporting (the doctor role's default) would otherwise refuse an administrator who is also a doctor.
+    @RequiresPrivilege(value = {"_admin", "_admin.reporting"}, level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/oscarReport/dbManageProvider.jsp")
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        if (!"POST".equalsIgnoreCase(request.getMethod())) {
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
-            return NONE;
-        }
-
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        // Changing which providers a report lists is reporting configuration: _admin.reporting write,
-        // or full _admin write. Under the unified evaluator a role-level "o" on _admin.reporting
-        // (the doctor role's default) wins at equal priority, so an administrator who is also a
-        // doctor was refused here unless _admin was accepted too, as every other reporting gate does.
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)
-                && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.reporting", "w", null)) {
-            throw new SecurityException("missing required sec object (_admin.reporting)");
-        }
-
         String action = request.getParameter("action");
 
         if (action == null || action.trim().isEmpty()) {

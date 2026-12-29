@@ -135,15 +135,8 @@ public abstract class AbstractEmbeddedLabDocumentController extends PageSupport 
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         String method = request.getMethod();
         boolean head = "HEAD".equals(method);
-        if (!"GET".equals(method) && !head) {
-            response.setHeader("Allow", "GET, HEAD");
-            return status(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-        }
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "r", null)) {
-            throw new SecurityException("missing required sec object (_lab)");
-        }
 
         Integer labNo = index(request.getParameter("labNo"));
         Integer segment = index(request.getParameter("segment"));

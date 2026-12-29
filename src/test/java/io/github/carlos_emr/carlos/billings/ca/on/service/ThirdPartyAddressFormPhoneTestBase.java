@@ -63,7 +63,7 @@ abstract class ThirdPartyAddressFormPhoneTestBase {
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
             spring.when(() -> SpringUtils.getBean(BillingThirdPartyService.class)).thenReturn(service);
             if (bc()) newController(OnAddEdit3rdAddrController.class).execute(request, response);
-            else new OnThirdPartyAddressEditController(security, service).execute(request, response);
+            else new OnThirdPartyAddressEditController(service).execute(request, response);
         }
     }
 

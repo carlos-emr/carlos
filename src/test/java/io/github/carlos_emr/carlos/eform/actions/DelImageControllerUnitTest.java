@@ -74,7 +74,7 @@ class DelImageControllerUnitTest {
             var action = newController(ImageUploadController.class);
             action.setImage(upload.toFile());
             action.setImageFileName(name);
-            assertThat(action.execute(request, capResponse)).isEqualTo(PageSupport.ERROR);
+            assertThat(action.execute(/*response:capResponse*/ request)).isEqualTo(PageSupport.ERROR);
             assertThat(action.getActionErrors()).anyMatch(error -> error.contains("generated PDF page"));
             // Reject under the publication lock if a concurrent template save committed after the initial scan.
             var concurrentResponse = new MockHttpServletResponse();

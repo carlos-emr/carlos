@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.integration.smart.web;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAdminService;
@@ -38,8 +39,7 @@ import java.util.List;
 import java.util.Objects;
 
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.GetMapping;
 
 /**
  * {@code GET /admin/smart/viewClients}: read-only SMART-on-FHIR v2.0 client registry and key
@@ -62,19 +62,11 @@ public class ViewSmartClientsController extends PageSupport {
         this.adminService = Objects.requireNonNull(adminService, "adminService");
     }
 
-    @RequestMapping(path = "/admin/smart/viewClients", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping("/admin/smart/viewClients")
+    @RequiresPrivilege(SmartPrivileges.SMART_ADMIN)
     @Outcome(view = "/WEB-INF/jsp/integration/smart/adminClients.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.SMART_ADMIN, "r", null)) {
-            throw new SecurityException("missing required sec object (" + SmartPrivileges.SMART_ADMIN + ")");
-        }
-        if (!"GET".equals(request.getMethod())) {
-            response.setHeader("Allow", "GET");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
 
         try {
             fillPage(request, adminService.getObject(), loggedInInfo,

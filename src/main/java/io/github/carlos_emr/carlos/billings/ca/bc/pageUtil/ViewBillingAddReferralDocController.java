@@ -24,14 +24,13 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Read-only gate for {@code billing/CA/BC/billingAddReferralDoc.jsp}: the form that adds or updates a BC
@@ -54,12 +53,11 @@ public final class ViewBillingAddReferralDocController extends PageSupport {
         this.securityInfoManager = securityInfoManager;
     }
 
-    @RequestMapping(path = "/billing/CA/BC/ViewBillingAddReferralDoc", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/billing/CA/BC/ViewBillingAddReferralDoc")
+    @RequiresPrivilege("_billing")
     @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/billingAddReferralDoc.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        BcBillingAdminPageAccess.requireSession(loggedInInfo);
-        BcBillingAdminPageAccess.requireAny(securityInfoManager, loggedInInfo, "r", "_billing");
         BcBillingAdminPageAccess.requireAny(securityInfoManager, loggedInInfo, "w", "_admin.billing", "_admin");
         if (!BcBillingAdminPageAccess.isAbsentOrId(request.getParameter("id"))) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);

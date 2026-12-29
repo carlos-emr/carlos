@@ -16,15 +16,14 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import org.apache.commons.lang3.StringUtils;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View gate for {@code admin/securityupdatesecurity.jsp}. Requires {@code r} on {@code _admin}
@@ -37,32 +36,22 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public final class ViewSecurityUpdateSecurityController extends PageSupport {
 
-    private final transient SecurityInfoManager securityInfoManager;
     private final transient UserAdminTargetValidator targetValidator;
 
     /**
      * Creates the controller with its collaborators.
      *
-     * @param securityInfoManager SecurityInfoManager the privilege checker
      * @param targetValidator     UserAdminTargetValidator target login scope validator
      */
-    ViewSecurityUpdateSecurityController(SecurityInfoManager securityInfoManager,
-                                      UserAdminTargetValidator targetValidator) {
-        this.securityInfoManager = securityInfoManager;
+    ViewSecurityUpdateSecurityController(UserAdminTargetValidator targetValidator) {
         this.targetValidator = targetValidator;
     }
 
-    @RequestMapping(path = "/admin/ViewSecurityUpdateSecurity", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/admin/ViewSecurityUpdateSecurity")
+    @RequiresPrivilege({"_admin", "_admin.userAdmin"})
     @Outcome(view = "/WEB-INF/jsp/admin/securityupdatesecurity.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        boolean authorized = securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)
-                || securityInfoManager.hasPrivilege(loggedInInfo, "_admin.userAdmin", "r", null);
-
-        if (!authorized) {
-            throw new SecurityException("missing required sec object (_admin or _admin.userAdmin)");
-        }
 
         Integer securityNo = parseSecurityNo(request.getParameter("keyword"));
         if (securityNo == null) {

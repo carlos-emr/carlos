@@ -30,37 +30,20 @@ package io.github.carlos_emr.carlos.report.reportByTemplate.actions;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class ExportTemplateController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
-    ExportTemplateController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-    @RequestMapping(path = "/oscarReport/reportByTemplate/exportTemplateAction",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/oscarReport/reportByTemplate/exportTemplateAction")
+    @RequiresPrivilege({"_admin", "_report"})
     @Outcome(view = "/WEB-INF/jsp/oscarReport/reportByTemplate/reportConfiguration.jsp")
     public String execute(HttpServletRequest request) {
         MiscUtils.getLogger().debug("Entered manage template action");
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null) {
-            throw new SecurityException("missing required sec object (_admin or _report)");
-        }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", SecurityInfoManager.READ, null)
-                && !securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null)) {
-            throw new SecurityException("missing required sec object (_admin or _report)");
-        }
 
         String name = request.getParameter("name");
         String templateId = request.getParameter("templateid");

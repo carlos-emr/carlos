@@ -26,10 +26,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFormConfigurationService;
 import io.github.carlos_emr.carlos.commn.model.CtlBillingServicePremium;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import java.util.ArrayList;
@@ -37,8 +37,7 @@ import java.util.Date;
 import java.util.List;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Struts2 action to add premium billing service codes for Ontario billing.
@@ -54,12 +53,9 @@ public class ManageBillingFormPremiumController extends PageSupport {
 
     private static final long serialVersionUID = 1L;
 
-    private final transient SecurityInfoManager securityInfoManager;
     private final transient BillingFormConfigurationService billingFormConfigurationService;
 
-    public ManageBillingFormPremiumController(SecurityInfoManager securityInfoManager,
-            BillingFormConfigurationService billingFormConfigurationService) {
-        this.securityInfoManager = securityInfoManager;
+    public ManageBillingFormPremiumController(BillingFormConfigurationService billingFormConfigurationService) {
         this.billingFormConfigurationService = billingFormConfigurationService;
     }
 
@@ -70,19 +66,10 @@ public class ManageBillingFormPremiumController extends PageSupport {
      * @throws SecurityException if the user lacks {@code _admin.billing} write privilege
      */
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
-    @RequestMapping(path = "/billing/CA/ON/DbManageBillingformPremium",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/billing/CA/ON/DbManageBillingformPremium")
+    @RequiresPrivilege(value = "_admin.billing", level = SecurityInfoManager.WRITE)
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        if (!BillingRequestGuards.requirePost(request, response)) {
-            return NONE;
-        }
-
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_admin.billing)");
-        }
-
         List<CtlBillingServicePremium> premiums = new ArrayList<>();
         for (int i = 1; i < 11; i++) {
             String serviceCode = request.getParameter("service" + i);

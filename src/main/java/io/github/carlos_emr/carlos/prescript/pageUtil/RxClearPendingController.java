@@ -33,6 +33,7 @@ package io.github.carlos_emr.carlos.prescript.pageUtil;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 
 import java.io.IOException;
@@ -43,14 +44,13 @@ import jakarta.servlet.http.HttpServletResponse;
 
 
 
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 @PageController
+@RequiresPrivilege(value = "_rx", level = SecurityInfoManager.WRITE)
 public final class RxClearPendingController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
 
@@ -58,7 +58,7 @@ public final class RxClearPendingController extends PageSupport {
         this.securityInfoManager = securityInfoManager;
     }
 
-    @RequestMapping(path = "/carlosrx/clearPending", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/carlosrx/clearPending")
     @Outcome(view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
     @Outcome(name = "close", view = "/carlosrx/close.html")
     public String clearPending(HttpServletRequest request, HttpServletResponse response,
@@ -67,7 +67,7 @@ public final class RxClearPendingController extends PageSupport {
         return execute(request, response, action);
     }
 
-    @RequestMapping(path = "/rx/clearPending", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/rx/clearPending")
     @Outcome(view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
     @Outcome(name = "close", view = "/rx/close.html")
     public String rxClearPending(HttpServletRequest request, HttpServletResponse response,
@@ -85,24 +85,9 @@ public final class RxClearPendingController extends PageSupport {
      * and pending ReRx selections together, leaving saved chart prescriptions intact.
      *
      * @return {@code close}, {@code success}, or {@code NONE} after a 405/409 refusal
-     * @throws SecurityException when the caller may not write Rx for the patient
      */
     public String execute(HttpServletRequest request, HttpServletResponse response, String action)
             throws IOException, ServletException {
-        // Clearing the stash discards the patient's staged prescriptions. CSRFGuard does not check
-        // GET, so a link or image tag could otherwise clear it; ViewScript2's form POSTs (#3908).
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
-            return NONE;
-        }
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "w", null)) {
-            throw new SecurityException("missing required sec object (_rx)");
-        }
-
-
-
         // Setup variables
 
         // Clears staged Rx state: only the explicitly named patient's bean, never the fallback (#3875).

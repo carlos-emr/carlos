@@ -38,7 +38,7 @@ import static org.mockito.Mockito.*;
 class ExtPrintRegistryControllerIntegrationTest extends CarlosWebTestBase {
     /** With one configured printer. */
     private ExtPrintRegistryController controller() {
-        return new ExtPrintRegistryController(mockSecurityInfoManager, Map.of("extPrintIssue4171Test", mock(ExtPrint.class)));
+        return new ExtPrintRegistryController(Map.of("extPrintIssue4171Test", mock(ExtPrint.class)));
     }
 
     @Test

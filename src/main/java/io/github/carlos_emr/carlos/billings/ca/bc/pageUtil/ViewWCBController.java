@@ -40,13 +40,14 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.form.LegacyFormRefusal;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingFormData;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 /**
@@ -60,31 +61,25 @@ import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
  */
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.dao.DataAccessException;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class ViewWCBController extends PageSupport {
 
     private final DemographicManager demographicManager;
-    private final SecurityInfoManager securityInfoManager;
     private final ProviderDao providerDao;
     private final BillingmasterDAO billingmasterDAO;
 
-    public ViewWCBController(DemographicManager demographicManager, SecurityInfoManager securityInfoManager,
+    public ViewWCBController(DemographicManager demographicManager,
             ProviderDao providerDao, @Qualifier("billingmasterDAO") BillingmasterDAO billingmasterDAO) {
         this.demographicManager = demographicManager;
-        this.securityInfoManager = securityInfoManager;
         this.providerDao = providerDao;
         this.billingmasterDAO = billingmasterDAO;
     }
 
-    @RequestMapping(path = "/billing/CA/BC/viewformwcb", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/billing/CA/BC/viewformwcb")
+    @RequiresPrivilege("_billing")
     @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/formwcb.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) {
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_billing", "r", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
         String demoNo = request.getParameter("demographic_no");
         String providerNo = request.getParameter("provNo");
         BillingFormData data = new BillingFormData();

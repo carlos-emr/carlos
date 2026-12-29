@@ -12,19 +12,13 @@
  */
 package io.github.carlos_emr.carlos.prescript.gate;
 
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Mutation gate for {@code rx/setDefaultAddr.jsp}. Enforces {@code _rx} w
@@ -33,40 +27,22 @@ import org.springframework.web.bind.annotation.RequestMethod;
  * @since 2026-04-13
  */
 @PageController
+@RequiresPrivilege(value = "_rx", level = SecurityInfoManager.WRITE)
 public final class ViewSetDefaultAddrController extends PageSupport {
 
-    private final transient SecurityInfoManager securityInfoManager;
-
-    public ViewSetDefaultAddrController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-    @RequestMapping(path = "/carlosrx/ViewSetDefaultAddr", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/carlosrx/ViewSetDefaultAddr")
     @Outcome(view = "/WEB-INF/jsp/carlosrx/setDefaultAddr.jsp")
-    public String viewSetDefaultAddr(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        return execute(request, response);
+    public String viewSetDefaultAddr() throws Exception {
+        return execute();
     }
 
-    @RequestMapping(path = "/rx/ViewSetDefaultAddr", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/rx/ViewSetDefaultAddr")
     @Outcome(view = "/WEB-INF/jsp/rx/setDefaultAddr.jsp")
-    public String rxViewSetDefaultAddr(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        return execute(request, response);
+    public String rxViewSetDefaultAddr() throws Exception {
+        return execute();
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "w", null)) {
-            throw new SecurityException("missing required sec object (_rx)");
-        }
-
-        if (!"POST".equalsIgnoreCase(request.getMethod())) {
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-
+    public String execute() throws Exception {
         return SUCCESS;
     }
 }

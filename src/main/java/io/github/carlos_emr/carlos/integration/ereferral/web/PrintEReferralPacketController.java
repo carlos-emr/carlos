@@ -24,9 +24,9 @@ package io.github.carlos_emr.carlos.integration.ereferral.web;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
@@ -101,14 +101,10 @@ public class PrintEReferralPacketController extends PageSupport {
         this.caseManagementManager = caseManagementManager;
     }
 
-    @RequestMapping(path = "/ereferral/printPacket", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping("/ereferral/printPacket")
+    @RequiresSignIn("answers a missing _con or _ereferral right in its own way")
     public String execute(HttpServletRequest request, HttpServletResponse response,
             @RequestParam(required = false) String serviceRequestId) throws IOException {
-        if (!"GET".equalsIgnoreCase(request.getMethod())) {
-            response.setHeader("Allow", "GET");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         boolean hasGlobalRead = securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.CON, SecurityInfoManager.READ, null)

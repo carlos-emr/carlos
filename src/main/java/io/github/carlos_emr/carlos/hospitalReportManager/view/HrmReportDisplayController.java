@@ -23,9 +23,11 @@
  */
 package io.github.carlos_emr.carlos.hospitalReportManager.view;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReport;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportParser;
@@ -45,8 +47,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.List;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts 7 read-only action serving {@code /hospitalReportManager/Display} in both
@@ -87,13 +87,14 @@ public class HrmReportDisplayController extends PageSupport {
         this.viewModelAssembler = viewModelAssembler;
     }
 
-    @RequestMapping(path = "/hospitalReportManager/Display", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/hospitalReportManager/Display")
+    @RequiresSignIn("checks _demographic and _hrm, for the patient when the request names one")
     @Outcome(name = "display", view = "/WEB-INF/jsp/hospitalReportManager/displayHRMReport.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         boolean serverSideInclude = request.getAttribute(RequestDispatcher.INCLUDE_REQUEST_URI) != null;
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", SecurityInfoManager.READ, null)) {
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", SecurityInfoManager.READ, null)) {
             if (serverSideInclude) {
                 return NONE;
             }

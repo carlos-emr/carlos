@@ -25,6 +25,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.documentManager.annotation.AnnotatedDocumentComposer;
@@ -41,8 +42,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -99,21 +99,13 @@ public class SaveAnnotatedDocumentController extends PageSupport {
                 request.getServletContext().getRealPath("/"));
     }
 
-    @RequestMapping(path = "/documentManager/SaveAnnotatedDocument", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/documentManager/SaveAnnotatedDocument")
+    @RequiresSignIn("answers a missing _edoc right with JSON")
     // IMPROPER_UNICODE: case-insensitive comparison of the HTTP verb, an ASCII protocol/domain
     // constant. String.equalsIgnoreCase is locale-independent, and the detector fires on the
     // call shape regardless of Locale, so it cannot be cleared in code.
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an ASCII protocol/domain constant; equalsIgnoreCase is locale-independent")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        // Verb gate first: nothing below may run on the wrong method, including the privilege
-        // lookup. POST is the only verb this route has; allowing PUT/PATCH/DELETE/OPTIONS to
-        // reach composition and filing lets the action's contract drift away from its caller.
-        if (!"POST".equals(request.getMethod())) {
-            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            response.setHeader("Allow", "POST");
-            return NONE;
-        }
-
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", SecurityInfoManager.WRITE, null)) {
             // Answered as JSON rather than thrown. A SecurityException here resolves to the

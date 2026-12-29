@@ -144,7 +144,7 @@ class DemographicMergeRecordControllerMergeUnitTest extends CarlosUnitTestBase {
     private String execute() {
         try (var loggedIn = org.mockito.Mockito.mockStatic(LoggedInInfo.class)) {
             loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
-            return new DemographicMergeRecordController(security, demographicDao, transactions).execute(request, response);
+            return new DemographicMergeRecordController(security, demographicDao, transactions).execute(/*response:response*/ request);
         }
     }
 

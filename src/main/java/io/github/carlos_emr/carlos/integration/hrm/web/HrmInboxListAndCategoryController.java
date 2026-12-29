@@ -26,8 +26,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportParser;
 import io.github.carlos_emr.carlos.hospitalReportManager.HrmReportDate;
@@ -61,9 +63,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Clean-room Struts 7 action replacing {@code /hospitalReportManager/hrm} for HRM inbox
@@ -122,7 +121,8 @@ public class HrmInboxListAndCategoryController extends PageSupport {
         this.mutationService = mutationService;
     }
 
-    @RequestMapping(path = "/hospitalReportManager/hrm", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/hospitalReportManager/hrm")
+    @RequiresSignIn("answers a missing _hrm, _hrm.administrator or _admin.hrm right with JSON")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         String rawMethod = request.getParameter("method");
         String normalizedMethod = rawMethod == null ? "" : rawMethod.trim().toLowerCase(Locale.ROOT);
@@ -159,10 +159,6 @@ public class HrmInboxListAndCategoryController extends PageSupport {
     private String handleSearchCategory(
             HttpServletRequest request, HttpServletResponse response) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null) {
-            writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Authentication required");
-            return NONE;
-        }
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", SecurityInfoManager.READ, null)) {
             throw new SecurityException("missing required sec object (_hrm)");
         }
@@ -198,10 +194,6 @@ public class HrmInboxListAndCategoryController extends PageSupport {
             return NONE;
         }
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null) {
-            writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Authentication required");
-            return NONE;
-        }
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", SecurityInfoManager.WRITE, null)) {
             writeJson(response, HttpServletResponse.SC_FORBIDDEN, JSON.createObjectNode());
             return NONE;
@@ -244,10 +236,6 @@ public class HrmInboxListAndCategoryController extends PageSupport {
     private String handleListReports(
             HttpServletRequest request, HttpServletResponse response) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null) {
-            writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Authentication required");
-            return NONE;
-        }
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", SecurityInfoManager.READ, null)) {
             throw new SecurityException("missing required sec object (_hrm)");
         }

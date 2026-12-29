@@ -21,9 +21,11 @@
  */
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.ClinicalProgramReferral;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -38,9 +40,6 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import java.io.IOException;
 import java.util.List;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Encounter right-sidebar tile showing the patient's active Clinical Programs and a 1-click
@@ -72,8 +71,7 @@ public class EctDisplayProgramsController extends EctDisplayController {
             return true;
         }
 
-        if (loggedInInfo == null
-                || !securityInfoManager.hasPrivilege(loggedInInfo, "_program", "r", bean.demographicNo)) {
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_program", "r", bean.demographicNo)) {
             return true;
         }
 
@@ -129,7 +127,8 @@ public class EctDisplayProgramsController extends EctDisplayController {
         return CMD;
     }
 
-    @RequestMapping(path = "/encounter/displayPrograms", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/encounter/displayPrograms")
+    @RequiresSignIn("checks _eChart for the patient; a box that needs a right the user lacks stays empty")
     @Outcome(view = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/encounter/LeftNavBarError.jsp", onFailure = true)
     public String displayPrograms(HttpServletRequest request, HttpServletResponse response, PageMessages messages)

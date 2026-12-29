@@ -14,17 +14,16 @@ package io.github.carlos_emr.carlos.prescript.gate;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxPreviewSnapshot;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View gate for {@code rx/Preview2.jsp} (formerly reachable at
@@ -35,6 +34,7 @@ import org.springframework.web.bind.annotation.RequestMethod;
  * @since 2026-04-13
  */
 @PageController
+@RequiresPrivilege("_rx")
 public final class ViewPreview2Controller extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
@@ -43,13 +43,13 @@ public final class ViewPreview2Controller extends PageSupport {
         this.securityInfoManager = securityInfoManager;
     }
 
-    @RequestMapping(path = "/carlosrx/ViewPreview2", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/carlosrx/ViewPreview2")
     @Outcome(view = "/WEB-INF/jsp/carlosrx/Preview2.jsp")
     public String viewPreview2(HttpServletRequest request, HttpServletResponse response) throws Exception {
         return execute(request, response);
     }
 
-    @RequestMapping(path = "/rx/ViewPreview2", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/rx/ViewPreview2")
     @Outcome(view = "/WEB-INF/jsp/rx/Preview2.jsp")
     public String rxViewPreview2(HttpServletRequest request, HttpServletResponse response) throws Exception {
         return execute(request, response);
@@ -66,9 +66,6 @@ public final class ViewPreview2Controller extends PageSupport {
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "r", null)) {
-            throw new SecurityException("missing required sec object (_rx)");
-        }
         // The JSP renders the patient the request names; authorise that patient too (#3875).
         RxRequestedPatientAccess.require(securityInfoManager, loggedInInfo, request, "_rx", "r");
 

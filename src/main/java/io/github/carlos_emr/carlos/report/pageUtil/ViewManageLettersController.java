@@ -26,16 +26,15 @@ import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateAccess;
 import io.github.carlos_emr.carlos.report.letter.PatientLetterTokenLoader;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Setup action that renders the Manage Letters page for viewing and uploading
@@ -64,7 +63,8 @@ public final class ViewManageLettersController extends PageSupport {
      * @return String {@link ActionSupport#SUCCESS} on successful authorization
      * @throws SecurityException if the user lacks reporting administration write privilege
      */
-    @RequestMapping(path = "/report/ViewManageLetters", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/report/ViewManageLetters")
+    @RequiresPrivilege(value = {"_admin.reporting", "_admin"}, level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/report/ManageLetters.jsp")
     public String execute(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);

@@ -16,17 +16,10 @@ import java.io.IOException;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.servlet.http.HttpSession;
 
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.sec.UnauthenticatedRejectionResolver;
-import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
-
-import org.apache.logging.log4j.Logger;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
  * Base class for provider-module view gates. Subclasses declare a security
@@ -51,56 +44,21 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * Only gates that mutate admin-level state ({@code _admin w}) or require
  * demographic writes ({@code _demographic w}) deviate.
  *
- * <p>Two narrow hooks exist for gates whose refusal or request shape needs more than the shared
- * check: {@link #renderPrivilegeDenied} may replace the generic refusal page with a more specific
- * one (it can never turn a refusal into the view), and {@link #checkRequest} adds per-request
- * checks after the gate privilege passed.
+ * <p>{@link #checkRequest} adds the checks of a gate whose request needs more than the shared one,
+ * after the gate privilege passed.
  *
  * @since 2026-04-13
  */
 public abstract class BaseProviderViewGateController extends PageSupport {
-    private static final Logger LOGGER = MiscUtils.getLogger();
-
     private final SecurityInfoManager securityInfoManager;
 
     protected BaseProviderViewGateController(SecurityInfoManager securityInfoManager) {
         this.securityInfoManager = securityInfoManager;
     }
 
-    /** Security object name (e.g. {@code "_appointment"}, {@code "_admin"}). */
-    protected abstract String getSecurityObject();
-
-    /** Access right ({@code "r"} or {@code "w"}). */
-    protected abstract String getAccessRight();
-
-    /**
-     * Indicates that a gated action is a mutating endpoint and should reject non-POST methods.
-     *
-     * <p>Provider view gates default to GET-friendly behavior. Override only for endpoints whose
-     * Struts result performs a state change or whose legacy route was POST-only.</p>
-     */
-    protected boolean requirePost() {
-        return false;
-    }
-
     /** The privilege service, for subclasses whose request checks need more than the gate object. */
     protected final SecurityInfoManager securityInfoManager() {
         return securityInfoManager;
-    }
-
-    /**
-     * Renders the refusal for a caller who lacks the gate privilege.
-     *
-     * <p>The default throws the canonical {@link SecurityException}, which the provider package
-     * maps to the generic 403 security-error page. A subclass may instead set a 403 status and
-     * return a result naming a more specific refusal page. Returning {@link #SUCCESS} is treated
-     * as a refusal too: the gated view is never rendered for a caller without the privilege.</p>
-     *
-     * @return the result to render; never the gated view
-     */
-    protected String renderPrivilegeDenied(HttpServletRequest request, HttpServletResponse response,
-                                           LoggedInInfo loggedInInfo) {
-        throw new SecurityException("missing required sec object (" + getSecurityObject() + ")");
     }
 
     /**
@@ -118,50 +76,8 @@ public abstract class BaseProviderViewGateController extends PageSupport {
         return null;
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public final String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        if (requirePost() && !"POST".equalsIgnoreCase(request.getMethod())) {
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-
-        HttpSession session = request.getSession(false);
-        if (session == null || session.getAttribute("user") == null) {
-            try {
-                UnauthenticatedRejectionResolver.rejectUnauthenticatedRequest(request, response);
-            } catch (IOException e) {
-                LOGGER.warn(
-                        "Unable to reject unauthenticated provider request: method={}, uri={}, remote={}",
-                        LogSafe.sanitize(request.getMethod()),
-                        LogSafe.sanitizeUri(request.getRequestURI()),
-                        LogSafe.sanitize(request.getRemoteAddr()),
-                        e);
-                if (!response.isCommitted()) {
-                    response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-                } else {
-                    LOGGER.error(
-                            "Unable to reject unauthenticated provider request after response commit: "
-                                    + "method={}, uri={}, remote={}",
-                            LogSafe.sanitize(request.getMethod()),
-                            LogSafe.sanitizeUri(request.getRequestURI()),
-                            LogSafe.sanitize(request.getRemoteAddr()),
-                            e);
-                }
-            }
-            return NONE;
-        }
-
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(
-                loggedInInfo, getSecurityObject(), getAccessRight(), null)) {
-            String refusal = renderPrivilegeDenied(request, response, loggedInInfo);
-            if (refusal == null || SUCCESS.equals(refusal)) {
-                throw new SecurityException(
-                        "missing required sec object (" + getSecurityObject() + ")");
-            }
-            return refusal;
-        }
 
         String stop = checkRequest(request, response, loggedInInfo);
         return stop != null ? stop : SUCCESS;

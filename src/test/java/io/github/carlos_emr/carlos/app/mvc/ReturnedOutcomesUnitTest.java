@@ -19,6 +19,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.annotation.AnnotatedElementUtils;
+import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.RequestMapping;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -44,17 +45,9 @@ class ReturnedOutcomesUnitTest {
             # A page of CARLOS can lead here: a cancelled e-mail whose window did not close.
             email.action.EmailSendController#execute CONSULTATION, DIRECT, TICKLER
 
-            # The session ends while the request is being answered.
-            billings.ca.bc.pageUtil.BillingAddCodeController#execute Logout
-            billings.ca.bc.pageUtil.BillingEditCodeController#execute Logout
-            billings.ca.bc.pageUtil.BillingReProcessBillController#execute Logout
-            billings.ca.bc.pageUtil.WcbFormController#execute Logout
-            billings.ca.bc.quickbilling.QuickBillingBCController#execute Logout
-            billings.ca.bc.quickbilling.QuickBillingBCSaveController#execute Logout
-            prevention.pageUtil.AddPreventionController#execute Logout
-            # The same. "error.html" is never returned, because there is always a patient object.
-            prescript.pageUtil.RxChoosePatientController#choosePatient Logout, error.html
-            prescript.pageUtil.RxChoosePatientController#prescribe Logout, error.html
+            # "error.html" is never returned, because there is always a patient object.
+            prescript.pageUtil.RxChoosePatientController#choosePatient error.html
+            prescript.pageUtil.RxChoosePatientController#prescribe error.html
 
             # The page offers "Add to Study" when it is opened with a study, and no page of CARLOS does that.
             report.pageUtil.RptDemographicReportController#execute addToStudy
@@ -95,7 +88,6 @@ class ReturnedOutcomesUnitTest {
             prescript.pageUtil.RxAddAllergyController#addAllergy success
             prescript.pageUtil.RxAddAllergyController#addCarlosRxAllergy success
             providers.gate.ViewStoreApptInSessionController#viewStoreApptInSession success
-            providers.pageUtil.ProEditSignatureController#execute eject
             tickler.pageUtil.EditTicklerTextSuggestController#editTicklerTextSuggest attachmentsRefused, staleRefused
             """;
 
@@ -126,7 +118,9 @@ class ReturnedOutcomesUnitTest {
             }
             Set<String> declared = route.outcomes().keySet();
             ReturnedNames.Found found = code.of(route.controllerType(), handler(route));
-            Set<String> undeclared = new TreeSet<>(found.names());
+            // What a standard controller returns is the page itself, see PageRouteTableUnitTest.
+            boolean standard = route.controllerType().isAnnotationPresent(Controller.class);
+            Set<String> undeclared = new TreeSet<>(standard ? Set.of() : found.names());
             undeclared.removeAll(declared);
             undeclared.removeIf(name -> name.equals(PageRoute.HANDLED) || name.startsWith(PageRoute.REDIRECT));
             UNDECLARED.put(handler, undeclared);
@@ -168,7 +162,8 @@ class ReturnedOutcomesUnitTest {
                 Ways.class.getDeclaredMethod("go", int.class, String.class, String.class));
 
         assertThat(found.names()).containsExactlyInAnyOrder("changed", "constant", "left", "right", "one", "two", "given",
-                "of the class itself", "in a lambda", "in a table", "SMALL", "LARGE", "redirect:/x?id=*", "none");
+                "of the class itself", "in a lambda", "in a table", "SMALL", "LARGE", "redirect:/x?id=*", "none",
+                "redirect:/first", "redirect:/second?a=b", "redirect:/third", "redirect:*", "/fourth");
         assertThat(found.computed()).containsExactly("String.trim");
     }
 
@@ -216,8 +211,16 @@ class ReturnedOutcomesUnitTest {
                 case 6 -> "redirect:/x?id=" + parameter;
                 case 7 -> null;
                 case 8 -> request.trim();
+                case 9 -> "redirect:" + LocalAddress.of("/first").with("id", parameter).withOptional("more", request);
+                case 10 -> "redirect:" + LocalAddress.of(way > 11 ? "/first" : "/second?a=b");
+                case 11 -> "redirect:" + address(way);
+                case 12 -> LocalAddress.of("/fourth").with("id", way).toString();
                 default -> name;
             };
+        }
+
+        private static LocalAddress address(int way) {
+            return LocalAddress.of(way > 11 ? "/third" : String.valueOf(way)).with("id", way);
         }
 
         @Override

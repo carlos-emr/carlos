@@ -28,14 +28,13 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.billings.ca.on.service.OhipReportGenerationService;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Mutation gate for {@code billing/CA/ON/genGroupReport.jsp}. The JSP's scriptlet
@@ -53,32 +52,16 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public class ViewGenGroupReportController extends PageSupport {
 
-    private final SecurityInfoManager securityInfoManager;
     private final OhipReportGenerationService ohipReportGenerationService;
 
-    public ViewGenGroupReportController(SecurityInfoManager securityInfoManager,
-                                     OhipReportGenerationService ohipReportGenerationService) {
-        this.securityInfoManager = securityInfoManager;
+    public ViewGenGroupReportController(OhipReportGenerationService ohipReportGenerationService) {
         this.ohipReportGenerationService = ohipReportGenerationService;
     }
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @RequestMapping(path = "/billing/CA/ON/ViewGenGroupReport", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/billing/CA/ON/ViewGenGroupReport")
+    @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     @Outcome(forward = "/billing/CA/ON/ViewBillingOHIPreport")
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null) {
-            throw new SecurityException("missing session");
-        }
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
-
-        if (!"POST".equalsIgnoreCase(request.getMethod())) {
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
 
         // Validate request params (the legacy JSP did this inline before the
         // mutation work).

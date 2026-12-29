@@ -21,16 +21,11 @@
  */
 package io.github.carlos_emr.carlos.schedule.web;
 
-import jakarta.servlet.http.HttpServletRequest;
-
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 
 /**
  * Gate action for the schedule template setting entry page.
@@ -41,28 +36,16 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public final class ScheduleTemplateSettingController extends PageSupport {
 
-    private final transient SecurityInfoManager securityInfoManager;
-
-    public ScheduleTemplateSettingController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
     /**
      * Validates schedule admin read privilege for the template setting page.
      *
      * @return String {@link #SUCCESS} when access is allowed
-     * @throws SecurityException when the required privilege is missing
      * @since 2026-04-05
      */
-    @RequestMapping(path = "/schedule/TemplateSetting", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/schedule/TemplateSetting")
+    @RequiresPrivilege("_admin.schedule")
     @Outcome(view = "/WEB-INF/jsp/schedule/scheduletemplatesetting.jsp")
-    public String execute(HttpServletRequest request) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin.schedule", "r", null)) {
-            throw new SecurityException("missing required sec object (_admin.schedule)");
-        }
-
+    public String execute() {
         return SUCCESS;
     }
 }

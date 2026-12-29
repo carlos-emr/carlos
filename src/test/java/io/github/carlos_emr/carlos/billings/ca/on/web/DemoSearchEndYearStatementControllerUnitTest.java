@@ -107,7 +107,7 @@ class DemoSearchEndYearStatementControllerUnitTest extends CarlosUnitTestBase {
         when(mockService.findUniquePatient(any(), any(), any(), any())).thenReturn(demo);
 
         DemoSearchEndYearStatementController action =
-                new DemoSearchEndYearStatementController(mockSecurityInfoManager, mockService);
+                new DemoSearchEndYearStatementController(mockService);
         mockRequest.setParameter("demographic_no", "1");
 
         assertThat(action.execute(mockRequest, null, null, PageRequests.messages())).isEqualTo(PageSupport.SUCCESS);
@@ -127,7 +127,7 @@ class DemoSearchEndYearStatementControllerUnitTest extends CarlosUnitTestBase {
                         PatientEndYearStatementService.Reason.PATIENT_NOT_UNIQUE));
 
         DemoSearchEndYearStatementController action =
-                new DemoSearchEndYearStatementController(mockSecurityInfoManager, mockService);
+                new DemoSearchEndYearStatementController(mockService);
         PageMessages messages = PageRequests.messages();
 
         assertThat(action.execute(mockRequest, null, null, messages)).isEqualTo("failure");
@@ -140,7 +140,7 @@ class DemoSearchEndYearStatementControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(false);
 
         DemoSearchEndYearStatementController action =
-                new DemoSearchEndYearStatementController(mockSecurityInfoManager, mockService);
+                new DemoSearchEndYearStatementController(mockService);
         assertThatThrownBy(() -> action.execute(mockRequest, null, null, PageRequests.messages()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");

@@ -67,7 +67,7 @@ class DelEFormControllerTest extends CarlosWebTestBase {
                 .thenReturn(false);
         mockRequest.setMethod("POST");
         mockRequest.setParameter("fid", FID);
-        action = new DelEFormController(mockSecurityInfoManager);
+        action = new DelEFormController();
     }
 
     @Test

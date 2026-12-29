@@ -30,15 +30,14 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.BillingONExtDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONPaymentDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingPaymentTypeDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Removes a {@link io.github.carlos_emr.carlos.commn.model.BillingPaymentType}
@@ -57,31 +56,21 @@ public class RemovePaymentTypeController extends PageSupport {
 
     private static final ObjectMapper objectMapper = new ObjectMapper();
 
-    private final SecurityInfoManager securityInfoManager;
     private final BillingPaymentTypeDao billingPaymentTypeDao;
     private final BillingONPaymentDao billPaymentDao;
     private final BillingONExtDao billingONExtDao;
 
-    public RemovePaymentTypeController(SecurityInfoManager securityInfoManager,
-                                    BillingPaymentTypeDao billingPaymentTypeDao,
+    public RemovePaymentTypeController(BillingPaymentTypeDao billingPaymentTypeDao,
                                     BillingONPaymentDao billPaymentDao,
                                     BillingONExtDao billingONExtDao) {
-        this.securityInfoManager = securityInfoManager;
         this.billingPaymentTypeDao = billingPaymentTypeDao;
         this.billPaymentDao = billPaymentDao;
         this.billingONExtDao = billingONExtDao;
     }
 
-    @RequestMapping(path = "/billing/CA/ON/removePaymentType", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/billing/CA/ON/removePaymentType")
+    @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     public String execute(HttpServletRequest request, HttpServletResponse response) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
-        if (!BillingRequestGuards.requirePost(request, response)) {
-            return NONE;
-        }
-
         ObjectNode ret = objectMapper.createObjectNode();
         int paymentTypeId;
         try {

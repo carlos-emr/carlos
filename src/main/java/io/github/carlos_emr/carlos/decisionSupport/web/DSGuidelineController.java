@@ -43,9 +43,11 @@ import java.util.Map;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.decisionSupport.model.DSCondition;
 import io.github.carlos_emr.carlos.decisionSupport.model.DSConsequence;
@@ -64,9 +66,6 @@ import io.github.carlos_emr.carlos.demographic.data.DemographicData;
  */
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
-
 @PageController
 public class DSGuidelineController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
@@ -80,15 +79,12 @@ public class DSGuidelineController extends PageSupport {
     }
 
 
-    @RequestMapping(path = "/encounter/decisionSupport/guidelineAction",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/encounter/decisionSupport/guidelineAction")
+    @RequiresPrivilege("_demographic")
     @Outcome(name = "guidelineList", view = "/WEB-INF/jsp/encounter/decisionSupport/guidelineList.jsp")
     @Outcome(name = "guidelineDetail", view = "/WEB-INF/jsp/encounter/decisionSupport/guidelineDetail.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
-            throw new SecurityException("missing required sec object (_demographic)");
-        }
         // The views require chart access; check it before evaluating any patient rules.
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_eChart", "r", null)) {
             throw new SecurityException("missing required sec object (_eChart)");

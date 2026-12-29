@@ -13,6 +13,7 @@
 package io.github.carlos_emr.carlos.eform.gate;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
@@ -23,8 +24,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.GetMapping;
 
 /**
  * Gate for the saved eForm renderer.
@@ -79,7 +79,8 @@ public class ViewEFormShowDataController extends BaseEFormViewController {
         return forwardToInternalView(request, response, INTERNAL_VIEW);
     }
 
-    @RequestMapping(path = "/eform/efmshowform_data", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping("/eform/efmshowform_data")
+    @RequiresSignIn("which right it needs depends on the request: _admin.fieldnote, _eform, _admin.eform or _admin")
     public String efmshowformData(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         return execute(request, response);

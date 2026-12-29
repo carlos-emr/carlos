@@ -37,18 +37,15 @@ import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.model.ConsultationServices;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * AJAX endpoint for the referring-doctor autocomplete on
@@ -75,36 +72,20 @@ public class ViewSearchRefDocAjaxController extends PageSupport {
     private static final ObjectMapper JSON_MAPPER = new ObjectMapper();
     private static final String SPECIALTY_CACHE_ATTR = "specialtyNamesCache";
 
-    private final SecurityInfoManager securityInfoManager;
     private final ProfessionalSpecialistDao professionalSpecialistDao;
     private final ConsultationServiceDao consultationServiceDao;
 
-    public ViewSearchRefDocAjaxController(SecurityInfoManager securityInfoManager,
-                                ProfessionalSpecialistDao professionalSpecialistDao,
+    public ViewSearchRefDocAjaxController(ProfessionalSpecialistDao professionalSpecialistDao,
                                 ConsultationServiceDao consultationServiceDao) {
-        this.securityInfoManager = securityInfoManager;
         this.professionalSpecialistDao = professionalSpecialistDao;
         this.consultationServiceDao = consultationServiceDao;
     }
 
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
-    @RequestMapping(path = "/billing/CA/ON/ViewSearchRefDocAjax", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/billing/CA/ON/ViewSearchRefDocAjax")
+    @RequiresPrivilege("_billing")
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
     public String execute(HttpServletRequest request, HttpServletResponse response) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (loggedInInfo == null) {
-            try {
-                response.sendError(HttpServletResponse.SC_UNAUTHORIZED);
-            } catch (IOException ignore) {
-                // Container is shutting down or response already committed.
-            }
-            return NONE;
-        }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
-
         String term = request.getParameter("term");
         if (term == null) term = "";
         term = term.trim();

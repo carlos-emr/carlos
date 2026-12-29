@@ -38,18 +38,17 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.model.Property;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillRecipient;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingPreference;
@@ -65,32 +64,24 @@ public final class BillingViewController
     /** Request attribute: the billing numbers (digits) of every bill the rendered receipt combines. */
     static final String RECEIPT_BILLING_NOS = "receiptBillingNos";
 
-    private final SecurityInfoManager securityInfoManager;
-
     private static Logger log = MiscUtils.getLogger();
     private final BillingPreferencesDAO billingPreferencesDAO;
     private final PropertyDao propertyDao;
     private final ProviderDao providerDao;
 
-    public BillingViewController(SecurityInfoManager securityInfoManager,
-            @Qualifier("billingPreferencesDAO") BillingPreferencesDAO billingPreferencesDAO, PropertyDao propertyDao,
+    public BillingViewController(@Qualifier("billingPreferencesDAO") BillingPreferencesDAO billingPreferencesDAO, PropertyDao propertyDao,
             ProviderDao providerDao) {
-        this.securityInfoManager = securityInfoManager;
         this.billingPreferencesDAO = billingPreferencesDAO;
         this.propertyDao = propertyDao;
         this.providerDao = providerDao;
     }
 
-    @RequestMapping(path = "/billing/CA/BC/billingView", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/billing/CA/BC/billingView")
+    @RequiresPrivilege("_billing")
     @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/billingView.jsp")
     @Outcome(name = "private", view = "/WEB-INF/jsp/billing/CA/BC/billReceipt.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute BillingViewForm form) throws IOException,
             ServletException {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
-
         // ON callers no longer enter this BC action — they hit
         // billing/CA/ON/ViewBillingOB2 (BillingOB2ViewController) directly.
         // The historic "if billregion==ON, redirect" crossover has been

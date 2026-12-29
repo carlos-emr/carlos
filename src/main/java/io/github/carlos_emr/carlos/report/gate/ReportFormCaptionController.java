@@ -27,15 +27,14 @@ import java.util.ResourceBundle;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.data.RptTableFieldNameCaption;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Gate and POST-only write action for {@code /report/ViewReportFormCaption}
@@ -58,17 +57,13 @@ public final class ReportFormCaptionController extends PageSupport {
      * @return {@link #SUCCESS} to render {@code reportFormCaption.jsp}, or {@link #NONE} on HTTP error
      * @throws Exception if caption persistence fails
      */
-    @RequestMapping(path = "/report/ViewReportFormCaption", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/report/ViewReportFormCaption")
+    @RequiresPrivilege({"_report", "_admin.reporting"})
     @Outcome(view = "/WEB-INF/jsp/report/reportFormCaption.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         String method = request.getMethod();
         boolean isGetOrHead = "GET".equals(method) || "HEAD".equals(method);
         boolean isPost = "POST".equals(method);
-        if (!isGetOrHead && !isPost) {
-            response.setHeader("Allow", "GET, HEAD, POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "GET, HEAD, or POST required");
-            return NONE;
-        }
         if (isGetOrHead && request.getParameter("submit") != null) {
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
@@ -77,9 +72,8 @@ public final class ReportFormCaptionController extends PageSupport {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String requiredRight = isPost ? SecurityInfoManager.WRITE : SecurityInfoManager.READ;
-        if (loggedInInfo == null
-                || (!securityInfoManager.hasPrivilege(loggedInInfo, "_report", requiredRight, null)
-                && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.reporting", requiredRight, null))) {
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_report", requiredRight, null)
+                && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.reporting", requiredRight, null)) {
             throw new SecurityException("missing required sec object (_report or _admin.reporting)");
         }
 

@@ -121,7 +121,7 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
         when(assembler.assemble(actor, 17, "Immunizations", "", "")).thenReturn(model);
         var action =
                 new ViewCdsSourceFieldsController(
-                        new CdsWebService(access), assembler, securityInfoManager);
+                        new CdsWebService(access), assembler);
         ViewCdsSourceFieldsForm form = new ViewCdsSourceFieldsForm();
         form.setDemographicNo(17);
         form.setCategory("Immunizations");
@@ -141,7 +141,7 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
                 .thenThrow(new SecurityException("chart denied"));
         var action =
                 new ViewCdsSourceFieldsController(
-                        new CdsWebService(access), assembler, securityInfoManager);
+                        new CdsWebService(access), assembler);
         ViewCdsSourceFieldsForm form = new ViewCdsSourceFieldsForm();
         form.setDemographicNo(17);
         form.setCategory("Immunizations");
@@ -177,7 +177,7 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
                         org.mockito.ArgumentMatchers.any());
         var action =
                 new CdsSourceFieldContentController(
-                        new CdsWebService(access), source, securityInfoManager);
+                        new CdsWebService(access), source);
         CdsSourceFieldContentForm form = new CdsSourceFieldContentForm();
         form.setDemographicNo(17);
         form.setCategory("Immunizations");

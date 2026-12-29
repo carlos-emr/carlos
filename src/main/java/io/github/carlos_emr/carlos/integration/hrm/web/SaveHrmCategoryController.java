@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.integration.hrm.web;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMCategoryDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HrmFacilitySubClassRuleRepository;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMCategory;
@@ -39,8 +40,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Struts 7 POST-only action serving {@code POST admin/SaveHrmCategory} to create or update
@@ -74,12 +74,10 @@ public class SaveHrmCategoryController extends PageSupport {
         this.viewModelAssembler = viewModelAssembler;
     }
 
-    @RequestMapping(path = "/admin/SaveHrmCategory", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/admin/SaveHrmCategory")
+    @RequiresPrivilege(value = {"_hrm.administrator", "_admin.hrm"}, level = SecurityInfoManager.WRITE)
     @Outcome(name = "input", view = "/WEB-INF/jsp/hospitalReportManager/adminHrmCategories.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        if (!HrmAdminSupport.requirePost(request, response)) {
-            return NONE;
-        }
         LoggedInInfo loggedInInfo = HrmAdminSupport.requireAdminPrivilege(
                 securityInfoManager, request, SecurityInfoManager.WRITE);
         if (!featureAvailability.isOntarioDeployment()) {

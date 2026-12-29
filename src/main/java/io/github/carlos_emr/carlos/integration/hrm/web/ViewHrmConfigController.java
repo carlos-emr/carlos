@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.integration.hrm.web;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.integration.hrm.service.HrmFeatureAvailability;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -34,8 +35,7 @@ import java.io.IOException;
 import java.util.List;
 import java.util.Set;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.GetMapping;
 
 /**
  * Struts 7 read-only action serving {@code GET admin/ViewHrmConfig}.
@@ -73,12 +73,10 @@ public class ViewHrmConfigController extends PageSupport {
         this.viewModelAssembler = viewModelAssembler;
     }
 
-    @RequestMapping(path = "/admin/ViewHrmConfig", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping("/admin/ViewHrmConfig")
+    @RequiresPrivilege({"_hrm.administrator", "_admin.hrm"})
     @Outcome(view = "/WEB-INF/jsp/hospitalReportManager/adminHrmConfig.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        if (!HrmAdminSupport.requireGet(request, response)) {
-            return NONE;
-        }
         LoggedInInfo loggedInInfo = HrmAdminSupport.requireAdminPrivilege(
                 securityInfoManager, request, SecurityInfoManager.READ);
         if (!featureAvailability.isOntarioDeployment()) {

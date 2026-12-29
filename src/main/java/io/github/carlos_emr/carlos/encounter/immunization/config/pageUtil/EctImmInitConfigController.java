@@ -30,34 +30,19 @@
 
 package io.github.carlos_emr.carlos.encounter.immunization.config.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
-
-import jakarta.servlet.http.HttpServletRequest;
 
 @PageController
 public final class EctImmInitConfigController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
-    public EctImmInitConfigController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-    @RequestMapping(path = "/encounter/immunization/config/initConfig",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/encounter/immunization/config/initConfig")
+    @RequiresPrivilege(value = "_prevention", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/encounter/immunization/config/AdministrateImmunizationSets.jsp")
-    public String execute(HttpServletRequest request) {
-        LoggedInInfo __li = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(__li, "_prevention", "w", null)) {
-            throw new SecurityException("missing required sec object (_prevention)");
-        }
-
+    public String execute() {
         return SUCCESS;
     }
 }

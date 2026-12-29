@@ -38,13 +38,13 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 import io.github.carlos_emr.carlos.commn.dao.UserDSMessagePrefsDao;
 import io.github.carlos_emr.carlos.commn.model.UserDSMessagePrefs;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -56,8 +56,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 @PageController
 public class ProviderNotificationController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
     private static Logger logger = MiscUtils.getLogger();
 
     private final UserDSMessagePrefsDao userDsMessagePrefsDao;
@@ -65,18 +63,14 @@ public class ProviderNotificationController extends PageSupport {
     
     private static final ObjectMapper objectMapper = new ObjectMapper();
 
-    public ProviderNotificationController(SecurityInfoManager securityInfoManager,
-            UserDSMessagePrefsDao userDsMessagePrefsDao) {
-        this.securityInfoManager = securityInfoManager;
+    public ProviderNotificationController(UserDSMessagePrefsDao userDsMessagePrefsDao) {
         this.userDsMessagePrefsDao = userDsMessagePrefsDao;
     }
 
-    @RequestMapping(path = "/notification/create", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/notification/create")
+    @RequiresPrivilege(value = "_pref", level = SecurityInfoManager.WRITE)
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_pref", "w", null)) {
-            throw new SecurityException("missing required sec object (_pref)");
-        }
 
         String providerNo = loggedInInfo.getLoggedInProviderNo();
         String resourceId = request.getParameter("id");

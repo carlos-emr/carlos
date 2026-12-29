@@ -81,8 +81,7 @@ class ViewChartSpaceTemplateControllerUnitTest {
                 ChartSpacePreset.CARDIOLOGY.layout(), ChartSpaceLayoutService.Source.PROVIDER, true));
         EchartDisplayPreferenceResolver displayPreferences = mock(EchartDisplayPreferenceResolver.class);
         when(displayPreferences.resolve("999998")).thenReturn(EchartDisplayPreferences.fromStoredValues(Map.of()));
-        action = new ViewChartSpaceTemplateController(layoutService, securityInfoManager,
-                new ChartSpaceViewModelAssembler(displayPreferences, securityInfoManager,
+        action = new ViewChartSpaceTemplateController(layoutService, new ChartSpaceViewModelAssembler(displayPreferences, securityInfoManager,
                         mock(ChartSpaceHeaderViewModelAssembler.class),
                         new ChartSpaceLayoutValidator(ChartSpaceTestBlocks.resolver(), java.util.List.of(
                                 ChartSpaceTestBlocks.widgetType("latestResult", false),

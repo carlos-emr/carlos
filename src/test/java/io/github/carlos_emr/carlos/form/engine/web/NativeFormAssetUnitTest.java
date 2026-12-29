@@ -25,6 +25,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.web.WebFixture.Exchange;
@@ -207,7 +208,8 @@ class NativeFormAssetUnitTest {
         Exchange exchange = Exchange.get("/form/nativeAsset", "manifest", WebFixture.MANIFEST, "path", "assets/body.svg");
         exchange.request.setMethod("POST");
 
-        new NativeFormAssetController(audit, catalog, security).execute(exchange.request, exchange.response);
+        DeclaredMethods.refuse(new NativeFormAssetController(audit, catalog, security), "nativeAsset",
+                exchange.request, exchange.response);
 
         assertThat(exchange.response.getStatus()).isEqualTo(405);
         assertThat(exchange.response.getHeader("Allow")).isEqualTo("GET, HEAD");

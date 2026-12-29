@@ -22,11 +22,13 @@
 package io.github.carlos_emr.carlos.programs.web;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
@@ -41,8 +43,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -86,7 +86,8 @@ public class ProgramAdminController extends PageSupport {
         this.siteDao = siteDao;
     }
 
-    @RequestMapping(path = "/programs/ProgramAdmin", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/programs/ProgramAdmin")
+    @RequiresPrivilege({"_admin", "_admin.programs"})
     @Outcome(name = "list", view = "/WEB-INF/jsp/programs/programAdminList.jsp")
     @Outcome(name = "edit", view = "/WEB-INF/jsp/programs/programAdminForm.jsp")
     @Outcome(name = "input", status = 400)
@@ -132,15 +133,13 @@ public class ProgramAdminController extends PageSupport {
             case "":
             case "list":
             default:
-                requireAdminPrivilege(loggedInInfo, "r");
                 return list(loggedInInfo, request);
         }
     }
 
     private void requireAdminPrivilege(LoggedInInfo loggedInInfo, String right) {
-        if (loggedInInfo == null
-                || (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", right, null)
-                && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.programs", right, null))) {
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", right, null)
+                && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.programs", right, null)) {
             throw new SecurityException("missing required sec object (_admin or _admin.programs)");
         }
     }

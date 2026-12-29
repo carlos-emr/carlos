@@ -35,12 +35,12 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import io.github.carlos_emr.carlos.commn.dao.*;
 import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.login.Login2Action;
@@ -58,8 +58,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 @PageController
 public class UserPreferenceController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
     private Logger logger = MiscUtils.getLogger();
     private final UserPropertyDAO userPropertyDao;
     private final SelfServiceCredentialService selfServiceCredentialService;
@@ -76,9 +74,8 @@ public class UserPreferenceController extends PageSupport {
         defaults.put("pref." + UserProperty.ENCOUNTER_FORM_LENGTH, "3");
     }
 
-    public UserPreferenceController(SecurityInfoManager securityInfoManager, UserPropertyDAO userPropertyDao,
+    public UserPreferenceController(UserPropertyDAO userPropertyDao,
             SelfServiceCredentialService selfServiceCredentialService) {
-        this.securityInfoManager = securityInfoManager;
         this.userPropertyDao = userPropertyDao;
         this.selfServiceCredentialService = selfServiceCredentialService;
     }
@@ -111,14 +108,10 @@ public class UserPreferenceController extends PageSupport {
         }
     }
 
-    @RequestMapping(path = "/provider/UserPreference", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/provider/UserPreference")
+    @RequiresPrivilege(value = "_pref", level = SecurityInfoManager.WRITE)
     @Outcome(name = "form", view = "/WEB-INF/jsp/provider/UserPreferences.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) {
-        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_pref", "w", null)) {
-            throw new SecurityException("missing required sec object (_pref)");
-        }
-
         if ("saveGeneral".equals(request.getParameter("method"))) {
             return saveGeneral(request, response, messages);
         }

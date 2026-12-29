@@ -27,6 +27,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -37,8 +38,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.util.WebUtils;
 
 import java.io.File;
@@ -118,7 +118,8 @@ public class ChartSpacePhotoController extends PageSupport implements UploadRece
         this.photo = photo;
     }
 
-    @RequestMapping(path = "/encounter/chartspace/photo", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/encounter/chartspace/photo")
+    @RequiresSignIn("checks _eChart, _demographic and _edoc for the patient")
     @Outcome(name = "input", status = 400)
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         try {
@@ -129,12 +130,6 @@ public class ChartSpacePhotoController extends PageSupport implements UploadRece
     }
 
     private String save(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        // A write: refuse every other method before any other work, GET and HEAD included.
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
         Optional<ChartSpaceRequestValidator.Validated> validated = validator.validatePostedRead(request, response);
         if (validated.isEmpty()) {
             return NONE;

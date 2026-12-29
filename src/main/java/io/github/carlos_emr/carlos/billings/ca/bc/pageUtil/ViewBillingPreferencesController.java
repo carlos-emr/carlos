@@ -30,9 +30,11 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.model.Property;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -54,8 +56,6 @@ import java.util.*;
 
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.ui.Model;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class ViewBillingPreferencesController
@@ -63,28 +63,22 @@ public class ViewBillingPreferencesController
     /** The "Neither" choice of the default referral type. */
     private static final int REFERRAL_NEITHER = 3;
 
-    private final SecurityInfoManager securityInfoManager;
     private final BillingPreferencesDAO dao;
     private final PropertyDao propertyDao;
     private final ProviderDao providerDao;
 
-    public ViewBillingPreferencesController(SecurityInfoManager securityInfoManager,
-            @Qualifier("billingPreferencesDAO") BillingPreferencesDAO dao, PropertyDao propertyDao,
+    public ViewBillingPreferencesController(@Qualifier("billingPreferencesDAO") BillingPreferencesDAO dao, PropertyDao propertyDao,
             ProviderDao providerDao) {
-        this.securityInfoManager = securityInfoManager;
         this.dao = dao;
         this.propertyDao = propertyDao;
         this.providerDao = providerDao;
     }
 
-    @RequestMapping(path = "/billing/CA/BC/viewBillingPreferencesAction",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/billing/CA/BC/viewBillingPreferencesAction")
+    @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/billingPreferences.jsp")
     public String execute(HttpServletRequest servletRequest, Model model) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(servletRequest);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
         // The page shows and saves the signed-in provider's own preferences, not those of a provider number taken from
         // the request (issue #4936).
         String providerNo = loggedInInfo.getLoggedInProviderNo();

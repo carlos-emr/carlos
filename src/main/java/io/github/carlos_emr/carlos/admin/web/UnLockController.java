@@ -27,9 +27,11 @@ import java.util.Vector;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -40,9 +42,6 @@ import io.github.carlos_emr.carlos.commn.SiteChoice;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Admin action for unlocking locked user accounts.
@@ -74,17 +73,12 @@ public class UnLockController extends PageSupport {
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @RequestMapping(path = "/admin/UnLock", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/admin/UnLock")
+    @RequiresPrivilege({"_admin", "_admin.userAdmin", "_admin.unlockAccount"})
     @Outcome(view = "/WEB-INF/jsp/admin/unLock.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String execute(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)
-                && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.userAdmin", "r", null)
-                && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.unlockAccount", "r", null)) {
-            throw new SecurityException("missing required sec object (_admin, _admin.userAdmin, or _admin.unlockAccount)");
-        }
 
         // Site scoping is meaningful only when lock keys are usernames (login_lock=true); with it
         // unset the keys are client addresses, which have no site (see LoginCheckLogin.isBlock).

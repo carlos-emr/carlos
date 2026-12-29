@@ -26,6 +26,7 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisPrivileges;
 import io.github.carlos_emr.carlos.integration.olis.crypto.OlisCredentialVaultService;
@@ -50,8 +51,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.GetMapping;
 
 /**
  * {@code GET admin/olis/settings}: renders the OntarioMD OLIS administration dashboard
@@ -129,19 +129,12 @@ public class ViewOlisSettingsController extends PageSupport {
      * @return String Struts result
      * @throws IOException if writing an HTTP error fails
      */
-    @RequestMapping(path = "/admin/olis/settings", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping("/admin/olis/settings")
+    @RequiresPrivilege(OlisPrivileges.ADMIN_OLIS)
     @Outcome(view = "/WEB-INF/jsp/admin/olis/settings.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, OlisPrivileges.ADMIN_OLIS, "r", null)) {
-            throw new SecurityException("missing required sec object (" + OlisPrivileges.ADMIN_OLIS + ")");
-        }
-        if (!"GET".equals(request.getMethod())) {
-            response.setHeader("Allow", "GET");
-            OlisWebReplies.sendError(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
         if (!featureAvailability.isAvailable()) {
             OlisWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);
             return NONE;

@@ -24,9 +24,9 @@ package io.github.carlos_emr.carlos.documentManager.actions;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -34,8 +34,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * POST-only endpoint that refiles a document to a different queue. Replaces
@@ -50,28 +49,18 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public class DocumentRefileController extends PageSupport {
 
-    private static final String METHOD_NOT_ALLOWED = "methodNotAllowed";
-
     private final SecurityInfoManager securityInfoManager;
 
     public DocumentRefileController(SecurityInfoManager securityInfoManager) {
         this.securityInfoManager = securityInfoManager;
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
-    @RequestMapping(path = "/documentManager/DocumentRefile", method = {RequestMethod.GET, RequestMethod.POST})
-    @Outcome(name = "methodNotAllowed", status = 405)
-    @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
+    @PostMapping("/documentManager/DocumentRefile")
+    @RequiresPrivilege(value = "_edoc", level = SecurityInfoManager.WRITE)
+    @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute DocumentRefileForm form) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)) {
-            throw new SecurityException("missing required sec object (_edoc w)");
-        }
-
-        if (!"POST".equalsIgnoreCase(request.getMethod())) {
-            return METHOD_NOT_ALLOWED;
-        }
 
         String errorMessage = null;
         if (form.refileDocumentNo() != null && !form.refileDocumentNo().isEmpty()) {

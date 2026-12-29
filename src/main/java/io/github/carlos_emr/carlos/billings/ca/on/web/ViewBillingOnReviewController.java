@@ -22,11 +22,11 @@
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnReviewViewModel;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
@@ -34,10 +34,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnReviewViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnReviewDiagPersister;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Mutation gate for {@code billing/CA/ON/billingONReview.jsp}. The JSP
@@ -57,48 +55,27 @@ import org.springframework.web.bind.annotation.RequestMethod;
  */
 @PageController
 public class ViewBillingOnReviewController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
     private final BillingOnReviewDiagPersister dxPersister;
     private final BillingOnReviewViewModelAssembler assembler;
 
     private BillingOnReviewViewModel reviewModel;
 
-    public ViewBillingOnReviewController(SecurityInfoManager securityInfoManager,
-                               BillingOnReviewDiagPersister dxPersister,
+    public ViewBillingOnReviewController(BillingOnReviewDiagPersister dxPersister,
                                BillingOnReviewViewModelAssembler assembler) {
-        this.securityInfoManager = securityInfoManager;
         this.dxPersister = dxPersister;
         this.assembler = assembler;
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @RequestMapping(path = "/billing/CA/ON/ViewBillingONReview", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/billing/CA/ON/ViewBillingONReview")
+    @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/billingONReview.jsp")
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
+    public String execute(HttpServletRequest request) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null) {
-            throw new SecurityException("missing session");
-        }
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
-
-        if (!"POST".equalsIgnoreCase(request.getMethod())) {
-            // RFC 7231 §6.5.5: 405 responses MUST include the Allow header.
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
 
         // The optional addToPatientDx persist needs a real provider id so the
         // dxresearch row has a valid audit-trail attribution. Refuse the
         // request before the persister runs if we can't attach to a provider.
         String userNo = loggedInInfo.getLoggedInProviderNo();
-        if (userNo == null || userNo.isEmpty()) {
-            throw new SecurityException("missing provider in session");
-        }
         // Run the optional clinical write FIRST so any failure (audit gap on
         // non-numeric demoNo, DAO outage) propagates through the action's
         // standard error path rather than producing a misleadingly successful

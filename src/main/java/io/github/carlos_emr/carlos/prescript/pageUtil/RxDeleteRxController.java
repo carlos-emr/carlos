@@ -33,6 +33,7 @@ package io.github.carlos_emr.carlos.prescript.pageUtil;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
@@ -66,8 +67,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
@@ -96,6 +96,7 @@ import io.github.carlos_emr.carlos.encounter.data.EctProgram;
  * @since 2006-04-20
  */
 @PageController
+@RequiresPrivilege(value = "_rx", level = SecurityInfoManager.UPDATE)
 public final class RxDeleteRxController extends PageSupport {
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final DrugDao drugDao;
@@ -119,7 +120,7 @@ public final class RxDeleteRxController extends PageSupport {
     /**
      * @param drugList comma-separated numbers of the prescriptions to delete
      */
-    @RequestMapping(path = "/carlosrx/deleteRx", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/carlosrx/deleteRx")
     @Outcome(view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
     @Outcome(name = "successClearStash", view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
     public String deleteRx(HttpServletRequest request, HttpServletResponse response,
@@ -131,7 +132,7 @@ public final class RxDeleteRxController extends PageSupport {
     /**
      * @param drugList comma-separated numbers of the prescriptions to delete
      */
-    @RequestMapping(path = "/rx/deleteRx", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/rx/deleteRx")
     @Outcome(view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
     @Outcome(name = "successClearStash", view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
     public String rxDeleteRx(HttpServletRequest request, HttpServletResponse response,
@@ -165,11 +166,6 @@ public final class RxDeleteRxController extends PageSupport {
      */
     public String execute(HttpServletRequest request, HttpServletResponse response, String drugList)
             throws IOException, ServletException {
-        // Every dispatch of this action archives drugs or clears staged state: POST-only,
-        // refused before anything else (#3908). CSRFGuard does not check GET.
-        if (refuseUnlessPost(request, response)) {
-            return NONE;
-        }
         String method = request.getParameter("parameterValue");
         switch (method == null ? "" : method) {
             case "Delete2":
@@ -183,7 +179,7 @@ public final class RxDeleteRxController extends PageSupport {
             default:
                 break;
         }
-        String providerNo = checkPrivilege(request, PRIVILEGE_UPDATE);
+        String providerNo = checkPrivilege(request);
 
         // Setup variables
         // Archives drugs or clears staged Rx state: only the named patient's bean, never the fallback (#3875).
@@ -261,12 +257,8 @@ public final class RxDeleteRxController extends PageSupport {
      */
     public String Delete2(HttpServletRequest request, HttpServletResponse response)
             throws IOException {
-        if (refuseUnlessPost(request, response)) {
-            return NONE;
-        }
-
         MiscUtils.getLogger().debug("===========================Delete2 RxDeleteRxController========================");
-        String providerNo = checkPrivilege(request, PRIVILEGE_UPDATE);
+        String providerNo = checkPrivilege(request);
 
         // Setup variables
         // Archives drugs or clears staged Rx state: only the named patient's bean, never the fallback (#3875).
@@ -310,11 +302,7 @@ public final class RxDeleteRxController extends PageSupport {
      */
     public String clearStash(HttpServletRequest request, HttpServletResponse response)
             throws IOException {
-        if (refuseUnlessPost(request, response)) {
-            return NONE;
-        }
         // The other write paths of this action check _rx update; clearing the stash is a write too.
-        checkPrivilege(request, PRIVILEGE_UPDATE);
         // Archives drugs or clears staged Rx state: only the named patient's bean, never the fallback (#3875).
         RxSessionBean bean = RxRequestedPatientAccess.resolveForWrite(securityInfoManager, request, "_rx", PRIVILEGE_UPDATE);
         if (bean == null) {
@@ -359,11 +347,6 @@ public final class RxDeleteRxController extends PageSupport {
      */
     public String clearReRxDrugList(HttpServletRequest request, HttpServletResponse response)
             throws IOException {
-        if (refuseUnlessPost(request, response)) {
-            return NONE;
-        }
-        checkPrivilege(request, PRIVILEGE_UPDATE);
-
         // Archives drugs or clears staged Rx state: only the named patient's bean, never the fallback (#3875).
         RxSessionBean bean = RxRequestedPatientAccess.resolveForWrite(securityInfoManager, request, "_rx", PRIVILEGE_UPDATE);
         if (bean == null) {
@@ -412,10 +395,7 @@ public final class RxDeleteRxController extends PageSupport {
      */
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
     public String Discontinue(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        if (refuseUnlessPost(request, response)) {
-            return NONE;
-        }
-        String providerNo = checkPrivilege(request, PRIVILEGE_UPDATE);
+        String providerNo = checkPrivilege(request);
 
         // Archives drugs or clears staged Rx state: only the named patient's bean, never the fallback (#3875).
         RxSessionBean bean = RxRequestedPatientAccess.resolveForWrite(securityInfoManager, request, "_rx", PRIVILEGE_UPDATE);
@@ -582,26 +562,8 @@ public final class RxDeleteRxController extends PageSupport {
         return drug != null && Objects.equals(drug.getDemographicId(), bean.getDemographicNo());
     }
 
-    /**
-     * Answers a non-POST request with 405 and {@code Allow: POST}.
-     *
-     * @return {@code true} when the request was refused and the caller must return {@code NONE}
-     * @throws IOException when the error cannot be sent
-     */
-    private boolean refuseUnlessPost(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        if ("POST".equals(request.getMethod())) {
-            return false;
-        }
-        response.setHeader("Allow", "POST");
-        response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
-        return true;
-    }
-
-    private String checkPrivilege(HttpServletRequest request, String privilege) {
+    private String checkPrivilege(HttpServletRequest request) {
         LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (login == null || !securityInfoManager.hasPrivilege(login, "_rx", privilege, null)) {
-            throw new SecurityException("missing required sec object (_rx)");
-        }
         return login.getLoggedInProviderNo();
     }
 }

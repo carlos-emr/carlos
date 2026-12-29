@@ -29,17 +29,15 @@ import java.util.Set;
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.apache.commons.text.WordUtils;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billing.CA.ON.model.Billing3rdPartyAddress;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.OnThirdPartyBillingAddressSearchViewModel;
 import io.github.carlos_emr.carlos.commn.dao.Billing3rdPartyAddressDao;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -64,23 +62,15 @@ public class ViewOnThirdPartyBillingAddressSearchController extends PageSupport 
             "search_name", "company_name", "attention", "address", "city",
             "province", "postcode", "telephone", "fax");
 
-    private final SecurityInfoManager securityInfoManager;
     private final Billing3rdPartyAddressDao billing3rdPartyAddressDao;
 
-    public ViewOnThirdPartyBillingAddressSearchController(SecurityInfoManager securityInfoManager,
-                                          Billing3rdPartyAddressDao billing3rdPartyAddressDao) {
-        this.securityInfoManager = securityInfoManager;
+    public ViewOnThirdPartyBillingAddressSearchController(Billing3rdPartyAddressDao billing3rdPartyAddressDao) {
         this.billing3rdPartyAddressDao = billing3rdPartyAddressDao;
     }
-    @RequestMapping(path = "/billing/CA/ON/ViewOnSearch3rdBillAddr", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/billing/CA/ON/ViewOnSearch3rdBillAddr")
+    @RequiresPrivilege("_billing")
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/onSearch3rdBillAddr.jsp")
     public String execute(HttpServletRequest request) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
-
         request.setAttribute("searchAddrModel", assembleViewModel(request));
 
         return SUCCESS;

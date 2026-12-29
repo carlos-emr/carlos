@@ -35,33 +35,28 @@ import java.util.Objects;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.commons.lang3.StringUtils;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 import io.github.carlos_emr.carlos.commn.dao.ReportByExamplesFavoriteDao;
 import io.github.carlos_emr.carlos.commn.model.ReportByExamplesFavorite;
 
 import io.github.carlos_emr.carlos.report.bean.RptByExampleQueryBeanHandler;
 
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 @PageController
 public class RptByExamplesFavoriteController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
     private final ReportByExamplesFavoriteDao dao;
 
-    public RptByExamplesFavoriteController(SecurityInfoManager securityInfoManager, ReportByExamplesFavoriteDao dao) {
-        this.securityInfoManager = securityInfoManager;
+    public RptByExamplesFavoriteController(ReportByExamplesFavoriteDao dao) {
         this.dao = dao;
     }
 
@@ -78,23 +73,15 @@ public class RptByExamplesFavoriteController extends PageSupport {
      * @throws SecurityException if authorization or provider ownership validation fails
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @RequestMapping(path = "/oscarReport/RptByExamplesFavorite", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/oscarReport/RptByExamplesFavorite")
+    @RequiresPrivilege({"_admin", "_report"})
     @Outcome(name = "edit", view = "/WEB-INF/jsp/oscarReport/RptByExamplesFavorite.jsp")
     @Outcome(view = "/WEB-INF/jsp/oscarReport/RptByExamplesAllFavorites.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RptByExamplesFavoriteForm form,
+    public String execute(HttpServletRequest request, @ModelAttribute RptByExamplesFavoriteForm form,
             Model model)
             throws ServletException, IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", SecurityInfoManager.READ, null)
-                && !securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null)) {
-            throw new SecurityException("missing required sec object (_admin or _report)");
-        }
-        if (!"POST".equalsIgnoreCase(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
 
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 

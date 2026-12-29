@@ -40,9 +40,11 @@ import jakarta.servlet.http.HttpServletResponse;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.model.ProviderData;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -64,21 +66,11 @@ import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingBillingManager
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingSessionBean;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
-
 @PageController
 public class QuickBillingBCController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
     private ObjectNode billingEntry;
     private QuickBillingBCHandler quickBillingHandler;
 
-    public QuickBillingBCController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-    
     /** Request parameter that removes the bill at the given row. */
     private static final String REMOVE_PARAM = "remove";
 
@@ -90,18 +82,12 @@ public class QuickBillingBCController extends PageSupport {
 
     private static final ObjectMapper objectMapper = new ObjectMapper();
 
-    @RequestMapping(path = "/quickBillingBC", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/quickBillingBC")
+    @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/quickBillingBC.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         String creator = (String) request.getSession().getAttribute("user");
-        if (creator == null) {
-            return "Logout";
-        }
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
         // Add (data) and remove change the bill list; they accept only POST, as the page sends them.
         // HTTP method names are case-sensitive (RFC 9110), so only an exact POST is accepted.
         boolean changesBills = request.getParameter("data") != null || request.getParameter(REMOVE_PARAM) != null;

@@ -12,16 +12,11 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
-import jakarta.servlet.http.HttpServletRequest;
-
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 
 /**
  * View gate for {@code billing/CA/BC/billingTA.jsp}. Enforces
@@ -37,12 +32,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public final class ViewBillingTAController extends PageSupport {
 
-    private final SecurityInfoManager securityInfoManager;
-
-    public ViewBillingTAController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
     /**
      * Enforces the gate contract (privilege and POST-only where applicable) and
      * forwards to the JSP configured as the Struts {@code success} result. See the
@@ -52,18 +41,10 @@ public final class ViewBillingTAController extends PageSupport {
      * @throws Exception if the underlying Struts framework signals an error
      * @since 2026-04-13
      */
-    @RequestMapping(path = "/billing/CA/BC/ViewBillingTA", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/billing/CA/BC/ViewBillingTA")
+    @RequiresPrivilege({"_report", "_admin.reporting", "_admin"})
     @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/billingTA.jsp")
-    public String execute(HttpServletRequest request) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        boolean hasReport = securityInfoManager.hasPrivilege(loggedInInfo, "_report", "r", null);
-        boolean hasAdminReporting = securityInfoManager.hasPrivilege(loggedInInfo, "_admin.reporting", "r", null);
-        boolean hasAdmin = securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null);
-        if (!hasReport && !hasAdminReporting && !hasAdmin) {
-            throw new SecurityException("missing required sec object (_report, _admin.reporting, or _admin)");
-        }
-
+    public String execute() throws Exception {
         return SUCCESS;
     }
 }

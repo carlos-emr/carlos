@@ -31,9 +31,11 @@ package io.github.carlos_emr.carlos.dashboard.display;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.dashboard.display.beans.DashboardBean;
 import io.github.carlos_emr.carlos.managers.DashboardManager;
@@ -41,8 +43,6 @@ import io.github.carlos_emr.carlos.managers.ProviderManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import java.io.IOException;
@@ -65,9 +65,9 @@ public class DisplayDashboardController extends PageSupport {
         this.providerManager = providerManager;
     }
 
-    @RequestMapping(path = "/web/dashboard/display/DashboardDisplay", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/web/dashboard/display/DashboardDisplay")
+    @RequiresPrivilege("_dashboardDisplay")
     @Outcome(view = "/WEB-INF/jsp/web/dashboard/display/DashboardDisplay.jsp")
-    @Outcome(name = "unauthorized", view = "/WEB-INF/jsp/error/securityError.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         return getDashboard(request, response);
     }
@@ -77,9 +77,6 @@ public class DisplayDashboardController extends PageSupport {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_dashboardDisplay", SecurityInfoManager.READ, null)) {
-            return "unauthorized";
-        }
         boolean canChgDashboardUser =
                 securityInfoManager.hasPrivilege(loggedInInfo, "_dashboardChgUser", SecurityInfoManager.READ, null);
 

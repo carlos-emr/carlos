@@ -12,16 +12,12 @@
  */
 package io.github.carlos_emr.carlos.demographic.gate;
 
-import jakarta.servlet.http.HttpServletRequest;
-
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Gate of the "Create new patient" route ({@code demographic/ViewDemographicAddARecordHtm}), which
@@ -37,24 +33,12 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public final class ViewDemographicAddARecordHtmController extends PageSupport {
 
-    private final transient SecurityInfoManager securityInfoManager;
-
-    public ViewDemographicAddARecordHtmController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-    @RequestMapping(path = "/demographic/ViewDemographicAddARecordHtm",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/demographic/ViewDemographicAddARecordHtm")
+    @RequiresPrivilege(value = "_demographic", level = SecurityInfoManager.WRITE)
     // Not a redirect: "Create new patient" on the search pages posts the appointment being booked and the
     // search terms (#6918).
     @Outcome(forward = "/demographic/DemographicAdd")
-    public String execute(HttpServletRequest request) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w", null)) {
-            throw new SecurityException("missing required sec object (_demographic)");
-        }
-
+    public String execute() throws Exception {
         return SUCCESS;
     }
 }

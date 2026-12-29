@@ -36,13 +36,17 @@ import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationExc
 import io.github.carlos_emr.carlos.billings.ca.on.web.OntarioBillingFailures;
 import io.github.carlos_emr.carlos.integration.mcedt.McedtFailures;
 import io.github.carlos_emr.carlos.integration.mcedt.McedtResourceIdException;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.data.ReportBusyNotice;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.utility.ReportCapacityException;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.RETURNS_DEFAULTS;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * What the user and the log get to know about a failure. {@link PageDispatcherServletUnitTest} has the
@@ -287,7 +291,10 @@ class PageExceptionResolverUnitTest {
     }
 
     private static <T> PageServletFixture fixture(Class<T> type, Answer<?> answer) {
-        return PageServletFixture.with(type, () -> mock(type, answer), OntarioBillingFailures.class, McedtFailures.class);
+        SecurityInfoManager everyRight = mock(SecurityInfoManager.class);
+        when(everyRight.hasPrivilege(any(), any(), any(), nullable(String.class))).thenReturn(true);
+        return PageServletFixture.with(everyRight, type, () -> mock(type, answer),
+                OntarioBillingFailures.class, McedtFailures.class);
     }
 
     private MockHttpServletResponse send(MockHttpServletRequest request, Exception thrown) throws Exception {

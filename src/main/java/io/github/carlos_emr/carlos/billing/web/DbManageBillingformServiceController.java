@@ -32,10 +32,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFormConfigurationService;
 import io.github.carlos_emr.carlos.commn.model.CtlBillingService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import java.util.ArrayList;
@@ -43,8 +43,7 @@ import java.util.List;
 import java.util.Objects;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Struts2 action to replace all service codes for a generic billing service type.
@@ -61,12 +60,9 @@ public class DbManageBillingformServiceController extends PageSupport {
 
     private static final long serialVersionUID = 1L;
 
-    private final SecurityInfoManager securityInfoManager;
     private final BillingFormConfigurationService billingFormConfigurationService;
 
-    public DbManageBillingformServiceController(SecurityInfoManager securityInfoManager,
-            BillingFormConfigurationService billingFormConfigurationService) {
-        this.securityInfoManager = securityInfoManager;
+    public DbManageBillingformServiceController(BillingFormConfigurationService billingFormConfigurationService) {
         this.billingFormConfigurationService = billingFormConfigurationService;
     }
 
@@ -78,20 +74,10 @@ public class DbManageBillingformServiceController extends PageSupport {
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
-    @RequestMapping(path = "/billing/DbManageBillingformService", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/billing/DbManageBillingformService")
+    @RequiresPrivilege(value = "_admin.billing", level = SecurityInfoManager.WRITE)
     @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
-            return NONE;
-        }
-
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_admin.billing)");
-        }
-
         String typeid = Objects.toString(request.getParameter("typeid"), "");
         String type = Objects.toString(request.getParameter("type"), "");
 

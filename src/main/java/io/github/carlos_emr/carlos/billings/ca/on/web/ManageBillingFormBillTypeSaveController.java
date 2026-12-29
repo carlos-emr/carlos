@@ -27,16 +27,15 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFormConfigurationService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import java.util.Objects;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Struts2 action to manage the bill type association for an Ontario billing service type.
@@ -56,12 +55,9 @@ public class ManageBillingFormBillTypeSaveController extends PageSupport {
 
     private static final long serialVersionUID = 1L;
 
-    private final transient SecurityInfoManager securityInfoManager;
     private final transient BillingFormConfigurationService billingFormConfigurationService;
 
-    public ManageBillingFormBillTypeSaveController(SecurityInfoManager securityInfoManager,
-            BillingFormConfigurationService billingFormConfigurationService) {
-        this.securityInfoManager = securityInfoManager;
+    public ManageBillingFormBillTypeSaveController(BillingFormConfigurationService billingFormConfigurationService) {
         this.billingFormConfigurationService = billingFormConfigurationService;
     }
 
@@ -70,21 +66,11 @@ public class ManageBillingFormBillTypeSaveController extends PageSupport {
      *
      * @return {@link #SUCCESS} to forward to the confirmation view, or {@link #NONE}
      *         if the request method is not POST
-     * @throws SecurityException if the user lacks {@code _admin.billing} write privilege
      */
-    @RequestMapping(path = "/billing/CA/ON/DbManageBillingformBilltype",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/billing/CA/ON/DbManageBillingformBilltype")
+    @RequiresPrivilege(value = "_admin.billing", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/dbManageBillingform_billtype.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_admin.billing)");
-        }
-
-        if (!BillingRequestGuards.requirePost(request, response)) {
-            return NONE;
-        }
-
         String servicetype = Objects.toString(request.getParameter("servicetype"), "");
         String billtype = Objects.toString(request.getParameter("billtype"), "");
         String billtypeOld = Objects.toString(request.getParameter("billtype_old"), "");

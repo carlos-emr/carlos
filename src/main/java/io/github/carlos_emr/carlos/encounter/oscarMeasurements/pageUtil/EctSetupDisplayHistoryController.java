@@ -33,9 +33,11 @@ package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBeanHandler;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -47,8 +49,6 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
 
 import org.springframework.ui.Model;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public final class EctSetupDisplayHistoryController extends PageSupport {
@@ -68,8 +68,8 @@ public final class EctSetupDisplayHistoryController extends PageSupport {
         this.measurementTypeDao = measurementTypeDao;
     }
 
-    @RequestMapping(path = "/encounter/oscarMeasurements/SetupDisplayHistory",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/encounter/oscarMeasurements/SetupDisplayHistory")
+    @RequiresSignIn("checks _measurement for the patient")
     @Outcome(name = "continue", view = "/WEB-INF/jsp/encounter/oscarMeasurements/DisplayHistory.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response, Model model)
             throws Exception {

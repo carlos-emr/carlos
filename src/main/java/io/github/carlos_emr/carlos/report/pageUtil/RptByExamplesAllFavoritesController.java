@@ -36,35 +36,23 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.report.bean.RptByExampleQueryBeanHandler;
 
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class RptByExamplesAllFavoritesController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
-    public RptByExamplesAllFavoritesController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-
-    @RequestMapping(path = "/oscarReport/RptByExamplesAllFavorites", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/oscarReport/RptByExamplesAllFavorites")
+    @RequiresPrivilege({"_admin", "_report"})
     @Outcome(view = "/WEB-INF/jsp/oscarReport/RptByExamplesAllFavorites.jsp")
     public String execute(HttpServletRequest request)
             throws ServletException, IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", SecurityInfoManager.READ, null)
-                && !securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null)) {
-            throw new SecurityException("missing required sec object (_admin or _report)");
-        }
 
 
         String providerNo = loggedInInfo.getLoggedInProviderNo();

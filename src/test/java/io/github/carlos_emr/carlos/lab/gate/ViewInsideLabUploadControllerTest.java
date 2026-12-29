@@ -80,7 +80,7 @@ class ViewInsideLabUploadControllerTest extends CarlosUnitTestBase {
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         stubLoggedInInfo(mockLoggedInInfo);
         stubLabWritePrivilege(false);
-        action = new ViewInsideLabUploadController(mockSecurityInfoManager);
+        action = new ViewInsideLabUploadController();
     }
 
     @AfterEach
@@ -94,21 +94,21 @@ class ViewInsideLabUploadControllerTest extends CarlosUnitTestBase {
         stubLabWritePrivilege(true);
         mockRequest.setMethod(method);
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(/*request:mockRequest*//*response:mockResponse*/)).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
     void shouldThrow_whenSessionMissing() {
         stubLoggedInInfo(null);
 
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class)
-                .hasMessageContaining(ViewInsideLabUploadController.VIEW_ROUTE);
+        assertThatThrownBy(() -> action.execute(/*request:mockRequest*//*response:mockResponse*/)).isInstanceOf(SecurityException.class)
+                .hasMessageContaining("_lab");
     }
 
     @Test
     void shouldThrow_whenPrivilegeMissing() {
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class)
-                .hasMessageContaining(ViewInsideLabUploadController.VIEW_ROUTE);
+        assertThatThrownBy(() -> action.execute(/*request:mockRequest*//*response:mockResponse*/)).isInstanceOf(SecurityException.class)
+                .hasMessageContaining("_lab");
     }
 
     @Test
@@ -116,7 +116,7 @@ class ViewInsideLabUploadControllerTest extends CarlosUnitTestBase {
         stubLabWritePrivilege(true);
         mockRequest.setMethod("POST");
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(/*request:mockRequest*//*response:mockResponse*/)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("GET, HEAD");
     }

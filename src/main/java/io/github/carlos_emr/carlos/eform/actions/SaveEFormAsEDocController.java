@@ -21,8 +21,7 @@ import java.util.MissingResourceException;
 import java.util.ResourceBundle;
 
 import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -30,6 +29,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
@@ -87,24 +87,13 @@ public class SaveEFormAsEDocController extends PageSupport {
         this.eFormDataDao = eFormDataDao;
     }
 
-    @RequestMapping(path = "/eform/saveEFormAsEDoc", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/eform/saveEFormAsEDoc")
+    @RequiresSignIn("checks _eform for the patient")
     @Outcome(name = "renderBusy", view = "/WEB-INF/jsp/eform/EFormRenderCapacity.jsp")
     @Outcome(name = "missingContent", view = "/WEB-INF/jsp/eform/EFormRenderMissingContent.jsp")
     @Outcome(name = "close", view = "/WEB-INF/jsp/eform/efmshowform_data.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/eform/efmshowform_data.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) {
-        // Mutator: reject every verb but POST before any side effect fires.
-        //
-        // Written as an ALLOW-list on purpose. The obvious alternative — a deny-list asking "is this
-        // GET or HEAD?" — cannot safely use exact comparison, because a request whose method is
-        // "get" would stop matching and fall straight through to the archive. Allow-listing gives
-        // the exact, case-sensitive comparison (RFC 9110 §9.1 makes method tokens case-sensitive)
-        // AND refuses anything unexpected, rather than only the verbs someone remembered to list.
-        if (!"POST".equals(request.getMethod())) {
-            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-
         String fdid = request.getParameter("fdid");
         String demographicNo = request.getParameter("demographicNo");
         int fdidValue;

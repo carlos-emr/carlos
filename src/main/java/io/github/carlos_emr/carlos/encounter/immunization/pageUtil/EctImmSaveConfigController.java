@@ -39,12 +39,12 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.commn.model.Immunizations;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
@@ -64,20 +64,11 @@ public final class EctImmSaveConfigController extends PageSupport {
         this.securityInfoManager = securityInfoManager;
     }
 
-    @RequestMapping(path = "/encounter/immunization/saveConfig", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/encounter/immunization/saveConfig")
+    @RequiresPrivilege(value = "_demographic", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/encounter/immunization/Schedule.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_demographic", "w", null)) {
-            throw new SecurityException("missing required sec object (_demographic)");
-        }
-
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
 
         // The patient this form names (ScheduleConfig.jsp posts demographic_no), never the login-wide
         // EctSessionBean: that bean follows whichever chart was entered last in any window, so the

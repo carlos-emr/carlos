@@ -87,7 +87,7 @@ class AdminGroupActionsTest extends CarlosWebTestBase {
     }
 
     private AdminNewGroupController newGroupAction() {
-        return new AdminNewGroupController(mockSecurityInfoManager, membershipService);
+        return new AdminNewGroupController(membershipService);
     }
 
     @Test

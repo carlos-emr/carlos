@@ -35,6 +35,7 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 
 import org.apache.logging.log4j.Logger;
@@ -86,8 +87,7 @@ import java.util.regex.Pattern;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.util.WebUtils;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -193,7 +193,8 @@ public class AddEFormController extends PageSupport {
     /** The step in progress. Each step sets it and hands back to FOLLOW_ON, so a later failure is not misnamed. */
     private FollowOnStep followOnStep = FollowOnStep.FOLLOW_ON;
 
-    @RequestMapping(path = "/eform/addEForm", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/eform/addEForm")
+    @RequiresPrivilege(value = "_eform", level = SecurityInfoManager.WRITE)
     @Outcome(name = "renderBusy", view = "/WEB-INF/jsp/eform/EFormRenderCapacity.jsp")
     @Outcome(name = "faxPreparation", view = "/WEB-INF/jsp/eform/EFormFaxPreparation.jsp")
     @Outcome(name = "followUpNotice", view = "/WEB-INF/jsp/eform/EFormFollowUpNotice.jsp")
@@ -203,19 +204,9 @@ public class AddEFormController extends PageSupport {
     @Outcome(name = "missingContent", view = "/WEB-INF/jsp/eform/EFormRenderMissingContent.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) {
 
-        String method = request.getMethod();
-        if (!"POST".equals(method)) {
-            response.setHeader("Allow", "POST");
-            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-
         // Read the signed-in user once: the privilege check and every save step below act for
         // the same user, and a request without one is refused here rather than failing midway.
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_eform", "w", null)) {
-            throw new SecurityException("missing required sec object (_eform)");
-        }
 
         String patient = PatientRecordAccess.canonicalizePositiveDemographicNo(request.getParameter(DEMOGRAPHIC_NO_PARAMETER));
         if (patient == null) return invalidSubmissionIdentity(response, messages);

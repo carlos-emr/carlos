@@ -28,21 +28,19 @@
  */
 package io.github.carlos_emr.carlos.eform.actions;
 
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.eform.EFormLibraryAccess;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import org.apache.commons.lang3.StringUtils;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Deletes an eForm template from the library.
@@ -54,25 +52,11 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public class DelEFormController extends PageSupport {
 
-    // transient: ActionSupport implements Serializable; Spring-managed beans are not serializable.
-    // Actions are prototype-scoped and never actually serialized, but transient satisfies the contract.
-    private final transient SecurityInfoManager securityInfoManager;
-
-    public DelEFormController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an HTTP method constant; not a security or authorization decision.
-    @RequestMapping(path = "/eform/delEForm", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/eform/delEForm")
+    @RequiresPrivilege(value = {"_admin.eform", "_admin"}, level = SecurityInfoManager.WRITE)
     // A redirect: a forward would keep the POST, which the library page refuses.
     @Outcome(redirect = "/eform/efmformmanager")
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an HTTP method constant; not a security or authorization decision")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws java.io.IOException {
-        if (!"POST".equalsIgnoreCase(request.getMethod())) {
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
-            return NONE;
-        }
-
         String fid = request.getParameter("fid");
         if (StringUtils.isBlank(fid)) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Missing or invalid fid");
@@ -84,9 +68,6 @@ public class DelEFormController extends PageSupport {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Missing or invalid fid");
             return NONE;
         }
-
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        EFormLibraryAccess.requireWrite(securityInfoManager, loggedInInfo);
 
         EFormUtil.delEForm(fid);
         return SUCCESS;

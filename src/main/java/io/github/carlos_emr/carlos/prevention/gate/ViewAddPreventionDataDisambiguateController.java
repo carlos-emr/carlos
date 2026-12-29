@@ -12,11 +12,10 @@
  */
 package io.github.carlos_emr.carlos.prevention.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -32,17 +31,8 @@ import jakarta.servlet.http.HttpServletResponse;
 @PageController
 public final class ViewAddPreventionDataDisambiguateController extends AbstractPreventionGateController {
 
-    public ViewAddPreventionDataDisambiguateController(SecurityInfoManager securityInfoManager) {
-        super(securityInfoManager);
-    }
-
-    @Override
-    protected String privilegeType() {
-        return "r";
-    }
-
-    @RequestMapping(path = "/prevention/ViewAddPreventionDataDisambiguate",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/prevention/ViewAddPreventionDataDisambiguate")
+    @RequiresPrivilege("_prevention")
     @Outcome(view = "/WEB-INF/jsp/prevention/AddPreventionDataDisambiguate.jsp")
     public String viewAddPreventionDataDisambiguate(HttpServletRequest request, HttpServletResponse response)
             throws Exception {

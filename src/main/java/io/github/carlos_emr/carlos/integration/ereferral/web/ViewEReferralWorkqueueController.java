@@ -25,9 +25,9 @@ package io.github.carlos_emr.carlos.integration.ereferral.web;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
@@ -95,7 +95,8 @@ public class ViewEReferralWorkqueueController extends PageSupport {
         this.caseManagementManager = caseManagementManager;
     }
 
-    @RequestMapping(path = "/ereferral/viewWorkqueue", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping("/ereferral/viewWorkqueue")
+    @RequiresSignIn("answers a missing _con or _ereferral right in its own way")
     @Outcome(view = "/WEB-INF/jsp/integration/ereferral/workqueue.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response,
             @RequestParam(required = false) String demographicNo,
@@ -111,11 +112,6 @@ public class ViewEReferralWorkqueueController extends PageSupport {
         }
         if (!availability.isOntarioBillingRegion()) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
-            return NONE;
-        }
-        if (!"GET".equals(request.getMethod())) {
-            response.setHeader("Allow", "GET");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
 

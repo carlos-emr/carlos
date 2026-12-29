@@ -36,18 +36,17 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementGroupCreationService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctTypeDisplayNameBeanHandler;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 
 /**
@@ -57,40 +56,29 @@ import org.springframework.web.bind.annotation.RequestParam;
  */
 @PageController
 public class EctSetupAddMeasurementGroupController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
-    public EctSetupAddMeasurementGroupController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-    @RequestMapping(path = "/encounter/oscarMeasurements/SetupAddMeasurementGroup",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/encounter/oscarMeasurements/SetupAddMeasurementGroup")
+    @RequiresPrivilege(value = {"_admin", "_admin.measurements"}, level = SecurityInfoManager.WRITE)
     @Outcome(name = "continue", view = "/WEB-INF/jsp/encounter/oscarMeasurements/AddMeasurementGroup.jsp")
     public String execute(HttpServletRequest request, @RequestParam(required = false) String groupName,
             @RequestParam(required = false) String styleSheet) throws ServletException, IOException {
-        if (securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin", "w", null) || securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin.measurements", "w", null)) {
-            // CWE-501: validate groupName BEFORE any DAO use or session storage
-            if (groupName != null && (groupName.length() > 100 || !groupName.matches("[^\\p{Cntrl}]+"))) {
-                throw new SecurityException("Invalid measurement group name");
-            }
-
-            MiscUtils.getLogger().debug("The selected groupName is: {}", groupName);
-
-            // The group does not exist yet (it is created with its first types), so only the
-            // full type list is needed.
-            Collection allTypeDisplayName = new EctTypeDisplayNameBeanHandler().getTypeDisplayNameVector();
-
-            HttpSession session = request.getSession();
-            session.setAttribute("allTypeDisplayNames", allTypeDisplayName); // nosemgrep: tainted-session-from-http-request -- DAO result list from EctTypeDisplayNameBeanHandler (all types)
-            // nosemgrep: tainted-session-from-http-request -- groupName validated via regex [^\\p{Cntrl}]+, length-capped to 100; admin-only action guarded by _admin/_admin.measurements write privilege
-            session.setAttribute("groupName", groupName);
-            // Posted back with the chosen types so the group is created with its style sheet.
-            request.setAttribute("styleSheet", MeasurementGroupCreationService.parseCssId(styleSheet));
-
-            return "continue";
-
-        } else {
-            throw new SecurityException("missing required sec object (_admin.measurements)");
+        // CWE-501: validate groupName BEFORE any DAO use or session storage
+        if (groupName != null && (groupName.length() > 100 || !groupName.matches("[^\\p{Cntrl}]+"))) {
+            throw new SecurityException("Invalid measurement group name");
         }
+
+        MiscUtils.getLogger().debug("The selected groupName is: {}", groupName);
+
+        // The group does not exist yet (it is created with its first types), so only the
+        // full type list is needed.
+        Collection allTypeDisplayName = new EctTypeDisplayNameBeanHandler().getTypeDisplayNameVector();
+
+        HttpSession session = request.getSession();
+        session.setAttribute("allTypeDisplayNames", allTypeDisplayName); // nosemgrep: tainted-session-from-http-request -- DAO result list from EctTypeDisplayNameBeanHandler (all types)
+        // nosemgrep: tainted-session-from-http-request -- groupName validated via regex [^\\p{Cntrl}]+, length-capped to 100; admin-only action guarded by _admin/_admin.measurements write privilege
+        session.setAttribute("groupName", groupName);
+        // Posted back with the chosen types so the group is created with its style sheet.
+        request.setAttribute("styleSheet", MeasurementGroupCreationService.parseCssId(styleSheet));
+
+        return "continue";
     }
 }

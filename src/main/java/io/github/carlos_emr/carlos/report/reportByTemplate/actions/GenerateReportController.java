@@ -33,19 +33,17 @@ package io.github.carlos_emr.carlos.report.reportByTemplate.actions;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.ReportTemplatesDao;
 import io.github.carlos_emr.carlos.commn.model.ReportTemplates;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportCsvDownloads;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportFactory;
 import io.github.carlos_emr.carlos.report.reportByTemplate.Reporter;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Runs a Report by Template report and keeps its CSV on the server for export downloads.
@@ -58,11 +56,9 @@ import org.springframework.web.bind.annotation.RequestMethod;
  */
 @PageController
 public class GenerateReportController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
     private final ReportTemplatesDao reportTemplatesDao;
 
-    GenerateReportController(SecurityInfoManager securityInfoManager, ReportTemplatesDao reportTemplatesDao) {
-        this.securityInfoManager = securityInfoManager;
+    GenerateReportController(ReportTemplatesDao reportTemplatesDao) {
         this.reportTemplatesDao = reportTemplatesDao;
     }
 
@@ -74,8 +70,8 @@ public class GenerateReportController extends PageSupport {
      * @return {@link #SUCCESS} for the result page, or {@code "fail"} when the template or reporter refused/failed
      * @throws SecurityException when the signed-in provider has neither {@code _admin} nor {@code _report} read
      */
-    @RequestMapping(path = "/oscarReport/reportByTemplate/GenerateReportAction",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/oscarReport/reportByTemplate/GenerateReportAction")
+    @RequiresPrivilege({"_admin", "_report"})
     @Outcome(view = "/WEB-INF/jsp/oscarReport/reportByTemplate/resultReport.jsp")
     @Outcome(name = "fail", view = "/WEB-INF/jsp/oscarReport/reportByTemplate/reportConfiguration.jsp")
     @Outcome(name = "unavailable", view = "/WEB-INF/jsp/oscarReport/reportByTemplate/resultUnavailable.jsp")
@@ -84,16 +80,9 @@ public class GenerateReportController extends PageSupport {
         HttpSession session = request.getSession(false);
         LoggedInInfo loggedInInfo;
         try {
-            loggedInInfo = session == null ? null : LoggedInInfo.getLoggedInInfoFromSession(session);
+            loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(session);
         } catch (IllegalStateException ended) {
             throw new SecurityException("The report session has ended", ended);
-        }
-        if (loggedInInfo == null) {
-            throw new SecurityException("missing required sec object (_admin or _report)");
-        }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", SecurityInfoManager.READ, null)
-                && !securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null)) {
-            throw new SecurityException("missing required sec object (_admin or _report)");
         }
 
         ReportTemplates storedTemplate = resolveActiveTemplate(request.getParameter("templateId"));

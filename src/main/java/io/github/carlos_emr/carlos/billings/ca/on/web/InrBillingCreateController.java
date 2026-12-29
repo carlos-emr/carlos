@@ -24,18 +24,17 @@
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingInrCreationService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Struts2 action for adding an INR billing record.
@@ -51,12 +50,9 @@ public class InrBillingCreateController extends PageSupport {
 
     private static final long serialVersionUID = 1L;
 
-    private final SecurityInfoManager securityInfoManager;
     private final BillingInrCreationService billingInrCreationService;
 
-    public InrBillingCreateController(SecurityInfoManager securityInfoManager,
-                                   BillingInrCreationService billingInrCreationService) {
-        this.securityInfoManager = securityInfoManager;
+    public InrBillingCreateController(BillingInrCreationService billingInrCreationService) {
         this.billingInrCreationService = billingInrCreationService;
     }
 
@@ -66,18 +62,12 @@ public class InrBillingCreateController extends PageSupport {
      * @return {@link #SUCCESS} on success, {@link #ERROR} for validation failures, or {@link #NONE} if the method is not POST
      * @throws Exception if an unexpected error occurs during persistence
      */
-    @RequestMapping(path = "/billing/CA/ON/inr/DbINRbilling", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/billing/CA/ON/inr/DbINRbilling")
+    @RequiresPrivilege(value = "_admin.billing", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/inr/dbINRbilling.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/billing/CA/ON/inr/dbINRbilling.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) throws Exception {
-        if (!BillingRequestGuards.requirePost(request, response)) {
-            return NONE;
-        }
-
+    public String execute(HttpServletRequest request, PageMessages messages) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)) {
-            throw new SecurityException("missing required security object: _admin.billing");
-        }
 
         String demoid = request.getParameter("demoid");
         if (demoid == null || demoid.trim().isEmpty()) {

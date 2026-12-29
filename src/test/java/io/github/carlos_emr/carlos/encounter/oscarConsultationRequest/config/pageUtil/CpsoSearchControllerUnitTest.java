@@ -98,7 +98,7 @@ class CpsoSearchControllerUnitTest {
 
     /** The controller for this request, asking the test's own server instead of the CPSO's. */
     private CpsoSearchController controller() {
-        return new CpsoSearchController(securityInfoManager) {
+        return new CpsoSearchController() {
             @Override
             String searchEndpointUrl() {
                 return baseUrl + "/search";

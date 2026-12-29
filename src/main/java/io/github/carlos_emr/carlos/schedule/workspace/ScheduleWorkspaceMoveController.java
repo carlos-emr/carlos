@@ -7,11 +7,11 @@ package io.github.carlos_emr.carlos.schedule.workspace;
 import java.io.IOException;
 
 import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.managers.AppointmentUpdateException;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -70,22 +70,11 @@ public class ScheduleWorkspaceMoveController extends PageSupport {
      * @throws IOException when the response cannot be written
      * @throws SecurityException without a session or {@code _appointment} write, and for an ER clerk
      */
-    @RequestMapping(path = "/schedule/workspace/move", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/schedule/workspace/move")
+    @RequiresPrivilege(value = "_appointment", level = SecurityInfoManager.WRITE)
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        // A write: refuse every other method before any other work, GET and HEAD included.
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null || loggedInInfo.getLoggedInProviderNo() == null) {
-            throw new SecurityException("missing session");
-        }
         ScheduleViewRoute.refuseErClerk(securityInfoManager, loggedInInfo);
-        if (!securityInfoManager.hasPrivilegeOrThrow(loggedInInfo, "_appointment", SecurityInfoManager.WRITE, null)) {
-            throw new SecurityException("missing required sec object (_appointment)");
-        }
 
         ScheduleMoveValidator.Result result = moveValidator.validate(request, loggedInInfo,
                 viewContextLoader.load(request, loggedInInfo.getLoggedInProviderNo()));

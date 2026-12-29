@@ -44,12 +44,12 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 import io.github.carlos_emr.carlos.prevention.reports.FollowupManagement;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
@@ -69,26 +69,13 @@ public class EctAddShortMeasurementController extends PageSupport {
         this.platformTransactionManager = platformTransactionManager;
     }
 
-    @RequestMapping(path = "/oscarMeasurement/AddShortMeasurement", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/oscarMeasurement/AddShortMeasurement")
+    @RequiresPrivilege(value = "_measurement", level = SecurityInfoManager.WRITE)
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
         if ("addMeasurements".equals(request.getParameter("method"))) {
             return addMeasurements(request);
         }
         return unspecified(request, response);
-    }
-
-    private LoggedInInfo authorizedActor(HttpServletRequest request) {
-        var actor = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (actor == null || actor.getLoggedInProviderNo() == null ||
-                !securityInfoManager.hasPrivilege(actor, "_measurement", "w", (String) null)) {
-            throw new SecurityException("Missing measurement privilege");
-        }
-        return actor;
     }
 
     private void requirePatient(LoggedInInfo actor, String value) {
@@ -108,7 +95,7 @@ public class EctAddShortMeasurementController extends PageSupport {
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
     private String unspecified(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        LoggedInInfo actor = authorizedActor(request);
+        LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         //MARK IN MEASUREMENTS????
         String followUpType = request.getParameter("followupType"); //"FLUF";
@@ -146,7 +133,7 @@ public class EctAddShortMeasurementController extends PageSupport {
      */
     private String addMeasurements(HttpServletRequest request) {
 
-        LoggedInInfo actor = authorizedActor(request);
+        LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         String followUpType = request.getParameter("followUpType");
         String[] arrDemoContactMethods = request.getParameterValues("nsp");

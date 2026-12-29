@@ -6,6 +6,7 @@ package io.github.carlos_emr.carlos.integration.olis.web;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisPrivileges;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisConfigDao;
@@ -21,8 +22,7 @@ import java.util.Map;
 import java.util.Objects;
 
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.GetMapping;
 
 /**
  * {@code GET olis/codes?table=REQUEST|RESULT&query=...}: looks up active test codes by part of their
@@ -69,16 +69,12 @@ public class SearchOlisCodesController extends PageSupport {
      * @return String {@link #NONE}
      * @throws IOException if writing the JSON response fails
      */
-    @RequestMapping(path = "/olis/codes", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping("/olis/codes")
+    @RequiresPrivilege("_lab")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         OlisPrivileges.requireClinicalAccess(securityInfoManager, loggedInInfo, "r", null);
-        if (!"GET".equals(request.getMethod())) {
-            response.setHeader("Allow", "GET");
-            OlisWebReplies.sendError(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
         OlisConfig config = featureAvailability.isAvailable() ? configDao.getObject().findSingleton().orElse(null) : null;
         if (config == null || !config.isEnabled()) {
             OlisWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);

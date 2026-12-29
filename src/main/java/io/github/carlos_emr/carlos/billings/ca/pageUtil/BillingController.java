@@ -24,14 +24,11 @@ package io.github.carlos_emr.carlos.billings.ca.pageUtil;
 import jakarta.servlet.http.HttpServletRequest;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 
 /**
  * Cross-province billing entry router. Decides whether a request is heading
@@ -66,21 +63,11 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public final class BillingController extends PageSupport {
 
-    private final SecurityInfoManager securityInfoManager;
-
-    BillingController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-    @RequestMapping(path = "/billing", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/billing")
+    @RequiresPrivilege("_billing")
     @Outcome(name = "BC", forward = "/billing/CA/BC/billingSetup")
     @Outcome(name = "ON", forward = "/billing/CA/ON/billingView")
     public String execute(HttpServletRequest request) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
-
         String region = request.getParameter("billRegion");
         if (region == null || region.isEmpty()) {
             CarlosProperties props = CarlosProperties.getInstance();

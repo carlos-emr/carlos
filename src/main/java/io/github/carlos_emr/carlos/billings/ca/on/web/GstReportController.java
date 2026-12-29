@@ -24,16 +24,15 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.GstReportViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.GstReportViewModel;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View gate for the GST Report page. Enforces {@code _admin.billing w}
@@ -46,23 +45,17 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public final class GstReportController extends PageSupport {
 
-    private final SecurityInfoManager securityInfoManager;
     private final GstReportViewModelAssembler assembler;
 
-    public GstReportController(SecurityInfoManager securityInfoManager,
-                            GstReportViewModelAssembler assembler) {
-        this.securityInfoManager = securityInfoManager;
+    public GstReportController(GstReportViewModelAssembler assembler) {
         this.assembler = assembler;
     }
 
-    @RequestMapping(path = "/admin/GstReport", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/admin/GstReport")
+    @RequiresPrivilege(value = "_admin.billing", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/admin/gstreport.jsp")
     public String execute(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_admin.billing)");
-        }
 
         GstReportViewModel model = assembler.assemble(request, loggedInInfo);
         request.setAttribute("gstReportModel", model);

@@ -131,7 +131,7 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
 
         ViewReportController action = newController(ViewReportController.class);
         assertThat(action.templateEditor(request, response)).isEqualTo(PageSupport.SUCCESS);
-        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(response)).isInstanceOf(SecurityException.class);
     }
 
     @Test
@@ -162,7 +162,7 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
         try (MockedConstruction<ReportManager> reportManagers = mockConstruction(ReportManager.class)) {
             var views = newController(ViewReportController.class);
             assertThat(views.templateLibrary(request, response)).isEqualTo(PageSupport.SUCCESS);
-            assertThatThrownBy(() -> views.execute(request, response)).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> views.execute(response)).isInstanceOf(SecurityException.class);
             assertThat(reportManagers.constructed()).hasSize(1);
             verify(reportManagers.constructed().getFirst()).findRefusedTemplates();
         }
@@ -173,7 +173,7 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
     void shouldRejectUnsupportedMethod_whenOpeningReportView() throws Exception {
         request.setMethod("PUT");
 
-        assertThat(newController(ViewReportController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(newController(ViewReportController.class).execute(response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD, POST");
         verifyNoInteractions(securityInfoManager);
@@ -182,7 +182,7 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("RptByExample redirects to logout when LoggedInInfo is missing")
     void shouldRedirectToLogout_whenRptByExampleHasNoLoggedInInfo() throws Exception {
-        String result = newController(RptByExampleController.class).execute(request, response, new RptByExampleForm());
+        String result = newController(RptByExampleController.class).execute(/*response:response*/ request, new RptByExampleForm());
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/logout.htm");
@@ -206,7 +206,7 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null)).thenReturn(false);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.reporting", SecurityInfoManager.READ, null)).thenReturn(false);
 
-        assertThatThrownBy(() -> newController(RptByExampleController.class).execute(request, response, new RptByExampleForm()))
+        assertThatThrownBy(() -> newController(RptByExampleController.class).execute(/*response:response*/ request, new RptByExampleForm()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin or _admin.reporting)");
         assertMissingPrivilegeFails(newController(RptViewAllQueryByExamplesController.class));
@@ -272,7 +272,7 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
         String previousValue = properties.getProperty(RptByExampleController.ENABLED_PROPERTY);
         try (MockedConstruction<RptByExampleData> reportData = mockConstruction(RptByExampleData.class)) {
             properties.setProperty(RptByExampleController.ENABLED_PROPERTY, "false");
-            assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(/*response:response*/ request, form)).isEqualTo(PageSupport.SUCCESS);
             assertThat(reportData.constructed()).isEmpty();
         } finally {
             if (previousValue == null) {
@@ -298,7 +298,7 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
         RptByExamplesFavoriteForm form = new RptByExamplesFavoriteForm();
         form.setQuery("select demographic_no from demographic");
 
-        assertThat(getAction.execute(request, response, form, new ExtendedModelMap())).isEqualTo(PageSupport.NONE);
+        assertThat(getAction.execute(/*response:response*/ request, form, new ExtendedModelMap())).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verify(getAction, never()).write2Database(any(), any(), any());
@@ -309,7 +309,7 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
         RptByExamplesFavoriteForm headActionForm = new RptByExamplesFavoriteForm();
         headActionForm.setQuery("select demographic_no from demographic");
 
-        assertThat(headAction.execute(request, response, headActionForm, new ExtendedModelMap())).isEqualTo(PageSupport.NONE);
+        assertThat(headAction.execute(/*response:response*/ request, headActionForm, new ExtendedModelMap())).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verify(headAction, never()).write2Database(any(), any(), any());
@@ -330,7 +330,7 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
         org.mockito.Mockito.doNothing().when(action).write2Database(
                 "999998", "Active patients", "select demographic_no from demographic");
 
-        assertThat(action.execute(request, response, form, new ExtendedModelMap())).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(/*response:response*/ request, form, new ExtendedModelMap())).isEqualTo(PageSupport.SUCCESS);
 
         verify(action).write2Database("999998", "Active patients", "select demographic_no from demographic");
         verify(favoritesDao).findByProvider("999998");
@@ -349,7 +349,7 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
         form.setToDelete("true");
         form.setId("42");
 
-        assertThat(action.execute(request, response, form, new ExtendedModelMap())).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(/*response:response*/ request, form, new ExtendedModelMap())).isEqualTo(PageSupport.SUCCESS);
         verify(favoritesDao).remove((Object) 42);
         verify(favoritesDao, never()).remove(favorite);
         verify(favoritesDao).findByProvider("999998");
@@ -364,7 +364,7 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
         form.setToDelete("true");
         form.setId(id);
 
-        assertThatThrownBy(() -> action.execute(request, response, form, new ExtendedModelMap())).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> action.execute(/*response:response*/ request, form, new ExtendedModelMap())).isInstanceOf(SecurityException.class)
                 .hasMessage("Invalid favorite selection");
         verifyNoInteractions(favoritesDao);
     }
@@ -381,7 +381,7 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
         form.setToDelete("true");
         form.setId("42");
 
-        assertThatThrownBy(() -> action.execute(request, response, form, new ExtendedModelMap()))
+        assertThatThrownBy(() -> action.execute(/*response:response*/ request, form, new ExtendedModelMap()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("Favorite does not belong to the current provider");
         verify(favoritesDao, never()).remove(favorite);
@@ -401,7 +401,7 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
         form.setNewName("Spoofed name");
         form.setNewQuery("select 2");
 
-        assertThatThrownBy(() -> action.execute(request, response, form, new ExtendedModelMap()))
+        assertThatThrownBy(() -> action.execute(/*response:response*/ request, form, new ExtendedModelMap()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("Favorite does not belong to the current provider");
         verify(favoritesDao, never()).merge(favorite);
@@ -420,7 +420,7 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
         form.setFavoriteName("New name");
         form.setQuery("select 2");
 
-        assertThat(action.execute(request, response, form, new ExtendedModelMap())).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(/*response:response*/ request, form, new ExtendedModelMap())).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(favorite.getName()).isEqualTo("New name");
         assertThat(favorite.getQuery()).isEqualTo("select 2");
@@ -441,7 +441,7 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
         form.setFavoriteName("New name");
         form.setQuery("");
 
-        assertThat(action.execute(request, response, form, new ExtendedModelMap())).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(/*response:response*/ request, form, new ExtendedModelMap())).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(favorite.getName()).isEqualTo("New name");
         assertThat(favorite.getQuery()).isEqualTo("select 1");
@@ -469,7 +469,7 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
                         eq("select demographic_no from demographic"), any(Properties.class), eq("999998")))
                         .thenReturn(new RptByExampleData.QueryResult("<table></table>", 1, false, false, 23)))) {
             properties.setProperty(RptByExampleController.ENABLED_PROPERTY, " yes ");
-            assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(/*response:response*/ request, form)).isEqualTo(PageSupport.SUCCESS);
             assertThat(reportData.constructed()).hasSize(1);
         } finally {
             if (previousValue == null) {
@@ -499,7 +499,7 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
                     RptByExampleData.class,
                     (mock, context) -> when(mock.execute(any(), any(Properties.class), any()))
                             .thenThrow(new ReportingAccountUnavailableException("db_reporting_username is not set")))) {
-                assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.SUCCESS);
+                assertThat(action.execute(/*response:response*/ request, form)).isEqualTo(PageSupport.SUCCESS);
                 assertThat(reportData.constructed()).hasSize(1);
             }
         });
@@ -524,7 +524,7 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
                     (mock, context) -> when(mock.execute(any(), any(Properties.class), any()))
                             .thenThrow(new QueryByExampleAccessDeniedException(
                                     new java.sql.SQLException("SELECT command denied", "42000", 1142))))) {
-                assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.SUCCESS);
+                assertThat(action.execute(/*response:response*/ request, form)).isEqualTo(PageSupport.SUCCESS);
                 assertThat(reportData.constructed()).hasSize(1);
             }
         });
@@ -542,7 +542,7 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
 
         withProperties(reportingSettings(""), () -> {
-            assertThat(newController(RptByExampleController.class).execute(request, response, new RptByExampleForm())).isEqualTo(PageSupport.SUCCESS);
+            assertThat(newController(RptByExampleController.class).execute(/*response:response*/ request, new RptByExampleForm())).isEqualTo(PageSupport.SUCCESS);
         });
 
         assertThat(request.getAttribute("queryReportingUnavailable")).isEqualTo(true);
@@ -556,7 +556,7 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
 
         try (MockedConstruction<RptByExampleData> reportData = mockConstruction(RptByExampleData.class)) {
             withProperties(reportingSettings("carlos_report"), () -> {
-                assertThat(newController(RptByExampleController.class).execute(request, response, new RptByExampleForm())).isEqualTo(PageSupport.SUCCESS);
+                assertThat(newController(RptByExampleController.class).execute(/*response:response*/ request, new RptByExampleForm())).isEqualTo(PageSupport.SUCCESS);
             });
             assertThat(reportData.constructed()).isEmpty();
         }
@@ -573,7 +573,7 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
         settings.put(RptByExampleController.ENABLED_PROPERTY, "false");
 
         withProperties(settings, () -> {
-            assertThat(newController(RptByExampleController.class).execute(request, response, new RptByExampleForm())).isEqualTo(PageSupport.SUCCESS);
+            assertThat(newController(RptByExampleController.class).execute(/*response:response*/ request, new RptByExampleForm())).isEqualTo(PageSupport.SUCCESS);
         });
 
         assertThat(request.getAttribute("queryReportingUnavailable")).isNull();
@@ -592,14 +592,14 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
             request.setParameter("action", "add");
             UploadTemplatesController add = newController(UploadTemplatesController.class);
             add.setTemplateFile(uploadedTemplate(xml));
-            assertThat(add.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(add.execute(/*response:response*/ request)).isEqualTo(PageSupport.SUCCESS);
             assertThat(request.getAttribute("message")).isEqualTo("added");
 
             request.setParameter("action", "edit");
             request.setParameter("templateid", "42");
             UploadTemplatesController edit = newController(UploadTemplatesController.class);
             edit.setTemplateFile(uploadedTemplate(xml));
-            assertThat(edit.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(edit.execute(/*response:response*/ request)).isEqualTo(PageSupport.SUCCESS);
             assertThat(request.getAttribute("message")).isEqualTo("updated");
 
             assertThat(reportManagers.constructed()).hasSize(2);
@@ -616,7 +616,7 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
         request.setParameter("action", "add");
 
         try (MockedConstruction<ReportManager> reportManagers = mockConstruction(ReportManager.class)) {
-            assertThat(newController(UploadTemplatesController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+            assertThat(newController(UploadTemplatesController.class).execute(/*response:response*/ request)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(405);
             assertThat(response.getHeader("Allow")).isEqualTo("POST");
             assertThat(reportManagers.constructed()).isEmpty();
@@ -632,7 +632,7 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
         try (MockedConstruction<ReportManager> reportManagers = mockConstruction(ReportManager.class)) {
             UploadTemplatesController upload = newController(UploadTemplatesController.class);
             upload.setTemplateFile(uploadedTemplate(""));
-            assertThat(upload.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(upload.execute(/*response:response*/ request)).isEqualTo(PageSupport.SUCCESS);
             assertThat(request.getAttribute("message")).isEqualTo("Error: The uploaded template file is empty");
             assertThat(request.getAttribute("submittedXml")).isNull();
             verifyNoInteractions(reportManagers.constructed().toArray());
@@ -652,7 +652,7 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
             request.setParameter("action", "add");
             UploadTemplatesController upload = newController(UploadTemplatesController.class);
             upload.setTemplateFile(uploadedTemplate(xml));
-            assertThat(upload.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(upload.execute(/*response:response*/ request)).isEqualTo(PageSupport.SUCCESS);
             assertThat(request.getAttribute("submittedXml")).isEqualTo(xml);
         }
     }
@@ -665,7 +665,7 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
         request.setParameter("action", "add");
 
         try (MockedConstruction<ReportManager> reportManagers = mockConstruction(ReportManager.class)) {
-            assertThatThrownBy(() -> newController(UploadTemplatesController.class).execute(request, response))
+            assertThatThrownBy(() -> newController(UploadTemplatesController.class).execute(/*response:response*/ request))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_admin or _admin.reporting)");
             assertThat(reportManagers.constructed()).isEmpty();
@@ -760,7 +760,7 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
     }
 
     private void assertAuthorizedMigrationGateAllowsActionBody() throws Exception {
-        assertThat(newController(RptByExampleController.class).execute(request, response, new RptByExampleForm())).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(RptByExampleController.class).execute(/*response:response*/ request, new RptByExampleForm())).isEqualTo(PageSupport.SUCCESS);
         assertThat(newController(RptViewAllQueryByExamplesController.class).execute(request, new RptViewAllQueryByExamplesForm(), new ExtendedModelMap())).isEqualTo(PageSupport.SUCCESS);
         assertThat(newController(RptByExamplesAllFavoritesController.class).execute(request)).isEqualTo(PageSupport.SUCCESS);
 
@@ -790,7 +790,7 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.reporting", SecurityInfoManager.WRITE, null)).thenReturn(true);
         request.setParameter("action", "noop");
-        assertThat(newController(UploadTemplatesController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(UploadTemplatesController.class).execute(/*response:response*/ request)).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("message")).isEqualTo("Error: No file uploaded");
     }
 }

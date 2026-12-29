@@ -21,16 +21,11 @@
  */
 package io.github.carlos_emr.carlos.admin.web;
 
-import jakarta.servlet.http.HttpServletRequest;
-
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 
 /**
  * Security gate for the Security Search Results display page.
@@ -43,22 +38,10 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public class SecuritySearchResultsController extends PageSupport {
 
-    private final transient SecurityInfoManager securityInfoManager;
-
-    public SecuritySearchResultsController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-    @RequestMapping(path = "/admin/SecuritySearchResults", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/admin/SecuritySearchResults")
+    @RequiresPrivilege({"_admin", "_admin.userAdmin"})
     @Outcome(view = "/WEB-INF/jsp/admin/securitysearchresults.jsp")
-    public String execute(HttpServletRequest request) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)
-                && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.userAdmin", "r", null)) {
-            throw new SecurityException("missing required sec object (_admin or _admin.userAdmin)");
-        }
-
+    public String execute() {
         return SUCCESS;
     }
 }

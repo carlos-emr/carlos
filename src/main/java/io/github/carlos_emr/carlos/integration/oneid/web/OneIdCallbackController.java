@@ -23,15 +23,15 @@
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
 import io.github.carlos_emr.carlos.app.mvc.BarePage;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdAuthorizationFlowService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * {@code GET|POST /oneId/callback} — OIDC redirect callback endpoint, a {@link BarePage} so that
@@ -57,16 +57,11 @@ public final class OneIdCallbackController extends OneIdControllerSupport {
         this.authFlowService = authFlowService;
     }
 
-    @RequestMapping(path = "/oneId/callback", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/oneId/callback")
+    @PublicPage
     // handleCallback reads the raw body: nothing may ask for a parameter before it.
     @BarePage
     public String execute(HttpServletRequest req, HttpServletResponse resp) throws Exception {
-        String method = req.getMethod();
-
-        if (!"GET".equalsIgnoreCase(method) && !"POST".equalsIgnoreCase(method)) {
-            return rejectMethod(resp, "GET, POST");
-        }
-
         if (!availability.isOntarioBillingRegion()) {
             return sendUnavailable(resp, availability);
         }

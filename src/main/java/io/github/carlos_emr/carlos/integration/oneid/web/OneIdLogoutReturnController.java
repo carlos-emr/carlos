@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.integration.oneid.web;
 import io.github.carlos_emr.carlos.app.mvc.BarePage;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLogoutService;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader;
@@ -32,8 +33,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.GetMapping;
 
 /**
  * Strictly passive page for {@code GET /oneId/logoutReturn} (a {@link BarePage},
@@ -65,15 +65,13 @@ public class OneIdLogoutReturnController extends OneIdControllerSupport {
         this.profileLoader = profileLoader;
     }
 
-    @RequestMapping(path = "/oneId/logoutReturn", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping("/oneId/logoutReturn")
+    @PublicPage
     @BarePage
     @Outcome(view = "/WEB-INF/jsp/login/oneIdLogoutReturn.jsp")
     public String execute(HttpServletRequest req, HttpServletResponse resp) throws Exception {
         applySensitiveHeaders(resp);
 
-        if (!"GET".equalsIgnoreCase(req.getMethod()) && !"HEAD".equalsIgnoreCase(req.getMethod())) {
-            return rejectMethod(resp, "GET, HEAD");
-        }
         if (!availability.isOntarioBillingRegion()) {
             return sendUnavailable(resp, availability);
         }

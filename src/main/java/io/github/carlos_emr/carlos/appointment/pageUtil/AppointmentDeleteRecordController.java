@@ -34,12 +34,12 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.commons.lang3.StringUtils;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
@@ -47,7 +47,6 @@ import io.github.carlos_emr.carlos.managers.AppointmentUpdateException;
 import io.github.carlos_emr.carlos.managers.ScheduleManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
  * Struts 2 action that handles appointment deletion (migrated from appointmentdeletearecord.jsp).
@@ -59,36 +58,23 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 @PageController
 public final class AppointmentDeleteRecordController extends PageSupport {
 
-    private final transient SecurityInfoManager securityInfoManager;
     private final transient ScheduleManager scheduleManager;
 
     /**
      * Creates the controller with its collaborators.
      *
-     * @param securityInfoManager SecurityInfoManager authorization manager
      * @param scheduleManager ScheduleManager schedule and appointment archive manager
      */
-    public AppointmentDeleteRecordController(SecurityInfoManager securityInfoManager,
-            ScheduleManager scheduleManager) {
-        this.securityInfoManager = securityInfoManager;
+    public AppointmentDeleteRecordController(ScheduleManager scheduleManager) {
         this.scheduleManager = scheduleManager;
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @RequestMapping(path = "/appointment/DeleteRecord", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/appointment/DeleteRecord")
+    @RequiresPrivilege(value = "_appointment", level = SecurityInfoManager.DELETE)
     @Outcome(view = "/WEB-INF/jsp/appointment/appointmentdeletearecord.jsp")
     @Outcome(name = "editConflict", view = "/WEB-INF/jsp/appointment/appointmentEditConflict.jsp")
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        if (!"POST".equalsIgnoreCase(request.getMethod())) {
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
-            return NONE;
-        }
-
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", "d", null)) {
-            throw new SecurityException("missing required sec object (_appointment)");
-        }
 
         String apptNoParam = request.getParameter("appointment_no");
         if (StringUtils.isEmpty(apptNoParam)) {

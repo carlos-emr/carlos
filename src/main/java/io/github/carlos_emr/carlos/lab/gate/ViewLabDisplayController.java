@@ -15,9 +15,11 @@ package io.github.carlos_emr.carlos.lab.gate;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.LinkedHashSet;
 import java.util.Set;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -26,9 +28,6 @@ import io.github.carlos_emr.carlos.lab.service.LabPatientAccess;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Read gate for HL7 {@code lab/CA/ALL/labDisplay.jsp}. Enforces {@code _lab r}
@@ -50,16 +49,13 @@ public final class ViewLabDisplayController extends PageSupport {
         this.patientLabRoutingDao = patientLabRoutingDao;
     }
 
-    @RequestMapping(path = "/lab/CA/ALL/ViewLabDisplay", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/lab/CA/ALL/ViewLabDisplay")
+    @RequiresPrivilege("_lab")
     @Outcome(view = "/WEB-INF/jsp/lab/CA/ALL/labDisplay.jsp")
     // FindSecBugs IMPROPER_UNICODE: "null".equalsIgnoreCase(all) matches the page's legacy literal sentinel, not an authorization decision.
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive match of the page's legacy 'null' sentinel; not a security or authorization decision")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "r", null)) {
-            throw new SecurityException("missing required sec object (_lab)");
-        }
 
         String segment = request.getParameter("segmentID");
         Integer labNo = LabPatientAccess.positiveIdentity(segment);

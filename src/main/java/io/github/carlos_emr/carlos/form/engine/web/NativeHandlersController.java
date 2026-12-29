@@ -22,8 +22,8 @@ package io.github.carlos_emr.carlos.form.engine.web;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.form.engine.availability.AvailabilityReportLoader;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.ResponseDefaultsFilter;
 import jakarta.servlet.http.HttpServletRequest;
@@ -32,8 +32,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.GetMapping;
 
 /**
  * {@code form/nativeHandlers}: the administration report on installed forms and saved records, as a page or a CSV file. It
@@ -43,25 +42,16 @@ import org.springframework.web.bind.annotation.RequestMethod;
 public class NativeHandlersController extends PageSupport {
     static final String ATTRIBUTE = "availability";
     private final transient AvailabilityReportLoader reports;
-    private final transient SecurityInfoManager security;
 
-    public NativeHandlersController(AvailabilityReportLoader reports, SecurityInfoManager security) {
+    public NativeHandlersController(AvailabilityReportLoader reports) {
         this.reports = reports;
-        this.security = security;
     }
 
-    @RequestMapping(path = "/form/nativeHandlers", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping("/form/nativeHandlers")
+    @RequiresPrivilege({"_admin", "_admin.eform"})
     @Outcome(view = "/WEB-INF/jsp/form/engine/handlers.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        if (!FormRouteController.reads(request)) {
-            JsonReply.allowOnly(response, "GET, HEAD");
-            return NONE;
-        }
         LoggedInInfo user = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (user == null || !security.hasPrivilege(user, "_admin", SecurityInfoManager.READ, null)
-                && !security.hasPrivilege(user, "_admin.eform", SecurityInfoManager.READ, null)) {
-            throw new SecurityException("missing required sec object (_admin.eform)");
-        }
         response.setHeader(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER, NativeFormController.POLICY);
         JsonReply.noStore(response);
         Locale locale = PageTexts.locale(user, request);

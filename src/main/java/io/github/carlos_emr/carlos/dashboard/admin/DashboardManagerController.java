@@ -30,12 +30,12 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionOperations;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.commn.model.Dashboard;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.DashboardManager;
@@ -74,7 +74,8 @@ public class DashboardManagerController extends PageSupport {
      * @throws SecurityException when the caller lacks the required dashboard privilege
      * @throws IOException when an HTTP refusal or redirect cannot be written
      */
-    @RequestMapping(path = "/web/dashboard/admin/DashboardManager", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/web/dashboard/admin/DashboardManager")
+    @RequiresSignIn("records a refused request itself: _dashboardManager")
     @Outcome(view = "/WEB-INF/jsp/web/dashboard/admin/DashboardManager.jsp")
     @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
@@ -88,7 +89,7 @@ public class DashboardManagerController extends PageSupport {
         }
 
         String operation = request.getParameter("operation");
-        if ((!post && !"GET".equals(method) && !"HEAD".equals(method)) || (!post && operation != null)) {
+        if (!post && operation != null) {
             response.setHeader("Allow", operation == null ? "GET, HEAD, POST" : "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
@@ -225,9 +226,7 @@ public class DashboardManagerController extends PageSupport {
 
     private void requireDashboardPrivilege(LoggedInInfo loggedInInfo, String privilege, String auditMessage) {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_dashboardManager", privilege, null)) {
-            if (loggedInInfo != null) {
-                LogAction.addLog(loggedInInfo, "DashboardManager2Action", "Dashboard", null, null, auditMessage);
-            }
+            LogAction.addLog(loggedInInfo, "DashboardManager2Action", "Dashboard", null, null, auditMessage);
             throw new SecurityException("missing required sec object (_dashboardManager)");
         }
     }

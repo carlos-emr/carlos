@@ -33,8 +33,10 @@ import java.util.Date;
 import java.util.List;
 
 import io.github.carlos_emr.carlos.admin.service.OAuthClientRevocationService;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.ServiceAccessTokenDao;
 import io.github.carlos_emr.carlos.commn.dao.ServiceClientDao;
 import io.github.carlos_emr.carlos.commn.model.ServiceAccessToken;
@@ -47,8 +49,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -99,14 +99,12 @@ public class ClientManageController extends PageSupport {
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @RequestMapping(path = "/admin/api/clientManage", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/admin/api/clientManage")
+    @RequiresPrivilege("_admin")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         String method = request.getParameter("method");
         if (isReadMethod(method)) {
-            if (!methodSecurity.hasPrivilege("_admin", "r")) {
-                throw new SecurityException("missing required sec object (_admin)");
-            }
             return handleRead(method, response);
         }
 

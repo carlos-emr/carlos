@@ -306,7 +306,7 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
     @Test
     void adminPostEnablesRequestResponseAndReferringDoctor() throws Exception {
         EctConEnableReqRespController action = newController(EctConEnableReqRespController.class);
-        assertThat(action.execute(request, response, true, true)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(/*response:response*/ request, true, true)).isEqualTo(PageSupport.SUCCESS);
         ArgumentCaptor<Property> flags = ArgumentCaptor.forClass(Property.class);
         verify(properties, times(2)).merge(flags.capture());
         assertThat(flags.getAllValues()).allSatisfy(flag -> assertThat(flag.getValue()).isEqualTo("Y"));

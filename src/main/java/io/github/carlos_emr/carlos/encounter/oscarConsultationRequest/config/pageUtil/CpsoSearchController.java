@@ -27,16 +27,15 @@ import jakarta.servlet.http.HttpServletResponse;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Server-side proxy for CPSO (College of Physicians and Surgeons of Ontario) physician search.
@@ -64,12 +63,6 @@ public class CpsoSearchController extends PageSupport {
     private static final String EMPTY_RESPONSE = "{\"totalcount\":0,\"results\":[]}";
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
-    private final SecurityInfoManager securityInfoManager;
-
-    public CpsoSearchController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
     /** The College's public search; a method of its own so that a unit test can name a server of its own. */
     String searchEndpointUrl() {
         return CPSO_SEARCH_URL;
@@ -83,12 +76,10 @@ public class CpsoSearchController extends PageSupport {
      *
      * @return null (response written directly to output stream)
      */
-    @RequestMapping(path = "/encounter/CpsoSearch", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/encounter/CpsoSearch")
+    @RequiresPrivilege(value = {"_admin", "_admin.consult"}, level = SecurityInfoManager.WRITE)
     public String execute(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_admin,_admin.consult", "w", null)) {
-            throw new SecurityException("missing required security object _admin.consult");
-        }
 
         String lastName = request.getParameter("lastName");
         String firstName = request.getParameter("firstName");

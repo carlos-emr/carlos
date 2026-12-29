@@ -30,10 +30,12 @@
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.DrugReasonDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
@@ -52,10 +54,8 @@ import java.io.IOException;
 import java.util.Date;
 import java.util.List;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
-
 @PageController
+@RequiresPrivilege("_rx")
 public final class RxReasonController extends PageSupport {
 
     private static final String METHOD_ARCHIVE_REASON = "archiveReason";
@@ -77,14 +77,14 @@ public final class RxReasonController extends PageSupport {
         this.icd9Dao = icd9Dao;
     }
 
-    @RequestMapping(path = "/carlosrx/RxReason", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/carlosrx/RxReason")
     @Outcome(name = "close", view = "/carlosrx/close.html")
     @Outcome(view = "/WEB-INF/jsp/carlosrx/SelectReason.jsp")
     public String rxReason(HttpServletRequest request, HttpServletResponse response, PageMessages messages) throws IOException {
         return execute(request, response, messages);
     }
 
-    @RequestMapping(path = "/rx/RxReason", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/rx/RxReason")
     @Outcome(name = "close", view = "/rx/close.html")
     @Outcome(view = "/WEB-INF/jsp/rx/SelectReason.jsp")
     public String rxRxReason(HttpServletRequest request, HttpServletResponse response, PageMessages messages) throws IOException {
@@ -123,9 +123,6 @@ public final class RxReasonController extends PageSupport {
 
     /** The popup for one of the patient's drugs; reads only. */
     private String view(HttpServletRequest request) {
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_rx", "r", null)) {
-            throw new SecurityException("missing required sec object (_rx)");
-        }
         int[] drugAndPatient = requireDrugOfPatient(request, "r");
         request.setAttribute(PARAM_DRUG_ID, drugAndPatient[0]);
         request.setAttribute(ATTR_DEMO_NO, drugAndPatient[1]);

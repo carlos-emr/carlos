@@ -39,8 +39,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import org.springframework.web.bind.annotation.PostMapping;
 import io.github.carlos_emr.carlos.carlosrx.RxProfileUpdate;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
@@ -73,7 +73,8 @@ public class RxHideCppController extends PageSupport {
         this.securityInfoManager = securityInfoManager;
     }
 
-    @RequestMapping(path = {"/carlosrx/hideCpp", "/rx/hideCpp"}, method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping({"/carlosrx/hideCpp", "/rx/hideCpp"})
+    @RequiresPrivilege(value = "_rx", level = SecurityInfoManager.UPDATE)
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         return update(request, response);
     }
@@ -86,15 +87,7 @@ public class RxHideCppController extends PageSupport {
      * @throws SecurityException if the caller lacks {@code _rx} update globally or for the drug's patient
      */
     public String update(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
-            return NONE;
-        }
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "u", null)) {
-            throw new SecurityException("missing required sec object (_rx)");
-        }
 
         String prescriptId = request.getParameter("prescriptId");
         if (prescriptId == null || !prescriptId.matches("\\d{1,9}")) {

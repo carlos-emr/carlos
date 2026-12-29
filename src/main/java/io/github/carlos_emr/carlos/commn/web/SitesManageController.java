@@ -23,10 +23,12 @@
 
 package io.github.carlos_emr.carlos.commn.web;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.phone.PhoneColumnForm;
 import java.io.IOException;
@@ -38,13 +40,10 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.ui.Model;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.Site;
 
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 /**
@@ -58,28 +57,21 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
  */
 @PageController
 public class SitesManageController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
     private final SiteDao siteDao;
 
     /** The result that renders the site form (sitesAdminDetail.jsp). */
     private static final String DETAILS = "details";
 
-    public SitesManageController(SecurityInfoManager securityInfoManager, SiteDao siteDao) {
-        this.securityInfoManager = securityInfoManager;
+    public SitesManageController(SiteDao siteDao) {
         this.siteDao = siteDao;
     }
 
-    @RequestMapping(path = "/admin/ManageSites", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/admin/ManageSites")
+    @RequiresPrivilege(value = "_admin", level = SecurityInfoManager.WRITE)
     @Outcome(name = "phoneError", view = "/WEB-INF/jsp/common/phoneFormError.jsp")
     @Outcome(name = "list", view = "/WEB-INF/jsp/admin/sitesAdmin.jsp")
     @Outcome(name = "details", view = "/WEB-INF/jsp/admin/sitesAdminDetail.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response, Model model) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)) {
-            throw new SecurityException("missing required sec object (_admin)");
-        }
-
         String method = request.getParameter("method");
         if ("add".equals(method)) {
             return add();

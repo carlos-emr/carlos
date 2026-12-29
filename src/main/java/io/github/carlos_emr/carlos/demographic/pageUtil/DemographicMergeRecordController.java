@@ -48,11 +48,11 @@ import java.util.Set;
 import java.util.TreeSet;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
@@ -68,8 +68,7 @@ import io.github.carlos_emr.carlos.demographic.data.DemographicMerged;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 @PageController
@@ -92,24 +91,16 @@ public class DemographicMergeRecordController extends PageSupport {
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @RequestMapping(path = "/admin/MergeRecords", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/admin/MergeRecords")
+    @RequiresPrivilege(value = "_demographic", level = SecurityInfoManager.WRITE)
     @Outcome(redirect = "/admin/DemographicMergeRecord?outcome=success")
     @Outcome(name = "failure", redirect = "/admin/DemographicMergeRecord?outcome=failure")
     @Outcome(name = "successUnMerge", redirect = "/admin/DemographicMergeRecord?outcome=successUnMerge")
     @Outcome(name = "failureUnMerge", redirect = "/admin/DemographicMergeRecord?outcome=failureUnMerge")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
+    public String execute(HttpServletRequest request) {
 
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w", null)) {
-            throw new SecurityException("missing required sec object (_demographic)");
-        }
 
         String action = request.getParameter("mergeAction");
         String[] selected = request.getParameterValues("records");

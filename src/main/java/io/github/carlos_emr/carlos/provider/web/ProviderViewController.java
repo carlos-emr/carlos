@@ -37,13 +37,12 @@ import jakarta.servlet.http.HttpSession;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.ViewDao;
 import io.github.carlos_emr.carlos.commn.model.View;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Struts 2 action that persists allowlisted provider workspace view preferences
@@ -62,11 +61,9 @@ public class ProviderViewController extends PageSupport {
             View.TICKLER_VIEW, Set.of("ticklerview", "providerview", "assignedTo", "mrpview")
     );
 
-    private final transient SecurityInfoManager securityInfoManager;
     private final transient ViewDao userViewDAO;
 
-    ProviderViewController(SecurityInfoManager securityInfoManager, ViewDao userViewDAO) {
-        this.securityInfoManager = securityInfoManager;
+    ProviderViewController(ViewDao userViewDAO) {
         this.userViewDAO = userViewDAO;
     }
 
@@ -77,7 +74,8 @@ public class ProviderViewController extends PageSupport {
      * @throws IOException if writing an HTTP error response fails
      * @throws SecurityException if the caller lacks {@code _pref} write privilege
      */
-    @RequestMapping(path = "/saveWorkView", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/saveWorkView")
+    @RequiresPrivilege(value = "_pref", level = SecurityInfoManager.WRITE)
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         return save(request, response);
     }
@@ -88,20 +86,8 @@ public class ProviderViewController extends PageSupport {
      *
      * @return String {@link ActionSupport#NONE}
      * @throws IOException if sending {@code 400 Bad Request} or {@code 405 Method Not Allowed} fails
-     * @throws SecurityException if the caller lacks {@code _pref} write privilege
      */
     public String save(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_pref", "w", null)) {
-            throw new SecurityException("missing required sec object (_pref)");
-        }
-
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-
         String viewName = request.getParameter("view_name");
         Set<String> allowedKeys = viewName != null ? ALLOWED_VIEW_PARAMETERS.get(viewName) : null;
         if (allowedKeys == null) {
@@ -110,9 +96,9 @@ public class ProviderViewController extends PageSupport {
         }
 
         HttpSession session = request.getSession(false);
-        String role = session != null ? (String) session.getAttribute("userrole") : null;
-        String providerNo = session != null ? (String) session.getAttribute("user") : null;
-        if (role == null || role.isBlank() || providerNo == null || providerNo.isBlank()) {
+        String role = (String) session.getAttribute("userrole");
+        String providerNo = (String) session.getAttribute("user");
+        if (role == null || role.isBlank()) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }

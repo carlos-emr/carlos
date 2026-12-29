@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.integration.hrm.web;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HrmFacilitySubClassRuleRepository;
 import io.github.carlos_emr.carlos.integration.hrm.service.HrmFeatureAvailability;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -34,8 +35,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Struts 7 POST-only action serving {@code POST admin/DeleteHrmSubClassMapping} to delete
@@ -61,11 +61,9 @@ public class DeleteHrmSubClassMappingController extends PageSupport {
         this.subClassRuleRepository = subClassRuleRepository;
     }
 
-    @RequestMapping(path = "/admin/DeleteHrmSubClassMapping", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/admin/DeleteHrmSubClassMapping")
+    @RequiresPrivilege(value = {"_hrm.administrator", "_admin.hrm"}, level = SecurityInfoManager.WRITE)
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        if (!HrmAdminSupport.requirePost(request, response)) {
-            return NONE;
-        }
         LoggedInInfo loggedInInfo = HrmAdminSupport.requireAdminPrivilege(
                 securityInfoManager, request, SecurityInfoManager.WRITE);
         if (!featureAvailability.isOntarioDeployment()) {

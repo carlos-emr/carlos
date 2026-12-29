@@ -33,48 +33,33 @@ package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pa
 import java.io.IOException;
 
 import jakarta.servlet.ServletException;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.ServiceSpecialistsDao;
 import io.github.carlos_emr.carlos.commn.model.ServiceSpecialists;
 import io.github.carlos_emr.carlos.commn.model.ServiceSpecialistsPK;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 @PageController
 public class EctConDisplayServiceController extends PageSupport {
     private final ServiceSpecialistsDao dao;
-    private final SecurityInfoManager securityInfoManager;
 
-    public EctConDisplayServiceController(ServiceSpecialistsDao dao, SecurityInfoManager securityInfoManager) {
+    public EctConDisplayServiceController(ServiceSpecialistsDao dao) {
         this.dao = dao;
-        this.securityInfoManager = securityInfoManager;
     }
 
-    @RequestMapping(path = "/encounter/UpdateServiceSpecialists", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/encounter/UpdateServiceSpecialists")
+    @RequiresPrivilege(value = {"_admin", "_admin.consult"}, level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/ShowAllServices.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute EctConDisplayServiceForm form)
+    public String execute(@ModelAttribute EctConDisplayServiceForm form)
             throws ServletException, IOException {
-
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_admin,_admin.consult", "w", null)) {
-            throw new SecurityException("missing required sec object (_admin.consult)");
-        }
-
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
 
         String serviceId = form.getServiceId();
         String specialists[] = form.getSpecialists();

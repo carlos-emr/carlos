@@ -25,18 +25,17 @@ import java.util.Date;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.on.service.PatientEndYearStatementService;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Resolves a unique demographic from the {@code firstNameParam} /
@@ -53,24 +52,19 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public class SearchEndYearStatementController extends PageSupport {
 
-    private final SecurityInfoManager securityInfoManager;
     private final PatientEndYearStatementService statementService;
 
-    public SearchEndYearStatementController(SecurityInfoManager securityInfoManager,
-                                         PatientEndYearStatementService statementService) {
-        this.securityInfoManager = securityInfoManager;
+    public SearchEndYearStatementController(PatientEndYearStatementService statementService) {
         this.statementService = statementService;
     }
 
-    @RequestMapping(path = "/billing/CA/ON/endYearStatement/search", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/billing/CA/ON/endYearStatement/search")
+    @RequiresPrivilege("_billing")
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/endYearStatement.jsp")
     @Outcome(name = "failure", view = "/WEB-INF/jsp/billing/CA/ON/endYearStatement.jsp")
     public String execute(HttpServletRequest request, @ModelAttribute SearchEndYearStatementForm form,
             PageMessages messages) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
 
         PatientEndYearStatements.echoNames(request);
         request.setAttribute("fromDateParam", form.fromDateParam());

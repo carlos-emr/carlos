@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.integration.dhdr.web;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.integration.dhdr.assembler.DhdrTransactionLogViewModelAssembler;
 import io.github.carlos_emr.carlos.integration.dhdr.assembler.DhdrTransactionLogViewModelAssembler.Problem;
 import io.github.carlos_emr.carlos.integration.dhdr.command.DhdrTransactionLogCommand;
@@ -37,7 +38,6 @@ import io.github.carlos_emr.carlos.integration.dhdr.support.DhdrText;
 import io.github.carlos_emr.carlos.integration.dhdr.validator.DhdrAuditFilterValidator;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
@@ -45,8 +45,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.GetMapping;
 
 import java.io.IOException;
 import java.util.HashMap;
@@ -75,44 +74,33 @@ public class ViewDhdrTransactionLogController extends PageSupport {
 
     private static final Logger LOG = LogManager.getLogger(ViewDhdrTransactionLogController.class);
 
-    private final transient SecurityInfoManager securityInfoManager;
     private final ObjectProvider<DhdrAvailabilityResolver> availabilityResolver;
     private final ObjectProvider<DhdrAuditFilterValidator> validator;
     private final ObjectProvider<DhdrTransactionLogLoader> loader;
     private final ObjectProvider<DhdrTransactionLogViewModelAssembler> assembler;
 
     /**
-     * @param securityInfoManager  SecurityInfoManager checks the privilege
      * @param availabilityResolver DhdrAvailabilityResolver says whether this is an Ontario install
      *                             and whether the DHDR tables can be read
      * @param validator            DhdrAuditFilterValidator reads the filters
      * @param loader               DhdrTransactionLogLoader reads the two pages
      * @param assembler            DhdrTransactionLogViewModelAssembler builds the page's model
      */
-    public ViewDhdrTransactionLogController(SecurityInfoManager securityInfoManager,
-            ObjectProvider<DhdrAvailabilityResolver> availabilityResolver,
+    public ViewDhdrTransactionLogController(ObjectProvider<DhdrAvailabilityResolver> availabilityResolver,
             ObjectProvider<DhdrAuditFilterValidator> validator,
             ObjectProvider<DhdrTransactionLogLoader> loader,
             ObjectProvider<DhdrTransactionLogViewModelAssembler> assembler) {
-        this.securityInfoManager = securityInfoManager;
         this.availabilityResolver = availabilityResolver;
         this.validator = validator;
         this.loader = loader;
         this.assembler = assembler;
     }
 
-    @RequestMapping(path = "/admin/dhdr/transactionLog", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping("/admin/dhdr/transactionLog")
+    @RequiresPrivilege(DhdrPrivileges.ADMIN_AUDIT)
     @Outcome(view = "/WEB-INF/jsp/admin/dhdr/transactionLog.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, DhdrPrivileges.ADMIN_AUDIT, "r", null)) {
-            throw new SecurityException("missing required sec object (" + DhdrPrivileges.ADMIN_AUDIT + ")");
-        }
-        if (!"GET".equals(request.getMethod())) {
-            response.setHeader("Allow", "GET");
-            DhdrWebReplies.sendError(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
         DhdrAvailability availability = availabilityResolver.getObject().resolve();
         if (!availability.isOntario()) {
             DhdrWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);

@@ -37,13 +37,13 @@ import io.github.carlos_emr.carlos.app.ContainerRequestPath;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLogoutService;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 
 import java.io.IOException;
 import java.util.List;
-import java.util.Locale;
 
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
@@ -51,8 +51,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Struts2 action class that handles user logout and session cleanup for CARLOS EMR.
@@ -133,19 +132,12 @@ public class LogoutController extends PageSupport {
      *
      * @return String Struts2 result name (SUCCESS after POST; NONE after 405 for non-POST)
      */
-    @RequestMapping(path = "/logout", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/logout")
+    @PublicPage
     @Outcome(redirect = "/index")
     // Not a redirect: the page reads request attributes.
     @Outcome(name = "brokerLogoutDeferred", view = "/WEB-INF/jsp/login/logout.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        // Logout invalidates the session and deletes cookies — reject non-POST to
-        // prevent these side effects from firing on a plain GET link or pre-fetch.
-        if (!"POST".equals(request.getMethod().toUpperCase(Locale.ROOT))) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
-            return NONE;
-        }
-
         String method = request.getParameter("method");
 
         // Route to appropriate logout handler based on method parameter

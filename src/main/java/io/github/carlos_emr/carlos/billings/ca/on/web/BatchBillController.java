@@ -39,11 +39,11 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.commons.lang3.time.DateUtils;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BatchBillingViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BatchBillingViewModel;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BatchBillingRemovalService;
@@ -67,20 +67,17 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 @PageController
 public class BatchBillController extends PageSupport {
     private final BillingOnHeaderCreationService headerCreationService;
-    private final SecurityInfoManager securityInfoManager;
     private final BatchBillingViewModelAssembler batchBillingAssembler;
     private final BatchBillingSubmissionService batchBillingSubmissionService;
     private final BatchBillingRemovalService batchBillingRemovalService;
     private final BatchBillingDAO batchBillingDAO;
 
     public BatchBillController(BillingOnHeaderCreationService headerCreationService,
-                            SecurityInfoManager securityInfoManager,
                             BatchBillingViewModelAssembler batchBillingAssembler,
                             BatchBillingSubmissionService batchBillingSubmissionService,
                             BatchBillingRemovalService batchBillingRemovalService,
                             BatchBillingDAO batchBillingDAO) {
         this.headerCreationService = headerCreationService;
-        this.securityInfoManager = securityInfoManager;
         this.batchBillingAssembler = batchBillingAssembler;
         this.batchBillingSubmissionService = batchBillingSubmissionService;
         this.batchBillingRemovalService = batchBillingRemovalService;
@@ -88,7 +85,8 @@ public class BatchBillController extends PageSupport {
     }
 
 
-    @RequestMapping(path = "/billing/CA/ON/BatchBill", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/billing/CA/ON/BatchBill")
+    @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     @Outcome(name = "saved", view = "/WEB-INF/jsp/billing/CA/ON/batchsaved.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/billing/CA/ON/batcherror.jsp")
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/batchBilling.jsp")
@@ -98,9 +96,6 @@ public class BatchBillController extends PageSupport {
                 || request.getParameterValues("bill") != null;
         if (requestWillMutate && rejectNonPostMutation(request, response)) {
             return NONE;
-        }
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
         }
         switch (command) {
             case DO_BATCH_BILL:
@@ -166,9 +161,6 @@ public class BatchBillController extends PageSupport {
 
         if (rejectNonPostMutation(request, response)) {
             return NONE;
-        }
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
         }
 
         ResourceBundle oscarResource = ResourceBundle.getBundle("oscarResources", request.getLocale());
@@ -301,9 +293,6 @@ public class BatchBillController extends PageSupport {
         if (rejectNonPostMutation(request, response)) {
             return NONE;
         }
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
 
         String[] billingInfo = request.getParameterValues("bill");
 
@@ -353,9 +342,6 @@ public class BatchBillController extends PageSupport {
 
         if (rejectNonPostMutation(request, response)) {
             return NONE;
-        }
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
         }
 
         String demographicNoParam = request.getParameter("demographic_no");

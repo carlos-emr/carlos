@@ -537,7 +537,7 @@ class Pr7562EReferralRemediationUnitTest {
         econsult.execute(req, resp1, "1001", null, null);
         assertThat(resp1.getStatus()).isEqualTo(404);
 
-        EConsultResumeController resume = new EConsultResumeController(sec, bcAvail, providerOf(launch));
+        EConsultResumeController resume = new EConsultResumeController(bcAvail, providerOf(launch));
         resume.execute(req, resp2);
         assertThat(resp2.getStatus()).isEqualTo(404);
         verifyNoInteractions(launch);

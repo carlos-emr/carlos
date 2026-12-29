@@ -14,15 +14,14 @@ package io.github.carlos_emr.carlos.admin.gate;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxUpdateDrugrefController;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View gate for {@code admin/updateDrugref.jsp}. Requires {@code r} on {@code _admin} or {@code _admin.misc} (matches the source JSP's {@code <security:oscarSec>} OR-list) before forwarding
@@ -41,17 +40,11 @@ public final class ViewUpdateDrugrefController extends PageSupport {
         this.securityInfoManager = securityInfoManager;
     }
 
-    @RequestMapping(path = "/admin/ViewUpdateDrugref", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/admin/ViewUpdateDrugref")
+    @RequiresPrivilege({"_admin", "_admin.misc"})
     @Outcome(view = "/WEB-INF/jsp/admin/updateDrugref.jsp")
     public String execute(HttpServletRequest request) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        boolean authorized = securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)
-                || securityInfoManager.hasPrivilege(loggedInInfo, "_admin.misc", "r", null);
-
-        if (!authorized) {
-            throw new SecurityException("missing required sec object (_admin or _admin.misc)");
-        }
 
         // Read opens the page; only write may start a rebuild. The two are deliberately
         // different, so the page has to know which one it is looking at: rendering an Update

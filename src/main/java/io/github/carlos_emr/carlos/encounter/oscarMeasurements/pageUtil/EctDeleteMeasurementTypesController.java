@@ -34,12 +34,11 @@ import java.io.IOException;
 import java.util.Date;
 
 import jakarta.servlet.ServletException;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDeletedDao;
@@ -47,15 +46,13 @@ import io.github.carlos_emr.carlos.commn.model.MeasurementGroup;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.commn.model.MeasurementTypeDeleted;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementTypes;
 
 
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 @PageController
@@ -63,67 +60,51 @@ public class EctDeleteMeasurementTypesController extends PageSupport {
     private final MeasurementTypeDao measurementTypeDao;
     private final MeasurementGroupDao measurementGroupDao;
     private final MeasurementTypeDeletedDao measurementTypeDeletedDao;
-    private final SecurityInfoManager securityInfoManager;
 
     public EctDeleteMeasurementTypesController(MeasurementTypeDao measurementTypeDao,
-            MeasurementGroupDao measurementGroupDao, MeasurementTypeDeletedDao measurementTypeDeletedDao,
-            SecurityInfoManager securityInfoManager) {
+            MeasurementGroupDao measurementGroupDao, MeasurementTypeDeletedDao measurementTypeDeletedDao) {
         this.measurementTypeDao = measurementTypeDao;
         this.measurementGroupDao = measurementGroupDao;
         this.measurementTypeDeletedDao = measurementTypeDeletedDao;
-        this.securityInfoManager = securityInfoManager;
     }
 
-    @RequestMapping(path = "/encounter/oscarMeasurements/DeleteMeasurementTypes",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/encounter/oscarMeasurements/DeleteMeasurementTypes")
+    @RequiresPrivilege(value = {"_admin", "_admin.measurements"}, level = SecurityInfoManager.WRITE)
     @Outcome(forward = "/encounter/oscarMeasurements/SetupDisplayMeasurementTypes")
-    public String execute(HttpServletRequest request, HttpServletResponse response,
-            @RequestParam(required = false) String[] deleteCheckbox)
+    public String execute(@RequestParam(required = false) String[] deleteCheckbox)
             throws ServletException, IOException {
-        // Writes only from the form's POST: a link, image tag or prefetch must never change the
-        // measurement configuration (issue #3335).
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-        if (securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin", "w", null) || securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin.measurements", "w", null)) {
-            if (deleteCheckbox != null) {
-                for (int i = 0; i < deleteCheckbox.length; i++) {
-                    MiscUtils.getLogger().debug(deleteCheckbox[i]);
+        if (deleteCheckbox != null) {
+            for (int i = 0; i < deleteCheckbox.length; i++) {
+                MiscUtils.getLogger().debug(deleteCheckbox[i]);
 
-                    MeasurementType mt = measurementTypeDao.find(Integer.parseInt(deleteCheckbox[i]));
-                    if (mt != null) {
+                MeasurementType mt = measurementTypeDao.find(Integer.parseInt(deleteCheckbox[i]));
+                if (mt != null) {
 
-                        for (MeasurementGroup g : measurementGroupDao.findByTypeDisplayName(mt.getTypeDisplayName())) {
-                            measurementGroupDao.remove(g.getId());
-                        }
-
-                        MeasurementTypeDeleted mtd = new MeasurementTypeDeleted();
-                        mtd.setType(mt.getType());
-                        mtd.setTypeDisplayName(mt.getTypeDisplayName());
-                        mtd.setTypeDescription(mt.getTypeDescription());
-                        mtd.setMeasuringInstruction(mt.getMeasuringInstruction());
-                        mtd.setValidation(mt.getValidation());
-                        mtd.setDateDeleted(new Date());
-                        measurementTypeDeletedDao.persist(mtd);
-
-                        measurementTypeDao.remove(mt.getId());
-
-
+                    for (MeasurementGroup g : measurementGroupDao.findByTypeDisplayName(mt.getTypeDisplayName())) {
+                        measurementGroupDao.remove(g.getId());
                     }
+
+                    MeasurementTypeDeleted mtd = new MeasurementTypeDeleted();
+                    mtd.setType(mt.getType());
+                    mtd.setTypeDisplayName(mt.getTypeDisplayName());
+                    mtd.setTypeDescription(mt.getTypeDescription());
+                    mtd.setMeasuringInstruction(mt.getMeasuringInstruction());
+                    mtd.setValidation(mt.getValidation());
+                    mtd.setDateDeleted(new Date());
+                    measurementTypeDeletedDao.persist(mtd);
+
+                    measurementTypeDao.remove(mt.getId());
 
 
                 }
+
+
             }
-
-
-            MeasurementTypes mt = MeasurementTypes.getInstance();
-            mt.reInit();
-            return SUCCESS;
-
-        } else {
-            throw new SecurityException("missing required sec object (_admin.measurements)");
         }
+
+
+        MeasurementTypes mt = MeasurementTypes.getInstance();
+        mt.reInit();
+        return SUCCESS;
     }
 }

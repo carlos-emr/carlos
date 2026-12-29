@@ -35,13 +35,13 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.commons.lang3.StringUtils;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 import io.github.carlos_emr.MyDateFormat;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.OtherIdManager;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
@@ -51,7 +51,6 @@ import io.github.carlos_emr.carlos.managers.ScheduleManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
  * Struts 2 action that handles appointment updates (migrated from appointmentupdatearecord.jsp).
@@ -73,7 +72,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 @PageController
 public final class AppointmentUpdateRecordController extends PageSupport {
 
-    private final transient SecurityInfoManager securityInfoManager;
     private final transient OscarAppointmentDao appointmentDao;
     private final transient EventService eventService;
     private final transient ScheduleManager scheduleManager;
@@ -81,16 +79,13 @@ public final class AppointmentUpdateRecordController extends PageSupport {
     /**
      * Creates the controller with its collaborators.
      *
-     * @param securityInfoManager SecurityInfoManager authorization manager
      * @param appointmentDao OscarAppointmentDao appointment DAO
      * @param eventService EventService application event service
      * @param scheduleManager ScheduleManager schedule manager
      */
-    public AppointmentUpdateRecordController(SecurityInfoManager securityInfoManager,
-            OscarAppointmentDao appointmentDao,
+    public AppointmentUpdateRecordController(OscarAppointmentDao appointmentDao,
             EventService eventService,
             ScheduleManager scheduleManager) {
-        this.securityInfoManager = securityInfoManager;
         this.appointmentDao = appointmentDao;
         this.eventService = eventService;
         this.scheduleManager = scheduleManager;
@@ -107,22 +102,13 @@ public final class AppointmentUpdateRecordController extends PageSupport {
         }
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @RequestMapping(path = "/appointment/UpdateRecord", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/appointment/UpdateRecord")
+    @RequiresPrivilege(value = "_appointment", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/appointment/appointmentupdatearecord.jsp")
     @Outcome(name = "input", view = "/WEB-INF/jsp/appointment/editappointment.jsp")
     @Outcome(name = "editConflict", view = "/WEB-INF/jsp/appointment/appointmentEditConflict.jsp")
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        if (!"POST".equalsIgnoreCase(request.getMethod())) {
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
-            return NONE;
-        }
-
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", "w", null)) {
-            throw new SecurityException("missing required sec object (_appointment)");
-        }
 
         String updateuser = (String) request.getSession().getAttribute("user");
         String apptNoStr = request.getParameter("appointment_no");

@@ -25,6 +25,7 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsUploadService;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsUploadException;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -36,8 +37,7 @@ import java.util.Set;
 
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /** CSRF-protected POST ingress; raw chunks bypass the multipart replay buffer, not security filters. */
 @PageController
@@ -53,25 +53,18 @@ public class CdsUploadController extends PageSupport {
         this.uploads = uploads;
     }
 
-    @RequestMapping(path = "/form/cdsUpload", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/form/cdsUpload")
+    @RequiresPrivilege(value = "_demographic", level = SecurityInfoManager.WRITE)
     @Outcome(name = "input", status = 400)
     public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute CdsUploadForm form, BindingResult problems, PageMessages messages) throws Exception {
         if (problems.hasErrors()) {
             messages.addErrors(problems);
             return INPUT;
         }
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
         LoggedInInfo loggedInInfo =
                 request.getSession(false) == null
                         ? null
                         : LoggedInInfo.getLoggedInInfoFromSession(request.getSession(false));
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w", (String) null)) {
-            throw new SecurityException("missing required sec object (_demographic)");
-        }
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", (String) null)
                 && !securityInfoManager.hasPrivilege(
                         loggedInInfo, "_cds_import", "w", (String) null)) {

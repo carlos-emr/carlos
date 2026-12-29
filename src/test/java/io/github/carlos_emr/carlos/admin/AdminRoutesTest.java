@@ -113,7 +113,7 @@ class AdminRoutesTest {
                 .thenThrow(new IllegalStateException("not a refusal"));
 
         try (PageServletFixture pages = PageServletFixture.with(SecurityAddSecurityController.class,
-                () -> new SecurityAddSecurityController(privileges))) {
+                () -> new SecurityAddSecurityController())) {
             MockHttpServletResponse refused = pages.send(pages.signedIn("POST", "/admin/SecurityAddSecurity"));
             assertThat(refused.getForwardedUrl())
                     .as("admin should reuse the legacy CARLOS security-error page")

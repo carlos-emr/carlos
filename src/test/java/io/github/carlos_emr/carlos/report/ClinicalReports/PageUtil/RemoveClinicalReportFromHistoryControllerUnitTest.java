@@ -203,7 +203,7 @@ class RemoveClinicalReportFromHistoryControllerUnitTest extends CarlosUnitTestBa
         var removal = removalAction();
 
         try (var workers = Executors.newFixedThreadPool(2)) {
-            var removed = workers.submit(() -> removal.execute(request, response));
+            var removed = workers.submit(() -> removal.execute(/*response:response*/ request));
             assertThat(removingLast.await(5, TimeUnit.SECONDS)).isTrue();
             var appended = workers.submit(() -> {
                 appendRequested.countDown();
@@ -239,7 +239,7 @@ class RemoveClinicalReportFromHistoryControllerUnitTest extends CarlosUnitTestBa
     }
 
     private String remove(MockHttpServletResponse answer) {
-        return removalAction().execute(request, answer);
+        return removalAction().execute(/*response:answer*/ request);
     }
 
     private RemoveClinicalReportFromHistoryController removalAction() {

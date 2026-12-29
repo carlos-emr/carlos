@@ -23,17 +23,15 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnThirdPartyInvoiceViewModel;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnThirdPartyInvoiceViewModelAssembler;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View gate for {@code billing/CA/ON/billingON3rdInv.jsp}, the third-party
@@ -47,23 +45,16 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public class ViewBillingOnThirdPartyInvoiceController extends PageSupport {
 
-    private final SecurityInfoManager securityInfoManager;
-
     private final BillingOnThirdPartyInvoiceViewModelAssembler billingON3rdInvAssembler;
 
-    public ViewBillingOnThirdPartyInvoiceController(SecurityInfoManager securityInfoManager,
-                                       BillingOnThirdPartyInvoiceViewModelAssembler billingON3rdInvAssembler) {
-        this.securityInfoManager = securityInfoManager;
+    public ViewBillingOnThirdPartyInvoiceController(BillingOnThirdPartyInvoiceViewModelAssembler billingON3rdInvAssembler) {
         this.billingON3rdInvAssembler = billingON3rdInvAssembler;
     }
-    @RequestMapping(path = "/billing/CA/ON/ViewBillingON3rdInv", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/billing/CA/ON/ViewBillingON3rdInv")
+    @RequiresPrivilege("_billing")
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/billingON3rdInv.jsp")
     public String execute(HttpServletRequest request) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
 
         BillingOnThirdPartyInvoiceViewModel model = billingON3rdInvAssembler.assemble(request, loggedInInfo);
         request.setAttribute("invoiceModel", model);

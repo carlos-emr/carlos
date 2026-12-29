@@ -45,6 +45,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BcBillStaging;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingSessionBean;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EChartRevisionPersister.AppointmentChange;
@@ -63,8 +64,7 @@ import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -152,7 +152,8 @@ public class EctSaveEncounterController extends PageSupport {
      * @throws IOException if the servlet response cannot be written
      * @throws ServletException if forwarding a retained historical response fails
      */
-    @RequestMapping(path = "/encounter/SaveEncounter2", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/encounter/SaveEncounter2")
+    @RequiresPrivilege(value = "_demographic", level = SecurityInfoManager.WRITE)
     @Outcome(name = "saveAndStay", view = "/WEB-INF/jsp/encounter/Index2.jsp?saved=true")
     @Outcome(view = "/WEB-INF/jsp/encounter/TimeOut.jsp")
     @Outcome(name = "bill", forward = "/billing")
@@ -163,14 +164,6 @@ public class EctSaveEncounterController extends PageSupport {
             throws IOException, ServletException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w", null)) {
-            throw new SecurityException("missing required sec object (_demographic)");
-        }
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
         String demographicNo;
         try {
             demographicNo = EncounterPatientContext.requireDemographicNo(request);

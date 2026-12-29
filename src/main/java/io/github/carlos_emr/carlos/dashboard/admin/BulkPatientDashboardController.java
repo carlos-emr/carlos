@@ -38,11 +38,11 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
@@ -85,7 +85,8 @@ public class BulkPatientDashboardController extends PageSupport {
         this.dashboardManager = dashboardManager;
     }
 
-    @RequestMapping(path = "/web/dashboard/display/BulkPatientAction", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/web/dashboard/display/BulkPatientAction")
+    @RequiresSignIn("which right it needs depends on the request: _dxresearch or _demographic")
     @Outcome(name = "unauthorized", view = "/WEB-INF/jsp/error/securityError.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/error/failure.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) {
@@ -162,7 +163,7 @@ public class BulkPatientDashboardController extends PageSupport {
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo,
                 "_dxresearch", SecurityInfoManager.WRITE, null)) {
-            if (loggedInInfo != null && loggedInInfo.getLoggedInProvider() != null) {
+            if (loggedInInfo.getLoggedInProvider() != null) {
                 logger.info("Provider " + loggedInInfo.getLoggedInProvider().getProviderNo() + " does not have write permission on _dxresearch sec object");
             }
             return "unauthorized";
@@ -347,9 +348,7 @@ public class BulkPatientDashboardController extends PageSupport {
 
     private String getProviderNo(LoggedInInfo loggedInInfo) {
         String providerNo = null;
-        if (loggedInInfo != null) {
-            providerNo = loggedInInfo.getLoggedInProviderNo();
-        }
+        providerNo = loggedInInfo.getLoggedInProviderNo();
         return providerNo;
     }
 

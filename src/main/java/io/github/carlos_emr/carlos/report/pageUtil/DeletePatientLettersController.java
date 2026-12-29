@@ -30,7 +30,6 @@
 
 package io.github.carlos_emr.carlos.report.pageUtil;
 
-import java.io.IOException;
 import java.util.regex.Pattern;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -40,8 +39,8 @@ import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import org.springframework.web.bind.annotation.PostMapping;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -79,23 +78,13 @@ public class DeletePatientLettersController extends PageSupport {
         this.patientLetterTokenLoader = patientLetterTokenLoader;
     }
 
-    @RequestMapping(path = "/report/DeleteLetter", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/report/DeleteLetter")
+    @RequiresPrivilege(value = {"_admin.reporting", "_admin"}, level = SecurityInfoManager.WRITE)
     @Outcome(name = "input", view = "/WEB-INF/jsp/report/ManageLetters.jsp")
     @Outcome(view = "/WEB-INF/jsp/report/ManageLetters.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) {
         PatientLetterTemplateAccess.requireManage(
                 securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request));
-
-        // Archiving is a mutation: refuse GET/HEAD before reading the id or touching the DAO.
-        if (!"POST".equals(request.getMethod())) {
-            try {
-                response.setHeader("Allow", "POST");
-                response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            } catch (IOException e) {
-                log.warn("Unable to send 405 for non-POST letter template delete", e);
-            }
-            return NONE;
-        }
 
         String reportId = request.getParameter("reportID");
         if (reportId == null || !TEMPLATE_ID.matcher(reportId).matches()) {

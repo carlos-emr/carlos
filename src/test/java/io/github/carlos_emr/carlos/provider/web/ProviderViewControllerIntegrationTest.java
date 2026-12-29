@@ -112,7 +112,7 @@ class ProviderViewControllerIntegrationTest extends CarlosTestBase {
         initialRequest.addParameter("assignedTo", "all");
         initialRequest.addParameter("mrpview", "all");
 
-        String firstResult = new ProviderViewController(securityInfoManager, viewDao).execute(initialRequest, initialResponse);
+        String firstResult = new ProviderViewController(viewDao).execute(initialRequest, initialResponse);
         entityManager.flush();
         entityManager.clear();
 
@@ -132,7 +132,7 @@ class ProviderViewControllerIntegrationTest extends CarlosTestBase {
         updateRequest.addParameter("ticklerview", "C");
         updateRequest.addParameter("injected", "ignored");
 
-        String secondResult = new ProviderViewController(securityInfoManager, viewDao).execute(updateRequest, updateResponse);
+        String secondResult = new ProviderViewController(viewDao).execute(updateRequest, updateResponse);
         entityManager.flush();
         entityManager.clear();
 
@@ -151,7 +151,7 @@ class ProviderViewControllerIntegrationTest extends CarlosTestBase {
         request.addParameter("view_name", "unknown_view");
         request.addParameter("arbitraryKey", "arbitraryValue");
 
-        String result = new ProviderViewController(securityInfoManager, viewDao).execute(request, response);
+        String result = new ProviderViewController(viewDao).execute(request, response);
         entityManager.flush();
         entityManager.clear();
 

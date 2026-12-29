@@ -30,9 +30,11 @@
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
@@ -42,8 +44,6 @@ import io.github.carlos_emr.carlos.prescript.data.RxPatientData;
 import io.github.carlos_emr.carlos.prescript.util.RxProfileViews;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -53,6 +53,7 @@ import java.util.HashMap;
 import java.util.List;
 
 @PageController
+@RequiresPrivilege("_demographic")
 public final class RxChoosePatientController extends PageSupport {
     private final UserPropertyDAO userPropertyDAO;
     private final SecurityInfoManager securityInfoManager;
@@ -70,14 +71,14 @@ public final class RxChoosePatientController extends PageSupport {
         MiscUtils.getLogger().debug(s + "=" + s2);
     }
 
-    @RequestMapping(path = "/carlosrx/prescribe", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/carlosrx/prescribe")
     @Outcome(view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
     public String prescribe(HttpServletRequest request, HttpServletResponse response)
             throws IOException, ServletException {
         return execute(request, response);
     }
 
-    @RequestMapping(path = "/rx/choosePatient", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/rx/choosePatient")
     @Outcome(view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
     public String choosePatient(HttpServletRequest request, HttpServletResponse response)
             throws IOException, ServletException {
@@ -97,17 +98,9 @@ public final class RxChoosePatientController extends PageSupport {
             throws IOException, ServletException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
-            throw new SecurityException("missing required sec object (_demographic)");
-        }
-
         // p("locale", locale.toString());
         // p("messages", messages.toString());
         // Setup variables
-
-        if (request.getSession().getAttribute("user") == null) {
-            return "Logout";
-        }
 
         String redirect = "error.html";
         String user_no;

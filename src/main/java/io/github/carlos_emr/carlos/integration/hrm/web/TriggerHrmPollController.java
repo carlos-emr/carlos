@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.integration.hrm.web;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.integration.hrm.model.HrmPollRun;
 import io.github.carlos_emr.carlos.integration.hrm.service.HrmFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.hrm.service.HrmSftpPollingOrchestrator;
@@ -35,8 +36,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Struts 7 POST-only action serving {@code POST admin/TriggerHrmPoll} to invoke an
@@ -63,11 +63,9 @@ public class TriggerHrmPollController extends PageSupport {
         this.pollingOrchestrator = pollingOrchestrator;
     }
 
-    @RequestMapping(path = "/admin/TriggerHrmPoll", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/admin/TriggerHrmPoll")
+    @RequiresPrivilege(value = {"_hrm.administrator", "_admin.hrm"}, level = SecurityInfoManager.WRITE)
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        if (!HrmAdminSupport.requirePost(request, response)) {
-            return NONE;
-        }
         LoggedInInfo loggedInInfo = HrmAdminSupport.requireAdminPrivilege(
                 securityInfoManager, request, SecurityInfoManager.WRITE);
         if (!featureAvailability.isOntarioDeployment()) {

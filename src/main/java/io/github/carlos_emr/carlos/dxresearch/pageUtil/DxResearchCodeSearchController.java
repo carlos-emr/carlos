@@ -37,17 +37,14 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import io.github.carlos_emr.carlos.dxresearch.bean.dxCodeSearchBeanHandler;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public final class DxResearchCodeSearchController extends PageSupport {
@@ -70,21 +67,11 @@ public final class DxResearchCodeSearchController extends PageSupport {
      */
     private static final Pattern RESEARCH_CODE_PATTERN = Pattern.compile("^[A-Za-z0-9.\\- ]{0,100}$");
 
-    private final SecurityInfoManager securityInfoManager;
-
-    public DxResearchCodeSearchController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-    @RequestMapping(path = "/oscarResearch/oscarDxResearch/dxResearchCodeSearch",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/oscarResearch/oscarDxResearch/dxResearchCodeSearch")
+    @RequiresPrivilege("_dxresearch")
     @Outcome(view = "/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearchCodeSearch.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response)
             throws Exception {
-
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_dxresearch", "r", null)) {
-            throw new SecurityException("missing required sec object (_dxresearch)");
-        }
 
         // --- Trust boundary: validate codeType against the known-good allowlist ---
         String codeType = request.getParameter("codeType");

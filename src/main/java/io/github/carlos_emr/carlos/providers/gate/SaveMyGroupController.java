@@ -14,9 +14,9 @@ package io.github.carlos_emr.carlos.providers.gate;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -35,22 +35,8 @@ public final class SaveMyGroupController extends BaseProviderViewGateController 
         super(securityInfoManager);
     }
 
-    @Override
-    protected String getSecurityObject() {
-        return "_admin";
-    }
-
-    @Override
-    protected String getAccessRight() {
-        return "w";
-    }
-
-    @Override
-    protected boolean requirePost() {
-        return true;
-    }
-
-    @RequestMapping(path = "/provider/SaveMyGroup", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/provider/SaveMyGroup")
+    @RequiresPrivilege(value = "_admin", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/provider/providersavemygroup.jsp")
     public String saveMyGroup(HttpServletRequest request, HttpServletResponse response) throws Exception {
         return execute(request, response);

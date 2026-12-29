@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.integration.olis.web;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrConsentCodes;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisPrivileges;
@@ -42,8 +43,7 @@ import java.util.Map;
 import java.util.Objects;
 
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * {@code POST olis/viewletAttempt}: records a PCOI consent viewlet iframe launch attempt
@@ -87,17 +87,13 @@ public class RecordOlisViewletAttemptController extends PageSupport {
      * @return String {@link #NONE}
      * @throws IOException if writing the JSON response fails
      */
-    @RequestMapping(path = "/olis/viewletAttempt", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/olis/viewletAttempt")
+    @RequiresSignIn("checks _lab, _olis and _demographic, for the patient when the request names one")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         Integer demographicNo = OlisWebReplies.parsePositiveInt(request.getParameter("demographicNo"));
         OlisPrivileges.requireClinicalAccess(securityInfoManager, loggedInInfo, "r", demographicNo);
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            OlisWebReplies.sendError(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
         if (!featureAvailability.isAvailable()) {
             OlisWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);
             return NONE;

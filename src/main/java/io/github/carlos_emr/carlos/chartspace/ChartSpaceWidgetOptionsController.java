@@ -24,13 +24,12 @@ package io.github.carlos_emr.carlos.chartspace;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.model.EForm;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.GetMapping;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -56,32 +55,18 @@ public class ChartSpaceWidgetOptionsController extends PageSupport {
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
-    private final transient SecurityInfoManager securityInfoManager;
     private final transient MeasurementReadingLoader measurements;
     private final transient LinksWidgetType links;
 
-    public ChartSpaceWidgetOptionsController(SecurityInfoManager securityInfoManager, MeasurementReadingLoader measurements,
+    public ChartSpaceWidgetOptionsController(MeasurementReadingLoader measurements,
                                           LinksWidgetType links) {
-        this.securityInfoManager = securityInfoManager;
         this.measurements = measurements;
         this.links = links;
     }
 
-    @RequestMapping(path = "/encounter/chartspace/widgetOptions", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping("/encounter/chartspace/widgetOptions")
+    @RequiresPrivilege(value = "_pref", level = SecurityInfoManager.WRITE)
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        // HTTP method names are case-sensitive tokens (RFC 9110), so an exact match is the right test.
-        if (!"GET".equals(request.getMethod()) && !"HEAD".equals(request.getMethod())) {
-            response.setHeader("Allow", "GET, HEAD");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null) {
-            throw new SecurityException("missing session");
-        }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_pref", "w", null)) {
-            throw new SecurityException("missing required sec object (_pref)");
-        }
         List<OptionDto<?>> options = new ArrayList<>();
         String list = request.getParameter("list");
         if ("measurements".equals(list)) {

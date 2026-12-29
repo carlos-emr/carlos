@@ -22,18 +22,15 @@
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.InrBillingUpdateViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.InrBillingUpdateViewModel;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View gate for {@code billing/CA/ON/inr/updateINRbilling.jsp}, the
@@ -49,36 +46,16 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public class InrBillingUpdateController extends PageSupport {
 
-    private final SecurityInfoManager securityInfoManager;
     private final InrBillingUpdateViewModelAssembler assembler;
 
-    public InrBillingUpdateController(SecurityInfoManager securityInfoManager,
-                               InrBillingUpdateViewModelAssembler assembler) {
-        this.securityInfoManager = securityInfoManager;
+    public InrBillingUpdateController(InrBillingUpdateViewModelAssembler assembler) {
         this.assembler = assembler;
     }
 
-    @RequestMapping(path = "/billing/CA/ON/InrUpdateINRbilling", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/billing/CA/ON/InrUpdateINRbilling")
+    @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/inr/updateINRbilling.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (loggedInInfo == null) {
-            throw new SecurityException("missing session");
-        }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
-
-        // The report opens this form with GET. Saving/deleting remains POST-only
-        // in InrBillingRecordUpdateController, the form's separate submission target.
-        String method = request.getMethod();
-        if (!"GET".equals(method) && !"HEAD".equals(method) && !"POST".equals(method)) {
-            response.setHeader("Allow", "GET, HEAD, POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-
+    public String execute(HttpServletRequest request) throws Exception {
         request.setAttribute("inrUpdateModel", assembler.assemble(request));
         return SUCCESS;
     }

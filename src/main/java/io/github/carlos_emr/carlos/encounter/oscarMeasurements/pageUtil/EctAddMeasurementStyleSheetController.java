@@ -37,7 +37,6 @@ import java.util.List;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
@@ -50,7 +49,6 @@ import io.github.carlos_emr.carlos.commn.dao.MeasurementCSSLocationDao;
 import io.github.carlos_emr.carlos.commn.model.MeasurementCSSLocation;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.FileValidationException;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 
@@ -58,8 +56,7 @@ import io.github.carlos_emr.CarlosProperties;
 
 
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Struts2 action that handles file upload submission for measurement CSS stylesheets.
@@ -74,55 +71,36 @@ public class EctAddMeasurementStyleSheetController extends PageSupport implement
     // An instance field like its siblings: a static one was resolved when the class was first
     // loaded, which is before a Spring context exists in a unit test.
     private final MeasurementCSSLocationDao dao;
-    private final SecurityInfoManager securityInfoManager;
 
-    public EctAddMeasurementStyleSheetController(MeasurementCSSLocationDao dao,
-            SecurityInfoManager securityInfoManager) {
+    public EctAddMeasurementStyleSheetController(MeasurementCSSLocationDao dao) {
         this.dao = dao;
-        this.securityInfoManager = securityInfoManager;
     }
 
-    @RequestMapping(path = "/encounter/oscarMeasurements/AddMeasurementStyleSheet",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/encounter/oscarMeasurements/AddMeasurementStyleSheet")
     @RequiresPrivilege(value = {"_admin", "_admin.measurements"}, level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/AddMeasurementStyleSheet.jsp")
     @Outcome(name = "input", view = "/WEB-INF/jsp/encounter/oscarMeasurements/AddMeasurementStyleSheet.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request)
             throws ServletException, IOException {
-        // Writes only from the form's POST: a link, image tag or prefetch must never change the
-        // measurement configuration (issue #3335).
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
+        ArrayList<String> messages = new ArrayList<String>();
+        String contextPath = request.getContextPath();
+
+        if (uploadValidationError != null) {
+            addActionError(uploadValidationError);
+            request.setAttribute("actionErrors", new java.util.ArrayList<>(getActionErrors()));
+            return INPUT;
         }
 
-        if (securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin", "w", null) || securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin.measurements", "w", null)) {
-
-
-            ArrayList<String> messages = new ArrayList<String>();
-            String contextPath = request.getContextPath();
-
-            if (uploadValidationError != null) {
-                addActionError(uploadValidationError);
-                request.setAttribute("actionErrors", new java.util.ArrayList<>(getActionErrors()));
-                return INPUT;
-            }
-
-            if (!saveFile(file, fileName)) {
-                addActionError(getText("errors.fileNotAdded"));
-                request.setAttribute("actionErrors", new java.util.ArrayList<>(getActionErrors()));
-                return INPUT;
-            } else {
-                write2Database(fileName);
-                String msg = getText("encounter.oscarMeasurement.msgAddedStyleSheet", fileName);
-                messages.add(msg);
-                request.setAttribute("messages", messages);
-                return SUCCESS;
-            }
-
+        if (!saveFile(file, fileName)) {
+            addActionError(getText("errors.fileNotAdded"));
+            request.setAttribute("actionErrors", new java.util.ArrayList<>(getActionErrors()));
+            return INPUT;
         } else {
-            throw new SecurityException("missing required sec object (_admin)");
+            write2Database(fileName);
+            String msg = getText("encounter.oscarMeasurement.msgAddedStyleSheet", fileName);
+            messages.add(msg);
+            request.setAttribute("messages", messages);
+            return SUCCESS;
         }
     }
 

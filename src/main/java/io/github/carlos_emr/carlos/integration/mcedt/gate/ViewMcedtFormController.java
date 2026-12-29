@@ -21,15 +21,11 @@
  */
 package io.github.carlos_emr.carlos.integration.mcedt.gate;
 
-import jakarta.servlet.http.HttpServletRequest;
-
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.integration.mcedt.McedtSecurity;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 
 /**
  * Read-only view gate for MCEDT form JSPs that previously rendered by direct
@@ -40,18 +36,19 @@ import org.springframework.web.bind.annotation.RequestMethod;
  * @since 2026-03-20
  */
 @PageController
+@RequiresPrivilege("_admin.billing")
 public final class ViewMcedtFormController extends PageSupport {
 
-    @RequestMapping(path = "/mcedt/openUpdateUpload", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/mcedt/openUpdateUpload")
     @Outcome(view = "/WEB-INF/jsp/mcedt/updateUpload.jsp")
-    public String openUpdateUpload(HttpServletRequest request) throws Exception {
-        return execute(request);
+    public String openUpdateUpload() throws Exception {
+        return execute();
     }
 
-    @RequestMapping(path = "/mcedt/openAddUploadMailbox", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/mcedt/openAddUploadMailbox")
     @Outcome(view = "/WEB-INF/jsp/mcedt/mailbox/addUpload.jsp")
-    public String openAddUploadMailbox(HttpServletRequest request) throws Exception {
-        return execute(request);
+    public String openAddUploadMailbox() throws Exception {
+        return execute();
     }
 
     /**
@@ -60,8 +57,7 @@ public final class ViewMcedtFormController extends PageSupport {
      * @return String SUCCESS when the request is authorized
      * @throws Exception if the action fails during execution
      */
-    public String execute(HttpServletRequest request) throws Exception {
-        McedtSecurity.requireRead(request);
+    public String execute() throws Exception {
         return SUCCESS;
     }
 }

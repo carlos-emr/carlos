@@ -15,17 +15,16 @@ package io.github.carlos_emr.carlos.prescript.gate;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.managers.RxSourceVersionValidator;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Gate for {@code rx/updateForm.jsp}, the drug-form editor DisplayRxRecord opens for one saved
@@ -40,6 +39,7 @@ import org.springframework.web.bind.annotation.RequestMethod;
  * @since 2026-04-13
  */
 @PageController
+@RequiresPrivilege("_rx")
 public final class ViewUpdateFormController extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
@@ -53,13 +53,13 @@ public final class ViewUpdateFormController extends PageSupport {
         this.rxSourceVersionValidator = rxSourceVersionValidator;
     }
 
-    @RequestMapping(path = "/carlosrx/ViewUpdateForm", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/carlosrx/ViewUpdateForm")
     @Outcome(view = "/WEB-INF/jsp/carlosrx/updateForm.jsp")
     public String viewUpdateForm(HttpServletRequest request, HttpServletResponse response) throws Exception {
         return execute(request, response);
     }
 
-    @RequestMapping(path = "/rx/ViewUpdateForm", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/rx/ViewUpdateForm")
     @Outcome(view = "/WEB-INF/jsp/rx/updateForm.jsp")
     public String rxViewUpdateForm(HttpServletRequest request, HttpServletResponse response) throws Exception {
         return execute(request, response);

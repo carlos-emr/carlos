@@ -27,12 +27,12 @@ import java.io.IOException;
 import java.io.PrintWriter;
 
 import org.owasp.encoder.Encode;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 import com.google.common.base.Ascii;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.model.DigitalSignature;
 import io.github.carlos_emr.carlos.commn.model.enumerator.ModuleType;
 import io.github.carlos_emr.carlos.managers.DigitalSignatureManager;
@@ -85,25 +85,11 @@ public final class SaveSignatureUploadController extends PageSupport {
         this.digitalSignatureManager = digitalSignatureManager;
     }
 
-    @RequestMapping(path = "/signature_pad/SaveSignatureUpload", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/signature_pad/SaveSignatureUpload")
+    @RequiresPrivilege(value = {"_con", "_rx", "_eform"}, level = SecurityInfoManager.WRITE)
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null) {
-            MiscUtils.getLogger().warn("Denied SaveSignatureUpload: no session");
-            throw new SecurityException("No authenticated provider");
-        }
-        if (!"POST".equalsIgnoreCase(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
 
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_con", "w", (String) null)
-                && !securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "w", (String) null)
-                && !securityInfoManager.hasPrivilege(loggedInInfo, "_eform", "w", (String) null)) {
-            response.sendError(HttpServletResponse.SC_FORBIDDEN);
-            return NONE;
-        }
         String signatureId = "";
         String signatureKey = request.getParameter(DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY);
         if (signatureKey != null && !signatureKey.matches("[a-zA-Z0-9]+")) {

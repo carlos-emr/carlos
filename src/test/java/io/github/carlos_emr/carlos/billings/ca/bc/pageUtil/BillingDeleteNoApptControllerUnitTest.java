@@ -85,7 +85,7 @@ class BillingDeleteNoApptControllerUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
 
-        action = new BillingDeleteNoApptController(mockSecurityInfoManager, mockUnbillService);
+        action = new BillingDeleteNoApptController(mockUnbillService);
     }
 
     @AfterEach
@@ -101,7 +101,7 @@ class BillingDeleteNoApptControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("billCode", "A001");
         mockRequest.setParameter("billing_no", "42");
 
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
+        assertThatThrownBy(() -> action.execute(/*response:mockResponse*/ mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_billing)");
         verifyNoInteractions(mockUnbillService);
@@ -113,7 +113,7 @@ class BillingDeleteNoApptControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setMethod("GET");
         mockRequest.setParameter("billing_no", "42");
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(405);
         verifyNoInteractions(mockUnbillService);
     }
@@ -125,7 +125,7 @@ class BillingDeleteNoApptControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("billCode", "B");
         mockRequest.setParameter("billing_no", "42");
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.SUCCESS);
         verify(mockUnbillService).unbillInvoice(42);
         assertThat(mockRequest.getAttribute("cannotDelete")).isNull();
     }
@@ -138,7 +138,7 @@ class BillingDeleteNoApptControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("billCode", "O");
         mockRequest.setParameter("billing_no", "42");
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("cannotDelete");
+        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo("cannotDelete");
         assertThat(mockRequest.getAttribute("cannotDelete")).isEqualTo(Boolean.TRUE);
         assertThat(mockRequest.getAttribute("paymentRecorded")).isNull();
     }
@@ -149,7 +149,7 @@ class BillingDeleteNoApptControllerUnitTest extends CarlosUnitTestBase {
         when(mockUnbillService.unbillInvoice(42)).thenReturn(Outcome.REFUSED_PAYMENT_RECORDED);
         mockRequest.setParameter("billing_no", "42");
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("cannotDelete");
+        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo("cannotDelete");
         assertThat(mockRequest.getAttribute("cannotDelete")).isEqualTo(Boolean.TRUE);
         assertThat(mockRequest.getAttribute("paymentRecorded")).isEqualTo(Boolean.TRUE);
     }
@@ -160,7 +160,7 @@ class BillingDeleteNoApptControllerUnitTest extends CarlosUnitTestBase {
         when(mockUnbillService.unbillInvoice(42)).thenReturn(Outcome.NOT_FOUND);
         mockRequest.setParameter("billing_no", "42");
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.ERROR);
+        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.ERROR);
         assertThat(mockRequest.getAttribute("cannotDelete")).isNull();
     }
 
@@ -170,7 +170,7 @@ class BillingDeleteNoApptControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("billCode", "O");
         mockRequest.setParameter("billing_no", "FAKE");
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.ERROR);
+        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.ERROR);
         verifyNoInteractions(mockUnbillService);
     }
 

@@ -37,11 +37,11 @@ import java.util.Vector;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import io.github.carlos_emr.carlos.encounter.immunization.config.data.EctImmHeading;
@@ -52,37 +52,21 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 @PageController
 public class EctImmCreateImmunizationSetConfigController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
-    public EctImmCreateImmunizationSetConfigController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-
     public String webizeNewLines(String str) {
         String temp = str.replaceAll("\n", "<br>");
         return temp;
     }
 
-    @RequestMapping(path = "/encounter/immunization/config/CreateImmunizationSetConfig",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/encounter/immunization/config/CreateImmunizationSetConfig")
+    @RequiresPrivilege(value = "_prevention", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/encounter/immunization/config/AdministrateImmunizationSets.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute EctImmCreateImmunizationSetConfigForm form)
+    public String execute(HttpServletRequest request, @ModelAttribute EctImmCreateImmunizationSetConfigForm form)
             throws ServletException, IOException {
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_prevention", "w", null)) {
-            throw new SecurityException("missing required sec object (_prevention)");
-        }
 
         // The template's author is the logged-in provider. It used to be the provider of the
         // login-wide EctSessionBean, named by whichever chart was entered last (the schedule's

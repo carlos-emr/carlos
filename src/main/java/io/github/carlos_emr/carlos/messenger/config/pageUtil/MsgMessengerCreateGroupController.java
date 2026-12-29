@@ -38,6 +38,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.MessengerGroupManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -45,8 +46,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.messenger.data.MsgAddressBookMaker;
 
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Struts2 Action class for creating and renaming messenger groups in the OpenO EMR system.
@@ -74,11 +74,9 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public class MsgMessengerCreateGroupController extends PageSupport {
     private final transient MessengerGroupManager messengerGroupManager;
-    private final transient SecurityInfoManager securityInfoManager;
 
-    public MsgMessengerCreateGroupController(MessengerGroupManager messengerGroupManager, SecurityInfoManager securityInfoManager) {
+    public MsgMessengerCreateGroupController(MessengerGroupManager messengerGroupManager) {
         this.messengerGroupManager = messengerGroupManager;
-        this.securityInfoManager = securityInfoManager;
     }
 
     /**
@@ -100,23 +98,13 @@ public class MsgMessengerCreateGroupController extends PageSupport {
      * @return SUCCESS for a completed mutation, or NONE after an HTTP error response
      * @throws IOException if there's an I/O error during processing
      * @throws ServletException if there's a servlet processing error
-     * @throws SecurityException if the user lacks administrative privileges
      */
-    @RequestMapping(path = "/messenger/AddGroup", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/messenger/AddGroup")
+    @RequiresPrivilege(value = "_admin", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/messenger/config/MessengerAdmin.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute MsgMessengerCreateGroupForm form)
             throws IOException, ServletException {
 
-        // Enforce security: only administrators can create or modify groups
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin", "w", null)) {
-            throw new SecurityException("missing required sec object (_admin)");
-        }
-
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
         String groupName = form.getGroupName();
         String parent = form.getParentID();
         String operation = form.getType2();

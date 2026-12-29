@@ -75,7 +75,7 @@ class GstControlControllerUnitTest {
                 .thenReturn(true);
         request = new MockHttpServletRequest();
         request.setMethod(method);
-        GstControlController action = new GstControlController(securityInfoManager, service);
+        GstControlController action = new GstControlController(service);
         gstPercent = percent;
         return action;
     }
@@ -164,7 +164,7 @@ class GstControlControllerUnitTest {
         when(gstSettingsService.getCurrentPercent()).thenReturn(new BigDecimal("13.00"));
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setMethod("POST");
-        GstControlController action = new GstControlController(securityInfoManager, gstSettingsService);
+        GstControlController action = new GstControlController(gstSettingsService);
         PageMessages messages = PageRequests.messages();
 
         String result = action.execute(request, "not-a-number", messages);
@@ -184,7 +184,7 @@ class GstControlControllerUnitTest {
         when(gstSettingsService.getCurrentPercent()).thenReturn(new BigDecimal("13.00"));
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setMethod("GET");
-        GstControlController action = new GstControlController(securityInfoManager, gstSettingsService);
+        GstControlController action = new GstControlController(gstSettingsService);
 
         String result = action.execute(request, "15.00", PageRequests.messages());
 

@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.chartspace;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewController;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -32,8 +33,7 @@ import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 import java.io.IOException;
 import java.util.Optional;
@@ -73,7 +73,8 @@ public class ChartSpaceNoteSearchController extends PageSupport {
         return ChartProgramContext.resolveForPrint(request, login);
     }
 
-    @RequestMapping(path = "/encounter/chartspace/noteSearch", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/encounter/chartspace/noteSearch")
+    @RequiresSignIn("checks _eChart, _demographic and _casemgmt.notes for the patient")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         Optional<ChartSpaceRequestValidator.Validated> validated = validator.validatePostedRead(request, response);
         if (validated.isEmpty()) {

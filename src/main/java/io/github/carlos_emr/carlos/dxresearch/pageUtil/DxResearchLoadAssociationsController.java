@@ -37,9 +37,11 @@ import java.util.Map;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
@@ -57,8 +59,6 @@ import org.apache.commons.csv.CSVParser;
 import org.apache.commons.csv.CSVPrinter;
 import org.apache.commons.csv.CSVRecord;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -67,7 +67,6 @@ public class DxResearchLoadAssociationsController extends PageSupport implements
     private final DxDao dxDao;
     private final SecurityInfoManager securityInfoManager;
 
-    private static final String PRIVILEGE_READ = "r";
     private static final String PRIVILEGE_UPDATE = "u";
     private static final String PRIVILEGE_WRITE = "w";
     private final DxAssociationRebuildService dxAssociationRebuildService;
@@ -80,8 +79,8 @@ public class DxResearchLoadAssociationsController extends PageSupport implements
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @RequestMapping(path = "/oscarResearch/oscarDxResearch/dxResearchLoadAssociations",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/oscarResearch/oscarDxResearch/dxResearchLoadAssociations")
+    @RequiresPrivilege("_dxresearch")
     @Outcome(view = "/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearchSelectAssociations.jsp")
     @Outcome(name = "error",
             view = "/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearchSelectAssociations.jsp", onFailure = true)
@@ -91,7 +90,6 @@ public class DxResearchLoadAssociationsController extends PageSupport implements
         String method = request.getParameter("method");
 
         if (method == null || method.isBlank()) {
-            checkPrivilege(request, PRIVILEGE_READ);
             return SUCCESS;
         }
 
@@ -110,22 +108,19 @@ public class DxResearchLoadAssociationsController extends PageSupport implements
 
         // JSON/CSV handlers own the response and must not dispatch a JSP afterwards.
         return switch (method) {
-            case "getAllAssociations" -> getAllAssociations(request, response);
+            case "getAllAssociations" -> getAllAssociations(response);
             case "clearAssociations" -> clearAssociations(request, response);
             case "addAssociation" -> addAssociation(request, response);
-            case "export" -> export(request, response);
+            case "export" -> export(response);
             case "uploadFile" -> uploadFile(request);
             case "autoPopulateAssociations" -> autoPopulateAssociations(request, response);
             default -> {
-                checkPrivilege(request, PRIVILEGE_READ);
                 yield SUCCESS;
             }
         };
      }
 
-    public String getAllAssociations(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        checkPrivilege(request, PRIVILEGE_READ);
-
+    public String getAllAssociations(HttpServletResponse response) throws IOException {
         //load associations
         List<DxAssociation> associations = dxDao.findAllAssociations();
 
@@ -173,9 +168,7 @@ public class DxResearchLoadAssociationsController extends PageSupport implements
         return NONE;
     }
 
-    public String export(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        checkPrivilege(request, PRIVILEGE_READ);
-
+    public String export(HttpServletResponse response) throws IOException {
         List<DxAssociation> associations = dxDao.findAllAssociations();
 
         response.setContentType("application/octet-stream");

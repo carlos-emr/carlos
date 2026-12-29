@@ -32,6 +32,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.IndicatorTemplate;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -52,8 +53,7 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.w3c.dom.NodeList;
 
 /**
@@ -101,7 +101,8 @@ public class OutcomesDashboardController extends PageSupport {
      * @return {@link #NONE}; every outcome writes its JSON status body directly
      * @throws IOException if writing the response fails
      */
-    @RequestMapping(path = "/web/dashboard/OutcomesDashboard", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/web/dashboard/OutcomesDashboard")
+    @RequiresPrivilege("_dashboardDisplay")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         return refreshIndicators(request, response);
     }
@@ -113,16 +114,7 @@ public class OutcomesDashboardController extends PageSupport {
      * @throws IOException if writing the response fails
      */
     public String refreshIndicators(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            writeError(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED, "method_not_allowed");
-            return NONE;
-        }
-
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_dashboardDisplay", "r", null)) {
-            throw new SecurityException("missing required sec object (_dashboardDisplay)");
-        }
 
         RefreshPayload payload = parsePayload(request.getParameterValues("data"));
         if (payload == null) {

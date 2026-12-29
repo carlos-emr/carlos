@@ -22,19 +22,16 @@
 package io.github.carlos_emr.carlos.administration.gate;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.integration.hrm.web.HrmPageNoticeLoader;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.GetMapping;
 
 /**
  * View gate for {@code administration/index} — the admin dashboard home
@@ -46,58 +43,18 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public final class ViewAdministrationIndexController extends PageSupport {
 
-    private static final String[] ADMIN_PRIVS = {
-            "_admin",
-            "_admin.userAdmin",
-            "_admin.schedule",
-            "_admin.billing",
-            "_admin.resource",
-            "_admin.reporting",
-            "_admin.misc",
-            "_admin.flowsheet",
-            "_admin.systemMessage",
-            "_admin.issueEditor",
-            "_admin.programs",
-            // The page where another person confirms a ONE ID link has its only menu entry in this shell.
-            "_admin.oneid.recovery",
-    };
-
     private final SecurityInfoManager securityInfoManager;
 
     public ViewAdministrationIndexController(SecurityInfoManager securityInfoManager) {
         this.securityInfoManager = securityInfoManager;
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @RequestMapping(path = {"/administration/index", "/administration", "/administration/"},
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping({"/administration/index", "/administration", "/administration/"})
+    @RequiresPrivilege({"_admin", "_admin.userAdmin", "_admin.schedule", "_admin.billing", "_admin.resource", "_admin.reporting", "_admin.misc", "_admin.flowsheet", "_admin.systemMessage", "_admin.issueEditor", "_admin.programs", "_admin.oneid.recovery"})
     @Outcome(view = "/WEB-INF/jsp/administration/index.jsp")
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
+    public String execute(HttpServletRequest request) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null) {
-            MiscUtils.getLogger().warn("Denied administration index: no session");
-            throw new SecurityException("missing session");
-        }
-        boolean authorized = false;
-        for (String p : ADMIN_PRIVS) {
-            if (securityInfoManager.hasPrivilege(loggedInInfo, p, "r", null)) {
-                authorized = true;
-                break;
-            }
-        }
-        if (!authorized) {
-            MiscUtils.getLogger().warn("Denied administration index: provider={} holds none of {}",
-                    loggedInInfo.getLoggedInProviderNo(), String.join(",", ADMIN_PRIVS));
-            throw new SecurityException("missing required sec object (any of _admin*)");
-        }
 
-        String method = request.getMethod();
-        if (!"GET".equalsIgnoreCase(method) && !"HEAD".equalsIgnoreCase(method)) {
-            response.setHeader("Allow", "GET, HEAD");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
         new HrmPageNoticeLoader(securityInfoManager).loadOpenAlerts(request, loggedInInfo);
         return SUCCESS;
     }

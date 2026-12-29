@@ -12,16 +12,11 @@
  */
 package io.github.carlos_emr.carlos.lab.gate;
 
-import jakarta.servlet.http.HttpServletRequest;
-
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 
 /**
  * View gate for {@code lab/CumulativeLabValues3.jsp}. Enforces {@code _lab}
@@ -35,21 +30,10 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public final class ViewCumulativeLabValues3Controller extends PageSupport {
 
-    private final SecurityInfoManager securityInfoManager;
-
-    public ViewCumulativeLabValues3Controller(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-    @RequestMapping(path = "/lab/ViewCumulativeLabValues3", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/lab/ViewCumulativeLabValues3")
+    @RequiresPrivilege("_lab")
     @Outcome(view = "/WEB-INF/jsp/lab/CumulativeLabValues3.jsp")
-    public String execute(HttpServletRequest request) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "r", null)) {
-            throw new SecurityException("missing required sec object (_lab)");
-        }
-
+    public String execute() throws Exception {
         return SUCCESS;
     }
 }

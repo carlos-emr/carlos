@@ -36,9 +36,11 @@
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 
@@ -71,18 +73,16 @@ import io.github.carlos_emr.carlos.phone.PhoneColumnForm;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
+@RequiresPrivilege("_rx")
 public final class RxManagePharmacyController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
 
-    @RequestMapping(path = {"/carlosrx/managePharmacy2", "/carlosrx/managePharmacy"},
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping({"/carlosrx/managePharmacy2", "/carlosrx/managePharmacy"})
     @Outcome(name = "phoneError", view = "/WEB-INF/jsp/common/phoneFormError.jsp")
     @Outcome(view = "/WEB-INF/jsp/carlosrx/SelectPharmacy2.jsp")
     public String managePharmacy2(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RxManagePharmacyForm form)
@@ -90,8 +90,7 @@ public final class RxManagePharmacyController extends PageSupport {
         return execute(request, response, form);
     }
 
-    @RequestMapping(path = {"/rx/managePharmacy2", "/rx/managePharmacy"},
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping({"/rx/managePharmacy2", "/rx/managePharmacy"})
     @Outcome(name = "phoneError", view = "/WEB-INF/jsp/common/phoneFormError.jsp")
     @Outcome(view = "/WEB-INF/jsp/rx/SelectPharmacy2.jsp")
     public String rxManagePharmacy2(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RxManagePharmacyForm form)

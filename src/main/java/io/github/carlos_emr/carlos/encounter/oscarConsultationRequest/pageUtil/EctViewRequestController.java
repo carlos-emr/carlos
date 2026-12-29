@@ -37,13 +37,11 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import org.apache.logging.log4j.Logger;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -51,28 +49,16 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 @PageController
 public class EctViewRequestController extends PageSupport {
     private static final Logger logger = MiscUtils.getLogger();
-    private final SecurityInfoManager securityInfoManager;
 
-    public EctViewRequestController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-    @RequestMapping(path = "/encounter/ViewRequest", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/encounter/ViewRequest")
+    @RequiresPrivilege("_con")
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/ConsultationFormRequest.jsp")
     public String execute(HttpServletRequest request, @ModelAttribute EctViewRequestForm form) throws ServletException, IOException {
-        checkPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request));
-
         request.setAttribute("id", form.getRequestId());
 
         logger.debug("Id:{}", LogSafe.sanitize(form.getRequestId()));
         logger.debug("SegmentId:{}", LogSafe.sanitize(request.getParameter("segmentId")));
 
         return SUCCESS;
-    }
-
-    private void checkPrivilege(LoggedInInfo loggedInInfo) {
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_con", "r", null)) {
-            throw new SecurityException("missing required sec object (_con)");
-        }
     }
 }

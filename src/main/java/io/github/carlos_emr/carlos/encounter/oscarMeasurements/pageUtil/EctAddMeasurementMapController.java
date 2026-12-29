@@ -45,15 +45,15 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementMapConfig;
 
@@ -62,20 +62,12 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementM
  */
 
 @PageController
+@RequiresPrivilege(value = {"_admin", "_admin.measurements"}, level = SecurityInfoManager.WRITE)
 public class EctAddMeasurementMapController extends PageSupport {
     Logger logger = MiscUtils.getLogger();
-    private final SecurityInfoManager securityInfoManager;
 
 
-    /**
-     * Creates a new instance of EctEditMeasurementMapAction
-     */
-    public EctAddMeasurementMapController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-    @RequestMapping(path = "/encounter/oscarMeasurements/AddMeasurementMap",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/encounter/oscarMeasurements/AddMeasurementMap")
     @Outcome(name = "continue", view = "/WEB-INF/jsp/encounter/oscarMeasurements/addMeasurementMap.jsp")
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/addMeasurementMap.jsp?outcome=success")
     @Outcome(name = "failure", view = "/WEB-INF/jsp/encounter/oscarMeasurements/addMeasurementMap.jsp?outcome=failure")
@@ -86,8 +78,7 @@ public class EctAddMeasurementMapController extends PageSupport {
         return execute(request, response);
     }
 
-    @RequestMapping(path = "/encounter/oscarMeasurements/NewMeasurementMap",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/encounter/oscarMeasurements/NewMeasurementMap")
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/newMeasurementMap.jsp?outcome=success")
     @Outcome(name = "failure", view = "/WEB-INF/jsp/encounter/oscarMeasurements/newMeasurementMap.jsp?outcome=failure")
     @Outcome(name = "failedcheck",
@@ -111,12 +102,6 @@ public class EctAddMeasurementMapController extends PageSupport {
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
-        }
-
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)
-                && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.measurements", "w", null)) {
-            throw new SecurityException("missing required sec object (_admin.measurements)");
         }
 
         return loinc_code != null && identifier != null ? map(identifier, loinc_code) : "continue";

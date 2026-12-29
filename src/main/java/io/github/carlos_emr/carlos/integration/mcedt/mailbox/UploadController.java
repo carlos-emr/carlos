@@ -28,10 +28,12 @@
  */
 package io.github.carlos_emr.carlos.integration.mcedt.mailbox;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
@@ -39,8 +41,7 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 
 import ca.ontario.health.edt.*;
 import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 import io.github.carlos_emr.carlos.integration.mcedt.DelegateFactory;
 import io.github.carlos_emr.carlos.integration.mcedt.McedtMessageCreator;
 import io.github.carlos_emr.carlos.integration.mcedt.McedtSecurity;
@@ -62,10 +63,11 @@ import java.util.Date;
 import java.util.List;
 
 @PageController
+@RequiresPrivilege("_admin.billing")
 public class UploadController extends PageSupport implements UploadReceiver {
     private static Logger logger = MiscUtils.getLogger();
 
-    @RequestMapping(path = "/mcedt/autoUpload", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/mcedt/autoUpload")
     // Not the page of this address: it reports a finished upload.
     @Outcome(name = "input", view = "/WEB-INF/jsp/common/uploadRejected.jsp")
     @Outcome(view = "/WEB-INF/jsp/mcedt/mailbox/autoUpload.jsp")
@@ -75,7 +77,7 @@ public class UploadController extends PageSupport implements UploadReceiver {
         return execute(request);
     }
 
-    @RequestMapping(path = "/mcedt/upload", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/mcedt/upload")
     @Outcome(name = "input", view = "/WEB-INF/jsp/common/uploadRejected.jsp")
     @Outcome(view = "/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=upload")
     @Outcome(name = "failure", view = "/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=upload")
@@ -84,7 +86,7 @@ public class UploadController extends PageSupport implements UploadReceiver {
         return execute(request);
     }
 
-    @RequestMapping(path = "/mcedt/addUpload", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/mcedt/addUpload")
     @Outcome(name = "input", view = "/WEB-INF/jsp/mcedt/mailbox/addUpload.jsp")
     @Outcome(view = "/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=upload")
     @Outcome(name = "failure", view = "/WEB-INF/jsp/mcedt/mailbox/addUpload.jsp")
@@ -94,7 +96,6 @@ public class UploadController extends PageSupport implements UploadReceiver {
     }
 
     public String execute(HttpServletRequest request) throws Exception {
-        McedtSecurity.requireRead(request);
         String method = request.getParameter("method");
         if ("cancelUpload".equals(method) || "removeSelected".equals(method) || "uploadToMcedt".equals(method)
                 || "submitToMcedt".equals(method) || "uploadSubmitToMcedt".equals(method)

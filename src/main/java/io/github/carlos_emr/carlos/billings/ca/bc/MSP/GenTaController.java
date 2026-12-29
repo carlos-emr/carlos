@@ -46,6 +46,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanC12Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS00Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanRemittanceLocks;
@@ -62,7 +63,6 @@ import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanS25;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.RefusalNotice;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import io.github.carlos_emr.CarlosProperties;
@@ -75,13 +75,10 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 @PageController
 public class GenTaController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
     private final TeleplanS21Dao s21Dao;
     private final TeleplanS00Dao s00Dao;
     private final TeleplanS23Dao s23Dao;
@@ -94,10 +91,9 @@ public class GenTaController extends PageSupport {
     /**
      * Creates a new instance of GenTaAction
      */
-    public GenTaController(SecurityInfoManager securityInfoManager, TeleplanS21Dao s21Dao, TeleplanS00Dao s00Dao,
+    public GenTaController(TeleplanS21Dao s21Dao, TeleplanS00Dao s00Dao,
             TeleplanS23Dao s23Dao, TeleplanS25Dao s25Dao, TeleplanS22Dao s22Dao, TeleplanC12Dao c12Dao,
             PlatformTransactionManager platformTransactionManager) {
-        this.securityInfoManager = securityInfoManager;
         this.s21Dao = s21Dao;
         this.s00Dao = s00Dao;
         this.s23Dao = s23Dao;
@@ -108,15 +104,11 @@ public class GenTaController extends PageSupport {
     }
 
 
-    @RequestMapping(path = "/billing/CA/BC/ProcessRemittance", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/billing/CA/BC/ProcessRemittance")
+    @RequiresPrivilege(value = "_admin.billing", level = SecurityInfoManager.WRITE)
     @Outcome(name = "C12", view = "/WEB-INF/jsp/billing/CA/BC/billStatus.jsp")
     @Outcome(name = "S21", view = "/WEB-INF/jsp/billing/CA/BC/viewReconcileReports.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_admin.billing)");
-        }
-
         // An S21 is used as the replay marker for its details. A later conflict must
         // roll back the entire file, including earlier payments and their archives.
         var transactions = new TransactionTemplate(platformTransactionManager);

@@ -102,7 +102,7 @@ class ManageBillingLocationControllerUnitTest {
                 .thenReturn(true);
 
         ManageBillingLocationController action = new ManageBillingLocationController(
-                mockSecurityInfoManager, mockClinicLocationDao);
+                mockClinicLocationDao);
 
         assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
         // isInstanceOf catches a future refactor that stashes the wrong-shape
@@ -124,7 +124,7 @@ class ManageBillingLocationControllerUnitTest {
         when(mockClinicLocationDao.findByClinicNo(1)).thenReturn(List.of(location));
 
         ManageBillingLocationController action = new ManageBillingLocationController(
-                mockSecurityInfoManager, mockClinicLocationDao);
+                mockClinicLocationDao);
 
         assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
         ManageBillingLocationViewModel model =
@@ -146,7 +146,7 @@ class ManageBillingLocationControllerUnitTest {
         mockRequest.setParameter("location_no", "42");
 
         ManageBillingLocationController action = new ManageBillingLocationController(
-                mockSecurityInfoManager, mockClinicLocationDao);
+                mockClinicLocationDao);
 
         assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
         verify(mockClinicLocationDao).removeByClinicLocationNo("42");
@@ -160,7 +160,7 @@ class ManageBillingLocationControllerUnitTest {
         mockRequest.setParameter("location_no", "42");
 
         ManageBillingLocationController action = new ManageBillingLocationController(
-                mockSecurityInfoManager, mockClinicLocationDao);
+                mockClinicLocationDao);
 
         assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -176,7 +176,7 @@ class ManageBillingLocationControllerUnitTest {
         mockRequest.setParameter("location_no", "42");
 
         ManageBillingLocationController action = new ManageBillingLocationController(
-                mockSecurityInfoManager, mockClinicLocationDao);
+                mockClinicLocationDao);
 
         assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)

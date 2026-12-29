@@ -29,17 +29,16 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import java.io.IOException;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.PublicKeyDao;
 import io.github.carlos_emr.carlos.commn.model.PublicKey;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * JSON endpoint that returns the {@link PublicKey} record for a named service.
@@ -56,27 +55,22 @@ public class GetPublicKeyController extends PageSupport {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
-    private final transient SecurityInfoManager securityInfoManager;
     private final transient PublicKeyDao publicKeyDao;
 
     /**
      * Creates the controller with its collaborators.
      *
-     * @param securityInfoManager authorization service used for admin privilege checks
      * @param publicKeyDao DAO used to load public key records
      * @since 2026-05-19
      */
-    public GetPublicKeyController(SecurityInfoManager securityInfoManager, PublicKeyDao publicKeyDao) {
-        this.securityInfoManager = securityInfoManager;
+    public GetPublicKeyController(PublicKeyDao publicKeyDao) {
         this.publicKeyDao = publicKeyDao;
     }
 
-    @RequestMapping(path = "/admin/keygen/getPublicKey", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/admin/keygen/getPublicKey")
+    @RequiresPrivilege(value = "_admin", level = SecurityInfoManager.WRITE)
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)) {
-            throw new SecurityException("missing required sec object (_admin)");
-        }
 
         String keyId = request.getParameter("id");
         if (keyId == null || keyId.trim().isEmpty()) {

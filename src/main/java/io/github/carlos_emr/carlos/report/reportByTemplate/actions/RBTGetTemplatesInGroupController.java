@@ -35,9 +35,11 @@ import java.util.Map;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.model.RBTGroup;
 import io.github.carlos_emr.carlos.managers.RBTGroupManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -45,30 +47,19 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportManager;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportObjectGeneric;
 
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
-
 @PageController
 public class RBTGetTemplatesInGroupController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
     private final RBTGroupManager rbtGroupManager;
 
-    public RBTGetTemplatesInGroupController(SecurityInfoManager securityInfoManager, RBTGroupManager rbtGroupManager) {
-        this.securityInfoManager = securityInfoManager;
+    public RBTGetTemplatesInGroupController(RBTGroupManager rbtGroupManager) {
         this.rbtGroupManager = rbtGroupManager;
     }
 
-    @RequestMapping(path = "/oscarReport/reportByTemplate/actions/tempInGroup",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/oscarReport/reportByTemplate/actions/tempInGroup")
+    @RequiresPrivilege("_report")
     @Outcome(view = "/WEB-INF/jsp/oscarReport/reportByTemplate/templateGroups.jsp")
     public String execute(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_report", "r", null)) {
-            throw new SecurityException("missing required sec object (_report)");
-        }
 
 
         String groupName = request.getParameter("groupName");

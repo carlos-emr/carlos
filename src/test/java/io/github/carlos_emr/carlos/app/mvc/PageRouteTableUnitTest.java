@@ -5,18 +5,25 @@
 package io.github.carlos_emr.carlos.app.mvc;
 
 import java.io.IOException;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.lang.reflect.Parameter;
+import java.lang.reflect.Type;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Collections;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
+import io.github.carlos_emr.carlos.app.mvc.access.AccessInterceptor;
+import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
 
 import org.junit.jupiter.api.AfterAll;
@@ -24,9 +31,13 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.annotation.MergedAnnotation;
 import org.springframework.mock.web.MockServletContext;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.context.support.GenericWebApplicationContext;
 import org.springframework.web.method.HandlerMethod;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -52,11 +63,13 @@ class PageRouteTableUnitTest {
 
     private static GenericWebApplicationContext pages;
     private static Map<RequestMappingInfo, HandlerMethod> handlers;
+    private static List<String> rows;
 
     @BeforeAll
     static void readMappings() {
         pages = PageServletFixture.createContext(new MockServletContext(), null, PageControllers.all());
         handlers = pages.getBean(PageHandlerMapping.class).getHandlerMethods();
+        rows = rows();
     }
 
     @AfterAll
@@ -67,7 +80,6 @@ class PageRouteTableUnitTest {
     @Test
     @DisplayName("should match the recorded table")
     void shouldMatchRecordedTable_forEveryAddress() throws IOException {
-        List<String> rows = rows();
         List<String> recorded = Files.exists(TABLE) ? Files.readAllLines(TABLE) : List.of();
         List<String> introduction = recorded.stream().takeWhile(line -> line.startsWith("#")).toList();
         if (Boolean.getBoolean("carlos.updateRouteSnapshot")) {
@@ -93,16 +105,10 @@ class PageRouteTableUnitTest {
     }
 
     @Test
-    @DisplayName("should have a file for every page an outcome draws")
+    @DisplayName("should have a file for every page an address shows")
     void shouldHaveFile_forEveryView() {
-        Set<String> missing = new TreeSet<>();
-        outcomes((handler, outcome) -> {
-            if (!outcome.view().isEmpty() && !Files.isRegularFile(WEB_ROOT.resolve(path(outcome.view()).substring(1)))) {
-                missing.add(handler + " -> " + outcome.view());
-            }
-        });
-
-        assertThat(missing).isEmpty();
+        assertThat(targets("view:")).hasSizeGreaterThan(500)
+                .allMatch(page -> Files.isRegularFile(WEB_ROOT.resolve(page.substring(1))));
     }
 
     @Test
@@ -110,19 +116,23 @@ class PageRouteTableUnitTest {
     void shouldHaveAddress_forEveryForwardAndRedirect() {
         Set<String> known = new TreeSet<>(OTHER_SERVLETS);
         handlers.keySet().forEach(info -> known.addAll(info.getPatternValues()));
-        Set<String> missing = new TreeSet<>();
-        outcomes((handler, outcome) -> {
-            String target = path(outcome.forward() + outcome.redirect());
-            if (!target.isEmpty() && !known.contains(target)) {
-                missing.add(handler + " -> " + target);
-            }
-        });
 
-        assertThat(missing).isEmpty();
+        assertThat(targets("forward:")).isNotEmpty().allMatch(known::contains);
+        assertThat(targets("redirect:")).isNotEmpty().allMatch(known::contains);
+    }
+
+    /** The pages or addresses that the answers of this kind lead to, without a query. */
+    private static Set<String> targets(String kind) {
+        return rows.stream().map(PageRoutes::route)
+                .flatMap(route -> Stream.concat(route.outcomes().values().stream(), route.answers().stream()))
+                .filter(target -> target.startsWith(kind))
+                .map(target -> target.substring(kind.length()).replaceFirst("\\?.*", ""))
+                .collect(Collectors.toCollection(TreeSet::new));
     }
 
     /** One row for each address and handler, as described at the top of the table. */
     private static List<String> rows() {
+        ReturnedNames code = new ReturnedNames();
         Map<String, String> rows = new TreeMap<>();
         handlers.forEach((info, handler) -> {
             Method method = handler.getMethod();
@@ -131,7 +141,7 @@ class PageRouteTableUnitTest {
             for (String address : info.getPatternValues()) {
                 rows.put(address + "\t" + methods, String.join("\t", address, methods,
                         handler.getBeanType().getName() + "#" + method.getName(), flags(handler),
-                        targets(method)));
+                        answers(handler, code)));
             }
         });
         return List.copyOf(rows.values());
@@ -139,10 +149,11 @@ class PageRouteTableUnitTest {
 
     private static String flags(HandlerMethod handler) {
         List<String> flags = new ArrayList<>();
+        AccessInterceptor.mark(handler.getMethod(), handler.getBeanType()).ifPresent(mark -> flags.add(access(mark)));
         if (handler.hasMethodAnnotation(BarePage.class)) {
             flags.add("bare");
         }
-        if (UploadReceiver.class.isAssignableFrom(handler.getBeanType())) {
+        if (takesFiles(handler)) {
             flags.add("uploads");
         }
         for (Outcome outcome : handler.getMethod().getAnnotationsByType(Outcome.class)) {
@@ -153,9 +164,41 @@ class PageRouteTableUnitTest {
         return flags.isEmpty() ? "-" : String.join(" ", flags);
     }
 
-    private static String targets(Method method) {
-        List<String> targets = new ArrayList<>();
-        for (Outcome outcome : method.getAnnotationsByType(Outcome.class)) {
+    /** Who may use an address, as one word. */
+    private static String access(MergedAnnotation<?> mark) {
+        if (mark.getType() == RequiresPrivilege.class) {
+            return "right:" + String.join(",", mark.getStringArray("value")) + ":" + mark.getString("level");
+        }
+        return mark.getType() == PublicPage.class ? "public" : "sign-in";
+    }
+
+    private static boolean takesFiles(HandlerMethod handler) {
+        if (UploadReceiver.class.isAssignableFrom(handler.getBeanType())) {
+            return true;
+        }
+        for (Parameter argument : handler.getMethod().getParameters()) {
+            Stream<Type> types = argument.isAnnotationPresent(ModelAttribute.class)
+                    ? Arrays.stream(argument.getType().getDeclaredFields()).map(Field::getGenericType)
+                    : Stream.of(argument.getParameterizedType());
+            if (types.anyMatch(type -> type.getTypeName().contains(MultipartFile.class.getName()))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String answers(HandlerMethod handler, ReturnedNames code) {
+        Set<String> targets = new TreeSet<>();
+        if (handler.getBeanType().isAnnotationPresent(Controller.class)) {
+            for (String name : code.of(handler.getBeanType(), handler.getMethod()).names()) {
+                if (name.startsWith("redirect:") || name.startsWith("forward:")) {
+                    targets.add(name);
+                } else if (!name.equals(PageRoute.HANDLED)) {
+                    targets.add("view:/WEB-INF/jsp/" + name + ".jsp");
+                }
+            }
+        }
+        for (Outcome outcome : handler.getMethod().getAnnotationsByType(Outcome.class)) {
             String target;
             if (!outcome.view().isEmpty()) {
                 target = "view:" + outcome.view();
@@ -170,25 +213,6 @@ class PageRouteTableUnitTest {
             }
             targets.add(outcome.name() + "=" + target);
         }
-        Collections.sort(targets);
         return targets.isEmpty() ? "-" : String.join(" ", targets);
-    }
-
-    private static void outcomes(OutcomeVisitor visitor) {
-        handlers.values().forEach(handler -> {
-            for (Outcome outcome : handler.getMethod().getAnnotationsByType(Outcome.class)) {
-                visitor.visit(handler.getBeanType().getName() + "#" + handler.getMethod().getName(), outcome);
-            }
-        });
-    }
-
-    private static String path(String target) {
-        int query = target.indexOf('?');
-        return query < 0 ? target : target.substring(0, query);
-    }
-
-    @FunctionalInterface
-    private interface OutcomeVisitor {
-        void visit(String handler, Outcome outcome);
     }
 }

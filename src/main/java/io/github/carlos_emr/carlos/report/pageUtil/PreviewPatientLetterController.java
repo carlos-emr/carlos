@@ -30,6 +30,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.ReportLettersDao;
 import io.github.carlos_emr.carlos.commn.model.ReportLetters;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -43,8 +44,7 @@ import io.github.carlos_emr.carlos.report.letter.PatientLetterTokenLoader;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.GetMapping;
 
 /**
  * Renders an inline PDF preview of a stored HTML patient letter template with {@code [token]}
@@ -81,17 +81,11 @@ public class PreviewPatientLetterController extends PageSupport {
      *
      * @return String {@link ActionSupport#NONE} on every code path
      */
-    @RequestMapping(path = "/report/PreviewLetter", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping("/report/PreviewLetter")
+    @RequiresPrivilege(value = {"_admin.reporting", "_admin"}, level = SecurityInfoManager.WRITE)
     public String execute(HttpServletRequest request, HttpServletResponse response) {
         PatientLetterTemplateAccess.requireManage(
                 securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request));
-
-        String method = request.getMethod();
-        if (!"GET".equals(method) && !"HEAD".equals(method)) {
-            response.setHeader("Allow", "GET, HEAD");
-            sendErrorSafely(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
 
         String reportId = request.getParameter("reportID");
         if (reportId == null || !TEMPLATE_ID.matcher(reportId).matches()) {

@@ -29,11 +29,11 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import io.github.carlos_emr.carlos.billings.ca.on.dto.FeeScheduleApplyResult;
@@ -41,12 +41,9 @@ import io.github.carlos_emr.carlos.billings.ca.on.dto.FeeScheduleChange;
 import io.github.carlos_emr.carlos.billings.ca.on.service.FeeScheduleImportService;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.FeeScheduleSelectedChange;
 
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 /**
  * Apply step for the OHIP fee-schedule import flow: takes the operator's
  * {@link FeeScheduleSelectedChange} picks from the preview screen
@@ -57,33 +54,16 @@ import org.springframework.web.bind.annotation.RequestMethod;
  */
 @PageController
 public class ScheduleOfBenefitsUpdateController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
     private final FeeScheduleImportService feeScheduleImportService;
 
-    public ScheduleOfBenefitsUpdateController(SecurityInfoManager securityInfoManager,
-                                           FeeScheduleImportService feeScheduleImportService) {
-        this.securityInfoManager = securityInfoManager;
+    public ScheduleOfBenefitsUpdateController(FeeScheduleImportService feeScheduleImportService) {
         this.feeScheduleImportService = feeScheduleImportService;
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @RequestMapping(path = "/billing/CA/ON/benefitScheduleChange", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/billing/CA/ON/benefitScheduleChange")
+    @RequiresPrivilege(value = "_admin.billing", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/ScheduleOfBenefitsUpload.jsp")
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws java.io.IOException {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_admin.billing)");
-        }
-
-        // POST-only — fee-schedule application mutates billingservice rows; a
-        // GET request must not trigger applySelected/applyAll.
-        if (!"POST".equalsIgnoreCase(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-
+    public String execute(HttpServletRequest request) throws java.io.IOException {
         boolean forceUpdate = request.getAttribute("forceUpdate") == null ? "true".equals(request.getParameter("forceUpdate")) : (Boolean) request.getAttribute("forceUpdate");
 
         if (forceUpdate) {

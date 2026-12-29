@@ -13,14 +13,14 @@ import java.util.Optional;
 import java.util.Properties;
 import java.util.concurrent.locks.Lock;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.util.WebUtils;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.SiteChoice;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
@@ -115,7 +115,8 @@ public class ViewScheduleWorkspaceController extends PageSupport {
      *                           provider the request names
      * @throws IOException       if writing an error status fails
      */
-    @RequestMapping(path = "/schedule/workspace", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping("/schedule/workspace")
+    @RequiresSignIn("which right it needs depends on the request: _appointment, _site_access_privacy or _team_access_privacy")
     @Outcome(view = "/WEB-INF/jsp/schedule/workspace.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         Optional<ScheduleWorkspaceRequest> validated = validator.validatePage(request, response);

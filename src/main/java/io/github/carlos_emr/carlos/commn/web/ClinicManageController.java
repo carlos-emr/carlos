@@ -30,9 +30,11 @@
 
 package io.github.carlos_emr.carlos.commn.web;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.phone.PhoneColumnForm;
 import jakarta.servlet.http.HttpServletRequest;
@@ -51,9 +53,6 @@ import java.util.Map;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
-
 @PageController
 public class ClinicManageController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
@@ -68,7 +67,8 @@ public class ClinicManageController extends PageSupport {
         this.systemPreferencesDao = systemPreferencesDao;
     }
 
-    @RequestMapping(path = "/admin/ManageClinic", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/admin/ManageClinic")
+    @RequiresPrivilege("_admin")
     @Outcome(name = "phoneError", view = "/WEB-INF/jsp/common/phoneFormError.jsp")
     @Outcome(view = "/WEB-INF/jsp/admin/clinicAdmin.jsp")
     @Outcome(name = "input", status = 400)
@@ -86,17 +86,10 @@ public class ClinicManageController extends PageSupport {
             }
             return update(request, response);
         }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)) {
-            throw new SecurityException("missing required sec object (_admin)");
-        }
         return view(request, response);
     }
 
     public String view(HttpServletRequest request, HttpServletResponse response) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)) {
-            throw new SecurityException("missing required sec object (_admin)");
-        }
         Clinic clinic = clinicDAO.getClinic();
         String expected = request.getParameter("expectedClinicId");
         if (expected != null && !matchesManagedClinic(clinic, expected)) {

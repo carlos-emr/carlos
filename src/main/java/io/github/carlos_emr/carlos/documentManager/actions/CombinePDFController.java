@@ -35,15 +35,15 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.io.UncheckedIOException;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import java.util.ArrayList;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -77,14 +77,12 @@ public class CombinePDFController extends PageSupport {
         this.documentDao = documentDao;
     }
 
-    @RequestMapping(path = "/documentManager/combinePDFs", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/documentManager/combinePDFs")
+    @RequiresPrivilege(value = "_edoc", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/documentManager/documentReport.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) {
 
         LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(actor, "_edoc", "w", null)) {
-            throw new SecurityException("missing required sec object (_edoc)");
-        }
 
         String[] files = request.getParameterValues("docNo");
         String contentDisposition = request.getParameter("ContentDisposition");

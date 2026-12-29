@@ -30,12 +30,11 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.MeasurementManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Adds or removes a measurement group's decision support
@@ -51,12 +50,9 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public class EctMeasurementGroupDecisionSupportController extends PageSupport {
 
-    private final SecurityInfoManager securityInfoManager;
     private final MeasurementManager measurementManager;
 
-    public EctMeasurementGroupDecisionSupportController(SecurityInfoManager securityInfoManager,
-                                              MeasurementManager measurementManager) {
-        this.securityInfoManager = securityInfoManager;
+    public EctMeasurementGroupDecisionSupportController(MeasurementManager measurementManager) {
         this.measurementManager = measurementManager;
     }
 
@@ -65,20 +61,10 @@ public class EctMeasurementGroupDecisionSupportController extends PageSupport {
         return MeasurementManager.getFlowsheetDsHTML();
     }
 
-    @RequestMapping(path = "/encounter/oscarMeasurements/MeasurementGroupDecisionSupport",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/encounter/oscarMeasurements/MeasurementGroupDecisionSupport")
+    @RequiresPrivilege(value = "_admin.measurements", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/MeasurementGroupDScomplete.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin.measurements", "w", null)) {
-            throw new SecurityException("missing required sec object (_admin.measurements)");
-        }
-
         // The group the page showed, not the session's current one: another tab may have opened a different group
         // since. A group deleted in the meantime has no id, and its setting would be stored under "null".
         String groupName = request.getParameter("groupName");

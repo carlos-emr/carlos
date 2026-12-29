@@ -28,8 +28,10 @@
 package io.github.carlos_emr.carlos.provider.web;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -46,9 +48,6 @@ import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Serves provider signature stamp images with per-provider authorization.
@@ -77,14 +76,11 @@ public class ProviderSignatureImageController extends PageSupport {
     }
 
     // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use
-    @RequestMapping(path = "/provider/providerSignatureImage", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/provider/providerSignatureImage")
+    @RequiresSignIn("which right it needs depends on the request: _rx, _con, _eform, _pref or _admin.eform")
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
     public String execute(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null) {
-            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-            return NONE;
-        }
 
         String loggedInProviderNo = getNumericProviderNo(loggedInInfo.getLoggedInProviderNo(), response);
         if (loggedInProviderNo == null) {

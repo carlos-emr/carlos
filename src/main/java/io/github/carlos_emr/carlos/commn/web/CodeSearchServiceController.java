@@ -38,8 +38,10 @@ import jakarta.servlet.http.HttpServletResponse;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.AbstractCodeSystemDao;
 import io.github.carlos_emr.carlos.commn.dao.CodeSystemDaoResolver;
 import io.github.carlos_emr.carlos.commn.model.AbstractCodeSystemModel;
@@ -48,35 +50,24 @@ import io.github.carlos_emr.carlos.commn.model.AbstractCodeSystemModel;
  * @author marc
  */
 import io.github.carlos_emr.carlos.util.LabelValueBean;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class CodeSearchServiceController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
     private final CodeSystemDaoResolver codeSystemDaos;
 
-    public CodeSearchServiceController(SecurityInfoManager securityInfoManager, CodeSystemDaoResolver codeSystemDaos) {
-        this.securityInfoManager = securityInfoManager;
+    public CodeSearchServiceController(CodeSystemDaoResolver codeSystemDaos) {
         this.codeSystemDaos = codeSystemDaos;
     }
 
     private static final ObjectMapper objectMapper = new ObjectMapper();
 
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
-    @RequestMapping(path = "/CodeSearch", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/CodeSearch")
+    // The Episode form calls this while a code is typed: the right is the one that opens the form.
+    // The code tables hold no patient data.
+    @RequiresPrivilege("_demographic")
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        // The Episode form calls this while a code is typed: the right is the one that opens the form.
-        // The code tables hold no patient data.
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
-            throw new SecurityException("missing required sec object (_demographic)");
-        }
-
         List<LabelValueBean> results = new ArrayList<LabelValueBean>();
         AbstractCodeSystemDao<?> dao = codeTable(request.getParameter("codingSystem"));
         if (dao == null) {

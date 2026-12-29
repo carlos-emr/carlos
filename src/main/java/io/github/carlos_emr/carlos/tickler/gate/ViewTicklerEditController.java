@@ -14,16 +14,15 @@ package io.github.carlos_emr.carlos.tickler.gate;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View gate for {@code tickler/ticklerEdit.jsp}. Enforces {@code _tickler}
@@ -55,14 +54,11 @@ public final class ViewTicklerEditController extends PageSupport {
      *         declares one (not thrown by this implementation)
      * @since 2026-04-13
      */
-    @RequestMapping(path = "/tickler/ViewTicklerEdit", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/tickler/ViewTicklerEdit")
+    @RequiresPrivilege(value = "_tickler", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/tickler/ticklerEdit.jsp")
     public String execute(HttpServletRequest request) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", "w", null)) {
-            throw new SecurityException("missing required sec object (_tickler)");
-        }
 
         String id = PatientRecordAccess.canonicalizePositiveDemographicNo(request.getParameter("tickler_no"));
         if (id == null) throw new SecurityException("Invalid tickler");

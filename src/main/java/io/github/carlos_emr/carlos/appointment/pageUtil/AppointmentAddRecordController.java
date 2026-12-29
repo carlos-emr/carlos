@@ -40,6 +40,7 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.OtherIdManager;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListDao;
@@ -60,8 +61,7 @@ import io.github.carlos_emr.carlos.waitinglist.WaitingList;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Struts 2 action that handles appointment creation (migrated from appointmentaddarecord.jsp).
@@ -72,40 +72,28 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public final class AppointmentAddRecordController extends PageSupport {
 
-    private final transient SecurityInfoManager securityInfoManager;
     private final transient OscarAppointmentDao appointmentDao;
     private final transient WaitingListDao waitingListDao;
     private final transient EventService eventService;
     private final PlatformTransactionManager platformTransactionManager;
 
-    public AppointmentAddRecordController(SecurityInfoManager securityInfoManager,
-            OscarAppointmentDao appointmentDao,
+    public AppointmentAddRecordController(OscarAppointmentDao appointmentDao,
             WaitingListDao waitingListDao,
             EventService eventService,
             PlatformTransactionManager platformTransactionManager) {
-        this.securityInfoManager = securityInfoManager;
         this.appointmentDao = appointmentDao;
         this.waitingListDao = waitingListDao;
         this.eventService = eventService;
         this.platformTransactionManager = platformTransactionManager;
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @RequestMapping(path = "/appointment/AddRecord", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/appointment/AddRecord")
+    @RequiresPrivilege(value = "_appointment", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/appointment/appointmentaddarecord.jsp")
     @Outcome(name = "input", view = "/WEB-INF/jsp/appointment/addappointment.jsp")
     @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        if (!"POST".equalsIgnoreCase(request.getMethod())) {
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
-            return NONE;
-        }
-
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", "w", null)) {
-            throw new SecurityException("missing required sec object (_appointment)");
-        }
 
         String createDateTime = UtilDateUtilities.DateToString(new java.util.Date(), "yyyy-MM-dd HH:mm:ss");
 

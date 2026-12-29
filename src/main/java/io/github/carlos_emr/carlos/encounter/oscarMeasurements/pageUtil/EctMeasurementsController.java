@@ -36,6 +36,7 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteLockLostException;
@@ -55,7 +56,6 @@ import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.DoseText;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
-import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
@@ -87,10 +87,10 @@ import org.owasp.encoder.Encode;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 @PageController
+@RequiresPrivilege(value = "_measurement", level = SecurityInfoManager.WRITE)
 public class EctMeasurementsController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
     private static final ObjectMapper objectMapper = new ObjectMapper();
@@ -132,7 +132,7 @@ public class EctMeasurementsController extends PageSupport {
         }
     }
 
-    @RequestMapping(path = "/encounter/Measurements", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/encounter/Measurements")
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/ProcessMeasurementsSubmission.jsp")
     @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
     @Outcome(name = "submissionErrors",
@@ -142,7 +142,7 @@ public class EctMeasurementsController extends PageSupport {
         return execute(request, response, messages);
     }
 
-    @RequestMapping(path = "/encounter/Measurements2", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/encounter/Measurements2")
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/close.jsp")
     @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
     @Outcome(name = "submissionErrors",
@@ -153,26 +153,9 @@ public class EctMeasurementsController extends PageSupport {
     }
 
     // Comparison of the HTTP method
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "Comparison of the HTTP method")
     public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
             throws ServletException, IOException {
-        if (!"POST".equalsIgnoreCase(request.getMethod())) {
-            logger.warn("Rejected measurement submission request with method {} from {}",
-                    LogSafe.sanitize(String.valueOf(request.getMethod())),
-                    LogSafe.sanitize(String.valueOf(request.getRemoteAddr())));
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_measurement", "w",
-                null)) {
-            logger.warn("Denied measurement submission request with method {} from {}",
-                    LogSafe.sanitize(String.valueOf(request.getMethod())),
-                    LogSafe.sanitize(String.valueOf(request.getRemoteAddr())));
-            throw new SecurityException("missing required sec object (_measurement)");
-        }
 
         String demographicNo;
         try {
@@ -363,8 +346,7 @@ public class EctMeasurementsController extends PageSupport {
 
     private boolean hasStandaloneNoteWriteAccess(LoggedInInfo login, String providerNo, String demographicNo,
                                                  String programId) {
-        if (login == null
-                || !securityInfoManager.hasPrivilege(login, "_eChart", "w", demographicNo)
+        if (!securityInfoManager.hasPrivilege(login, "_eChart", "w", demographicNo)
                 || !securityInfoManager.hasPrivilege(login, "_casemgmt.notes", "w", demographicNo)
                 || !securityInfoManager.isAllowedAccessToPatientRecord(login, Integer.valueOf(demographicNo))) {
             return false;

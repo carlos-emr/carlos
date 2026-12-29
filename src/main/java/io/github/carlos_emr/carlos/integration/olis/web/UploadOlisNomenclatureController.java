@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.integration.olis.web;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
@@ -48,8 +49,7 @@ import java.util.Locale;
 import java.util.Objects;
 import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * {@code POST admin/olis/nomenclature/upload}: accepts an operator-uploaded Ontario Health OLIS
@@ -123,19 +123,12 @@ public class UploadOlisNomenclatureController extends PageSupport implements Upl
      * @return String {@link #NONE}
      * @throws IOException if reading the upload or writing an HTTP error fails
      */
-    @RequestMapping(path = "/admin/olis/nomenclature/upload", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/admin/olis/nomenclature/upload")
+    @RequiresPrivilege(value = OlisPrivileges.ADMIN_OLIS, level = SecurityInfoManager.WRITE)
     @Outcome(name = "input", view = "/WEB-INF/jsp/common/uploadRejected.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, OlisPrivileges.ADMIN_OLIS, "w", null)) {
-            throw new SecurityException("missing required sec object (" + OlisPrivileges.ADMIN_OLIS + ")");
-        }
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            OlisWebReplies.sendError(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
         if (!featureAvailability.isAvailable()) {
             OlisWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);
             return NONE;

@@ -67,7 +67,7 @@ class RemoveFromGroupControllerIntegrationTest extends CarlosWebTestBase {
         mockRequest.setParameter("groupName", "Intake");
 
         try (MockedStatic<EFormUtil> eformUtil = mockStatic(EFormUtil.class)) {
-            assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("redirect:/eform/efmmanageformgroups?group_view=Intake");
+            assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo("redirect:/eform/efmmanageformgroups?group_view=Intake");
             eformUtil.verify(() -> EFormUtil.remEFormFromGroup("Intake", "7"));
         }
     }
@@ -80,7 +80,7 @@ class RemoveFromGroupControllerIntegrationTest extends CarlosWebTestBase {
         mockRequest.setParameter("groupName", "Intake");
 
         try (MockedStatic<EFormUtil> eformUtil = mockStatic(EFormUtil.class)) {
-            assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
+            assertThatThrownBy(() -> action.execute(/*response:mockResponse*/ mockRequest))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_admin.eform or _admin)");
             eformUtil.verifyNoInteractions();

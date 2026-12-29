@@ -28,19 +28,17 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.ContainerRequestPath;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.appointment.pageUtil.AppointmentGroupSubmission;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LogSafe;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Self-posting view gate for appointment forms that contain scriptlet
@@ -66,21 +64,16 @@ import org.springframework.web.bind.annotation.RequestMethod;
  * @since 2026-04-14
  */
 @PageController
+@RequiresPrivilege(value = "_appointment", level = SecurityInfoManager.WRITE)
 public final class ViewAppointmentSelfPostController extends PageSupport {
 
-    private final transient SecurityInfoManager securityInfoManager;
-
-    public ViewAppointmentSelfPostController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-    @RequestMapping(path = "/appointment/appointmentaddrecordprint", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/appointment/appointmentaddrecordprint")
     @Outcome(view = "/WEB-INF/jsp/appointment/appointmentaddrecordprint.jsp")
     public String appointmentaddrecordprint(HttpServletRequest request, HttpServletResponse response) throws Exception {
         return execute(request, response);
     }
 
-    @RequestMapping(path = "/appointment/appointmentgrouprecords", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/appointment/appointmentgrouprecords")
     @Outcome(view = "/WEB-INF/jsp/appointment/appointmentgrouprecords.jsp")
     @Outcome(name = "groupSaved", view = "/WEB-INF/jsp/appointment/appointmentGroupSaved.jsp")
     @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
@@ -88,14 +81,13 @@ public final class ViewAppointmentSelfPostController extends PageSupport {
         return execute(request, response);
     }
 
-    @RequestMapping(path = "/appointment/appointmentrepeatbooking", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/appointment/appointmentrepeatbooking")
     @Outcome(view = "/WEB-INF/jsp/appointment/appointmentrepeatbooking.jsp")
     public String appointmentrepeatbooking(HttpServletRequest request, HttpServletResponse response) throws Exception {
         return execute(request, response);
     }
 
-    @RequestMapping(path = "/appointment/appointmenteditrepeatbooking",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/appointment/appointmenteditrepeatbooking")
     @Outcome(view = "/WEB-INF/jsp/appointment/appointmenteditrepeatbooking.jsp")
     public String appointmenteditrepeatbooking(HttpServletRequest request, HttpServletResponse response)
             throws Exception {
@@ -120,25 +112,7 @@ public final class ViewAppointmentSelfPostController extends PageSupport {
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null) {
-            MiscUtils.getLogger().warn("Denied appointment self-post: no session");
-            throw new SecurityException("missing required sec object (_appointment w)");
-        }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", "w", null)) {
-            MiscUtils.getLogger().warn("Denied appointment self-post: provider={} lacks _appointment w",
-                    loggedInInfo.getLoggedInProviderNo());
-            throw new SecurityException("missing required sec object (_appointment w)");
-        }
-
         String method = request.getMethod();
-        if (!"GET".equalsIgnoreCase(method)
-                && !"HEAD".equalsIgnoreCase(method)
-                && !"POST".equalsIgnoreCase(method)) {
-            response.setHeader("Allow", "GET, HEAD, POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
 
         // Block GET/HEAD when the request would trigger a mutation:
         //  - appointmentaddrecordprint always persists on every hit

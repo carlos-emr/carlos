@@ -24,17 +24,14 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingCalendarPopupViewModel;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingCalendarPopupViewModelAssembler;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View gate for {@code billing/CA/ON/billingCalendarPopup.jsp}. This is a
@@ -54,27 +51,10 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public class ViewBillingCalendarPopupController extends PageSupport {
 
-    private final SecurityInfoManager securityInfoManager;
-
-    public ViewBillingCalendarPopupController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-    @RequestMapping(path = "/billing/CA/ON/ViewBillingCalendarPopup", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/billing/CA/ON/ViewBillingCalendarPopup")
+    @RequiresPrivilege({"_billing", "_report", "_tickler"})
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/billingCalendarPopup.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null) {
-            throw new SecurityException("missing session");
-        }
-
-        boolean allowed =
-                securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)
-                        || securityInfoManager.hasPrivilege(loggedInInfo, "_report", "r", null)
-                        || securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", "r", null);
-        if (!allowed) {
-            throw new SecurityException("missing required sec object (_billing | _report | _tickler)");
-        }
-
         BillingCalendarPopupViewModel model;
         try {
             model = new BillingCalendarPopupViewModelAssembler().assemble(

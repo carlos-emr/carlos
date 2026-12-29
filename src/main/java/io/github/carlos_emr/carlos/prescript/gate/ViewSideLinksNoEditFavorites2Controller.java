@@ -14,14 +14,13 @@ package io.github.carlos_emr.carlos.prescript.gate;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View gate for {@code rx/SideLinksNoEditFavorites2.jsp} (formerly reachable at
@@ -32,6 +31,7 @@ import org.springframework.web.bind.annotation.RequestMethod;
  * @since 2026-04-13
  */
 @PageController
+@RequiresPrivilege("_rx")
 public final class ViewSideLinksNoEditFavorites2Controller extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
@@ -40,13 +40,13 @@ public final class ViewSideLinksNoEditFavorites2Controller extends PageSupport {
         this.securityInfoManager = securityInfoManager;
     }
 
-    @RequestMapping(path = "/carlosrx/ViewSideLinksNoEditFavorites2", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/carlosrx/ViewSideLinksNoEditFavorites2")
     @Outcome(view = "/WEB-INF/jsp/carlosrx/SideLinksNoEditFavorites2.jsp")
     public String viewSideLinksNoEditFavorites2(HttpServletRequest request) throws Exception {
         return execute(request);
     }
 
-    @RequestMapping(path = "/rx/ViewSideLinksNoEditFavorites2", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/rx/ViewSideLinksNoEditFavorites2")
     @Outcome(view = "/WEB-INF/jsp/rx/SideLinksNoEditFavorites2.jsp")
     public String rxViewSideLinksNoEditFavorites2(HttpServletRequest request) throws Exception {
         return execute(request);
@@ -63,9 +63,6 @@ public final class ViewSideLinksNoEditFavorites2Controller extends PageSupport {
     public String execute(HttpServletRequest request) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "r", null)) {
-            throw new SecurityException("missing required sec object (_rx)");
-        }
         // The JSP renders the patient the request names; authorise that patient too (#3875).
         RxRequestedPatientAccess.require(securityInfoManager, loggedInInfo, request, "_rx", "r");
 

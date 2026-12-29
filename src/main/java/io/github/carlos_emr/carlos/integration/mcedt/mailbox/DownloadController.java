@@ -42,10 +42,12 @@ import java.util.TreeMap;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.on.MohFileStore;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -53,8 +55,6 @@ import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import org.apache.logging.log4j.Logger;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.integration.mcedt.DelegateFactory;
 import io.github.carlos_emr.carlos.integration.mcedt.McedtMessageCreator;
 import io.github.carlos_emr.carlos.integration.mcedt.McedtSecurity;
@@ -73,6 +73,7 @@ import ca.ontario.health.edt.TypeListResult;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 @PageController
+@RequiresPrivilege("_admin.billing")
 public class DownloadController extends PageSupport {
     /**
      * What the pages of one automatic download have to say. Each page sends the next step as soon as it
@@ -83,7 +84,7 @@ public class DownloadController extends PageSupport {
 
     private static Logger logger = MiscUtils.getLogger();
 
-    @RequestMapping(path = "/mcedt/kaiautodl", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/mcedt/kaiautodl")
     @Outcome(view = "/WEB-INF/jsp/mcedt/mailbox/autoDownload.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/mcedt/mailbox/autoDownload.jsp")
     @Outcome(name = "cancel", forward = "/mcedt/kaimcedt")
@@ -92,7 +93,7 @@ public class DownloadController extends PageSupport {
         return execute(request, form, messages);
     }
 
-    @RequestMapping(path = "/mcedt/download", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/mcedt/download")
     @Outcome(view = "/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=download")
     @Outcome(name = "error", view = "/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=download")
     public String mcedtDownload(HttpServletRequest request, @ModelAttribute DownloadForm form,
@@ -112,7 +113,6 @@ public class DownloadController extends PageSupport {
     }
 
     public String execute(HttpServletRequest request, DownloadForm form, PageMessages messages) throws Exception {
-        McedtSecurity.requireRead(request);
         String method = request.getParameter("method");
         if ("download".equals(method) || "userDownload".equals(method)) {
             McedtSecurity.requireWrite(request);

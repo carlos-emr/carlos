@@ -83,7 +83,7 @@ class DeleteMyGroupMembersControllerUnitTest extends CarlosWebTestBase {
     }
 
     private DeleteMyGroupMembersController action() {
-        return new DeleteMyGroupMembersController(mockSecurityInfoManager, membershipService);
+        return new DeleteMyGroupMembersController(membershipService);
     }
 
     private void tickMember() {

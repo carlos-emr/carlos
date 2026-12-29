@@ -109,7 +109,7 @@ class ViewBillingCodeSearchAjaxControllerUnitTest extends CarlosUnitTestBase {
     }
 
     private ViewBillingCodeSearchAjaxController newAction() {
-        return new ViewBillingCodeSearchAjaxController(mockSecurityInfoManager, mockAssembler);
+        return new ViewBillingCodeSearchAjaxController(mockAssembler);
     }
 
     @Test

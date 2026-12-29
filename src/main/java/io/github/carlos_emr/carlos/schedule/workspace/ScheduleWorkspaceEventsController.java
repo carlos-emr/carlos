@@ -9,14 +9,14 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.GetMapping;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import io.github.carlos_emr.carlos.app.ContainerRequestPath;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.schedule.service.ScheduleViewAuditService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -83,8 +83,8 @@ public class ScheduleWorkspaceEventsController extends PageSupport {
      *                           (the composer)
      */
     // The page refreshes itself through poll, which LoginFilter does not count as activity.
-    @RequestMapping(path = {"/schedule/workspace/events", "/schedule/workspace/poll"},
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping({"/schedule/workspace/events", "/schedule/workspace/poll"})
+    @RequiresPrivilege("_appointment")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         Optional<ScheduleWorkspaceRequest> validated = validator.validateRange(request, response);
         if (validated.isEmpty()) {

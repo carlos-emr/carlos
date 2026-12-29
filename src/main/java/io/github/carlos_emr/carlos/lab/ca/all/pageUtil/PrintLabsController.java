@@ -44,13 +44,13 @@ import java.io.IOException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.lab.service.LabPatientAccess;
@@ -77,13 +77,10 @@ public class PrintLabsController extends PageSupport {
         this.patientLabRoutingDao = patientLabRoutingDao;
     }
 
-    @RequestMapping(path = "/lab/CA/ALL/PrintPDF", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/lab/CA/ALL/PrintPDF")
+    @RequiresPrivilege("_lab")
     @Outcome(name = "error", view = "/WEB-INF/jsp/lab/CA/ALL/labDisplay.jsp", onFailure = true)
     public String execute(HttpServletRequest request, HttpServletResponse response) {
-
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_lab", "r", null)) {
-            throw new SecurityException("missing required sec object (_lab)");
-        }
 
         String segmentID = request.getParameter("segmentID");
         Integer labNo = LabPatientAccess.positiveIdentity(segmentID);

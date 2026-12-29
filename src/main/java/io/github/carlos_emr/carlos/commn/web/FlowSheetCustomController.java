@@ -35,6 +35,7 @@ import org.apache.commons.lang3.StringUtils;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlFormat;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetCustomizationDao;
@@ -60,15 +61,13 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.TargetCondit
 
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 import java.util.*;
 import java.util.Optional;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import org.owasp.encoder.Encode;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 
 @PageController
@@ -272,25 +271,14 @@ public class FlowSheetCustomController extends PageSupport {
         return false;
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @RequestMapping(path = "/encounter/oscarMeasurements/adminFlowsheet/FlowSheetCustomAction",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/encounter/oscarMeasurements/adminFlowsheet/FlowSheetCustomAction")
+    @RequiresSignIn("which right it needs depends on the request: _admin, _admin.flowsheet, _flowsheet or _demographic")
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/EditFlowsheet.jsp")
     @Outcome(name = "error",
             view = "/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/EditFlowsheet.jsp", onFailure = true)
     @Outcome(name = "newflowsheet", view = "/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/NewFlowsheet.jsp")
     @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        if (!"POST".equalsIgnoreCase(request.getMethod())) {
-            logger.warn("Rejected flowsheet customization request with method {} from {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-                    LogSafe.sanitize(String.valueOf(request.getMethod())),
-                    LogSafe.sanitize(String.valueOf(request.getRemoteAddr())));
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String method = request.getParameter("method");
         if ("createNewFlowSheet".equals(method)) {

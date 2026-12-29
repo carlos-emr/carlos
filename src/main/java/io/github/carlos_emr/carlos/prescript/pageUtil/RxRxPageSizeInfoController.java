@@ -33,49 +33,39 @@ package io.github.carlos_emr.carlos.prescript.pageUtil;
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
-
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 @PageController
+@RequiresPrivilege("_rx")
 public final class RxRxPageSizeInfoController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
     private static Logger logger = MiscUtils.getLogger();
     private final UserPropertyDAO userPropertyDAO;
 
-    public RxRxPageSizeInfoController(SecurityInfoManager securityInfoManager, UserPropertyDAO userPropertyDAO) {
-        this.securityInfoManager = securityInfoManager;
+    public RxRxPageSizeInfoController(UserPropertyDAO userPropertyDAO) {
         this.userPropertyDAO = userPropertyDAO;
     }
 
-    @RequestMapping(path = "/carlosrx/GetRxPageSizeInfo", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/carlosrx/GetRxPageSizeInfo")
     @Outcome(view = "/WEB-INF/jsp/carlosrx/ViewScript2.jsp")
     public String getRxPageSizeInfo(HttpServletRequest request) {
         return execute(request);
     }
 
-    @RequestMapping(path = "/rx/GetRxPageSizeInfo", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/rx/GetRxPageSizeInfo")
     @Outcome(view = "/WEB-INF/jsp/rx/ViewScript2.jsp")
     public String rxGetRxPageSizeInfo(HttpServletRequest request) {
         return execute(request);
     }
 
     public String execute(HttpServletRequest request) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "r", null)) {
-            throw new SecurityException("missing required sec object (_rx)");
-        }
-
         return view(request);
     }
 

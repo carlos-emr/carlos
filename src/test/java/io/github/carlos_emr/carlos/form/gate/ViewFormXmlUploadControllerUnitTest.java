@@ -12,8 +12,6 @@
  */
 package io.github.carlos_emr.carlos.form.gate;
 
-import java.lang.reflect.Field;
-import java.lang.reflect.Modifier;
 
 import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.http.HttpServletRequest;
@@ -78,7 +76,7 @@ class ViewFormXmlUploadControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(
                 any(LoggedInInfo.class), eq("_admin.eform"), eq("w"), isNull())).thenReturn(true);
 
-        action = new ViewFormXmlUploadController(securityInfoManager);
+        action = new ViewFormXmlUploadController();
     }
 
     @AfterEach
@@ -163,13 +161,5 @@ class ViewFormXmlUploadControllerUnitTest extends CarlosUnitTestBase {
         verify(response).sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         verify(securityInfoManager, never()).hasPrivilege(
                 any(LoggedInInfo.class), any(String.class), any(String.class), isNull());
-    }
-
-    @Test
-    @DisplayName("should not serialize the Spring security manager")
-    void shouldNotSerializeSecurityInfoManager_whenActionIsSerialized() throws NoSuchFieldException {
-        Field securityInfoManagerField = ViewFormXmlUploadController.class.getDeclaredField("securityInfoManager");
-
-        assertThat(Modifier.isTransient(securityInfoManagerField.getModifiers())).isTrue();
     }
 }

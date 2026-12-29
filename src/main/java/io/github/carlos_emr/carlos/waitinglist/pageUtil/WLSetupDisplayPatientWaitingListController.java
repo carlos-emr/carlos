@@ -32,12 +32,13 @@ package io.github.carlos_emr.carlos.waitinglist.pageUtil;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -45,27 +46,14 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.demographic.data.DemographicData;
 import io.github.carlos_emr.carlos.waitinglist.bean.WLPatientWaitingListBeanHandler;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
-
 @PageController
 public final class WLSetupDisplayPatientWaitingListController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
-    public WLSetupDisplayPatientWaitingListController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-    @RequestMapping(path = "/waitinglist/SetupDisplayPatientWaitingList",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/waitinglist/SetupDisplayPatientWaitingList")
+    @RequiresPrivilege("_demographic")
     @Outcome(name = "continue", view = "/WEB-INF/jsp/waitinglist/DisplayPatientWaitingList.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/error/errorpage.jsp")
     public String execute(HttpServletRequest request, PageMessages messages)
             throws Exception {
-
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_demographic", "r", null)) {
-            throw new RuntimeException("missing required sec object (_demographic)");
-        }
 
         String rawDemographicNo = request.getParameter("demographic_no");
         if (rawDemographicNo == null || rawDemographicNo.trim().isEmpty()) {

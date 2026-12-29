@@ -31,20 +31,17 @@ package io.github.carlos_emr.carlos.report.pageUtil;
 
 import java.time.LocalDate;
 
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.ReportAgeSexDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Struts2 action for regenerating the age/sex report data.
@@ -60,11 +57,9 @@ public class DbReportAgeSexController extends PageSupport {
 
     private static final long serialVersionUID = 1L;
 
-    private final SecurityInfoManager securityInfoManager;
     private final ReportAgeSexDao reportAgeSexDao;
 
-    public DbReportAgeSexController(SecurityInfoManager securityInfoManager, ReportAgeSexDao reportAgeSexDao) {
-        this.securityInfoManager = securityInfoManager;
+    public DbReportAgeSexController(ReportAgeSexDao reportAgeSexDao) {
         this.reportAgeSexDao = reportAgeSexDao;
     }
 
@@ -74,23 +69,10 @@ public class DbReportAgeSexController extends PageSupport {
      * @return {@code "success"} mapped to {@code /WEB-INF/jsp/oscarReport/oscarReportAgeSex.jsp}
      * @throws Exception if an unexpected error occurs during data population
      */
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @RequestMapping(path = "/oscarReport/DbReportAgeSex", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/oscarReport/DbReportAgeSex")
+    @RequiresPrivilege(value = {"_report", "_admin.reporting"}, level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/oscarReport/oscarReportAgeSex.jsp")
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        if (!"POST".equalsIgnoreCase(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
-            return NONE;
-        }
-
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.WRITE, null)
-                && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.reporting", SecurityInfoManager.WRITE, null)) {
-            throw new SecurityException("missing required sec object (_report or _admin.reporting)");
-        }
-
+    public String execute(HttpServletResponse response) throws Exception {
         try {
             reportAgeSexDao.rebuild(LocalDate.now());
         } catch (Exception e) {

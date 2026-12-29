@@ -17,14 +17,13 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import java.util.regex.Pattern;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View gate for {@code appointment/editappointment}. Extends the shared
@@ -55,7 +54,7 @@ public final class ViewEditAppointmentWriteController extends ViewAppointmentWri
 
     public ViewEditAppointmentWriteController(OscarAppointmentDao oscarAppointmentDao,
             SecurityInfoManager securityInfoManager) {
-        super(securityInfoManager);
+        super();
         this.oscarAppointmentDao = oscarAppointmentDao;
         this.securityInfoManager = securityInfoManager;
     }
@@ -111,7 +110,8 @@ public final class ViewEditAppointmentWriteController extends ViewAppointmentWri
         return SUCCESS;
     }
 
-    @RequestMapping(path = "/appointment/editappointment", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/appointment/editappointment")
+    @RequiresPrivilege(value = "_appointment", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/appointment/editappointment.jsp")
     public String editappointment(HttpServletRequest request, HttpServletResponse response) throws Exception {
         return execute(request, response);

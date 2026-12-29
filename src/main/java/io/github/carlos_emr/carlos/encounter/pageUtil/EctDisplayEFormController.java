@@ -31,11 +31,11 @@
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -275,7 +275,8 @@ public class EctDisplayEFormController extends EctDisplayController {
         return (filteredResults);
     }
 
-    @RequestMapping(path = "/encounter/displayEForms", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/encounter/displayEForms")
+    @RequiresSignIn("checks _eChart for the patient; a box that needs a right the user lacks stays empty")
     @Outcome(view = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/encounter/LeftNavBarError.jsp", onFailure = true)
     public String displayEForms(HttpServletRequest request, HttpServletResponse response, PageMessages messages)

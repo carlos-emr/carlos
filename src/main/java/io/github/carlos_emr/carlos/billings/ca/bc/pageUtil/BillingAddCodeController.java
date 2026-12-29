@@ -33,51 +33,31 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingCodeData;
 
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import org.springframework.web.bind.annotation.PostMapping;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.billings.ca.on.web.BillingRequestGuards;
 
 @PageController
 public final class BillingAddCodeController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
-    public BillingAddCodeController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-    @RequestMapping(path = "/billing/CA/BC/billingAddCode", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/billing/CA/BC/billingAddCode")
+    @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/billingCodeAdjust.jsp")
     @Outcome(name = "normalCodeError", view = "/WEB-INF/jsp/billing/CA/BC/billingAddCode.jsp")
     @Outcome(name = "private", view = "/WEB-INF/jsp/billing/CA/BC/billingPrivateCodeAdjust.jsp")
     @Outcome(name = "privateCodeError", view = "/WEB-INF/jsp/billing/CA/BC/billingAddPrivateCode.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute BillingAddCodeForm form,
+    public String execute(HttpServletRequest request, @ModelAttribute BillingAddCodeForm form,
             PageMessages messages) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
-        // The add-code forms post; a GET or HEAD is refused before a billing code is added.
-        if (!BillingRequestGuards.requirePost(request, response)) {
-            return NONE;
-        }
-        if (request.getSession().getAttribute("user") == null) {
-            return "Logout";
-        }
-
         String pCode = form.getCode();
         String returnMessage = null;
         boolean added = true;

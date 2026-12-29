@@ -12,15 +12,14 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.prescript.data.RxPatientData;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.apache.commons.lang3.StringUtils;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -32,25 +31,20 @@ import jakarta.servlet.http.HttpServletRequest;
  * @since 2026-04-19
  */
 @PageController
+@RequiresPrivilege("_demographic")
 public final class RxSearchPatientController extends PageSupport {
 
     static final String ATTR_SEARCH_PERFORMED = "searchPerformed";
     static final String ATTR_SEARCH_RESULTS = "searchResults";
     static final String ATTR_SEARCH_SURNAME = "searchSurname";
 
-    private final SecurityInfoManager securityInfoManager;
-
-    public RxSearchPatientController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-    @RequestMapping(path = "/carlosrx/searchPatient", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/carlosrx/searchPatient")
     @Outcome(view = "/WEB-INF/jsp/carlosrx/Print.jsp")
     public String searchPatient(HttpServletRequest request) {
         return execute(request);
     }
 
-    @RequestMapping(path = "/rx/searchPatient", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/rx/searchPatient")
     @Outcome(view = "/WEB-INF/jsp/rx/Print.jsp")
     public String rxSearchPatient(HttpServletRequest request) {
         return execute(request);
@@ -58,10 +52,6 @@ public final class RxSearchPatientController extends PageSupport {
 
     public String execute(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
-            throw new SecurityException("missing required sec object (_demographic)");
-        }
 
         String surname = StringUtils.trimToEmpty(request.getParameter("surname"));
         RxPatientData.Patient[] results = new RxPatientData.Patient[0];

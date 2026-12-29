@@ -34,13 +34,13 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.CarlosProperties;
@@ -70,8 +70,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 @PageController
 public class BillingCreateBillingController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
 
     /** Validation-failure redirect target — the Struts entry for the billing form. */
     private static final String BILLING_REDIRECT = "/billing";
@@ -86,23 +84,18 @@ public class BillingCreateBillingController extends PageSupport {
     private final BillingServiceDao billingServiceDao;
     private final BillingmasterDAO billingmasterDAO;
 
-    public BillingCreateBillingController(SecurityInfoManager securityInfoManager, BillingServiceDao billingServiceDao,
+    public BillingCreateBillingController(BillingServiceDao billingServiceDao,
             @Qualifier("billingmasterDAO") BillingmasterDAO billingmasterDAO) {
-        this.securityInfoManager = securityInfoManager;
         this.billingServiceDao = billingServiceDao;
         this.billingmasterDAO = billingmasterDAO;
     }
 
-    @RequestMapping(path = "/billing/CA/BC/CreateBilling", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/billing/CA/BC/CreateBilling")
+    @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/billingCreated.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute CreateBillingForm form,
             PageMessages messages)
             throws IOException, ServletException {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
-
         List<String> errors = new ArrayList<>();
         BillingBillingManager bmanager = new BillingBillingManager();
 

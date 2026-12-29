@@ -23,14 +23,13 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Read-only gate for {@code billing/CA/BC/billingManageReferralDoc.jsp}: the BC referral doctor list
@@ -53,13 +52,11 @@ public final class ViewBillingManageReferralDocController extends PageSupport {
         this.securityInfoManager = securityInfoManager;
     }
 
-    @RequestMapping(path = "/billing/CA/BC/ViewBillingManageReferralDoc",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/billing/CA/BC/ViewBillingManageReferralDoc")
+    @RequiresPrivilege("_billing")
     @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/billingManageReferralDoc.jsp")
     public String execute(HttpServletRequest request) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        BcBillingAdminPageAccess.requireSession(loggedInInfo);
-        BcBillingAdminPageAccess.requireAny(securityInfoManager, loggedInInfo, "r", "_billing");
         BcBillingAdminPageAccess.requireAny(securityInfoManager, loggedInInfo, "w", "_admin.billing", "_admin");
         return SUCCESS;
     }

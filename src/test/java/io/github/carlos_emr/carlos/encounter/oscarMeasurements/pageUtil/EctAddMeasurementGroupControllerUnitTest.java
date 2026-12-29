@@ -99,7 +99,7 @@ class EctAddMeasurementGroupControllerUnitTest extends CarlosUnitTestBase {
         loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
         when(security.hasPrivilege(login, "_admin", "w", null)).thenReturn(true);
 
-        action = new EctAddMeasurementGroupController(security, creation);
+        action = new EctAddMeasurementGroupController(creation);
         form.setGroupName(GROUP);
         form.setStyleSheet("4");
         form.setForward("add");
@@ -116,7 +116,7 @@ class EctAddMeasurementGroupControllerUnitTest extends CarlosUnitTestBase {
     void shouldRefuseTheRequestBeforeAnyCheck_whenNotPosted(String method) throws Exception {
         request.setMethod(method);
 
-        assertThat(action.execute(request, response, form, PageRequests.noProblems(), messages)).isEqualTo(EctAddMeasurementGroupController.NONE);
+        assertThat(action.execute(/*response:response*/ request, form, PageRequests.noProblems(), messages)).isEqualTo(EctAddMeasurementGroupController.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(creation, security);
@@ -126,7 +126,7 @@ class EctAddMeasurementGroupControllerUnitTest extends CarlosUnitTestBase {
     void shouldCreateTheGroupWithTheChosenTypes_whenAddIsPosted() throws Exception {
         when(creation.create(eq(GROUP), eq(4), any())).thenReturn(Outcome.CREATED);
 
-        assertThat(action.execute(request, response, form, PageRequests.noProblems(), messages)).isEqualTo(EctAddMeasurementGroupController.SUCCESS);
+        assertThat(action.execute(/*response:response*/ request, form, PageRequests.noProblems(), messages)).isEqualTo(EctAddMeasurementGroupController.SUCCESS);
         verify(creation).create(GROUP, 4, List.of("FAKE Weight", "FAKE Height"));
         assertThat(request.getSession().getAttribute("groupName")).isEqualTo(GROUP);
     }
@@ -136,7 +136,7 @@ class EctAddMeasurementGroupControllerUnitTest extends CarlosUnitTestBase {
         form.setSelectedAddTypes(null);
         when(creation.create(eq(GROUP), eq(4), any())).thenReturn(Outcome.NO_TYPES);
 
-        assertThat(action.execute(request, response, form, PageRequests.noProblems(), messages)).isEqualTo(EctAddMeasurementGroupController.INPUT);
+        assertThat(action.execute(/*response:response*/ request, form, PageRequests.noProblems(), messages)).isEqualTo(EctAddMeasurementGroupController.INPUT);
         verify(creation).create(GROUP, 4, List.of());
         assertThat(messages.errors()).isEqualTo(List.of("error.encounter.addNewMeasurementGroup.noTypesSelected:" + GROUP));
         assertThat(request.getAttribute("styleSheet")).isEqualTo(4);
@@ -147,7 +147,7 @@ class EctAddMeasurementGroupControllerUnitTest extends CarlosUnitTestBase {
     void shouldShowThePageAgainWithTheReason_whenTheNameWasTakenMeanwhile() throws Exception {
         when(creation.create(eq(GROUP), eq(4), any())).thenReturn(Outcome.DUPLICATE_NAME);
 
-        assertThat(action.execute(request, response, form, PageRequests.noProblems(), messages)).isEqualTo(EctAddMeasurementGroupController.INPUT);
+        assertThat(action.execute(/*response:response*/ request, form, PageRequests.noProblems(), messages)).isEqualTo(EctAddMeasurementGroupController.INPUT);
         assertThat(messages.errors()).isEqualTo(List.of("error.encounter.addNewMeasurementGroup.duplicateGroupName:" + GROUP));
     }
 
@@ -156,7 +156,7 @@ class EctAddMeasurementGroupControllerUnitTest extends CarlosUnitTestBase {
     void shouldWriteNothing_whenTheSubmitIsNotAnAdd(String forward) throws Exception {
         form.setForward(forward);
 
-        assertThat(action.execute(request, response, form, PageRequests.noProblems(), messages)).isEqualTo(EctAddMeasurementGroupController.INPUT);
+        assertThat(action.execute(/*response:response*/ request, form, PageRequests.noProblems(), messages)).isEqualTo(EctAddMeasurementGroupController.INPUT);
         verify(creation, never()).create(anyString(), anyInt(), any());
     }
 
@@ -165,7 +165,7 @@ class EctAddMeasurementGroupControllerUnitTest extends CarlosUnitTestBase {
     void shouldRefuseANameTheDefineStepWouldNotAccept_withoutWriting(String name) {
         form.setGroupName(name);
 
-        assertThatThrownBy(() -> action.execute(request, response, form, PageRequests.noProblems(), messages)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(/*response:response*/ request, form, PageRequests.noProblems(), messages)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(creation);
         assertThat(request.getSession().getAttribute("groupName")).isNull();
     }
@@ -174,7 +174,7 @@ class EctAddMeasurementGroupControllerUnitTest extends CarlosUnitTestBase {
     void shouldDenyTheRequest_withoutEitherAdministratorPrivilege() {
         when(security.hasPrivilege(login, "_admin", "w", null)).thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute(request, response, form, PageRequests.noProblems(), messages)).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> action.execute(/*response:response*/ request, form, PageRequests.noProblems(), messages)).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin.measurements)");
         verifyNoInteractions(creation);
     }
@@ -185,6 +185,6 @@ class EctAddMeasurementGroupControllerUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(login, "_admin.measurements", "w", null)).thenReturn(true);
         when(creation.create(eq(GROUP), eq(4), any())).thenReturn(Outcome.CREATED);
 
-        assertThat(action.execute(request, response, form, PageRequests.noProblems(), messages)).isEqualTo(EctAddMeasurementGroupController.SUCCESS);
+        assertThat(action.execute(/*response:response*/ request, form, PageRequests.noProblems(), messages)).isEqualTo(EctAddMeasurementGroupController.SUCCESS);
     }
 }

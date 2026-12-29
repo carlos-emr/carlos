@@ -18,11 +18,10 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
-
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PagePath;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 /**
@@ -100,7 +99,7 @@ public class ViewEFormPageController extends BaseEFormViewController {
     }
 
     // The Rich Text Letters that clinics have installed contain the .jsp address.
-    @RequestMapping(path = {"/eform/attachEform", "/eform/displayAttachedFiles", "/eform/efmformrtl_templates",
+    @GetOrPostMapping({"/eform/attachEform", "/eform/displayAttachedFiles", "/eform/efmformrtl_templates",
             "/eform/efmformrtl_templates.jsp", "/eform/efmformmanager", "/eform/efmformmanagerdeleted",
             "/eform/efmformmanageredit", "/eform/efmformslistadd", "/eform/efmimagemanager",
             "/eform/efmmanageformgroups", "/eform/efmmanageindependent", "/eform/efmmanageindependentdeleted",
@@ -108,7 +107,8 @@ public class ViewEFormPageController extends BaseEFormViewController {
             "/eform/eformGenerator", "/eform/Eform_dbtags", "/eform/eformFloatingToolbar/eform_floating_toolbar",
             "/eform/partials/upload", "/eform/partials/import", "/eform/partials/upload_image",
             "/eform/fieldNoteReport/fieldnotereport", "/eform/fieldNoteReport/fieldnotereportdetail",
-            "/eform/fieldNoteReport/fieldnoteselect"}, method = {RequestMethod.GET, RequestMethod.POST})
+            "/eform/fieldNoteReport/fieldnoteselect"})
+    @RequiresSignIn("which right it needs depends on the request: _admin.fieldnote, _eform, _admin.eform or _admin")
     public String attachEform(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         return execute(request, response);

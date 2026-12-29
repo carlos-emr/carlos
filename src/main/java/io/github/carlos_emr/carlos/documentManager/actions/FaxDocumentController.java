@@ -26,6 +26,7 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
@@ -39,8 +40,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.GetMapping;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -96,22 +96,13 @@ public class FaxDocumentController extends PageSupport {
         this.ctlDocumentDao = ctlDocumentDao;
     }
 
-    @RequestMapping(path = "/documentManager/FaxDocument", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping("/documentManager/FaxDocument")
+    @RequiresPrivilege("_edoc")
     @Outcome(name = "noFax", view = "/WEB-INF/jsp/documentManager/faxNotAvailable.jsp")
     @Outcome(name = "prepareFax", view = "/WEB-INF/jsp/eform/EFormFaxPreparation.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) {
-        if (!"GET".equals(request.getMethod())) {
-            // RFC 9110 requires Allow on a 405; without it a client cannot tell what to retry with.
-            response.setHeader("Allow", "GET");
-            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "r", null)) {
-            throw new SecurityException("missing required sec object (_edoc)");
-        }
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_fax", "r", null)) {
             throw new SecurityException("missing required sec object (_fax)");
         }

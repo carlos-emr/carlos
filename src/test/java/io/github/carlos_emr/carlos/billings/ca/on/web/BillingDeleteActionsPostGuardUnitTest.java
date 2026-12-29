@@ -105,7 +105,7 @@ class BillingDeleteActionsPostGuardUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("billing_no", "123");
 
         String result = new BillingDeleteNoApptController(
-                mockSecurityInfoManager, mockBillingDao, mockCorrectionRecordService).execute(mockRequest, mockResponse);
+                mockBillingDao, mockCorrectionRecordService).execute(/*response:mockResponse*/ mockRequest);
 
         assertMethodNotAllowed(result);
         verifyNoInteractions(mockBillingDao, mockCorrectionRecordService);
@@ -120,7 +120,7 @@ class BillingDeleteActionsPostGuardUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("billStatus_old", "O");
 
         String result = new BillingDeleteWithBillNoController(
-                mockSecurityInfoManager, mockBillingDao, mockCorrectionRecordService).execute(mockRequest, mockResponse);
+                mockBillingDao, mockCorrectionRecordService).execute(/*response:mockResponse*/ mockRequest);
 
         assertMethodNotAllowed(result);
         verifyNoInteractions(mockBillingDao, mockCorrectionRecordService);
@@ -134,12 +134,11 @@ class BillingDeleteActionsPostGuardUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("status", "A");
 
         String result = new BillingDeleteWithoutNoController(
-                mockSecurityInfoManager,
                 mockBillingDao,
                 mockAppointmentArchiveDao,
                 mockAppointmentDao,
                 mockCorrectionRecordService,
-                new BillingOnSaveControllerUnitTest.RecordingTransactionManager()).execute(mockRequest, mockResponse);
+                new BillingOnSaveControllerUnitTest.RecordingTransactionManager()).execute(/*response:mockResponse*/ mockRequest);
 
         assertMethodNotAllowed(result);
         verifyNoInteractions(mockBillingDao, mockAppointmentArchiveDao, mockAppointmentDao, mockCorrectionRecordService);
@@ -157,7 +156,7 @@ class BillingDeleteActionsPostGuardUnitTest extends CarlosUnitTestBase {
             when(mockBillingDao.find(123)).thenReturn(billing);
 
             String result = new BillingDeleteNoApptController(
-                    mockSecurityInfoManager, mockBillingDao, mockCorrectionRecordService).execute(mockRequest, mockResponse);
+                    mockBillingDao, mockCorrectionRecordService).execute(/*response:mockResponse*/ mockRequest);
 
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
             assertThat(billing.getStatus()).isEqualTo("D");
@@ -186,12 +185,11 @@ class BillingDeleteActionsPostGuardUnitTest extends CarlosUnitTestBase {
             when(mockAppointmentDao.findForUpdate(456)).thenReturn(appointment);
 
             String result = new BillingDeleteWithoutNoController(
-                    mockSecurityInfoManager,
                     mockBillingDao,
                     mockAppointmentArchiveDao,
                     mockAppointmentDao,
                     mockCorrectionRecordService,
-                    new BillingOnSaveControllerUnitTest.RecordingTransactionManager()).execute(mockRequest, mockResponse);
+                    new BillingOnSaveControllerUnitTest.RecordingTransactionManager()).execute(/*response:mockResponse*/ mockRequest);
 
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
             assertThat(billing.getStatus()).isEqualTo("D");

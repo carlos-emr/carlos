@@ -37,38 +37,30 @@ import java.util.List;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.model.EncounterForm;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class FrmSetupSelectController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
     private final EncounterFormDao encounterFormDao;
 
-    public FrmSetupSelectController(SecurityInfoManager securityInfoManager, EncounterFormDao encounterFormDao) {
-        this.securityInfoManager = securityInfoManager;
+    public FrmSetupSelectController(EncounterFormDao encounterFormDao) {
         this.encounterFormDao = encounterFormDao;
     }
 
-    @RequestMapping(path = "/form/setupSelect", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/form/setupSelect")
+    @RequiresPrivilege("_form")
     @Outcome(name = "continue", view = "/WEB-INF/jsp/form/formselect.jsp")
     public String execute(HttpServletRequest request)
             throws ServletException, IOException {
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_form", "r", null)) {
-            throw new SecurityException("missing required sec object (_form)");
-        }
-
         List<EncounterForm> forms = encounterFormDao.findAll();
 
         // Every shown form, by place and then name: keyed by place, forms sharing one replaced each other (issue #4945).

@@ -35,39 +35,31 @@ import java.util.UUID;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.model.LookupListItem;
 import io.github.carlos_emr.carlos.managers.LookupListManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
-
 @PageController
 public class LookupListManagerController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
     private final LookupListManager lookupListManager;
 
 
-    public LookupListManagerController(SecurityInfoManager securityInfoManager, LookupListManager lookupListManager) {
+    public LookupListManagerController(LookupListManager lookupListManager) {
         super();
-        this.securityInfoManager = securityInfoManager;
         this.lookupListManager = lookupListManager;
     }
 
-    @RequestMapping(path = "/lookupListManagerAction", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/lookupListManagerAction")
+    @RequiresPrivilege(value = "_admin", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/admin/lookUpLists/index.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)) {
-            throw new SecurityException("missing required sec object (_admin)");
-        }
-
         String method = request.getParameter("method");
         if ("manage".equals(method)) {
             return manage(request);
@@ -131,10 +123,6 @@ public class LookupListManagerController extends PageSupport {
         LookupListItem lookupListItem;
         int lookupListIdInteger;
         List<LookupListItem> lookupListItems;
-
-        if (user == null) {
-            user = "";
-        }
 
         if (lookupListItemLabel != null && !lookupListItemLabel.isEmpty() &&
                 lookupListId != null && !lookupListId.isEmpty()) {

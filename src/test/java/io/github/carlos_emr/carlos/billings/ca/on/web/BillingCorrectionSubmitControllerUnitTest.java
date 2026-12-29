@@ -103,9 +103,9 @@ class BillingCorrectionSubmitControllerUnitTest {
         setValidCorrectionSubmitParameters();
 
         BillingCorrectionSubmitController action = new BillingCorrectionSubmitController(
-                mockSecurityInfoManager, mockSubmissionService);
+                mockSubmissionService);
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.SUCCESS);
         verify(mockSubmissionService).submit(eq(mockLoggedInInfo), any(BillingCorrectionSubmitCommand.class));
     }
 
@@ -115,9 +115,9 @@ class BillingCorrectionSubmitControllerUnitTest {
                 .thenReturn(false);
 
         BillingCorrectionSubmitController action = new BillingCorrectionSubmitController(
-                mockSecurityInfoManager, mockSubmissionService);
+                mockSubmissionService);
 
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
+        assertThatThrownBy(() -> action.execute(/*response:mockResponse*/ mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
         verify(mockSubmissionService, never()).submit(any(LoggedInInfo.class), any(BillingCorrectionSubmitCommand.class));
@@ -132,9 +132,9 @@ class BillingCorrectionSubmitControllerUnitTest {
                 .when(mockSubmissionService).submit(any(LoggedInInfo.class), any(BillingCorrectionSubmitCommand.class));
 
         BillingCorrectionSubmitController action = new BillingCorrectionSubmitController(
-                mockSecurityInfoManager, mockSubmissionService);
+                mockSubmissionService);
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.ERROR);
+        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.ERROR);
         assertThat(mockRequest.getAttribute("correctionError")).isEqualTo(Boolean.TRUE);
         // The specific message must round-trip to the request so the JSP
         // can render the cause inline instead of a generic banner.
@@ -149,9 +149,9 @@ class BillingCorrectionSubmitControllerUnitTest {
         mockRequest.setMethod("GET");
 
         BillingCorrectionSubmitController action = new BillingCorrectionSubmitController(
-                mockSecurityInfoManager, mockSubmissionService);
+                mockSubmissionService);
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         verify(mockSubmissionService, never()).submit(any(LoggedInInfo.class), any(BillingCorrectionSubmitCommand.class));
     }
@@ -164,9 +164,9 @@ class BillingCorrectionSubmitControllerUnitTest {
         mockRequest.setParameter("itemCount", "1\nWARN forged");
 
         BillingCorrectionSubmitController action = new BillingCorrectionSubmitController(
-                mockSecurityInfoManager, mockSubmissionService);
+                mockSubmissionService);
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.ERROR);
+        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.ERROR);
         assertThat((String) mockRequest.getAttribute("correctionErrorMessage"))
                 .contains("invalid item count")
                 .doesNotContain("\n")

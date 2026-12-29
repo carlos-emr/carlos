@@ -31,42 +31,33 @@
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil;
 
 import java.io.IOException;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationServiceDao;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class EctConShowAllServicesController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
     private final ConsultationServiceDao consultationServiceDao;
 
-    public EctConShowAllServicesController(SecurityInfoManager securityInfoManager,
-            ConsultationServiceDao consultationServiceDao) {
-        this.securityInfoManager = securityInfoManager;
+    public EctConShowAllServicesController(ConsultationServiceDao consultationServiceDao) {
         this.consultationServiceDao = consultationServiceDao;
     }
 
-    @RequestMapping(path = "/encounter/ShowAllServices", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/encounter/ShowAllServices")
+    @RequiresPrivilege("_con")
     @Outcome(name = "list", view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/ShowAllServices.jsp")
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/DisplayService.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute EctConShowAllServicesForm form)
             throws ServletException, IOException {
-
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_con", "r", null)) {
-            throw new SecurityException("missing required sec object (_con)");
-        }
 
         String serviceId = form.getServiceId();
         if (serviceId.isBlank()) {

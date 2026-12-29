@@ -201,7 +201,7 @@ class Batch1CharacterizationTest extends CarlosUnitTestBase {
                 loginMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                         .thenReturn(loggedInInfo);
 
-                ViewClinicNbrManageController action = new ViewClinicNbrManageController(security, clinicNbrDao);
+                ViewClinicNbrManageController action = new ViewClinicNbrManageController(clinicNbrDao);
                 assertThatThrownBy(() -> action.execute(request))
                         .isInstanceOf(SecurityException.class)
                         .hasMessageContaining("_admin");

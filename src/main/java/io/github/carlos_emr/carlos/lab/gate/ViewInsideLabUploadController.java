@@ -21,17 +21,13 @@
  */
 package io.github.carlos_emr.carlos.lab.gate;
 
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.GetMapping;
 
 /**
  * View gate for {@code lab/CA/ALL/testUploader.jsp} (the HL7 Lab Upload
@@ -51,17 +47,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public final class ViewInsideLabUploadController extends PageSupport {
 
-    static final String VIEW_ROUTE = "lab/CA/ALL/ViewInsideLabUpload";
-    private static final String HTTP_GET = "GET";
-    private static final String HTTP_HEAD = "HEAD";
-    private static final String ALLOW_PAGE_DISPLAY_METHODS = HTTP_GET + ", " + HTTP_HEAD;
-
-    private final SecurityInfoManager securityInfoManager;
-
-    ViewInsideLabUploadController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
     /**
      * Enforces the HL7 lab upload view gate and forwards to the configured
      * success result.
@@ -71,38 +56,10 @@ public final class ViewInsideLabUploadController extends PageSupport {
      *         the request is not GET/HEAD
      * @throws Exception when action processing fails
      */
-    @RequestMapping(path = "/lab/CA/ALL/ViewInsideLabUpload", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping("/lab/CA/ALL/ViewInsideLabUpload")
+    @RequiresPrivilege(value = "_lab", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/lab/CA/ALL/testUploader.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        requireLabUploadAccess(request);
-
-        if (rejectNonDisplayMethod(request, response)) {
-            return NONE;
-        }
-
+    public String execute() throws Exception {
         return SUCCESS;
-    }
-
-    private boolean rejectNonDisplayMethod(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        if (isDisplayMethod(request.getMethod())) {
-            return false;
-        }
-        response.setHeader("Allow", ALLOW_PAGE_DISPLAY_METHODS);
-        response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-        return true;
-    }
-
-    private boolean isDisplayMethod(String method) {
-        // HTTP method names are case-sensitive (RFC 9110 §9.1) and arrive
-        // canonicalized from the container, so a case-sensitive comparison is
-        // correct and avoids a FindSecBugs IMPROPER_UNICODE finding.
-        return HTTP_GET.equals(method) || HTTP_HEAD.equals(method);
-    }
-
-    private void requireLabUploadAccess(HttpServletRequest request) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "w", null)) {
-            throw new SecurityException("missing required sec object (_lab w) for " + VIEW_ROUTE);
-        }
     }
 }

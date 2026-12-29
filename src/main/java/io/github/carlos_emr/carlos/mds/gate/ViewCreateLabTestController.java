@@ -17,14 +17,12 @@ import java.io.IOException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View gate for {@code oscarMDS/CreateLabTest.jsp}. Enforces {@code _lab}
@@ -41,21 +39,10 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public final class ViewCreateLabTestController extends PageSupport {
 
-    private final SecurityInfoManager securityInfoManager;
-
-    public ViewCreateLabTestController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-    @RequestMapping(path = "/oscarMDS/ViewCreateLabTest", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/oscarMDS/ViewCreateLabTest")
+    @RequiresPrivilege(value = "_lab", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/oscarMDS/CreateLabTest.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "w", null)) {
-            throw new SecurityException("missing required sec object (_lab)");
-        }
-
         String id = request.getParameter("id");
         if (id != null && !id.matches("[0-9]{1,9}")) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid test id");

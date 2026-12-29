@@ -28,9 +28,11 @@
  */
 package io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.web;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.form.LegacyFormRefusal;
 import io.github.carlos_emr.carlos.form.StaleFormRevisionException;
@@ -55,8 +57,6 @@ import org.apache.commons.lang3.StringUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhDrug;
 import io.github.carlos_emr.carlos.commn.exception.PatientDirectiveException;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -82,7 +82,8 @@ public class BpmhFormRetrieveController extends PageSupport {
         this.platformTransactionManager = platformTransactionManager;
     }
 
-    @RequestMapping(path = "/formBPMH", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/formBPMH")
+    @RequiresSignIn("checks _demographic and _form, for the patient when the request names one")
     @Outcome(view = "/WEB-INF/jsp/form/pharmaForms/formBPMH.jsp")
     @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) {

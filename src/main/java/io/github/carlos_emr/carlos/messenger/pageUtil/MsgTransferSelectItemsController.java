@@ -21,18 +21,11 @@
  */
 package io.github.carlos_emr.carlos.messenger.pageUtil;
 
-import jakarta.servlet.http.HttpServletRequest;
-
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
-
-import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 
 /**
  * View gate for the document-transfer item selection page (Transfer/SelectItems.jsp).
@@ -47,34 +40,18 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public final class MsgTransferSelectItemsController extends PageSupport {
 
-    private static final Logger logger = MiscUtils.getLogger();
-
-    private final transient SecurityInfoManager securityInfoManager;
-
-    public MsgTransferSelectItemsController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
     /**
      * Validates {@code _msg} read privilege before forwarding to the item
      * selection JSP via the Struts {@code success} result.
      *
      * @return {@link #SUCCESS} when access is authorized
      * @throws Exception never thrown here; declared to satisfy the overridden signature
-     * @throws SecurityException if the current user lacks {@code _msg} read privilege
      * @since 2026-04-13
      */
-    @RequestMapping(path = "/messenger/Transfer/SelectItems", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/messenger/Transfer/SelectItems")
+    @RequiresPrivilege("_msg")
     @Outcome(view = "/WEB-INF/jsp/messenger/Transfer/SelectItems.jsp")
-    public String execute(HttpServletRequest request) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_msg", "r", null)) {
-            logger.warn("MsgTransferSelectItemsController denied: provider={} lacks _msg read",
-                    loggedInInfo == null ? "anon" : loggedInInfo.getLoggedInProviderNo());
-            throw new SecurityException("missing required sec object (_msg)");
-        }
-
+    public String execute() throws Exception {
         return SUCCESS;
     }
 }

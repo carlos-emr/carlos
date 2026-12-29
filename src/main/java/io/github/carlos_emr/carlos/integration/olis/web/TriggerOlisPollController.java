@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.integration.olis.web;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisPrivileges;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisPollRun;
@@ -36,8 +37,7 @@ import java.io.IOException;
 import java.util.Objects;
 
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * {@code POST admin/olis/pollNow}: triggers an administrator-initiated OLIS HL7 polling
@@ -81,18 +81,11 @@ public class TriggerOlisPollController extends PageSupport {
      * @return String {@link #NONE}
      * @throws IOException if writing an HTTP error fails
      */
-    @RequestMapping(path = "/admin/olis/pollNow", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/admin/olis/pollNow")
+    @RequiresPrivilege(value = OlisPrivileges.ADMIN_OLIS, level = SecurityInfoManager.WRITE)
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, OlisPrivileges.ADMIN_OLIS, "w", null)) {
-            throw new SecurityException("missing required sec object (" + OlisPrivileges.ADMIN_OLIS + ")");
-        }
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            OlisWebReplies.sendError(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
         if (!featureAvailability.isAvailable()) {
             OlisWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);
             return NONE;

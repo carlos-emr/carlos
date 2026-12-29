@@ -29,8 +29,10 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.report.export.BcBillingCsv;
 import io.github.carlos_emr.carlos.report.export.BcRemittanceExportDao;
 import java.sql.SQLException;
@@ -47,8 +49,6 @@ import io.github.carlos_emr.carlos.entities.Provider;
 import io.github.carlos_emr.carlos.entities.S21;
 import org.apache.commons.io.IOUtils;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.db.ReportSession;
 import io.github.carlos_emr.carlos.report.data.ReportBusyNotice;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -74,13 +74,9 @@ import net.sf.jasperreports.engine.query.JRJdbcQueryExecuterFactory;
  * @author Joel Legris
  * @version 1.0
  */
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 @PageController
 public class CreateBillingReportController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
     private Properties reportCfg = new Properties();
     private OscarDocumentCreator osc = new OscarDocumentCreator();
 //    private boolean showICBC;
@@ -102,21 +98,16 @@ public class CreateBillingReportController extends PageSupport {
         return report;
     }
 
-    public CreateBillingReportController(SecurityInfoManager securityInfoManager) {
+    public CreateBillingReportController() {
         this.cfgReports();
-
-        this.securityInfoManager = securityInfoManager;
     }
 
     /**
      * Performs Report Generation Logic based on the supplied parameters form the submitted form
      */
-    @RequestMapping(path = "/billing/CA/BC/createBillingReportAction", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/billing/CA/BC/createBillingReportAction")
+    @RequiresPrivilege("_billing")
     public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute CreateBillingReportForm form) throws IOException {
-        LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(login, "_billing", "r", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
         if ("csv".equals(form.docFormat())) return exportCsv(request, response, form);
         if (!"pdf".equals(form.docFormat()) || !BcBillingCsv.supports(form.repType())) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);

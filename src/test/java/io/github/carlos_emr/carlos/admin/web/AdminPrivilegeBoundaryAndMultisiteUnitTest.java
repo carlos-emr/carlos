@@ -535,8 +535,8 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             request.setParameter("provider_no", "200");
             request.setParameter("sites", new String[]{"1", "2"});
 
-            ProviderAddARecordController addAction = new ProviderAddARecordController(securityInfoManager, targetValidator);
-            ProviderUpdateController updateAction = new ProviderUpdateController(securityInfoManager, targetValidator);
+            ProviderAddARecordController addAction = new ProviderAddARecordController(targetValidator);
+            ProviderUpdateController updateAction = new ProviderUpdateController(targetValidator);
 
             assertThatThrownBy(() -> addAction.execute(request, response))
                     .isInstanceOf(SecurityException.class)
@@ -591,21 +591,21 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             request.setParameter("data", new String[]{"1"});
             request.setParameter("provider_no1", "300");
 
-            AdminSaveMyGroupController action = new AdminSaveMyGroupController(securityInfoManager, targetValidator);
+            AdminSaveMyGroupController action = new AdminSaveMyGroupController(targetValidator);
 
-            assertThatThrownBy(() -> action.execute(request, response))
+            assertThatThrownBy(() -> action.execute(/*response:response*/ request))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
 
             // In-scope site member -> SUCCESS
             when(targetValidator.sharesActiveSiteWith(actor, "200")).thenReturn(true);
             request.setParameter("provider_no1", "200");
-            assertThat(new AdminSaveMyGroupController(securityInfoManager, targetValidator).execute(request, response))
+            assertThat(new AdminSaveMyGroupController(targetValidator).execute(/*response:response*/ request))
                     .isEqualTo(PageSupport.SUCCESS);
 
             // Null data parameter under site-scoped actor -> SUCCESS
             request.removeAllParameters();
-            assertThat(new AdminSaveMyGroupController(securityInfoManager, targetValidator).execute(request, response))
+            assertThat(new AdminSaveMyGroupController(targetValidator).execute(/*response:response*/ request))
                     .isEqualTo(PageSupport.SUCCESS);
         }
 
@@ -619,7 +619,7 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
 
             // ProviderUpdate out-of-scope target provider -> SecurityException
             request.setParameter("provider_no", "999");
-            ProviderUpdateController outOfScopeUpdate = new ProviderUpdateController(securityInfoManager, targetValidator);
+            ProviderUpdateController outOfScopeUpdate = new ProviderUpdateController(targetValidator);
             assertThatThrownBy(() -> outOfScopeUpdate.execute(request, response))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
@@ -627,42 +627,42 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             // Invalid site identifier -> 400 on both ProviderAdd and ProviderUpdate
             request.setParameter("provider_no", "200");
             request.setParameter("sites", new String[]{"not-a-number"});
-            assertThat(new ProviderAddARecordController(securityInfoManager, targetValidator).execute(request, response))
+            assertThat(new ProviderAddARecordController(targetValidator).execute(request, response))
                     .isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
 
             response = new MockHttpServletResponse();
-            assertThat(new ProviderUpdateController(securityInfoManager, targetValidator).execute(request, response))
+            assertThat(new ProviderUpdateController(targetValidator).execute(request, response))
                     .isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
 
             // Valid in-scope site -> SUCCESS on both
             response = new MockHttpServletResponse();
             request.setParameter("sites", new String[]{"1"});
-            assertThat(new ProviderAddARecordController(securityInfoManager, targetValidator).execute(request, response))
+            assertThat(new ProviderAddARecordController(targetValidator).execute(request, response))
                     .isEqualTo(PageSupport.SUCCESS);
-            assertThat(new ProviderUpdateController(securityInfoManager, targetValidator).execute(request, response))
+            assertThat(new ProviderUpdateController(targetValidator).execute(request, response))
                     .isEqualTo(PageSupport.SUCCESS);
 
             // Null sites under site-scoped multisite -> SUCCESS on both
             request.removeParameter("sites");
-            assertThat(new ProviderAddARecordController(securityInfoManager, targetValidator).execute(request, response))
+            assertThat(new ProviderAddARecordController(targetValidator).execute(request, response))
                     .isEqualTo(PageSupport.SUCCESS);
-            assertThat(new ProviderUpdateController(securityInfoManager, targetValidator).execute(request, response))
+            assertThat(new ProviderUpdateController(targetValidator).execute(request, response))
                     .isEqualTo(PageSupport.SUCCESS);
 
             // Multisite enabled + non-site-scoped actor -> skips site validation on both
             when(targetValidator.isSiteScoped(actor)).thenReturn(false);
-            assertThat(new ProviderAddARecordController(securityInfoManager, targetValidator).execute(request, response))
+            assertThat(new ProviderAddARecordController(targetValidator).execute(request, response))
                     .isEqualTo(PageSupport.SUCCESS);
-            assertThat(new ProviderUpdateController(securityInfoManager, targetValidator).execute(request, response))
+            assertThat(new ProviderUpdateController(targetValidator).execute(request, response))
                     .isEqualTo(PageSupport.SUCCESS);
 
             // Multisite disabled -> skips site validation on both
             CarlosProperties.getInstance().setProperty("multisites", "off");
-            assertThat(new ProviderAddARecordController(securityInfoManager, targetValidator).execute(request, response))
+            assertThat(new ProviderAddARecordController(targetValidator).execute(request, response))
                     .isEqualTo(PageSupport.SUCCESS);
-            assertThat(new ProviderUpdateController(securityInfoManager, targetValidator).execute(request, response))
+            assertThat(new ProviderUpdateController(targetValidator).execute(request, response))
                     .isEqualTo(PageSupport.SUCCESS);
         }
 

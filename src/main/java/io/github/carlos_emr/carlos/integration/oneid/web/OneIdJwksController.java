@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.integration.oneid.web;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.app.mvc.BarePage;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdKeystoreAccess;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader;
@@ -36,8 +37,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.GetMapping;
 
 /**
  * {@code GET /oneId/jwks} — Read-only public client JWKS endpoint (mapped with
@@ -73,15 +73,12 @@ public final class OneIdJwksController extends OneIdControllerSupport {
     }
 
     // FindSecBugs XSS_SERVLET: response writes application/jwk-set+json serialized by Nimbus JWKSet.toString(true), never HTML.
-    @RequestMapping(path = "/oneId/jwks", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping("/oneId/jwks")
+    @PublicPage
     @BarePage
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "writes application/jwk-set+json serialized strictly from public RSA key material")
     public String execute(HttpServletRequest req, HttpServletResponse resp) throws Exception {
         String method = req.getMethod();
-
-        if (!"GET".equalsIgnoreCase(method) && !"HEAD".equalsIgnoreCase(method)) {
-            return rejectMethod(resp, "GET, HEAD");
-        }
 
         if (!availability.isOntarioBillingRegion()) {
             return sendUnavailable(resp, availability);

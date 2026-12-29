@@ -30,6 +30,7 @@ package io.github.carlos_emr.carlos.integration.mcedt;
 
 import ca.ontario.health.edt.*;
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -40,8 +41,6 @@ import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.util.WebUtils;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -67,14 +66,13 @@ public class UpdateController extends PageSupport implements UploadReceiver {
 
     private static Logger logger = MiscUtils.getLogger();
 
-    @RequestMapping(path = "/mcedt/update", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/mcedt/update")
     @RequiresPrivilege(McedtSecurity.PRIVILEGE)
     @Outcome(name = "cancel", forward = "/mcedt/mcedt")
     @Outcome(forward = "/mcedt/mcedt")
     @Outcome(name = "initial", view = "/WEB-INF/jsp/mcedt/update.jsp")
     @Outcome(name = Outcome.INPUT, view = "/WEB-INF/jsp/mcedt/update.jsp")
     public String execute(HttpServletRequest request) throws Exception {
-        McedtSecurity.requireRead(request);
         String method = request.getParameter("method");
         if ("addUpdateRequest".equals(method) || "sendUpdateRequest".equals(method) || "cancel".equals(method)) {
             McedtSecurity.requireWrite(request);

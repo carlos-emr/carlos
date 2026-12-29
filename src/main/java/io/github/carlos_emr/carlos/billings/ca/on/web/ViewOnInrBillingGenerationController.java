@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import java.io.IOException;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -33,6 +32,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillingInrDao;
 import io.github.carlos_emr.carlos.billing.CA.model.BillingInr;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimHeaderDto;
@@ -45,9 +45,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Generates Ontario MOH claims from accepted INR billing rows. Replaces the
@@ -77,46 +75,25 @@ public class ViewOnInrBillingGenerationController extends PageSupport {
     private static final DateTimeFormatter UPDATE_TS_FMT =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
-    private final SecurityInfoManager securityInfoManager;
     private final BillingInrDao billingInrDao;
     private final BillingOnClaimPersister persistenceService;
     private final InrBatchBillingService batches;
 
-    public ViewOnInrBillingGenerationController(SecurityInfoManager securityInfoManager,
-                                  BillingInrDao billingInrDao,
+    public ViewOnInrBillingGenerationController(BillingInrDao billingInrDao,
                                   BillingOnClaimPersister persistenceService,
                                   InrBatchBillingService batches) {
-        this.securityInfoManager = securityInfoManager;
         this.billingInrDao = billingInrDao;
         this.persistenceService = persistenceService;
         this.batches = batches;
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @RequestMapping(path = "/billing/CA/ON/ViewInrOnGenINRbilling", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/billing/CA/ON/ViewInrOnGenINRbilling")
+    @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     @Outcome(redirect = "/billing/CA/ON/ViewInrReportINR?provider_no=all")
     @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
     @Outcome(name = "refused", view = "/WEB-INF/jsp/billing/CA/ON/inr/reportINR.jsp")
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String execute(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (loggedInInfo == null) {
-            throw new SecurityException("missing session");
-        }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
-
-        if (!"POST".equalsIgnoreCase(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            try {
-                response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            } catch (IOException ignore) {
-                // Container is shutting down or response already committed.
-            }
-            return NONE;
-        }
 
         String clinicNo = request.getParameter("clinic_no");
         String clinicRefCode = request.getParameter("xml_location");

@@ -90,7 +90,7 @@ class ViewOnGenRaSummaryControllerUnitTest {
         model = OnRaSummaryViewModel.builder().raNo("17").build();
         when(assembler.assemble(eq("17"), any())).thenReturn(model);
         when(assembler.assemble(eq("17"), isNull())).thenReturn(model);
-        action = new ViewOnGenRaSummaryController(securityInfoManager, assembler, totalsService);
+        action = new ViewOnGenRaSummaryController(assembler, totalsService);
     }
 
     @AfterEach
@@ -106,7 +106,7 @@ class ViewOnGenRaSummaryControllerUnitTest {
             request.setParameter("proNo", proNo);
         }
 
-        String result = action.execute(request, response);
+        String result = action.execute(/*response:response*/ request);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("model")).isSameAs(model);
@@ -117,7 +117,7 @@ class ViewOnGenRaSummaryControllerUnitTest {
     void shouldRewriteHeaderTotals_whenSummaryIsForNamedProvider() throws Exception {
         request.setParameter("proNo", "123456");
 
-        String result = action.execute(request, response);
+        String result = action.execute(/*response:response*/ request);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         verify(assembler).assemble("17", "123456");

@@ -14,14 +14,13 @@ package io.github.carlos_emr.carlos.prescript.gate;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View gate for {@code ManagePharmacy2.jsp}. The JSP is opened in an iframe
@@ -32,6 +31,7 @@ import org.springframework.web.bind.annotation.RequestMethod;
  * @since 2026-04-13
  */
 @PageController
+@RequiresPrivilege(value = "_rx", level = SecurityInfoManager.WRITE)
 public final class ViewManagePharmacy2Controller extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
@@ -40,13 +40,13 @@ public final class ViewManagePharmacy2Controller extends PageSupport {
         this.securityInfoManager = securityInfoManager;
     }
 
-    @RequestMapping(path = "/carlosrx/ViewManagePharmacy2", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/carlosrx/ViewManagePharmacy2")
     @Outcome(view = "/WEB-INF/jsp/carlosrx/ManagePharmacy2.jsp")
     public String viewManagePharmacy2(HttpServletRequest request) throws Exception {
         return execute(request);
     }
 
-    @RequestMapping(path = "/rx/ViewManagePharmacy2", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/rx/ViewManagePharmacy2")
     @Outcome(view = "/WEB-INF/jsp/rx/ManagePharmacy2.jsp")
     public String rxViewManagePharmacy2(HttpServletRequest request) throws Exception {
         return execute(request);
@@ -63,9 +63,6 @@ public final class ViewManagePharmacy2Controller extends PageSupport {
     public String execute(HttpServletRequest request) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "w", null)) {
-            throw new SecurityException("missing required sec object (_rx)");
-        }
         // The JSP renders the patient the request names; authorise that patient too (#3875).
         RxRequestedPatientAccess.require(securityInfoManager, loggedInInfo, request, "_rx", "w");
 

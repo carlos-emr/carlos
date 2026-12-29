@@ -39,8 +39,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import org.springframework.web.bind.annotation.PostMapping;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.carlosrx.RxProfileUpdate;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
@@ -80,8 +80,8 @@ public class RxReorderController extends PageSupport {
         this.drugDao = drugDao;
     }
 
-    @RequestMapping(path = {"/carlosrx/reorderDrug", "/rx/reorderDrug"},
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping({"/carlosrx/reorderDrug", "/rx/reorderDrug"})
+    @RequiresPrivilege(value = "_rx", level = SecurityInfoManager.UPDATE)
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         return update(request, response);
     }
@@ -95,15 +95,7 @@ public class RxReorderController extends PageSupport {
      * @throws SecurityException if the caller lacks {@code _rx} update globally or for the patient
      */
     public String update(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
-            return NONE;
-        }
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "u", null)) {
-            throw new SecurityException("missing required sec object (_rx)");
-        }
 
         String demographicNo = request.getParameter("demographicNo");
         String drugIdParam = request.getParameter("drugId");

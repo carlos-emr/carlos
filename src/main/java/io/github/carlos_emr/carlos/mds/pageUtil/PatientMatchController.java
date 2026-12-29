@@ -38,6 +38,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -48,8 +49,7 @@ import io.github.carlos_emr.carlos.lab.service.LabAssignmentReviewService;
 
 import org.owasp.encoder.Encode;
 import org.springframework.http.MediaType;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -82,14 +82,11 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  */
 @PageController
 public class PatientMatchController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
     // transient: ActionSupport implements Serializable; Spring-managed beans are not serializable.
     private final transient MrpRoutingService mrpRoutingService;
 
-    PatientMatchController(MrpRoutingService mrpRoutingService, SecurityInfoManager securityInfoManager) {
+    PatientMatchController(MrpRoutingService mrpRoutingService) {
         this.mrpRoutingService = mrpRoutingService;
-        this.securityInfoManager = securityInfoManager;
     }
 
     /**
@@ -101,23 +98,13 @@ public class PatientMatchController extends PageSupport {
      * @throws IOException if the response cannot be written
      */
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
-    @RequestMapping(path = "/oscarMDS/PatientMatch", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/oscarMDS/PatientMatch")
+    @RequiresPrivilege(value = "_lab", level = SecurityInfoManager.WRITE)
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     public String execute(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
 
-        // Matching rewrites the lab's patient routing (and may route it to the MRP), so a crafted
-        // link must not reach it: CSRFGuard does not protect GET. The only caller posts.
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "w", null)) {
-            throw new SecurityException("missing required sec object (_lab)");
-        }
 
         String demographicNo = request.getParameter("demographicNo");
         String labNo = request.getParameter("labNo");

@@ -31,46 +31,32 @@
 package io.github.carlos_emr.carlos.report.reportByTemplate.actions;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.RBTGroupManager;
 
 
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 @PageController
 public class RBTDeleteGroupController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
     private final RBTGroupManager rbtGroupManager;
 
-    public RBTDeleteGroupController(SecurityInfoManager securityInfoManager, RBTGroupManager rbtGroupManager) {
-        this.securityInfoManager = securityInfoManager;
+    public RBTDeleteGroupController(RBTGroupManager rbtGroupManager) {
         this.rbtGroupManager = rbtGroupManager;
     }
 
-    @RequestMapping(path = "/oscarReport/reportByTemplate/actions/delGroup",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/oscarReport/reportByTemplate/actions/delGroup")
+    @RequiresPrivilege("_report")
     @Outcome(forward = "/oscarReport/reportByTemplate/rbtGroup")
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
+    public String execute(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_report", "r", null)) {
-            throw new SecurityException("missing required sec object (_report)");
-        }
 
 
         String groupName = request.getParameter("groupName");

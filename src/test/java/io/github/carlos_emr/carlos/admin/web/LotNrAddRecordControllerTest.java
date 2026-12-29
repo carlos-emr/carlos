@@ -102,7 +102,7 @@ class LotNrAddRecordControllerTest extends CarlosUnitTestBase {
                 .thenReturn(false);
 
             LotNrAddRecordController action = newController(LotNrAddRecordController.class);
-            assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> action.execute(/*response:mockResponse*/ mockRequest)).isInstanceOf(SecurityException.class);
         }
     }
 
@@ -118,7 +118,7 @@ class LotNrAddRecordControllerTest extends CarlosUnitTestBase {
             mockRequest.setMethod("GET");
 
             LotNrAddRecordController action = newController(LotNrAddRecordController.class);
-            String result = action.execute(mockRequest, mockResponse);
+            String result = action.execute(/*response:mockResponse*/ mockRequest);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(405);
@@ -139,7 +139,7 @@ class LotNrAddRecordControllerTest extends CarlosUnitTestBase {
             PreventionsLotNrs deletedRecord = mock(PreventionsLotNrs.class);
             when(mockPreventionsLotNrsDao.findByName("Flu", "LOT123", true)).thenReturn(deletedRecord);
 
-            String result = action.execute(mockRequest, mockResponse);
+            String result = action.execute(/*response:mockResponse*/ mockRequest);
 
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
             verify(deletedRecord).setDeleted(false);
@@ -159,7 +159,7 @@ class LotNrAddRecordControllerTest extends CarlosUnitTestBase {
             PreventionsLotNrs activeRecord = mock(PreventionsLotNrs.class);
             when(mockPreventionsLotNrsDao.findByName("Flu", "LOT123", false)).thenReturn(activeRecord);
 
-            action.execute(mockRequest, mockResponse);
+            action.execute(/*response:mockResponse*/ mockRequest);
 
             verify(mockPreventionsLotNrsDao, never()).persist(any());
             assertThat((String) mockRequest.getAttribute("resultMsg"))
@@ -176,7 +176,7 @@ class LotNrAddRecordControllerTest extends CarlosUnitTestBase {
             when(mockPreventionsLotNrsDao.findByName("Flu", "LOT456", true)).thenReturn(null);
             when(mockPreventionsLotNrsDao.findByName("Flu", "LOT456", false)).thenReturn(null);
 
-            String result = action.execute(mockRequest, mockResponse);
+            String result = action.execute(/*response:mockResponse*/ mockRequest);
 
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
             verify(mockPreventionsLotNrsDao).persist(any(PreventionsLotNrs.class));
@@ -189,7 +189,7 @@ class LotNrAddRecordControllerTest extends CarlosUnitTestBase {
         void shouldSetErrorMessage_whenParametersAreNull() throws Exception {
             LotNrAddRecordController action = createActionWithPrivilege();
 
-            action.execute(mockRequest, mockResponse);
+            action.execute(/*response:mockResponse*/ mockRequest);
 
             assertThat((String) mockRequest.getAttribute("resultMsg"))
                 .contains("required");
@@ -207,7 +207,7 @@ class LotNrAddRecordControllerTest extends CarlosUnitTestBase {
             when(mockPreventionsLotNrsDao.findByName("Flu", "LOT789", true))
                 .thenThrow(new RuntimeException("DB error"));
 
-            action.execute(mockRequest, mockResponse);
+            action.execute(/*response:mockResponse*/ mockRequest);
 
             assertThat((String) mockRequest.getAttribute("resultMsg"))
                 .isEqualTo("Failed to add lot number record.");
@@ -222,7 +222,7 @@ class LotNrAddRecordControllerTest extends CarlosUnitTestBase {
 
             when(mockPreventionsLotNrsDao.findByName(any(), any(), anyBoolean())).thenReturn(null);
 
-            action.execute(mockRequest, mockResponse);
+            action.execute(/*response:mockResponse*/ mockRequest);
 
             assertThat(mockRequest.getAttribute("prevention")).isEqualTo("Flu");
         }

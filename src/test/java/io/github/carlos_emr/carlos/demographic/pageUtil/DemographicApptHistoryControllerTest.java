@@ -62,7 +62,7 @@ class DemographicApptHistoryControllerTest extends CarlosWebTestBase {
         String key = LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY";
         setSessionAttribute(key, mockLoggedInInfo);
 
-        action = newController(DemographicApptHistoryController.class, mockSecurityInfoManager);
+        action = newController(DemographicApptHistoryController.class);
     }
 
     @Test

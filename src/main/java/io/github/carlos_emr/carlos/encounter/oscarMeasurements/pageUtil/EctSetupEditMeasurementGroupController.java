@@ -37,52 +37,39 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctTypeDisplayNameBeanHandler;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 
 @PageController
 public class EctSetupEditMeasurementGroupController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
-    public EctSetupEditMeasurementGroupController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-    @RequestMapping(path = "/encounter/oscarMeasurements/SetupEditMeasurementGroup",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/encounter/oscarMeasurements/SetupEditMeasurementGroup")
+    @RequiresPrivilege(value = {"_admin", "_admin.measurements"}, level = SecurityInfoManager.WRITE)
     @Outcome(name = "continue", view = "/WEB-INF/jsp/encounter/oscarMeasurements/EditMeasurementGroup.jsp")
     public String execute(HttpServletRequest request,
             @RequestParam(required = false) String groupName) throws ServletException, IOException {
-        if (securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin", "w", null) || securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin.measurements", "w", null)) {
-            // CWE-501: validate groupName BEFORE any DAO use or session storage
-            if (groupName != null && (groupName.length() > 100 || !groupName.matches("[^\\p{Cntrl}]+"))) {
-                throw new SecurityException("Invalid measurement group name");
-            }
-
-            EctTypeDisplayNameBeanHandler hd = new EctTypeDisplayNameBeanHandler(groupName, false);
-            Collection existingTypeDisplayName = hd.getTypeDisplayNameVector();
-            hd = new EctTypeDisplayNameBeanHandler(groupName, true);
-            Collection allTypeDisplayName = hd.getTypeDisplayNameVector();
-
-            HttpSession session = request.getSession();
-            session.setAttribute("existingTypeDisplayNames", existingTypeDisplayName); // nosemgrep: tainted-session-from-http-request -- DAO result list from EctTypeDisplayNameBeanHandler (existing types for group)
-            session.setAttribute("allTypeDisplayNames", allTypeDisplayName); // nosemgrep: tainted-session-from-http-request -- DAO result list from EctTypeDisplayNameBeanHandler (all types)
-            // nosemgrep: tainted-session-from-http-request -- groupName validated via regex [^\\p{Cntrl}]+, length-capped to 100; admin-only action guarded by _admin/_admin.measurements write privilege
-            session.setAttribute("groupName", groupName);
-            return "continue";
-
-        } else {
-            throw new SecurityException("Access Denied!"); //missing required sec object (_admin)
+        // CWE-501: validate groupName BEFORE any DAO use or session storage
+        if (groupName != null && (groupName.length() > 100 || !groupName.matches("[^\\p{Cntrl}]+"))) {
+            throw new SecurityException("Invalid measurement group name");
         }
 
+        EctTypeDisplayNameBeanHandler hd = new EctTypeDisplayNameBeanHandler(groupName, false);
+        Collection existingTypeDisplayName = hd.getTypeDisplayNameVector();
+        hd = new EctTypeDisplayNameBeanHandler(groupName, true);
+        Collection allTypeDisplayName = hd.getTypeDisplayNameVector();
+
+        HttpSession session = request.getSession();
+        session.setAttribute("existingTypeDisplayNames", existingTypeDisplayName); // nosemgrep: tainted-session-from-http-request -- DAO result list from EctTypeDisplayNameBeanHandler (existing types for group)
+        session.setAttribute("allTypeDisplayNames", allTypeDisplayName); // nosemgrep: tainted-session-from-http-request -- DAO result list from EctTypeDisplayNameBeanHandler (all types)
+        // nosemgrep: tainted-session-from-http-request -- groupName validated via regex [^\\p{Cntrl}]+, length-capped to 100; admin-only action guarded by _admin/_admin.measurements write privilege
+        session.setAttribute("groupName", groupName);
+        return "continue";
     }
 }

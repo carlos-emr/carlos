@@ -35,6 +35,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.model.Tickler;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
@@ -47,8 +48,7 @@ import io.github.carlos_emr.carlos.tickler.TicklerData;
  * @author Jay Gallagher
  */
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 @PageController
 public class AddTicklerController extends PageSupport {
@@ -60,13 +60,11 @@ public class AddTicklerController extends PageSupport {
         this.securityInfoManager = securityInfoManager;
     }
 
-    @RequestMapping(path = "/tickler/AddTickler", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/tickler/AddTickler")
+    @RequiresPrivilege(value = "_tickler", level = SecurityInfoManager.WRITE)
     @Outcome(name = "close", view = "/close.html")
     public String execute(HttpServletRequest request) {
         LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(actor, "_tickler", "w", null)) {
-            throw new SecurityException("missing required sec object (_tickler)");
-        }
 
         String[] demos = request.getParameterValues("demo");
         String message = request.getParameter("message");

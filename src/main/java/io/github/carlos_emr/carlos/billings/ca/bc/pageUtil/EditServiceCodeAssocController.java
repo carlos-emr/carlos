@@ -32,25 +32,18 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 import jakarta.servlet.http.HttpServletRequest;
 
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class EditServiceCodeAssocController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
     private ServiceCodeAssociation serviceCodeAssociation;
-
-    public EditServiceCodeAssocController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
 
     public ServiceCodeAssociation getServiceCodeAssociation() {
         return serviceCodeAssociation;
@@ -64,15 +57,10 @@ public class EditServiceCodeAssocController extends PageSupport {
      * <p>Every request used to be opened in edit mode, and an empty code failed validation into an unmapped result,
      * so the list's Create New Association link pointed back at the list (issue #4439 D14).</p>
      */
-    @RequestMapping(path = "/billing/CA/BC/editServiceCodeAssocAction",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/billing/CA/BC/editServiceCodeAssocAction")
+    @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/dxcode_svccode_assoc.jsp")
     public String execute(HttpServletRequest request, @ModelAttribute EditServiceCodeAssocForm form) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
-
         String requested = form.getSvcCode() != null ? form.getSvcCode() : request.getParameter("svcCode");
         String code = requested == null ? "" : requested.trim();
         ServiceCodeAssociation found = code.isEmpty() ? null

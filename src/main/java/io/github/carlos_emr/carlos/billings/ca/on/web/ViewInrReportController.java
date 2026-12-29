@@ -23,16 +23,14 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingInrReportViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingInrReportViewModel;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View gate for {@code billing/CA/ON/inr/reportINR.jsp}, the INR Batch
@@ -47,23 +45,16 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public class ViewInrReportController extends PageSupport {
 
-    private final SecurityInfoManager securityInfoManager;
-
     private final BillingInrReportViewModelAssembler billingInrReportAssembler;
 
-    public ViewInrReportController(SecurityInfoManager securityInfoManager,
-                                    BillingInrReportViewModelAssembler billingInrReportAssembler) {
-        this.securityInfoManager = securityInfoManager;
+    public ViewInrReportController(BillingInrReportViewModelAssembler billingInrReportAssembler) {
         this.billingInrReportAssembler = billingInrReportAssembler;
     }
-    @RequestMapping(path = "/billing/CA/ON/ViewInrReportINR", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/billing/CA/ON/ViewInrReportINR")
+    @RequiresPrivilege("_billing")
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/inr/reportINR.jsp")
     public String execute(HttpServletRequest request) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
 
         BillingInrReportViewModel model = billingInrReportAssembler
                 .assemble(request, loggedInInfo);

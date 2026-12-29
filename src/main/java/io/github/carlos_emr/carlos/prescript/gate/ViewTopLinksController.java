@@ -12,16 +12,11 @@
  */
 package io.github.carlos_emr.carlos.prescript.gate;
 
-import jakarta.servlet.http.HttpServletRequest;
-
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 
 /**
  * View gate for {@code rx/TopLinks.jsp} (formerly reachable at
@@ -32,33 +27,22 @@ import org.springframework.web.bind.annotation.RequestMethod;
  * @since 2026-04-13
  */
 @PageController
+@RequiresPrivilege("_newCasemgmt.doctorName")
 public final class ViewTopLinksController extends PageSupport {
 
-    private final transient SecurityInfoManager securityInfoManager;
-
-    public ViewTopLinksController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-    @RequestMapping(path = "/carlosrx/ViewTopLinks", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/carlosrx/ViewTopLinks")
     @Outcome(view = "/WEB-INF/jsp/carlosrx/TopLinks.jsp")
-    public String viewTopLinks(HttpServletRequest request) throws Exception {
-        return execute(request);
+    public String viewTopLinks() throws Exception {
+        return execute();
     }
 
-    @RequestMapping(path = "/rx/ViewTopLinks", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/rx/ViewTopLinks")
     @Outcome(view = "/WEB-INF/jsp/rx/TopLinks.jsp")
-    public String rxViewTopLinks(HttpServletRequest request) throws Exception {
-        return execute(request);
+    public String rxViewTopLinks() throws Exception {
+        return execute();
     }
 
-    public String execute(HttpServletRequest request) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_newCasemgmt.doctorName", "r", null)) {
-            throw new SecurityException("missing required sec object (_newCasemgmt.doctorName)");
-        }
-
+    public String execute() throws Exception {
         return SUCCESS;
     }
 }

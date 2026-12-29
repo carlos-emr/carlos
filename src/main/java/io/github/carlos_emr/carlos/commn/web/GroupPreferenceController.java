@@ -36,9 +36,11 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.MyGroupDao;
 import io.github.carlos_emr.carlos.commn.model.MyGroup;
 
@@ -48,33 +50,23 @@ import io.github.carlos_emr.carlos.commn.model.MyGroup;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
-
 @PageController
 public class GroupPreferenceController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
     private final MyGroupDao myGroupDao;
     private final UserAdminTargetValidator targetValidator;
 
-    public GroupPreferenceController(SecurityInfoManager securityInfoManager, MyGroupDao myGroupDao,
+    public GroupPreferenceController(MyGroupDao myGroupDao,
             UserAdminTargetValidator targetValidator) {
-        this.securityInfoManager = securityInfoManager;
         this.myGroupDao = myGroupDao;
         this.targetValidator = targetValidator;
     }
 
 
-    @RequestMapping(path = "/admin/GroupPreference", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/admin/GroupPreference")
+    @RequiresPrivilege(value = "_admin", level = SecurityInfoManager.WRITE)
     @Outcome(name = "saved", view = "/WEB-INF/jsp/admin/groupPreferences.jsp")
     @Outcome(name = "changedForm", view = "/WEB-INF/jsp/admin/groupPreferences.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)) {
-            throw new SecurityException("missing required sec object (_admin)");
-        }
-
         if ("save".equals(request.getParameter("method"))) {
             if (!"POST".equals(request.getMethod())) {
                 response.setHeader("Allow", "POST");

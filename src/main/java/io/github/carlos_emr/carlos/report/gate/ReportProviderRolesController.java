@@ -1,10 +1,11 @@
 /* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 package io.github.carlos_emr.carlos.report.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.report.service.ReportProviderRoleService;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
@@ -13,9 +14,6 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.ResourceBundle;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
-
 /**
  * Read-only report access never grants permission to change provider security roles.
  *
@@ -23,21 +21,17 @@ import org.springframework.web.bind.annotation.RequestMethod;
  */
 @PageController
 public class ReportProviderRolesController extends PageSupport {
-    private final SecurityInfoManager security;
     private final ReportProviderRoleService roles;
 
-    public ReportProviderRolesController(SecurityInfoManager security, ReportProviderRoleService roles) {
-        this.security = security;
+    public ReportProviderRolesController(ReportProviderRoleService roles) {
         this.roles = roles;
     }
 
-    @RequestMapping(path = "/report/ViewReportonbilledvisitprovider", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/report/ViewReportonbilledvisitprovider")
+    @RequiresPrivilege("_report")
     @Outcome(view = "/WEB-INF/jsp/report/reportonbilledvisitprovider.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo user = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (user == null || !security.hasPrivilege(user, "_report", "r", null)) {
-            throw new SecurityException("missing required sec object (_report r)");
-        }
         boolean update = request.getParameter("buttonUpdate") != null;
         boolean add = request.getParameter("submit") != null;
         if (update || add) {

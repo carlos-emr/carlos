@@ -38,22 +38,21 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao;
 import io.github.carlos_emr.carlos.commn.model.MeasurementGroup;
 import io.github.carlos_emr.carlos.commn.model.MeasurementGroupStyle;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.managers.MeasurementManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctStyleSheetBeanHandler;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 
 @PageController
@@ -61,21 +60,18 @@ public class EctSelectMeasurementGroupController extends PageSupport {
     /** The forward value (and Struts result) that deletes the selected group. */
     private static final String DELETE = "delete";
 
-    private final SecurityInfoManager securityInfoManager;
     private final MeasurementGroupStyleDao styleDao;
     private final MeasurementGroupDao groupDao;
     private final MeasurementManager measurementManager;
 
-    public EctSelectMeasurementGroupController(SecurityInfoManager securityInfoManager,
-            MeasurementGroupStyleDao styleDao, MeasurementGroupDao groupDao, MeasurementManager measurementManager) {
-        this.securityInfoManager = securityInfoManager;
+    public EctSelectMeasurementGroupController(MeasurementGroupStyleDao styleDao, MeasurementGroupDao groupDao, MeasurementManager measurementManager) {
         this.styleDao = styleDao;
         this.groupDao = groupDao;
         this.measurementManager = measurementManager;
     }
 
-    @RequestMapping(path = "/encounter/oscarMeasurements/SelectMeasurementGroup",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/encounter/oscarMeasurements/SelectMeasurementGroup")
+    @RequiresPrivilege(value = {"_admin", "_admin.measurements"}, level = SecurityInfoManager.WRITE)
     @Outcome(name = "type", view = "/WEB-INF/jsp/encounter/oscarMeasurements/ProcessEditMeasurementGroupAction.jsp")
     @Outcome(name = "style", view = "/WEB-INF/jsp/encounter/oscarMeasurements/EditMeasurementGroupStyle.jsp")
     @Outcome(name = "delete", forward = "/encounter/oscarMeasurements/SetupGroupList")
@@ -93,11 +89,6 @@ public class EctSelectMeasurementGroupController extends PageSupport {
             return NONE;
         }
 
-        LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (actor == null || (!securityInfoManager.hasPrivilege(actor, "_admin", "w", null)
-                && !securityInfoManager.hasPrivilege(actor, "_admin.measurements", "w", null))) {
-            throw new SecurityException("missing required sec object (_admin.measurements)");
-        }
         String groupName = selectedGroupName;
 
         // CWE-501: validate groupName at trust boundary — reject control chars and excessive length

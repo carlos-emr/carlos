@@ -33,6 +33,7 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.appt.ApptStatusData;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentArchiveDao;
@@ -46,7 +47,6 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.RedirectValidationUtils;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.sec.UnauthenticatedRejectionResolver;
 import io.github.carlos_emr.MyDateFormat;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.entities.Billingmaster;
@@ -60,7 +60,6 @@ import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -79,8 +78,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -124,8 +122,6 @@ public class BillingSaveBillingController extends PageSupport {
     private static final String X_CONTENT_TYPE_OPTIONS = "X-Content-Type-Options";
     private static final String NOSNIFF = "nosniff";
 
-    private final SecurityInfoManager securityInfoManager;
-
     private static Logger log = MiscUtils.getLogger();
     private final AppointmentArchiveDao appointmentArchiveDao;
     private final OscarAppointmentDao appointmentDao;
@@ -134,11 +130,9 @@ public class BillingSaveBillingController extends PageSupport {
     private final BillingServiceDao billingServiceDao;
     private final PlatformTransactionManager platformTransactionManager;
 
-    public BillingSaveBillingController(SecurityInfoManager securityInfoManager,
-            AppointmentArchiveDao appointmentArchiveDao, OscarAppointmentDao appointmentDao,
+    public BillingSaveBillingController(AppointmentArchiveDao appointmentArchiveDao, OscarAppointmentDao appointmentDao,
             @Qualifier("billingmasterDAO") BillingmasterDAO billingmasterDAO, BillingServiceDao billingServiceDao,
             PlatformTransactionManager platformTransactionManager) {
-        this.securityInfoManager = securityInfoManager;
         this.appointmentArchiveDao = appointmentArchiveDao;
         this.appointmentDao = appointmentDao;
         this.billingmasterDAO = billingmasterDAO;
@@ -146,29 +140,14 @@ public class BillingSaveBillingController extends PageSupport {
         this.platformTransactionManager = platformTransactionManager;
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @RequestMapping(path = "/billing/CA/BC/SaveBilling", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/billing/CA/BC/SaveBilling")
+    @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/billingSaved.jsp")
     @Outcome(name = "anotherBill", view = "/WEB-INF/jsp/billing/CA/BC/billingBC.jsp")
     @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute BillingSaveBillingForm form)
             throws IOException, ServletException {
-        if (!"POST".equalsIgnoreCase(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-
         LoggedInInfo loggedInInfo = authenticatedBillingUser(request);
-        if (loggedInInfo == null) {
-            rejectUnauthenticatedBillingSave(request, response);
-            return NONE;
-        }
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
 
         // One save per rendered review (issue #7115), claimed before the bill is read or validated.
         // A repeat of a saved review ends as the first save did and writes nothing.
@@ -403,10 +382,6 @@ public class BillingSaveBillingController extends PageSupport {
      * before any privilege checks or DAO writes occur.</p>
      */
     private LoggedInInfo authenticatedBillingUser(HttpServletRequest request) {
-        HttpSession session = request.getSession(false);
-        if (session == null || session.getAttribute("user") == null) {
-            return null;
-        }
         return LoggedInInfo.getLoggedInInfoFromSession(request);
     }
 
@@ -678,27 +653,6 @@ public class BillingSaveBillingController extends PageSupport {
     }
 
     private record MessagePatternResult(String message, boolean usedFallback) {
-    }
-
-    /**
-     * Delegates unauthenticated billing-save rejection to the shared login policy.
-     */
-    private void rejectUnauthenticatedBillingSave(HttpServletRequest request, HttpServletResponse response)
-            throws IOException {
-        try {
-            UnauthenticatedRejectionResolver.rejectUnauthenticatedRequest(request, response);
-        } catch (IOException e) {
-            log.warn("Unable to reject unauthenticated BC billing save request: method={}, uri={}, remote={}",
-                    LogSafe.sanitize(request.getMethod()),
-                    LogSafe.sanitizeUri(request.getRequestURI()),
-                    LogSafe.sanitize(request.getRemoteAddr()),
-                    e);
-            if (!response.isCommitted()) {
-                response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            } else {
-                log.error("BC billing save rejection failed after response commit", e);
-            }
-        }
     }
 
     // Package-private so the legacy receipt redirect shape can be tested without saving bills.

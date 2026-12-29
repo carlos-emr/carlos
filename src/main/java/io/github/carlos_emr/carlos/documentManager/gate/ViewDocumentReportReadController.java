@@ -27,13 +27,12 @@ import java.util.Locale;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View gate for {@code documentManager/ViewDocumentReport}. Extends the shared
@@ -170,7 +169,8 @@ public final class ViewDocumentReportReadController extends ViewDocumentReadCont
         }
     }
 
-    @RequestMapping(path = "/documentManager/ViewDocumentReport", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/documentManager/ViewDocumentReport")
+    @RequiresPrivilege("_edoc")
     @Outcome(view = "/WEB-INF/jsp/documentManager/documentReport.jsp")
     public String viewDocumentReport(HttpServletRequest request, HttpServletResponse response) throws Exception {
         return execute(request, response);

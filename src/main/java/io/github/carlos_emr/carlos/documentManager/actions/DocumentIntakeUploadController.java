@@ -28,6 +28,7 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.documentManager.upload.DocumentUploadCommand;
@@ -46,8 +47,7 @@ import java.util.List;
 import org.apache.logging.log4j.Logger;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Struts 7 action handling {@code documentManager/documentUpload} multipart uploads
@@ -128,7 +128,8 @@ public class DocumentIntakeUploadController extends PageSupport implements Uploa
         }
     }
 
-    @RequestMapping(path = "/documentManager/documentUpload", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/documentManager/documentUpload")
+    @RequiresSignIn("answers a missing _edoc right in its own way")
     @Outcome(name = "input", view = "/WEB-INF/jsp/documentManager/uploadRejected.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute DocumentIntakeUploadForm form, BindingResult problems, PageMessages messages) throws IOException {
         if (problems.hasErrors()) {
@@ -136,12 +137,6 @@ public class DocumentIntakeUploadController extends PageSupport implements Uploa
             return INPUT;
         }
         try {
-            if (!"POST".equalsIgnoreCase(request.getMethod())) {
-                response.setHeader("Allow", "POST");
-                response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-                return NONE;
-            }
-
             LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
             if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)) {
                 throw new SecurityException("missing required sec object (_edoc)");

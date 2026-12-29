@@ -39,9 +39,11 @@ import io.github.carlos_emr.carlos.admin.service.ProviderPrivilegeService.Privil
 import io.github.carlos_emr.carlos.admin.service.ProviderPrivilegeService.PrivilegeWriteResult;
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -51,8 +53,6 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Security gate and mutation dispatcher for the Provider Privilege admin page.
@@ -80,7 +80,6 @@ public class ProviderPrivilegeController extends PageSupport {
      */
     static final List<String> WRITE_PARAMETERS = List.of("submit", "buttonUpdate");
 
-    private final transient SecurityInfoManager securityInfoManager;
     private final transient ProviderPrivilegeService providerPrivilegeService;
     private final OneIdFeatureAvailability oneIdAvailability;
     private final ObjectProvider<OneIdLifecycleInvalidationService> oneIdLifecycleService;
@@ -89,27 +88,21 @@ public class ProviderPrivilegeController extends PageSupport {
     /**
      * ONE ID's lifecycle service is asked for only when a write is made where ONE ID is wired.
      */
-    public ProviderPrivilegeController(SecurityInfoManager securityInfoManager,
-                                    ProviderPrivilegeService providerPrivilegeService,
+    public ProviderPrivilegeController(ProviderPrivilegeService providerPrivilegeService,
                                     OneIdFeatureAvailability oneIdAvailability,
                                     ObjectProvider<OneIdLifecycleInvalidationService> oneIdLifecycleService,
                                     SecUserRoleDao secUserRoleDao) {
-        this.securityInfoManager = securityInfoManager;
         this.providerPrivilegeService = providerPrivilegeService;
         this.oneIdAvailability = oneIdAvailability;
         this.oneIdLifecycleService = oneIdLifecycleService;
         this.secUserRoleDao = secUserRoleDao;
     }
 
-    @RequestMapping(path = "/admin/ProviderPrivilege", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/admin/ProviderPrivilege")
+    @RequiresPrivilege(value = {"_admin", "_admin.userAdmin"}, level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/admin/providerPrivilege.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (loggedInInfo == null || (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)
-                && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.userAdmin", "w", null))) {
-            throw new SecurityException("missing required sec object (_admin or _admin.userAdmin)");
-        }
 
         // Any value counts, an empty one included: reject non-POST before touching any write service.
         boolean writes = WRITE_PARAMETERS.stream().anyMatch(name -> request.getParameter(name) != null);

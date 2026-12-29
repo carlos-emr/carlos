@@ -45,40 +45,30 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.util.JsonUtil;
 import io.github.carlos_emr.carlos.prescript.util.RxDrugRef;
 
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
+@RequiresPrivilege("_allergy")
 public final class RxSearchAllergyController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
-    public RxSearchAllergyController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-
-    @RequestMapping(path = {"/carlosrx/searchAllergy", "/carlosrx/searchAllergy2"},
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping({"/carlosrx/searchAllergy", "/carlosrx/searchAllergy2"})
     @Outcome(view = "/WEB-INF/jsp/carlosrx/ChooseAllergy2.jsp")
     public String searchAllergy(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RxSearchAllergyForm form)
             throws IOException, ServletException {
         return execute(request, response, form);
     }
 
-    @RequestMapping(path = {"/rx/searchAllergy", "/rx/searchAllergy2"},
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping({"/rx/searchAllergy", "/rx/searchAllergy2"})
     @Outcome(view = "/WEB-INF/jsp/rx/ChooseAllergy2.jsp")
     public String rxSearchAllergy(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RxSearchAllergyForm form)
             throws IOException, ServletException {
@@ -87,11 +77,6 @@ public final class RxSearchAllergyController extends PageSupport {
 
     public String execute(HttpServletRequest request, HttpServletResponse response, RxSearchAllergyForm form)
             throws IOException, ServletException {
-
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_allergy", "r", null)) {
-            throw new SecurityException("missing required sec object (_allergy)");
-        }
-
 
         // Setup variables
 

@@ -38,34 +38,22 @@ import jakarta.servlet.http.HttpServletResponse;
 
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 
 @PageController
 public class RptFluBillingController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
-    public RptFluBillingController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-
-    @RequestMapping(path = "/oscarReport/FluBilling", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/oscarReport/FluBilling")
+    @RequiresPrivilege("_report")
     @Outcome(view = "/WEB-INF/jsp/oscarReport/oscarReportFluBilling.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response,
             @RequestParam(required = false) String requestId)
             throws ServletException, IOException {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_report", "r", null)) {
-            throw new SecurityException("missing required sec object (_report)");
-        }
         if (!CarlosProperties.getInstance().isOntarioBillingRegion()) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND,
                     "Flu Billing Report is only available under the Ontario billing profile");

@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.integration.oneid.web;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdPrivileges;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdGatewayTransactionLogDao;
@@ -45,8 +46,7 @@ import java.util.List;
 import java.util.Map;
 
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.GetMapping;
 
 /**
  * Read-only paginated viewer for {@code oneid_gateway_transaction_log}
@@ -96,18 +96,14 @@ public class OneIdAdminGatewayLogController extends OneIdControllerSupport {
         this.gatewayLogDao = gatewayLogDao;
     }
 
-    @RequestMapping(path = "/admin/oneId/gatewayLog", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping("/admin/oneId/gatewayLog")
+    @RequiresPrivilege("_admin.oneid.audit")
     @Outcome(view = "/WEB-INF/jsp/admin/oneid/gatewayLog.jsp")
     public String execute(HttpServletRequest req, HttpServletResponse resp) throws Exception {
         requirePrivilege(securityInfoManager, req, OneIdPrivileges.ADMIN_AUDIT, "r");
 
         applySensitiveHeaders(resp);
 
-        if (!"GET".equalsIgnoreCase(req.getMethod()) && !"HEAD".equalsIgnoreCase(req.getMethod())) {
-            resp.setHeader("Allow", "GET, HEAD");
-            resp.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
         if (!availability.isOntarioBillingRegion()) {
             return sendUnavailable(resp, availability);
         }

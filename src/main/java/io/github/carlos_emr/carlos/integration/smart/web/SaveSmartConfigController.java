@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.integration.smart.web;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAdminService;
@@ -37,8 +38,7 @@ import java.io.IOException;
 import java.util.Objects;
 
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 /**
@@ -61,20 +61,12 @@ public class SaveSmartConfigController extends PageSupport {
         this.adminService = Objects.requireNonNull(adminService, "adminService");
     }
 
-    @RequestMapping(path = "/admin/smart/saveConfig", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/admin/smart/saveConfig")
+    @RequiresPrivilege(value = SmartPrivileges.SMART_ADMIN, level = SecurityInfoManager.WRITE)
     public String execute(HttpServletRequest request, HttpServletResponse response,
             @RequestParam(defaultValue = "false") boolean smartEnabled,
             @RequestParam(required = false) String fhirBaseUrl) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.SMART_ADMIN, "w", null)) {
-            throw new SecurityException("missing required sec object (" + SmartPrivileges.SMART_ADMIN + ")");
-        }
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
 
         try {
             adminService.getObject().savePlatformConfig(loggedInInfo, smartEnabled, fhirBaseUrl);

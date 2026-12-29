@@ -22,13 +22,13 @@
  */
 package io.github.carlos_emr.carlos.email.admin;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.*;
 import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.commn.model.EmailAttachment;
 import io.github.carlos_emr.carlos.commn.model.EmailConfig;
 import io.github.carlos_emr.carlos.commn.model.EmailLog;
@@ -136,15 +136,12 @@ public class ManageEmailsController extends PageSupport {
      * @see #resendEmail
      * @see #showEmailManager
      */
-    @RequestMapping(path = "/admin/ManageEmails", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/admin/ManageEmails")
+    @RequiresPrivilege("_email")
     @Outcome(name = "show", view = "/WEB-INF/jsp/admin/manageEmails.jsp")
     @Outcome(name = "emailstatus", view = "/WEB-INF/jsp/admin/emailStatusResults.jspf")
     @Outcome(name = "compose", view = "/WEB-INF/jsp/email/emailCompose.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, EMAIL_SECURITY_OBJECT, SecurityInfoManager.READ, null)) {
-            throw new SecurityException(MISSING_EMAIL_PRIVILEGE_MESSAGE);
-        }
         String mtd = request.getParameter("method");
         if ("fetchEmails".equals(mtd)) {
             return fetchEmails(request);
@@ -432,16 +429,12 @@ public class ManageEmailsController extends PageSupport {
      * @param emailLog EmailLog containing the list of attachments to refresh
      * @return List<EmailAttachment> the updated list of email attachments with refreshed PDF paths and sizes
      * @throws PDFGenerationException if any document cannot be rendered to PDF
-     * @throws SecurityException if the user lacks the _email read privilege
      * @see DocumentAttachmentManager#renderDocument
      * @see FormsManager#renderForm
      * @see DocumentType
      */
     private List<EmailAttachment> refreshEmailAttachments(HttpServletRequest request, HttpServletResponse response, EmailLog emailLog) throws PDFGenerationException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, EMAIL_SECURITY_OBJECT, SecurityInfoManager.READ, null)) {
-            throw new SecurityException(MISSING_EMAIL_PRIVILEGE_MESSAGE);
-        }
 
         List<EmailAttachment> emailAttachmentList = emailLog.getEmailAttachments();
         for (EmailAttachment emailAttachment : emailAttachmentList) {

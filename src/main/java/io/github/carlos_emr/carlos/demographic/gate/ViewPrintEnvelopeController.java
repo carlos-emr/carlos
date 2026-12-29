@@ -12,16 +12,11 @@
  */
 package io.github.carlos_emr.carlos.demographic.gate;
 
-import jakarta.servlet.http.HttpServletRequest;
-
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 
 /**
  * View gate for {@code demographic/printEnvelope.jsp}. Enforces {@code _demographic}
@@ -35,21 +30,10 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public final class ViewPrintEnvelopeController extends PageSupport {
 
-    private final SecurityInfoManager securityInfoManager;
-
-    public ViewPrintEnvelopeController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-    @RequestMapping(path = "/demographic/ViewPrintEnvelope", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/demographic/ViewPrintEnvelope")
+    @RequiresPrivilege("_demographic")
     @Outcome(view = "/WEB-INF/jsp/demographic/printEnvelope.jsp")
-    public String execute(HttpServletRequest request) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
-            throw new SecurityException("missing required sec object (_demographic)");
-        }
-
+    public String execute() throws Exception {
         return SUCCESS;
     }
 }

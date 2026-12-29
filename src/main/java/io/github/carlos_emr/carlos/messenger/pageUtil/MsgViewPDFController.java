@@ -39,10 +39,11 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.model.MessageTbl;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -52,8 +53,6 @@ import io.github.carlos_emr.carlos.util.Doc2PDF;
 
 import org.apache.commons.codec.binary.Base64;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts2 action for viewing PDF attachments stored in XML format within messages.
@@ -100,15 +99,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public class MsgViewPDFController extends PageSupport {
     /**
-     * Security manager for enforcing read permissions on messaging operations.
-     */
-    private final transient SecurityInfoManager securityInfoManager;
-
-    public MsgViewPDFController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-    /**
      * Executes the PDF viewing workflow.
      * 
      * <p>This method performs the following operations:</p>
@@ -132,16 +122,11 @@ public class MsgViewPDFController extends PageSupport {
      * @return {@link #NONE}, after the response has been written
      * @throws IOException if there's an error writing to response stream
      * @throws ServletException if there's a servlet processing error
-     * @throws SecurityException if user lacks read permissions for messaging
      */
-    @RequestMapping(path = "/messenger/ViewPDFFile", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/messenger/ViewPDFFile")
+    @RequiresPrivilege("_msg")
     public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute MsgViewPDFForm form)
             throws IOException, ServletException {
-        // Verify user has read permission for messages
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_msg", "r", null)) {
-            throw new SecurityException("missing required sec object (_msg)");
-        }
-
         // The PDFs of the message this download was chosen from, never another window's.
         int fileId;
         try {

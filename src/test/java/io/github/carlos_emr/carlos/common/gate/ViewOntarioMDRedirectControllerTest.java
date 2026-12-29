@@ -67,7 +67,7 @@ class ViewOntarioMDRedirectControllerTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should return SUCCESS when both _admin r and _eChart r granted")
     void shouldReturnSuccess_whenBothPrivsGranted() throws Exception {
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
@@ -75,7 +75,7 @@ class ViewOntarioMDRedirectControllerTest extends CarlosUnitTestBase {
     void shouldThrow_whenSessionMissing() {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(null);
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(/*response:mockResponse*/ mockRequest)).isInstanceOf(SecurityException.class);
     }
 
     @Test
@@ -83,7 +83,7 @@ class ViewOntarioMDRedirectControllerTest extends CarlosUnitTestBase {
     void shouldThrow_whenAdminDenied() {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin"), eq("r"), isNull()))
                 .thenReturn(false);
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> action.execute(/*response:mockResponse*/ mockRequest)).isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_admin");
     }
 
@@ -92,14 +92,14 @@ class ViewOntarioMDRedirectControllerTest extends CarlosUnitTestBase {
     void shouldThrow_whenEchartDenied() {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eChart"), eq("r"), isNull()))
                 .thenReturn(false);
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(/*response:mockResponse*/ mockRequest)).isInstanceOf(SecurityException.class);
     }
 
     @Test
     @DisplayName("should send 405 on POST")
     void shouldSend405_onPost() throws Exception {
         mockRequest.setMethod("POST");
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
     }
 }

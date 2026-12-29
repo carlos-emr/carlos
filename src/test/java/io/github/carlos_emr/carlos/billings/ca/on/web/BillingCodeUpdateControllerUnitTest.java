@@ -118,7 +118,7 @@ class BillingCodeUpdateControllerUnitTest extends CarlosUnitTestBase {
     }
 
     private BillingCodeUpdateController newAction() {
-        return new BillingCodeUpdateController(mockSecurityInfoManager, mockAssembler, mockPersister);
+        return new BillingCodeUpdateController(mockAssembler, mockPersister);
     }
 
     @Test
@@ -126,7 +126,7 @@ class BillingCodeUpdateControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_billing"), eq("w"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> newAction().execute(mockRequest, mockResponse))
+        assertThatThrownBy(() -> newAction().execute(/*response:mockResponse*/ mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
     }
@@ -135,7 +135,7 @@ class BillingCodeUpdateControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturn405_onGet() throws Exception {
         mockRequest.setMethod("GET");
 
-        String result = newAction().execute(mockRequest, mockResponse);
+        String result = newAction().execute(/*response:mockResponse*/ mockRequest);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -158,7 +158,7 @@ class BillingCodeUpdateControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("update", "updateA001A");
         mockRequest.setParameter("A001A", "Minor consult — revised");
 
-        newAction().execute(mockRequest, mockResponse);
+        newAction().execute(/*response:mockResponse*/ mockRequest);
 
         InOrder ordering = inOrder(mockPersister, mockAssembler);
         ordering.verify(mockPersister).updateDescriptionByServiceCode("A001A", "Minor consult — revised");
@@ -171,7 +171,7 @@ class BillingCodeUpdateControllerUnitTest extends CarlosUnitTestBase {
         // no description write should happen.
         mockRequest.setParameter("update", "Confirm");
 
-        newAction().execute(mockRequest, mockResponse);
+        newAction().execute(/*response:mockResponse*/ mockRequest);
 
         verify(mockPersister, never()).updateDescriptionByServiceCode(anyString(), anyString());
         verify(mockAssembler).assemble(any(), any());
@@ -180,7 +180,7 @@ class BillingCodeUpdateControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldSkipPersister_whenUpdateParamMissing() throws Exception {
         // No "update" param at all → render-only flow.
-        newAction().execute(mockRequest, mockResponse);
+        newAction().execute(/*response:mockResponse*/ mockRequest);
 
         verify(mockPersister, never()).updateDescriptionByServiceCode(anyString(), anyString());
         verify(mockAssembler).assemble(any(), any());
@@ -188,7 +188,7 @@ class BillingCodeUpdateControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldExposeViewModel_asRequestAttribute() throws Exception {
-        newAction().execute(mockRequest, mockResponse);
+        newAction().execute(/*response:mockResponse*/ mockRequest);
 
         assertThat(mockRequest.getAttribute("codeUpdateModel")).isSameAs(STUB_MODEL);
     }

@@ -30,9 +30,11 @@ package io.github.carlos_emr.carlos.providers.pageUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -40,8 +42,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Opens or saves the session provider's printer preferences with _pref write access.
@@ -51,12 +51,9 @@ import org.springframework.web.bind.annotation.RequestMethod;
  */
 @PageController
 public class ProEditPrinterController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
     private final UserPropertyDAO propertyDao;
 
-    public ProEditPrinterController(SecurityInfoManager securityInfoManager, UserPropertyDAO propertyDao) {
-        this.securityInfoManager = securityInfoManager;
+    public ProEditPrinterController(UserPropertyDAO propertyDao) {
         this.propertyDao = propertyDao;
     }
 
@@ -64,16 +61,13 @@ public class ProEditPrinterController extends PageSupport {
      * Displays preferences on GET or saves them on POST after checking permission.
      *
      * @return {@link #SUCCESS} for display/save, or {@link #NONE} after HTTP 405
-     * @throws SecurityException if the session provider lacks _pref write access
      * @throws Exception if persistence or writing the HTTP error fails
      */
-    @RequestMapping(path = "/EditPrinter", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/EditPrinter")
+    @RequiresPrivilege(value = "_pref", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/provider/providerPrinter.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute ProEditPrinterForm form) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_pref", "w", null)) {
-            throw new SecurityException("missing required sec object (_pref)");
-        }
 
         // Opening preferences must not overwrite the provider's saved printers.
         if ("GET".equals(request.getMethod())) {

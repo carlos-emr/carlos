@@ -24,10 +24,12 @@
 
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.on.service.CssStyleDeletionService;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.commn.dao.CSSStylesDAO;
@@ -41,8 +43,6 @@ import java.util.List;
 
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts action for viewing, creating, editing, and deleting Ontario billing CSS style
@@ -66,27 +66,17 @@ public class ManageCssController extends PageSupport {
     }
 
     /** Dispatch the legacy style-management screen to render, save, or delete flows. */
-    @RequestMapping(path = "/admin/manageCSSStyles", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/admin/manageCSSStyles")
+    @RequiresPrivilege("_admin")
     @Outcome(name = "init", view = "/WEB-INF/jsp/admin/manageCSSStyles.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute ManageCssForm form,
             Model model,
             PageMessages messages) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null) {
-            throw new SecurityException("missing session");
-        }
-
         String method = request.getParameter("method");
         if ("save".equals(method)) {
             return save(request, response, form, model, messages);
         } else if ("delete".equals(method)) {
             return delete(request, response, form, model, messages);
-        }
-        // Default render path: gate on _admin/r before any DAO read. The
-        // per-method save()/delete() paths still gate independently on
-        // _admin/w because mutation writes need the stronger privilege.
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)) {
-            throw new SecurityException("missing required sec object (_admin)");
         }
         return showEditor(form, model, cssStylesDao.findAll());
     }

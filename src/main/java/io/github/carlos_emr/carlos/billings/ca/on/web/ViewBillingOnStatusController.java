@@ -24,18 +24,15 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnStatusViewModel;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnStatusViewModelAssembler;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View gate for {@code billing/CA/ON/billingONStatus.jsp}. Enforces
@@ -58,50 +55,20 @@ import org.springframework.web.bind.annotation.RequestMethod;
  */
 @PageController
 public class ViewBillingOnStatusController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
     private final BillingOnStatusViewModelAssembler assembler;
 
     private BillingOnStatusViewModel statusModel;
 
-    public ViewBillingOnStatusController(SecurityInfoManager securityInfoManager,
-                               BillingOnStatusViewModelAssembler assembler) {
-        this.securityInfoManager = securityInfoManager;
+    public ViewBillingOnStatusController(BillingOnStatusViewModelAssembler assembler) {
         this.assembler = assembler;
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @RequestMapping(path = "/billing/CA/ON/ViewBillingONStatus", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/billing/CA/ON/ViewBillingONStatus")
+    // _team_billing_only is no right to open the page: it only limits the list to the bills of the user's team.
+    @RequiresPrivilege("_billing")
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/billingONStatus.jsp")
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        // Reject sessionless requests up front. SecurityInfoManagerImpl.hasPrivilege
-        // dereferences loggedInInfo and emits an internal ERROR log on null, so
-        // null-checking here keeps the log signal clean for real privilege denials.
-        if (loggedInInfo == null) {
-            throw new SecurityException("missing session");
-        }
-
-        // _team_billing_only is a filter flag in the JSP (does the user see only
-        // their team's bills?), NOT a page-access gate. The page access privilege
-        // matches the companion BillingOnStatusErUpdateStatusController: _billing.
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
-
-        // The status page accepts GET / HEAD / POST (the search form on the
-        // page self-posts). Anything else gets the 405 + Allow contract that
-        // sibling ON view actions enforce — pattern parity, not a security
-        // gate (the privilege check above is the actual access boundary).
-        String method = request.getMethod();
-        if (!"GET".equalsIgnoreCase(method)
-                && !"HEAD".equalsIgnoreCase(method)
-                && !"POST".equalsIgnoreCase(method)) {
-            response.setHeader("Allow", "GET, HEAD, POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
 
         // Status page rendering must not be cached — the underlying data
         // (RA error rows, settled bills) changes whenever a clinic edits a

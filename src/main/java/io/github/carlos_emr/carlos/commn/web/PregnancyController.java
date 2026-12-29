@@ -28,6 +28,7 @@
  */
 package io.github.carlos_emr.carlos.commn.web;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.*;
@@ -40,6 +41,7 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -67,8 +69,6 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.orm.jpa.EntityManagerFactoryUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
 
 @PageController
@@ -125,7 +125,8 @@ public class PregnancyController extends PageSupport {
 
     /** Only the episode lifecycle is exposed by the Pregnancy route. Legacy helpers below
      * are deliberately not dispatched: they require separate authorization reviews. */
-    @RequestMapping(path = "/Pregnancy", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/Pregnancy")
+    @RequiresSignIn("checks _eChart and _pregnancy for the patient")
     @Outcome(name = "list", view = "/WEB-INF/jsp/pregnancy/list.jsp")
     @Outcome(name = "form", view = "/WEB-INF/jsp/pregnancy/form.jsp")
     @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")

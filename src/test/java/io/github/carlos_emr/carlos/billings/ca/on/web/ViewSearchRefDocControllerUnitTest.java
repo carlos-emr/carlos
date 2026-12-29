@@ -62,7 +62,7 @@ class ViewSearchRefDocControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("search_mode", "search_name");
         request.setParameter("keyword", "NoSuchSpecialist");
 
-        ViewSearchRefDocController action = new ViewSearchRefDocController(securityInfoManager, specialistDao);
+        ViewSearchRefDocController action = new ViewSearchRefDocController(specialistDao);
         SearchRefDocViewModel model = action.assembleViewModel(request);
 
         assertThat(model.getSpecialists()).isEmpty();
@@ -82,7 +82,7 @@ class ViewSearchRefDocControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("search_mode", "search_name");
         request.setParameter("keyword", "NoSuchSpecialist");
 
-        ViewSearchRefDocController action = new ViewSearchRefDocController(securityInfoManager, specialistDao);
+        ViewSearchRefDocController action = new ViewSearchRefDocController(specialistDao);
         SearchRefDocViewModel model = action.assembleViewModel(request);
 
         assertThat(model.getSpecialists()).isEmpty();
@@ -102,7 +102,7 @@ class ViewSearchRefDocControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("search_mode", "search_name");
         request.setParameter("keyword", "Smith, John, Jr");
 
-        ViewSearchRefDocController action = new ViewSearchRefDocController(securityInfoManager, specialistDao);
+        ViewSearchRefDocController action = new ViewSearchRefDocController(specialistDao);
         action.assembleViewModel(request);
 
         verify(specialistDao).findByFullName("Smith", "John, Jr");

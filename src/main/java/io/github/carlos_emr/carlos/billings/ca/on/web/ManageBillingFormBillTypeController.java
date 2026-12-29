@@ -23,17 +23,15 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.ManageBillingFormBillTypeViewModel;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.ManageBillingFormBillTypeViewModelAssembler;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View gate for {@code billing/CA/ON/manageBillingform_billtype.jsp}. Enforces {@code _admin.billing}
@@ -49,24 +47,16 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public class ManageBillingFormBillTypeController extends PageSupport {
 
-    private final SecurityInfoManager securityInfoManager;
     private final ManageBillingFormBillTypeViewModelAssembler assembler;
 
-    public ManageBillingFormBillTypeController(SecurityInfoManager securityInfoManager,
-                                     ManageBillingFormBillTypeViewModelAssembler assembler) {
-        this.securityInfoManager = securityInfoManager;
+    public ManageBillingFormBillTypeController(ManageBillingFormBillTypeViewModelAssembler assembler) {
         this.assembler = assembler;
     }
 
-    @RequestMapping(path = "/billing/CA/ON/ManageBillingformBilltype", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/billing/CA/ON/ManageBillingformBilltype")
+    @RequiresPrivilege(value = "_admin.billing", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/manageBillingform_billtype.jsp")
     public String execute(HttpServletRequest request) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_admin.billing)");
-        }
-
         request.setAttribute("billtypeModel", assembler.assemble(request));
         return SUCCESS;
     }

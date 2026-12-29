@@ -32,8 +32,10 @@ package io.github.carlos_emr.carlos.commn.web;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.demographic.PatientReadAccess;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -53,8 +55,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  * @author mweston4
  */
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class BillingONReviewController extends PageSupport {
@@ -76,7 +76,8 @@ public class BillingONReviewController extends PageSupport {
         this.securityInfoManager = securityInfoManager;
     }
 
-    @RequestMapping(path = "/BillingONReview", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/BillingONReview")
+    @RequiresSignIn("which right it needs depends on the request: _billing or _demographic")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         if ("getClinic".equals(request.getParameter("method"))) {
             return getClinic(request, response);

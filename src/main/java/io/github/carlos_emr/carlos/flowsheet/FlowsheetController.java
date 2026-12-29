@@ -57,13 +57,13 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.math.NumberUtils;
 import org.apache.xmlbeans.XmlOptions;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import org.xml.sax.SAXException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetUserCreatedDao;
 import io.github.carlos_emr.carlos.commn.dao.Icd9Dao;
@@ -136,7 +136,8 @@ public class FlowsheetController extends PageSupport {
         this.validationsDao = validationsDao;
     }
 
-    @RequestMapping(path = "/admin/Flowsheet", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/admin/Flowsheet")
+    @RequiresPrivilege({"_admin", "_admin.flowsheet"})
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         String method = request.getParameter("method");
         boolean write = method != null && MUTATING_METHODS.contains(method);

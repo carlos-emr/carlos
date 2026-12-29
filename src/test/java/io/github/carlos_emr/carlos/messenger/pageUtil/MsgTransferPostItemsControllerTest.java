@@ -81,7 +81,7 @@ class MsgTransferPostItemsControllerTest extends CarlosWebTestBase {
         lenient().when(providerManager.getProvider(mockLoggedInInfo, TEST_PROVIDER)).thenReturn(provider);
         replaceSpringUtilsBean(ProviderManager2.class, providerManager);
 
-        action = newController(MsgTransferPostItemsController.class, mockSecurityInfoManager);
+        action = newController(MsgTransferPostItemsController.class);
     }
 
     @Test

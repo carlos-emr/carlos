@@ -26,6 +26,7 @@ package io.github.carlos_emr.carlos.lab.ca.all.web;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.lab.service.Hl7LabLabelService;
 import io.github.carlos_emr.carlos.lab.service.LabPatientAccess;
@@ -39,8 +40,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Locale;
 import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Struts 7 Pattern-2 prototype action serving {@code lab/CA/ALL/createLabLabel}.
@@ -91,22 +91,11 @@ public class CreateHl7LabLabelController extends PageSupport {
      * @throws IOException if writing an HTTP error status fails
      * @throws SecurityException if {@code _lab} write privilege or patient-lock access is denied
      */
-    @RequestMapping(path = "/lab/CA/ALL/createLabLabel", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/lab/CA/ALL/createLabLabel")
+    @RequiresPrivilege(value = "_lab", level = SecurityInfoManager.WRITE)
     @Outcome(name = "complete", view = "/WEB-INF/jsp/lab/CA/ALL/labDisplay.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        // 1. Privilege check before any parameter parsing or DAO call.
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "w", null)) {
-            throw new SecurityException("missing required sec object (_lab)");
-        }
-
-        // 2. POST-only method guard before parsing lab_no or invoking any DAO.
-        if (!isPost(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST is required.");
-            return NONE;
-        }
 
         // 3. Positive 32-bit lab_no validation before patient ownership check.
         Integer labNo = LabPatientAccess.positiveIdentity(request.getParameter("lab_no"));
@@ -157,10 +146,6 @@ public class CreateHl7LabLabelController extends PageSupport {
             return NONE;
         }
         return COMPLETE;
-    }
-
-    private static boolean isPost(String method) {
-        return method != null && "POST".equals(method.toUpperCase(Locale.ROOT));
     }
 
     private static boolean isTruthyAjaxParam(String raw) {

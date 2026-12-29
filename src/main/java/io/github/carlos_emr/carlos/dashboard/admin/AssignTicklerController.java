@@ -37,6 +37,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Tickler;
 import io.github.carlos_emr.carlos.commn.model.TicklerCategory;
@@ -52,36 +53,29 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 @PageController
 public class AssignTicklerController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
     private final TicklerManager ticklerManager;
     private final ProviderManager2 providerManager;
 
     
     private static final ObjectMapper objectMapper = new ObjectMapper();
 
-    public AssignTicklerController(SecurityInfoManager securityInfoManager, TicklerManager ticklerManager,
+    public AssignTicklerController(TicklerManager ticklerManager,
             ProviderManager2 providerManager) {
-        this.securityInfoManager = securityInfoManager;
         this.ticklerManager = ticklerManager;
         this.providerManager = providerManager;
     }
 
-    @RequestMapping(path = "/web/dashboard/display/AssignTickler", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/web/dashboard/display/AssignTickler")
+    @RequiresPrivilege(value = "_tickler", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/web/dashboard/display/AssignTickler.jsp")
-    @Outcome(name = "unauthorized", view = "/WEB-INF/jsp/error/securityError.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/error/failure.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", SecurityInfoManager.WRITE, null)) {
-            return "unauthorized";
-        }
 
         if ("saveTickler".equals(request.getParameter("method"))) {
             return saveTickler(request, response);
@@ -107,17 +101,7 @@ public class AssignTicklerController extends PageSupport {
     @SuppressWarnings({"unchecked", "unused"})
     public String saveTickler(HttpServletRequest request, HttpServletResponse response) {
 
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return null;
-        }
-
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", SecurityInfoManager.WRITE, null)) {
-            return "unauthorized";
-        }
 
         ObjectNode jsonObject = objectMapper.createObjectNode();
         TicklerRequest parsed;

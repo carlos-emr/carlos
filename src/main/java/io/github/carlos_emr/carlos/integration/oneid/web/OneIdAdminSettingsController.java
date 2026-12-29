@@ -22,8 +22,10 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdDeploymentTrustRoots;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdEnvironment;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
@@ -49,8 +51,6 @@ import java.util.Map;
 import java.util.Set;
 
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts 2 action for {@code GET|POST /admin/oneId/settings} (§8.1): Draft -> Validate -> Activate
@@ -84,7 +84,8 @@ public class OneIdAdminSettingsController extends OneIdControllerSupport {
         this.runtimeLoader = runtimeLoader;
     }
 
-    @RequestMapping(path = "/admin/oneId/settings", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/admin/oneId/settings")
+    @RequiresPrivilege(OneIdPrivileges.ADMIN_CONFIG)
     @Outcome(view = "/WEB-INF/jsp/admin/oneid/settings.jsp")
     public String execute(HttpServletRequest req, HttpServletResponse resp) throws Exception {
         String method = req.getMethod();
@@ -95,11 +96,6 @@ public class OneIdAdminSettingsController extends OneIdControllerSupport {
 
         applySensitiveHeaders(resp);
 
-        if (!isGet && !isPost) {
-            resp.setHeader("Allow", "GET, HEAD, POST");
-            resp.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
         if (isGet && hasMutationIntentParam(req)) {
             resp.setHeader("Allow", "POST");
             resp.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);

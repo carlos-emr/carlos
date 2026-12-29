@@ -36,36 +36,23 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 
 import io.github.carlos_emr.carlos.dxresearch.bean.dxQuickListBeanHandler;
 
 
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
-
 @PageController
 public class DxResearchLoadQuickListController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
-    public DxResearchLoadQuickListController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-    @RequestMapping(path = "/oscarResearch/oscarDxResearch/dxResearchLoadQuickList",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/oscarResearch/oscarDxResearch/dxResearchLoadQuickList")
+    @RequiresPrivilege("_dxresearch")
     @Outcome(view = "/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearchSelectQuickList.jsp")
     public String execute(HttpServletRequest request)
             throws ServletException, IOException {
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_dxresearch", "r", null)) {
-            throw new SecurityException("missing required sec object (_dxresearch)");
-        }
-
         dxQuickListBeanHandler quicklistHd = new dxQuickListBeanHandler();
 
         HttpSession session = request.getSession();

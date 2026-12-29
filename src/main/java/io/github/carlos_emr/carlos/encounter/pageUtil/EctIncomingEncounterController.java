@@ -49,9 +49,11 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProgramAccessDAO;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramAccess;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.IssueDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.RoleProgramAccessDAO;
@@ -86,8 +88,6 @@ import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
 import org.owasp.encoder.Encode;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 import java.util.Properties;
 import java.util.Vector;
@@ -174,7 +174,8 @@ public class EctIncomingEncounterController extends PageSupport {
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     // FindSecBugs UNVALIDATED_REDIRECT: the ChartSpace redirect goes to this application's own chart route
     // (ChartViewRoute.chartSpaceUrl: context path, fixed path, numeric patient, re-encoded context parameters).
-    @RequestMapping(path = "/encounter/IncomingEncounter", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/encounter/IncomingEncounter")
+    @RequiresPrivilege("_demographic")
     @Outcome(name = "failure", view = "/WEB-INF/jsp/error/errorpage.jsp")
     @Outcome(name = "success2", view = "/WEB-INF/jsp/encounter/Index2.jsp")
     @Outcome(name = "domain-error", view = "/WEB-INF/jsp/casemgmt/domain-error.jsp")
@@ -182,10 +183,6 @@ public class EctIncomingEncounterController extends PageSupport {
     public String execute(HttpServletRequest request, HttpServletResponse response)
             throws IOException, ServletException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
-            throw new SecurityException("missing required sec object (_demographic)");
-        }
 
         final String demoNo;
         try {

@@ -25,9 +25,11 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
@@ -39,14 +41,9 @@ import io.github.carlos_emr.carlos.demographic.data.ProvinceNames;
 import io.github.carlos_emr.carlos.managers.PatientConsentManager;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
@@ -65,9 +62,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 @PageController
 public class DemographicAddController extends PageSupport {
 
-    private static final Logger logger = MiscUtils.getLogger();
-
-    private final SecurityInfoManager securityInfoManager;
     private final MasterRecordCountries masterRecordCountries;
     private final UserPropertyDAO userPropertyDAO;
     private final ProviderDao providerDao;
@@ -80,13 +74,11 @@ public class DemographicAddController extends PageSupport {
     private final ProgramManager2 programManager2;
     private final ProfessionalSpecialistDao professionalSpecialistDao;
 
-    public DemographicAddController(SecurityInfoManager securityInfoManager,
-            MasterRecordCountries masterRecordCountries, UserPropertyDAO userPropertyDAO, ProviderDao providerDao,
+    public DemographicAddController(MasterRecordCountries masterRecordCountries, UserPropertyDAO userPropertyDAO, ProviderDao providerDao,
             PatientConsentManager patientConsentManager, DemographicDao demographicDao,
             WaitingListNameDao waitingListNameDao, EFormDao eFormDao, ProgramDao programDao,
             ProgramManager programManager, ProgramManager2 programManager2,
             ProfessionalSpecialistDao professionalSpecialistDao) {
-        this.securityInfoManager = securityInfoManager;
         this.masterRecordCountries = masterRecordCountries;
         this.userPropertyDAO = userPropertyDAO;
         this.providerDao = providerDao;
@@ -101,28 +93,13 @@ public class DemographicAddController extends PageSupport {
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @RequestMapping(path = "/demographic/DemographicAdd", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/demographic/DemographicAdd")
+    @RequiresPrivilege(value = "_demographic", level = SecurityInfoManager.WRITE)
     @Outcome(name = "phonePostback", view = "/WEB-INF/jsp/demographic/phonePostback.jsp")
     @Outcome(view = "/WEB-INF/jsp/demographic/add.jsp")
-    @Outcome(name = "logout", redirect = "/logoutPage")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String execute(HttpServletRequest request) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null) {
-            logger.warn("DemographicAddController: missing session");
-            throw new SecurityException("missing required session");
-        }
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w", null)) {
-            logger.warn("DemographicAddController: provider {} lacks _demographic write privilege",
-                    loggedInInfo.getLoggedInProviderNo());
-            throw new SecurityException("missing required sec object (_demographic)");
-        }
-
         HttpSession session = request.getSession();
-        if (session.getAttribute("user") == null) {
-            return "logout";
-        }
 
         String curUser_no = (String) session.getAttribute("user");
         CarlosProperties oscarProps = CarlosProperties.getInstance();

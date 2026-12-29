@@ -35,40 +35,25 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.eform.EFormInstanceService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 @PageController
 public class UnRemEFormController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
     private final EFormInstanceService eFormInstanceService;
 
-    public UnRemEFormController(SecurityInfoManager securityInfoManager, EFormInstanceService eFormInstanceService) {
-        this.securityInfoManager = securityInfoManager;
+    public UnRemEFormController(EFormInstanceService eFormInstanceService) {
         this.eFormInstanceService = eFormInstanceService;
     }
 
-    @RequestMapping(path = "/eform/unRemoveEForm", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/eform/unRemoveEForm")
+    @RequiresPrivilege(value = "_eform", level = SecurityInfoManager.WRITE)
     public String execute(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_eform", "w", null)) {
-            throw new SecurityException("missing required sec object (_eform)");
-        }
-        // Restoring an eForm is a write; its two list pages post it (carlosPostForm).
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            try {
-                response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            } catch (java.io.IOException e) {
-                MiscUtils.getLogger().info("Could not send 405 for an eForm restore: {}", e.getClass().getSimpleName());
-            }
-            return NONE;
-        }
 
         int fdid = org.apache.commons.lang3.math.NumberUtils.toInt(request.getParameter("fdid"));
         if (fdid <= 0) {

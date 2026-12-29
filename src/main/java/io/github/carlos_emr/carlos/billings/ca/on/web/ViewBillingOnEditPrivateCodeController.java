@@ -27,12 +27,12 @@ import jakarta.persistence.LockTimeoutException;
 import jakarta.persistence.OptimisticLockException;
 import jakarta.persistence.PessimisticLockException;
 import org.springframework.dao.ConcurrencyFailureException;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.on.service.ServiceCodePersister;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnEditPrivateCodeViewModel;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -52,30 +52,22 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 @PageController
 public class ViewBillingOnEditPrivateCodeController extends PageSupport {
 
-    private final SecurityInfoManager securityInfoManager;
-
     private final BillingOnEditPrivateCodeViewModelAssembler billingONEditPrivateCodeAssembler;
     private final ServiceCodePersister serviceCodePersister;
 
-    public ViewBillingOnEditPrivateCodeController(SecurityInfoManager securityInfoManager,
-                                               BillingOnEditPrivateCodeViewModelAssembler billingONEditPrivateCodeAssembler,
+    public ViewBillingOnEditPrivateCodeController(BillingOnEditPrivateCodeViewModelAssembler billingONEditPrivateCodeAssembler,
                                                ServiceCodePersister serviceCodePersister) {
-        this.securityInfoManager = securityInfoManager;
         this.billingONEditPrivateCodeAssembler = billingONEditPrivateCodeAssembler;
         this.serviceCodePersister = serviceCodePersister;
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @RequestMapping(path = "/billing/CA/ON/ViewBillingONEditPrivateCode",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/billing/CA/ON/ViewBillingONEditPrivateCode")
+    @RequiresPrivilege(value = "_admin.billing", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/billingONEditPrivateCode.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_admin.billing)");
-        }
 
         ServiceCodePersister.PrivateCodeMutationResult mutationResult = null;
         if (isMutationSubmission(request)) {

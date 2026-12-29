@@ -42,8 +42,8 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import org.springframework.web.bind.annotation.PostMapping;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.CtlDocument;
@@ -77,7 +77,6 @@ public class ReportMacroController extends PageSupport {
 
     private static Logger logger = MiscUtils.getLogger();
 
-    private final SecurityInfoManager securityInfoManager;
     private final TicklerDao ticklerDao;
     private final TicklerAttachmentService ticklerAttachmentService;
 
@@ -87,10 +86,9 @@ public class ReportMacroController extends PageSupport {
     private final CtlDocumentDao ctlDocumentDao;
     private final PatientLabRoutingDao patientLabRoutingDao;
 
-    public ReportMacroController(SecurityInfoManager securityInfoManager, TicklerDao ticklerDao,
+    public ReportMacroController(TicklerDao ticklerDao,
             TicklerAttachmentService ticklerAttachmentService, UserPropertyDAO userPropertyDAO,
             CtlDocumentDao ctlDocumentDao, PatientLabRoutingDao patientLabRoutingDao) {
-        this.securityInfoManager = securityInfoManager;
         this.ticklerDao = ticklerDao;
         this.ticklerAttachmentService = ticklerAttachmentService;
         this.userPropertyDAO = userPropertyDAO;
@@ -99,20 +97,13 @@ public class ReportMacroController extends PageSupport {
     }
 
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
-    @RequestMapping(path = "/oscarMDS/RunMacro", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/oscarMDS/RunMacro")
+    @RequiresPrivilege(value = "_lab", level = SecurityInfoManager.WRITE)
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
     public String execute(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
         ObjectNode result = objectMapper.createObjectNode();
 
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_lab", "w", null)) {
-            throw new SecurityException("missing required sec object (_lab)");
-        }
         response.setContentType(JSON_CONTENT_TYPE);
 
         String name = request.getParameter("name");

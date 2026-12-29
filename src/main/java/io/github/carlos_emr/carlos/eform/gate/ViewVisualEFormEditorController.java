@@ -20,12 +20,12 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.model.EForm;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.GetMapping;
 
 /**
  * Read-only gate for {@code /eform/visualEformEditor}, the Visual eForm Editor.
@@ -85,7 +85,8 @@ public class ViewVisualEFormEditorController extends BaseEFormViewController {
         return forwardToInternalView(request, response, route.internalView());
     }
 
-    @RequestMapping(path = "/eform/visualEformEditor", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping("/eform/visualEformEditor")
+    @RequiresSignIn("which right it needs depends on the request: _admin.fieldnote, _eform, _admin.eform or _admin")
     public String visualEformEditor(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         return execute(request, response);

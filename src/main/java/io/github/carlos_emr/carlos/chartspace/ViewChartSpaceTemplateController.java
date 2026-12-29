@@ -21,10 +21,10 @@
  */
 package io.github.carlos_emr.carlos.chartspace;
 
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
@@ -32,8 +32,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import java.util.Optional;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.GetMapping;
 
 /**
  * Gate action for the ChartSpace template editor ({@code encounter/chartspace/template}, #4349): the
@@ -61,34 +60,19 @@ public class ViewChartSpaceTemplateController extends PageSupport {
     static final String FROM_ECHART = "echart";
 
     private final transient ChartSpaceLayoutService layoutService;
-    private final transient SecurityInfoManager securityInfoManager;
     private final transient ChartSpaceViewModelAssembler pages;
 
-    public ViewChartSpaceTemplateController(ChartSpaceLayoutService layoutService, SecurityInfoManager securityInfoManager,
+    public ViewChartSpaceTemplateController(ChartSpaceLayoutService layoutService,
                                         ChartSpaceViewModelAssembler pages) {
         this.layoutService = layoutService;
-        this.securityInfoManager = securityInfoManager;
         this.pages = pages;
     }
 
-    @RequestMapping(path = "/encounter/chartspace/template", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping("/encounter/chartspace/template")
+    @RequiresPrivilege(value = "_pref", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/chartspace/chartSpace.jsp")
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (HTTP method); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (HTTP method); not a security or authorization decision")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String method = request.getMethod();
-        if (!"GET".equalsIgnoreCase(method) && !"HEAD".equalsIgnoreCase(method)) {
-            response.setHeader("Allow", "GET, HEAD");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
         LoggedInInfo loggedIn = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedIn == null) {
-            throw new SecurityException("missing session");
-        }
-        if (!securityInfoManager.hasPrivilege(loggedIn, "_pref", "w", null)) {
-            throw new SecurityException("missing required sec object (_pref)");
-        }
         String sampleParam = request.getParameter("sample");
         Optional<ChartSpaceSamplePatient.Sample> sample = sampleParam == null
                 ? Optional.of(ChartSpaceSamplePatient.Sample.SOME) : ChartSpaceSamplePatient.Sample.fromId(sampleParam);

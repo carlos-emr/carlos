@@ -26,15 +26,14 @@ import java.io.IOException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.service.MyGroupMembershipService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Administration &#9656; Schedule Management: the Add a Group form, and the Delete of
@@ -61,24 +60,17 @@ public class AdminNewGroupController extends PageSupport {
     /** The group list's Delete button; its presence is the delete intent. */
     static final String DELETE_INTENT_PARAMETER = "submit";
 
-    // transient: ActionSupport implements Serializable; Spring-managed beans are not serializable.
-    private final transient SecurityInfoManager securityInfoManager;
     private final transient MyGroupMembershipService myGroupMembershipService;
 
-    public AdminNewGroupController(SecurityInfoManager securityInfoManager,
-            MyGroupMembershipService myGroupMembershipService) {
-        this.securityInfoManager = securityInfoManager;
+    public AdminNewGroupController(MyGroupMembershipService myGroupMembershipService) {
         this.myGroupMembershipService = myGroupMembershipService;
     }
 
-    @RequestMapping(path = "/admin/AdminNewGroup", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/admin/AdminNewGroup")
+    @RequiresPrivilege(value = "_admin.schedule.groupCreate", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/admin/adminnewgroup.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin.schedule.groupCreate", "w", null)) {
-            throw new SecurityException("missing required sec object (_admin.schedule.groupCreate)");
-        }
 
         if (request.getParameter(DELETE_INTENT_PARAMETER) == null) {
             return SUCCESS;

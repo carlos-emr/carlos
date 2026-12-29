@@ -39,46 +39,35 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.prescript.data.RxDrugData;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.commons.lang3.StringUtils;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /** Displays configured DrugRef information without redirecting medication names to another site. */
 @PageController
+@RequiresPrivilege("_rx")
 public final class RxDrugInfoController extends PageSupport {
     /** Where a saved description's strength starts: the first word that begins with a digit. */
     private static final Pattern STRENGTH = Pattern.compile("\\s\\d");
 
-    private final SecurityInfoManager securityInfoManager;
-
-    public RxDrugInfoController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-    @RequestMapping(path = "/carlosrx/drugInfo", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/carlosrx/drugInfo")
     @Outcome(view = "/WEB-INF/jsp/carlosrx/DrugInfo.jsp")
     public String drugInfo(HttpServletRequest request) {
         return execute(request);
     }
 
-    @RequestMapping(path = "/rx/drugInfo", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/rx/drugInfo")
     @Outcome(view = "/WEB-INF/jsp/rx/DrugInfo.jsp")
     public String rxDrugInfo(HttpServletRequest request) {
         return execute(request);
     }
 
     public String execute(HttpServletRequest request) {
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_rx", "r", null)) {
-            throw new SecurityException("missing required sec object (_rx)");
-        }
-
         String genericName = selector(request.getParameter("GN"));
         String din = selector(request.getParameter("DIN"));
         // Existing chooser links supply a DrugRef primary key under the legacy BN parameter.

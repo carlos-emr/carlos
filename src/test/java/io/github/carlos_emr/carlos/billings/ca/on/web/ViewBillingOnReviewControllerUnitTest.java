@@ -112,13 +112,13 @@ class ViewBillingOnReviewControllerUnitTest extends CarlosUnitTestBase {
     }
 
     private ViewBillingOnReviewController newAction() {
-        return new ViewBillingOnReviewController(mockSecurityInfoManager, mockDxPersister, mockAssembler);
+        return new ViewBillingOnReviewController(mockDxPersister, mockAssembler);
     }
 
     @Test
     void shouldReturnSuccess_whenAuthorizedPostRequest() throws Exception {
         ViewBillingOnReviewController action = newAction();
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.SUCCESS);
         assertThat(action.getReviewModel()).isSameAs(STUB_MODEL);
     }
 
@@ -127,7 +127,7 @@ class ViewBillingOnReviewControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setMethod("GET");
 
         ViewBillingOnReviewController action = newAction();
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
     }
@@ -145,7 +145,7 @@ class ViewBillingOnReviewControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(null);
 
         ViewBillingOnReviewController action = newAction();
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
+        assertThatThrownBy(() -> action.execute(/*response:mockResponse*/ mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("session");
     }
@@ -156,7 +156,7 @@ class ViewBillingOnReviewControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(false);
 
         ViewBillingOnReviewController action = newAction();
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
+        assertThatThrownBy(() -> action.execute(/*response:mockResponse*/ mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
     }
@@ -164,7 +164,7 @@ class ViewBillingOnReviewControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldExposeModel_asRequestAttribute() throws Exception {
         ViewBillingOnReviewController action = newAction();
-        action.execute(mockRequest, mockResponse);
+        action.execute(/*response:mockResponse*/ mockRequest);
         assertThat(mockRequest.getAttribute("reviewModel")).isSameAs(STUB_MODEL);
     }
 
@@ -178,7 +178,7 @@ class ViewBillingOnReviewControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRunPersister_beforeAssembler() throws Exception {
         ViewBillingOnReviewController action = newAction();
-        action.execute(mockRequest, mockResponse);
+        action.execute(/*response:mockResponse*/ mockRequest);
 
         InOrder ordering = inOrder(mockDxPersister, mockAssembler);
         ordering.verify(mockDxPersister).persistIfRequested(any(), any());

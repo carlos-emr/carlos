@@ -28,10 +28,13 @@ import io.github.carlos_emr.carlos.admin.web.SecurityAddSecurityController;
 import io.github.carlos_emr.carlos.admin.web.SecurityDeleteController;
 import io.github.carlos_emr.carlos.admin.web.SecurityUpdateController;
 import io.github.carlos_emr.carlos.app.HttpMethodGuardFilter;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.PageControllers;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.AccessInterceptor;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewBillingCorrectionValidController;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.demographic.pageUtil.DemographicMergeRecordController;
@@ -60,13 +63,17 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
+import org.springframework.core.annotation.AnnotatedElementUtils;
+import org.springframework.core.annotation.MergedAnnotation;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.web.bind.annotation.RequestMapping;
 
 import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.Constructor;
+import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -76,6 +83,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
@@ -104,7 +112,8 @@ import static org.mockito.Mockito.when;
  * contract that proves, across <em>every</em> migrated mutator:
  *
  * <ol>
- *   <li>GET returns {@link HttpServletResponse#SC_METHOD_NOT_ALLOWED} (or
+ *   <li>the handler does not declare GET, so that the page servlet refuses it, or
+ *       GET returns {@link HttpServletResponse#SC_METHOD_NOT_ALLOWED} (or
  *       throws {@link SecurityException}), and</li>
  *   <li>no mutation dependency (DAO, manager, event publisher, file writer)
  *       is invoked on the reject path — verified via Mockito
@@ -162,11 +171,11 @@ class MutatorActionGetRejectionContractUnitTest {
                 // Ontario DHDR (issue #3983): a search logs a transaction and keeps a printable
                 // result, a printout reads that result, and saving a default writes a preference.
                 // Search and print check _rx read for the named patient before the method, so a
-                // GET without one is refused with SecurityException; the default checks _rx read
-                // and then _pref write, so its declared tuple is the second.
+                // GET without one is refused with SecurityException; the default declares _rx read
+                // and asks for _pref write itself.
                 Arguments.of("io.github.carlos_emr.carlos.integration.dhdr.web.SearchDhdrController", "_rx", "r"),
                 Arguments.of("io.github.carlos_emr.carlos.integration.dhdr.web.PrintDhdrHistoryController", "_rx", "r"),
-                Arguments.of("io.github.carlos_emr.carlos.integration.dhdr.web.SaveDhdrSearchDefaultController", "_pref", "w"),
+                Arguments.of("io.github.carlos_emr.carlos.integration.dhdr.web.SaveDhdrSearchDefaultController", "_rx", "r"),
                 // DHDR consent override: each checks _rx read for the named patient and then
                 // refuses any method but POST. The session check writes nothing, but it is POST
                 // only like the other four, so it is listed with them.
@@ -634,12 +643,11 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.report.pageUtil.RptByExamplesFavoriteController",
                         "_admin",
                         "r"),
-                // Report by Template upload stores template SQL; POST-only after the read gate
-                // (#4133).
+                // Report by Template upload stores template SQL; POST-only (#4133).
                 Arguments.of(
                         "io.github.carlos_emr.carlos.report.reportByTemplate.actions.UploadTemplatesController",
                         "_admin",
-                        "r"),
+                        "w"),
                 // --- signature ---
                 Arguments.of(
                         "io.github.carlos_emr.carlos.signature.action.SaveSignatureUploadController",
@@ -1808,7 +1816,7 @@ class MutatorActionGetRejectionContractUnitTest {
 
     @ParameterizedTest(name = "DemographicMergeRecordController {0} returns 405 with Allow: POST")
     @ValueSource(strings = {"GET", "HEAD"})
-    void shouldReturnMethodNotAllowedWithAllowPost_forDemographicMergeRecordController(String httpMethod) {
+    void shouldReturnMethodNotAllowedWithAllowPost_forDemographicMergeRecordController(String httpMethod) throws Exception {
         SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
         DemographicDao demographicDao = mock(DemographicDao.class);
         PlatformTransactionManager transactionManager = mock(PlatformTransactionManager.class);
@@ -1818,9 +1826,8 @@ class MutatorActionGetRejectionContractUnitTest {
 
         DemographicMergeRecordController action = new DemographicMergeRecordController(
                 securityInfoManager, demographicDao, transactionManager);
-        String result = action.execute(request, response);
+        DeclaredMethods.refuse(action, "execute", request, response);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(demographicDao, transactionManager);
@@ -1836,7 +1843,7 @@ class MutatorActionGetRejectionContractUnitTest {
                     Map.entry("io.github.carlos_emr.carlos.integration.oneid.web.OneIdDirectChallengeController",
                             new String[] {"", ""}),
                     Map.entry("io.github.carlos_emr.carlos.integration.oneid.web.OneIdLinkConfirmController",
-                            new String[] {"", ""}),
+                            new String[] {"_oneid.use", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.integration.oneid.web.OneIdUaoSelectController",
                             new String[] {"", ""}),
                     Map.entry("io.github.carlos_emr.carlos.dashboard.admin.DashboardManagerController",
@@ -2008,9 +2015,8 @@ class MutatorActionGetRejectionContractUnitTest {
     void shouldRejectGetAndHead_forEveryMethodMapWriteDispatch(String className, String dispatch)
             throws Exception {
         for (String httpMethod : List.of("GET", "HEAD")) {
-            // The privilege tuple is only consulted if authorization runs before the method guard.
             assertRejectsUnsafeMethod(
-                    className, "_lab", "w", httpMethod, Map.of("method", dispatch));
+                    className, "_pref", "r", httpMethod, Map.of("method", dispatch));
         }
     }
 
@@ -2037,6 +2043,12 @@ class MutatorActionGetRejectionContractUnitTest {
                 .isEqualTo(new TreeSet<>(METHOD_MAP_DISPATCHERS));
     }
 
+    /** Pages of a controller that also writes, at other addresses: they never look at the operation in a request. */
+    private static final Set<String> READING_HANDLERS =
+            Set.of(
+                    "io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController#prescribing",
+                    "io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController#rxPrescribing");
+
     private static void assertRejectsUnsafeMethod(
             String className, String privilegeObject, String privilegeLevel, String httpMethod)
             throws Exception {
@@ -2053,7 +2065,53 @@ class MutatorActionGetRejectionContractUnitTest {
             throws Exception {
 
         Class<?> actionClass = Class.forName(className);
+        // A handler inherited from another controller answers for that controller alone.
+        List<Method> handlers = Stream.of(actionClass.getDeclaredMethods())
+                .filter(method -> !method.isBridge() && AnnotatedElementUtils.hasAnnotation(method, RequestMapping.class))
+                .toList();
+        assertThat(handlers).as("handlers of %s", className).isNotEmpty();
+        for (Method handler : handlers) {
+            if (READING_HANDLERS.contains(className + '#' + handler.getName())) {
+                continue;
+            }
+            assertDeclaredPrivilege(actionClass, handler, privilegeObject, privilegeLevel);
+            // The page servlet answers a method that a handler does not declare with 405, without calling it.
+            if (DeclaredMethods.of(handler).contains(httpMethod)) {
+                assertHandlerRejectsUnsafeMethod(
+                        actionClass, handler, privilegeObject, privilegeLevel, httpMethod, requestParams);
+            }
+        }
+    }
 
+    /**
+     * The manifest names the privilege that the write needs, or one of several that will do. The handler
+     * declares it, or it declares the reading and asks for the writing itself.
+     */
+    private static void assertDeclaredPrivilege(
+            Class<?> actionClass, Method handler, String privilegeObject, String privilegeLevel) {
+        declaredPrivilege(actionClass, handler).ifPresent(mark -> {
+            assertThat(mark.getStringArray("value")).as("privilege of %s", handler)
+                    .containsAnyOf(privilegeObject.split(","));
+            assertThat(mark.getString("level")).as("privilege level of %s", handler)
+                    .isIn(privilegeLevel, SecurityInfoManager.READ);
+        });
+    }
+
+    private static Optional<MergedAnnotation<?>> declaredPrivilege(Class<?> actionClass, Method handler) {
+        return AccessInterceptor.mark(handler, actionClass)
+                .filter(mark -> mark.getType() == RequiresPrivilege.class);
+    }
+
+    private static void assertHandlerRejectsUnsafeMethod(
+            Class<?> actionClass,
+            Method handler,
+            String privilegeObject,
+            String privilegeLevel,
+            String httpMethod,
+            Map<String, String> requestParams)
+            throws Exception {
+
+        String className = actionClass.getName();
         // Mock SecurityInfoManager granting the declared privilege — we want the
         // GET rejection to land regardless of whether the class checks privilege
         // before or after the method check.
@@ -2081,7 +2139,6 @@ class MutatorActionGetRejectionContractUnitTest {
 
         Map<Class<?>, Object> autoMocks = new HashMap<>();
         CarlosMethodSecurity methodSecurity = mock(CarlosMethodSecurity.class);
-        when(methodSecurity.hasAdminWrite()).thenReturn(true);
         when(methodSecurity.hasPrivilege(any(String.class), any(String.class))).thenReturn(true);
 
         try (MockedStatic<LoggedInInfo> loggedInInfo = mockStatic(LoggedInInfo.class);
@@ -2118,7 +2175,7 @@ class MutatorActionGetRejectionContractUnitTest {
             Throwable caught = null;
             Object result = null;
             try {
-                result = PageRequests.call(action, "execute", request, response);
+                result = PageRequests.answer(action, handler.getName(), securityInfoManager, request, response);
             } catch (Exception thrown) {
                 caught = thrown;
             }
@@ -2152,8 +2209,11 @@ class MutatorActionGetRejectionContractUnitTest {
             for (Map.Entry<Class<?>, Object> entry : autoMocks.entrySet()) {
                 verifyNoInteractions(entry.getValue());
             }
-            assertDeclaredPrivilegeWasCheckedIfAuthWasReached(
-                    securityInfoManager, className, privilegeObject, privilegeLevel, httpMethod);
+            // A declared privilege was checked before the handler was called.
+            if (declaredPrivilege(actionClass, handler).isEmpty()) {
+                assertDeclaredPrivilegeWasCheckedIfAuthWasReached(
+                        securityInfoManager, className, privilegeObject, privilegeLevel, httpMethod);
+            }
         }
     }
 

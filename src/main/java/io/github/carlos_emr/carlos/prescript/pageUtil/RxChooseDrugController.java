@@ -33,6 +33,7 @@ package io.github.carlos_emr.carlos.prescript.pageUtil;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -47,10 +48,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 @PageController
+@RequiresPrivilege(value = "_rx", level = SecurityInfoManager.WRITE)
 public final class RxChooseDrugController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
 
@@ -62,14 +63,14 @@ public final class RxChooseDrugController extends PageSupport {
 
     }
 
-    @RequestMapping(path = "/carlosrx/chooseDrug", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/carlosrx/chooseDrug")
     @Outcome(view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
     public String chooseDrug(HttpServletRequest request, HttpServletResponse response)
             throws IOException, ServletException {
         return execute(request, response);
     }
 
-    @RequestMapping(path = "/rx/chooseDrug", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/rx/chooseDrug")
     @Outcome(view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
     public String rxChooseDrug(HttpServletRequest request, HttpServletResponse response)
             throws IOException, ServletException {
@@ -84,23 +85,10 @@ public final class RxChooseDrugController extends PageSupport {
      * Stages the chosen drug as a new card.
      *
      * @return the staging result, or {@code null} after a redirect when the request names no open patient
-     * @throws SecurityException when the caller may not write Rx for the patient
      */
     public String execute(HttpServletRequest request, HttpServletResponse response)
             throws IOException, ServletException {
-        // Choosing a drug stages a card in the patient's stash: POST-only, refused before anything
-        // else, because CSRFGuard does not check GET and a cross-site link must not be able to
-        // stage medication (#3908). ChooseDrug.jsp posts its hidden chooseDrugForm.
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
-            return NONE;
-        }
-
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "w", null)) {
-            throw new SecurityException("missing required sec object (_rx)");
-        }
 
         // Extract attributes we will need
 

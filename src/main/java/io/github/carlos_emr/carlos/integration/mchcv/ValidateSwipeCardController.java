@@ -35,11 +35,9 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 /**
@@ -53,12 +51,6 @@ import org.springframework.web.bind.annotation.RequestParam;
  */
 @PageController
 public class ValidateSwipeCardController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
-    public ValidateSwipeCardController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
     /**
      * Validates health card magnetic stripe data.
      * <p>
@@ -73,21 +65,11 @@ public class ValidateSwipeCardController extends PageSupport {
      * @return "success" for a parsed card, or "none" after rejecting non-POST or malformed input
      * @throws Exception if authorization, the response, or health-card validation fails
      */
-    @RequestMapping(path = "/demographic/ValidateSwipeCard", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/demographic/ValidateSwipeCard")
+    @RequiresPrivilege("_demographic")
     @Outcome(view = "/WEB-INF/jsp/demographic/demographicswipe.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response,
             @RequestParam(required = false) String magneticStripe) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
-            throw new SecurityException("missing required sec object (_demographic)");
-        }
-
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-
         // A form field may come from the address as well as from the body; track data must only arrive in the body.
         if (SwipeCardQueryGuard.hasInvalidOrTrackQueryString(request)) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);

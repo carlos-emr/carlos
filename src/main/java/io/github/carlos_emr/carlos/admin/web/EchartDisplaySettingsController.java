@@ -24,9 +24,11 @@ package io.github.carlos_emr.carlos.admin.web;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.Optional;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutService;
 import io.github.carlos_emr.carlos.chartspace.ChartSpacePreset;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
@@ -42,9 +44,6 @@ import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.Map;
 import java.util.Set;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Security gate and save of the eChart Display Settings admin page.
@@ -98,13 +97,13 @@ public class EchartDisplaySettingsController extends PageSupport {
         this.persister = persister;
     }
 
-    @RequestMapping(path = "/admin/EchartDisplaySettings", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/admin/EchartDisplaySettings")
+    @RequiresPrivilege("_admin")
     @Outcome(view = "/WEB-INF/jsp/admin/echartDisplaySettings.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) {
         String method = request.getMethod();
         boolean saveIntent = "Save".equals(request.getParameter("dboperation"));
-        if ((!"GET".equals(method) && !"HEAD".equals(method) && !"POST".equals(method))
-                || (saveIntent && !"POST".equals(method))) {
+        if (saveIntent && !"POST".equals(method)) {
             response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             response.setHeader("Allow", saveIntent ? "POST" : "GET, HEAD, POST");
             return NONE;

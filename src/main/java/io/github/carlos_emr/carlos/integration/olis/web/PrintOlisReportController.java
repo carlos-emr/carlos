@@ -23,8 +23,10 @@
 package io.github.carlos_emr.carlos.integration.olis.web;
 
 import ca.uhn.hl7v2.HL7Exception;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
@@ -60,8 +62,6 @@ import java.util.Objects;
 import java.util.Optional;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * {@code GET/POST olis/pdf}: streams an OntarioMD OLIS report PDF composed via
@@ -134,18 +134,14 @@ public class PrintOlisReportController extends PageSupport {
      * @return String {@link #NONE}
      * @throws IOException if writing the PDF response fails
      */
-    @RequestMapping(path = "/olis/pdf", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/olis/pdf")
+    @RequiresSignIn("checks _lab, _olis and _demographic, for the patient when the request names one")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         Integer demographicNo = OlisWebReplies.parsePositiveInt(request.getParameter("demographicNo"));
         OlisPrivileges.requireClinicalAccess(securityInfoManager, loggedInInfo, "r", demographicNo);
         String method = request.getMethod();
-        if (!"GET".equals(method) && !"POST".equals(method)) {
-            response.setHeader("Allow", "GET, POST");
-            OlisWebReplies.sendError(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
         if (!featureAvailability.isAvailable()) {
             OlisWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);
             return NONE;

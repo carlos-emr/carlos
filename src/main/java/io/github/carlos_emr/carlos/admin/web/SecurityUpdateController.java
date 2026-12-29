@@ -31,9 +31,10 @@ import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
-import io.github.carlos_emr.carlos.security.CarlosMethodSecurity;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -43,9 +44,7 @@ import io.github.carlos_emr.carlos.www.admin.SecurityUpdatePinHandler;
 import io.github.carlos_emr.carlos.security.PinCredentials;
 
 import org.apache.logging.log4j.Logger;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Saves the Security Records edit form (Administration, Search/Edit/Delete Security Records,
@@ -79,41 +78,26 @@ public class SecurityUpdateController extends PageSupport {
     private static final String USER_NAME_PATTERN = "[a-zA-Z0-9]{1,30}";
     private static final Logger logger = MiscUtils.getLogger();
 
-    private final transient CarlosMethodSecurity methodSecurity;
     private final transient SecurityRecordUpdateService securityRecordUpdateService;
     private final transient UserAdminTargetValidator targetValidator;
 
     /**
      * Creates the controller with its collaborators.
      *
-     * @param methodSecurity              CarlosMethodSecurity the shared admin write policy
      * @param securityRecordUpdateService SecurityRecordUpdateService the locked write of the form
      * @param targetValidator             UserAdminTargetValidator target login/provider scope validator
      */
-    public SecurityUpdateController(CarlosMethodSecurity methodSecurity,
-                                 SecurityRecordUpdateService securityRecordUpdateService,
+    public SecurityUpdateController(SecurityRecordUpdateService securityRecordUpdateService,
                                  UserAdminTargetValidator targetValidator) {
-        this.methodSecurity = methodSecurity;
         this.securityRecordUpdateService = securityRecordUpdateService;
         this.targetValidator = targetValidator;
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @RequestMapping(path = "/admin/SecurityUpdate", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/admin/SecurityUpdate")
+    @RequiresPrivilege(value = {"_admin", "_admin.userAdmin"}, level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/admin/securityupdate.jsp")
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        if (!methodSecurity.hasAdminWrite()) {
-            throw new SecurityException("missing required sec object (_admin or _admin.userAdmin)");
-        }
-
-        if (!"POST".equalsIgnoreCase(request.getMethod())) {
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
-            return NONE;
-        }
-
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null) throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
 
         // Must stay aligned with the Login2Action username pattern and security.user_name
         // varchar(30): the form maxlength is browser-side only, so a direct POST outside

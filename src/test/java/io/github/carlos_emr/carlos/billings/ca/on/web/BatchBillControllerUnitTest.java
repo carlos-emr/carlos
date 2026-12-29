@@ -547,7 +547,6 @@ class BatchBillControllerUnitTest extends CarlosUnitTestBase {
     private BatchBillController action() {
         return new BatchBillController(
                 headerCreationService,
-                securityInfoManager,
                 batchBillingAssembler,
                 batchBillingSubmissionService,
                 batchBillingRemovalService,

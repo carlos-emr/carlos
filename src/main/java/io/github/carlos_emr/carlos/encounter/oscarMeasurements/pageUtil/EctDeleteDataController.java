@@ -32,6 +32,7 @@ package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsDeletedDao;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
@@ -54,11 +55,11 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 @PageController
+@RequiresPrivilege(value = "_measurement", level = SecurityInfoManager.DELETE)
 public class EctDeleteDataController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
     private final MeasurementsDeletedDao measurementsDeletedDao;
@@ -71,7 +72,7 @@ public class EctDeleteDataController extends PageSupport {
         this.measurementDao = measurementDao;
     }
 
-    @RequestMapping(path = "/encounter/oscarMeasurements/DeleteData", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/encounter/oscarMeasurements/DeleteData")
     @Outcome(forward = "/encounter/oscarMeasurements/SetupDisplayHistory")
     public String deleteData(HttpServletRequest request, HttpServletResponse response,
             @RequestParam(required = false) String[] deleteCheckbox, @RequestParam(required = false) String type)
@@ -79,7 +80,7 @@ public class EctDeleteDataController extends PageSupport {
         return execute(request, response, deleteCheckbox, type);
     }
 
-    @RequestMapping(path = "/encounter/oscarMeasurements/DeleteData2", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/encounter/oscarMeasurements/DeleteData2")
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/close.jsp")
     public String deleteData2(HttpServletRequest request, HttpServletResponse response,
             @RequestParam(required = false) String[] deleteCheckbox, @RequestParam(required = false) String type)
@@ -93,22 +94,7 @@ public class EctDeleteDataController extends PageSupport {
             String type)
             throws ServletException, IOException {
 
-        // Deleting is a mutation: every caller (DisplayHistory.jsp, newHistoryIndex.jsp,
-        // AddMeasurementData.jsp and the Health Tracker's fetch) posts, and CSRFGuard only
-        // protects POST/PUT/DELETE/PATCH, so a GET here would let a link or an image tag in a
-        // logged-in session tombstone and delete a measurement without any token. Refuse it
-        // before any lookup, as HealthTrackerUpdateController does. HTTP method names are
-        // case-sensitive (RFC 9110 section 9.1), so compare exactly.
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_measurement", "d", null)) {
-            throw new SecurityException("missing required sec object (_measurement)");
-        }
 
         String expectedPatient = null;
         if (type != null || request.getParameter("demographicNo") != null
@@ -149,7 +135,7 @@ public class EctDeleteDataController extends PageSupport {
                 authorized.add(m);
             }
 
-            String auditProvider = loggedInInfo == null ? null : loggedInInfo.getLoggedInProviderNo();
+            String auditProvider = loggedInInfo.getLoggedInProviderNo();
             for (Measurement m : authorized) {
                 measurementsDeletedDao.persist(new MeasurementsDeleted(m));
                 measurementDao.remove(m.getId());

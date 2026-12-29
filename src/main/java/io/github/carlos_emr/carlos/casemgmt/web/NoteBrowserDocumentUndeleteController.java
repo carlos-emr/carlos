@@ -22,16 +22,15 @@
 package io.github.carlos_emr.carlos.casemgmt.web;
 
 
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -95,8 +94,8 @@ public class NoteBrowserDocumentUndeleteController extends AbstractNoteBrowserDo
         }
     }
 
-    @RequestMapping(path = "/casemgmt/NoteBrowserDocumentUndelete", method = {RequestMethod.GET, RequestMethod.POST})
-    @Outcome(name = "methodNotAllowed", status = 405)
+    @PostMapping("/casemgmt/NoteBrowserDocumentUndelete")
+    @RequiresPrivilege(value = "_eChart", level = SecurityInfoManager.WRITE)
     public String noteBrowserDocumentUndelete(HttpServletRequest request, HttpServletResponse response, @ModelAttribute NoteBrowserDocumentUndeleteForm form)
             throws Exception {
         return execute(request, response, form);

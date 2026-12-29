@@ -35,10 +35,10 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao;
 import io.github.carlos_emr.carlos.commn.dao.Icd10Dao;
 import io.github.carlos_emr.carlos.commn.dao.Icd9Dao;
@@ -46,10 +46,8 @@ import io.github.carlos_emr.carlos.commn.model.DiagnosticCode;
 import io.github.carlos_emr.carlos.commn.model.Icd10;
 import io.github.carlos_emr.carlos.commn.model.Icd9;
 import io.github.carlos_emr.carlos.managers.CodingSystemManager;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.JsonUtil;
 import io.github.carlos_emr.carlos.utility.JsonResponseWriter;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -58,8 +56,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 @PageController
 public class DxCodeSearchJsonController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
     private static final ObjectMapper objectMapper = new ObjectMapper();
     private static Logger logger = MiscUtils.getLogger();
     private final Icd9Dao icd9Dao;
@@ -67,21 +63,18 @@ public class DxCodeSearchJsonController extends PageSupport {
     private final DiagnosticCodeDao diagnosticCodeDao;
     private final CodingSystemManager codingSystemManager;
 
-    public DxCodeSearchJsonController(SecurityInfoManager securityInfoManager, Icd9Dao icd9Dao, Icd10Dao icd10Dao,
+    public DxCodeSearchJsonController(Icd9Dao icd9Dao, Icd10Dao icd10Dao,
             DiagnosticCodeDao diagnosticCodeDao, CodingSystemManager codingSystemManager) {
-        this.securityInfoManager = securityInfoManager;
         this.icd9Dao = icd9Dao;
         this.icd10Dao = icd10Dao;
         this.diagnosticCodeDao = diagnosticCodeDao;
         this.codingSystemManager = codingSystemManager;
     }
 
-    @RequestMapping(path = "/dxCodeSearchJSON", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/dxCodeSearchJSON")
+    // Disease registry, prescription, billing and report pages share this search: a right that opens one of them will do.
+    @RequiresPrivilege({"_dxresearch", "_rx", "_billing", "_report", "_admin.reporting"})
     public String execute(HttpServletRequest request, HttpServletResponse response) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!hasCodeSearchPrivilege(loggedInInfo)) {
-            throw new SecurityException("missing required sec object (_dxresearch/_rx/_billing/_report r)");
-        }
         String method = request.getParameter("method");
         if ("searchICD9".equals(method)) {
             return searchICD9(request, response);
@@ -96,23 +89,6 @@ public class DxCodeSearchJsonController extends PageSupport {
         } 
         return getDescription(request, response);
         
-    }
-
-    /**
-     * Shared code-search JSON is used by dxresearch, prescribing, billing,
-     * and reporting workflows. Keep the endpoint protected, but authorize
-     * callers based on the workflow privileges that already gate those UIs.
-     */
-    private boolean hasCodeSearchPrivilege(LoggedInInfo loggedInInfo) {
-        if (loggedInInfo == null) {
-            return false;
-        }
-
-        return securityInfoManager.hasPrivilege(loggedInInfo, "_dxresearch", SecurityInfoManager.READ, null)
-                || securityInfoManager.hasPrivilege(loggedInInfo, "_rx", SecurityInfoManager.READ, null)
-                || securityInfoManager.hasPrivilege(loggedInInfo, "_billing", SecurityInfoManager.READ, null)
-                || securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null)
-                || securityInfoManager.hasPrivilege(loggedInInfo, "_admin.reporting", SecurityInfoManager.READ, null);
     }
 
     @SuppressWarnings("unused")

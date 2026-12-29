@@ -15,16 +15,14 @@ package io.github.carlos_emr.carlos.lab.gate;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Conditional-POST gate for {@code lab/LinkReq.jsp}. The JSP's scriptlet
@@ -38,23 +36,12 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public final class ViewLinkReqController extends PageSupport {
 
-    private final SecurityInfoManager securityInfoManager;
-
-    public ViewLinkReqController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @RequestMapping(path = "/lab/ViewLinkReq", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/lab/ViewLinkReq")
+    @RequiresPrivilege(value = "_lab", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/lab/LinkReq.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "w", null)) {
-            throw new SecurityException("missing required sec object (_lab)");
-        }
-
         // Require POST when mutation-trigger params are present. LinkReq.jsp runs
         // LabRequestReportLink.save/update/delete whenever linkReqId is non-empty,
         // so linkReqId is the true mutation trigger — gate it alongside the

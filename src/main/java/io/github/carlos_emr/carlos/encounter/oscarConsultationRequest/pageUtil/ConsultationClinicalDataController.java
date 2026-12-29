@@ -37,10 +37,10 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.commons.text.WordUtils;
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
@@ -110,13 +110,13 @@ public class ConsultationClinicalDataController extends PageSupport {
 
     private static final ObjectMapper objectMapper = new ObjectMapper();
 
-    @RequestMapping(path = "/oscarConsultationRequest/consultationClinicalData",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/oscarConsultationRequest/consultationClinicalData")
+    @RequiresSignIn("checks _con, _rx, _demographic, _allergy, _eChart and _casemgmt.notes, for the patient when the request names one")
     public String execute(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
         String patient = PatientRecordAccess.canonicalizePositiveDemographicNo(request.getParameter("demographicNo"));
         if (patient == null) {
-            if (login == null || !securityInfoManager.hasPrivilege(login, "_con", "r", (String) null)) {
+            if (!securityInfoManager.hasPrivilege(login, "_con", "r", (String) null)) {
                 throw new SecurityException("missing required sec object (_con)");
             }
             logger.warn("Invalid consultation patient identifier");

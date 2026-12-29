@@ -33,6 +33,7 @@ package io.github.carlos_emr.carlos.messenger.pageUtil;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.messenger.data.ContactIdentifier;
 import io.github.carlos_emr.carlos.messenger.data.MsgMessageData;
 import io.github.carlos_emr.carlos.commn.model.MessageTbl;
@@ -56,8 +57,7 @@ import java.util.List;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 
@@ -103,14 +103,11 @@ import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
  */
 @PageController
 public class MsgCreateMessageController extends PageSupport {
-    private final transient SecurityInfoManager securityInfoManager;
     private final transient MessengerDemographicManager messengerDemographicManager;
     private final PlatformTransactionManager platformTransactionManager;
 
-    public MsgCreateMessageController(SecurityInfoManager securityInfoManager,
-            MessengerDemographicManager messengerDemographicManager,
+    public MsgCreateMessageController(MessengerDemographicManager messengerDemographicManager,
             PlatformTransactionManager platformTransactionManager) {
-        this.securityInfoManager = securityInfoManager;
         this.messengerDemographicManager = messengerDemographicManager;
         this.platformTransactionManager = platformTransactionManager;
     }
@@ -133,21 +130,14 @@ public class MsgCreateMessageController extends PageSupport {
      * @throws ServletException if there's a servlet processing error
      * @throws SecurityException if user lacks message write permissions
      */
-    @RequestMapping(path = "/messenger/CreateMessage", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/messenger/CreateMessage")
+    @RequiresPrivilege(value = "_msg", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/messenger/SentMessage.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/messenger/CreateMessage.jsp")
     @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute MsgCreateMessageForm form)
             throws IOException, ServletException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null || loggedInInfo.getLoggedInProviderNo() == null) {
-            throw new SecurityException("No valid session found");
-        }
-
-        // Validate security permissions
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_msg", "w", null)) {
-            throw new SecurityException("missing required sec object (_msg)");
-        }
 
         // Use the authenticated session for sender identity — never trust session bean for providerNo
         String userNo = loggedInInfo.getLoggedInProviderNo();

@@ -30,9 +30,11 @@
 
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -48,8 +50,6 @@ import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /** Previews a Teleplan batch without changing billing or sequence state. */
 @PageController
@@ -68,13 +68,13 @@ public class SimulateTeleplanFileController extends PageSupport {
     }
 
 
-    @RequestMapping(path = {"/billing/CA/BC/SimulateTeleplanFile", "/billing/CA/BC/ViewBillingSim",
-            "/billing/CA/BC/ViewGenSimulation"}, method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping({"/billing/CA/BC/SimulateTeleplanFile", "/billing/CA/BC/ViewBillingSim",
+            "/billing/CA/BC/ViewGenSimulation"})
+    @RequiresPrivilege("_billing")
     @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/TeleplanSimulation.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)
-                || !(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)
+        if (!(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)
                 || securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null))) {
             throw new SecurityException("Missing billing simulation privilege");
         }

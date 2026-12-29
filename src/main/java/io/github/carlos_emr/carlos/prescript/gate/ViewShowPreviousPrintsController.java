@@ -14,14 +14,13 @@ package io.github.carlos_emr.carlos.prescript.gate;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View gate for {@code rx/ShowPreviousPrints.jsp} (formerly reachable at
@@ -32,6 +31,7 @@ import org.springframework.web.bind.annotation.RequestMethod;
  * @since 2026-04-13
  */
 @PageController
+@RequiresPrivilege("_rx")
 public final class ViewShowPreviousPrintsController extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
@@ -40,13 +40,13 @@ public final class ViewShowPreviousPrintsController extends PageSupport {
         this.securityInfoManager = securityInfoManager;
     }
 
-    @RequestMapping(path = "/carlosrx/ViewShowPreviousPrints", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/carlosrx/ViewShowPreviousPrints")
     @Outcome(view = "/WEB-INF/jsp/carlosrx/ShowPreviousPrints.jsp")
     public String viewShowPreviousPrints(HttpServletRequest request) throws Exception {
         return execute(request);
     }
 
-    @RequestMapping(path = "/rx/ViewShowPreviousPrints", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/rx/ViewShowPreviousPrints")
     @Outcome(view = "/WEB-INF/jsp/rx/ShowPreviousPrints.jsp")
     public String rxViewShowPreviousPrints(HttpServletRequest request) throws Exception {
         return execute(request);
@@ -63,9 +63,6 @@ public final class ViewShowPreviousPrintsController extends PageSupport {
     public String execute(HttpServletRequest request) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "r", null)) {
-            throw new SecurityException("missing required sec object (_rx)");
-        }
         // The JSP renders the patient the request names; authorise that patient too (#3875).
         RxRequestedPatientAccess.require(securityInfoManager, loggedInInfo, request, "_rx", "r");
 

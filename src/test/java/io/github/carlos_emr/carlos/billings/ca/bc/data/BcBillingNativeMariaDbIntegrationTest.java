@@ -277,7 +277,6 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
         Mockito.when(security.hasPrivilege(Mockito.any(), Mockito.eq("_billing"), Mockito.eq("r"), Mockito.isNull())).thenReturn(true);
         var action = newController(io.github.carlos_emr.carlos.billings.ca.bc.MSP.CreateBillingReportController.class);
         Map<String, Object> form = new HashMap<>();
-        org.springframework.test.util.ReflectionTestUtils.setField(action, "securityInfoManager", security);
         form.put("docFormat", "pdf");
         form.put("repType", report);
         form.put("selAccount", "ALL");

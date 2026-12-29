@@ -32,35 +32,25 @@ package io.github.carlos_emr.carlos.eform.upload;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class UploadEFormAttachmentController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
+    @GetOrPostMapping("/eform/eFormAttachmentForm")
+    @RequiresPrivilege(value = "_edoc", level = SecurityInfoManager.WRITE)
+    public String execute(HttpServletResponse response, @ModelAttribute UploadEFormAttachmentForm form) {
 
-    public UploadEFormAttachmentController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-    @RequestMapping(path = "/eform/eFormAttachmentForm", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute UploadEFormAttachmentForm form) {
-
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_edoc", "w", null)) {
-            throw new SecurityException("missing required sec object (_edoc)");
-        }
         if (form.getUploadValidationError() != null) {
             writeError(response, "Invalid filename");
             return NONE;

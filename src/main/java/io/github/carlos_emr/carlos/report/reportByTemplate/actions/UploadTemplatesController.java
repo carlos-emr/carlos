@@ -43,6 +43,7 @@ package io.github.carlos_emr.carlos.report.reportByTemplate.actions;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -50,56 +51,28 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportManager;
-import io.github.carlos_emr.carlos.report.reportByTemplate.ReportTemplateAuthoring;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.util.List;
 import java.util.Locale;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 @PageController
 public class UploadTemplatesController extends PageSupport implements UploadReceiver {
-    private final SecurityInfoManager securityInfoManager;
-
-    UploadTemplatesController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (the ReportManager outcome prefix "Error"/"Exception"); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @RequestMapping(path = "/oscarReport/reportByTemplate/uploadTemplates",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/oscarReport/reportByTemplate/uploadTemplates")
+    @RequiresPrivilege(value = {"_admin", "_admin.reporting"}, level = SecurityInfoManager.WRITE)
     @Outcome(name = "input", view = "/WEB-INF/jsp/oscarReport/reportByTemplate/addEditTemplate.jsp")
     @Outcome(view = "/WEB-INF/jsp/oscarReport/reportByTemplate/addEditTemplate.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (the ReportManager outcome prefix); not a security or authorization decision")
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
+    public String execute(HttpServletRequest request) {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null) {
-            throw new SecurityException("missing required sec object (_admin or _report)");
-        }
-        // Uploads authorize the write independently of the privileges required to run a report.
-        if (!"POST".equals(request.getMethod())) {
-            if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", SecurityInfoManager.READ, null)
-                    && !securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null)
-                    && !ReportTemplateAuthoring.isAllowed(securityInfoManager, loggedInInfo)) {
-                throw new SecurityException("missing required sec object (_admin or _report)");
-            }
-            try {
-                response.setHeader("Allow", "POST");
-                response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            } catch (IOException e) {
-                MiscUtils.getLogger().warn("Could not send 405 for template upload", e);
-            }
-            return NONE;
-        }
-        ReportTemplateAuthoring.require(securityInfoManager, loggedInInfo);
 
         String action = request.getParameter("action");
         String message = "Error: Improper request - Action param missing";

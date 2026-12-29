@@ -124,7 +124,6 @@ class BillingOnSaveControllerUnitTest extends CarlosUnitTestBase {
 
     private BillingOnSaveController newAction() {
         return new BillingOnSaveController(
-                mockSecurityInfoManager,
                 mockUserPropertyDao,
                 mockBillingDao,
                 mockSaveService,

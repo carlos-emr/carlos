@@ -39,8 +39,8 @@ import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import org.springframework.web.bind.annotation.PostMapping;
 import io.github.carlos_emr.carlos.commn.model.EmailAttachment;
 import io.github.carlos_emr.carlos.commn.model.EmailLog;
 import io.github.carlos_emr.carlos.commn.model.EmailLog.EmailStatus;
@@ -134,29 +134,11 @@ public class EmailSendController extends PageSupport {
      * @return String Struts2 result identifier - "success" for successful email operations,
      *         or transaction type name for cancel operations
      */
-    @RequestMapping(path = "/email/emailSendAction", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/email/emailSendAction")
+    @RequiresPrivilege(value = "_email", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/email/emailCompose.jsp")
     @Outcome(name = "EFORM", forward = "/eform/efmshowform_data")
     public String execute (HttpServletRequest request, HttpServletResponse response) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_email", "w", null)) {
-            throw new SecurityException("missing required sec object (_email)");
-        }
-
-        // Every route mutates: sendDirectEmail and the default sendEFormEmail deliver mail and
-        // persist an EmailLog (and may delete the eForm), and cancel only ever arrives from the
-        // compose form's POST. HttpMethodGuardFilter does not classify this route, so the
-        // POST-only gate lives here, before any parameter is parsed or any side effect fires.
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            try {
-                response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
-            } catch (IOException e) {
-                throw new RuntimeException(e);
-            }
-            return NONE;
-        }
-
         // Every route parses demographicId into an int (EmailData.setDemographicNo, and the retry
         // form's consent lookup). A tampered or overlong value would surface as a
         // NumberFormatException, i.e. a server error, instead of a refused request.

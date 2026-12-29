@@ -46,6 +46,7 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.CVCImmunizationDao;
 import io.github.carlos_emr.carlos.commn.dao.ConsentDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
@@ -73,8 +74,7 @@ import io.github.carlos_emr.carlos.prevention.PreventionDisplayConfig;
 import io.github.carlos_emr.carlos.prevention.PreventionSubmissionGuard;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * @author Jay Gallagher
@@ -141,34 +141,17 @@ public class AddPreventionController extends PageSupport {
         this.workFlowDao = workFlowDao;
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @RequestMapping(path = "/prevention/AddPrevention", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/prevention/AddPrevention")
+    @RequiresPrivilege(value = "_prevention", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/prevention/close.jsp")
     @Outcome(name = "review", view = "/WEB-INF/jsp/prevention/review.jsp")
     @Outcome(name = "form", view = "/WEB-INF/jsp/prevention/AddPreventionData.jsp")
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String execute(HttpServletRequest request, HttpServletResponse response) {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_prevention", "w", null)) {
-            throw new SecurityException("missing required sec object (_prevention)");
-        }
 
         String sessionUser = (String) request.getSession().getAttribute("user");
-        if (sessionUser == null) {
-            return "Logout";
-        }
 
-        // This mutating endpoint is POST-only. GET/HEAD form loads must target the
-        // dedicated view gate /prevention/ViewAddPreventionData, which preserves
-        // the historical _prevention w privilege but keeps the actual mutation path
-        // behind POST + CSRFGuard only.
-        String httpMethod = request.getMethod();
-        if (!"POST".equalsIgnoreCase(httpMethod)) {
-            response.setHeader("Allow", "POST");
-            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
         String preventionType = request.getParameter("prevention");
         String demographicNo = PatientRecordAccess.canonicalizePositiveDemographicNo(request.getParameter("demographic_no"));
         if (demographicNo == null) {

@@ -20,6 +20,7 @@
 package io.github.carlos_emr.carlos.form.engine.web;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycle;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationResult;
@@ -29,8 +30,7 @@ import java.io.IOException;
 import java.util.Map;
 import java.util.Set;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /** {@code form/nativeInvoke}: runs one operation that the behaviour file of the open form names. */
 @PageController
@@ -40,7 +40,7 @@ public class NativeFormInvokeController extends FormRouteController {
     private final transient FormLifecycle forms;
 
     public NativeFormInvokeController(FormLifecycle forms, FormAudit audit) {
-        super(audit, true);
+        super(audit);
         this.forms = forms;
     }
 
@@ -58,7 +58,8 @@ public class NativeFormInvokeController extends FormRouteController {
         JsonReply.send(response, FormPageAssembler.result(result).put("renewed", invoked.isRenewed()));
     }
 
-    @RequestMapping(path = "/form/nativeInvoke", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/form/nativeInvoke")
+    @RequiresSignIn("checks the right of the form for the patient; a refusal is answered with JSON")
     public String nativeInvoke(HttpServletRequest request, HttpServletResponse response) throws IOException {
         return execute(request, response);
     }

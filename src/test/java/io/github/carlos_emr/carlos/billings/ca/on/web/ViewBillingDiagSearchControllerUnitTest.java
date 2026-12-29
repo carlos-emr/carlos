@@ -79,7 +79,7 @@ class ViewBillingDiagSearchControllerUnitTest {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)).thenReturn(true);
         model = mock(BillingDiagCodeSearchViewModel.class);
         when(assembler.assembleSearch(any(), any(), any())).thenReturn(model);
-        action = new ViewBillingDiagSearchController(securityInfoManager, assembler);
+        action = new ViewBillingDiagSearchController(assembler);
     }
 
     @AfterEach

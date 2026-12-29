@@ -22,21 +22,19 @@
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingCodeUpdateViewModel;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingCodeUpdateViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.service.ServiceCodePersister;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Mutation gate for {@code billing/CA/ON/billingCodeUpdate.jsp}. Enforces
@@ -53,34 +51,20 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public class BillingCodeUpdateController extends PageSupport {
 
-    private final SecurityInfoManager securityInfoManager;
-
     private final BillingCodeUpdateViewModelAssembler billingCodeUpdateAssembler;
 
     private final ServiceCodePersister serviceCodePersister;
 
-    public BillingCodeUpdateController(SecurityInfoManager securityInfoManager,
-                                     BillingCodeUpdateViewModelAssembler billingCodeUpdateAssembler,
+    public BillingCodeUpdateController(BillingCodeUpdateViewModelAssembler billingCodeUpdateAssembler,
                                      ServiceCodePersister serviceCodePersister) {
-        this.securityInfoManager = securityInfoManager;
         this.billingCodeUpdateAssembler = billingCodeUpdateAssembler;
         this.serviceCodePersister = serviceCodePersister;
     }
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @RequestMapping(path = "/billing/CA/ON/BillingCodeUpdate", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/billing/CA/ON/BillingCodeUpdate")
+    @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/billingCodeUpdate.jsp")
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
+    public String execute(HttpServletRequest request) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
-
-        if (!"POST".equalsIgnoreCase(request.getMethod())) {
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
 
         persistDescriptionUpdateIfRequested(request);
 

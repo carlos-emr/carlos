@@ -23,19 +23,18 @@
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingShortcutPg2ViewModel;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingShortcutPg2Service;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Struts 2Action gate for the Ontario billing shortcut confirmation page (page 2).
@@ -54,35 +53,17 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public class BillingShortcutPg2SaveController extends PageSupport {
 
-    private final SecurityInfoManager securityInfoManager;
-
     private final BillingShortcutPg2Service billingShortcutPg2Service;
 
-    public BillingShortcutPg2SaveController(SecurityInfoManager securityInfoManager,
-                                          BillingShortcutPg2Service billingShortcutPg2Service) {
-        this.securityInfoManager = securityInfoManager;
+    public BillingShortcutPg2SaveController(BillingShortcutPg2Service billingShortcutPg2Service) {
         this.billingShortcutPg2Service = billingShortcutPg2Service;
     }
-    @RequestMapping(path = "/billing/CA/ON/BillingShortcutPg2Save", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/billing/CA/ON/BillingShortcutPg2Save")
+    @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/billingShortcutPg2.jsp")
     @Outcome(name = "backToEdit", forward = "/billing/CA/ON/billingShortcutPg1View")
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
+    public String execute(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null) {
-            throw new SecurityException("missing session");
-        }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
-
-        // The service's persist branch writes Billing + BillingDetail rows.
-        // Without a POST gate a forged GET URL would drive the persist path,
-        // sidestepping CSRFGuard's body-token validation (default config only
-        // validates non-GET request bodies). The "Back to Edit" branch below
-        // is read-only and runs after we've confirmed POST.
-        if (!BillingRequestGuards.requirePost(request, response)) {
-            return NONE;
-        }
 
         if ("Back to Edit".equals(request.getParameter("button"))) {
             return "backToEdit";

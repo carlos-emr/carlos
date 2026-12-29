@@ -39,14 +39,13 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import org.springframework.web.bind.annotation.PostMapping;
 import io.github.carlos_emr.carlos.casemgmt.util.ExtPrintRegistry;
 import io.github.carlos_emr.carlos.casemgmt.util.ExtPrint;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import io.github.carlos_emr.carlos.utility.LogSafe;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 /**
@@ -57,14 +56,12 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
  */
 @PageController
 public class ExtPrintRegistryController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
     private final Map<String, ExtPrint> printExtensions;
 
     private static Logger logger = MiscUtils.getLogger();
 
     /** @param printExtensions the configured extensions by the name of their bean */
-    public ExtPrintRegistryController(SecurityInfoManager securityInfoManager, Map<String, ExtPrint> printExtensions) {
-        this.securityInfoManager = securityInfoManager;
+    public ExtPrintRegistryController(Map<String, ExtPrint> printExtensions) {
         this.printExtensions = printExtensions;
     }
 
@@ -74,7 +71,8 @@ public class ExtPrintRegistryController extends PageSupport {
      * @return no view; registration is an AJAX operation
      * @throws IOException if an error response cannot be written
      */
-    @RequestMapping(path = "/casemgmt/ExtPrintRegistry", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/casemgmt/ExtPrintRegistry")
+    @RequiresPrivilege(value = "_demographic", level = SecurityInfoManager.WRITE)
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         return register(request, response);
     }
@@ -86,15 +84,6 @@ public class ExtPrintRegistryController extends PageSupport {
      * @throws IOException if an error response cannot be written
      */
     public String register(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w", null)) {
-            throw new SecurityException("missing required sec object (_demographic)");
-        }
         String name = request.getParameter("name");
         String bean = request.getParameter("bean");
         // The print renderer resolves extPrint + name. Only configured extensions may consume

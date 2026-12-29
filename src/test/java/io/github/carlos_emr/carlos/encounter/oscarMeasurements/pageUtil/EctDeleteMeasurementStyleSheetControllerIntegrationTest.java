@@ -126,7 +126,7 @@ class EctDeleteMeasurementStyleSheetControllerIntegrationTest extends CarlosTest
             spring.when(() -> SpringUtils.getBean(MeasurementCSSLocationDao.class)).thenReturn(locations);
             loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
             EctDeleteMeasurementStyleSheetController action = newController(EctDeleteMeasurementStyleSheetController.class);
-            return action.execute(request, response, new String[]{String.valueOf(cssId)}, PageRequests.messages());
+            return action.execute(/*request:request*//*response:response*/ new String[]{String.valueOf(cssId)}, PageRequests.messages());
         }
     }
 }

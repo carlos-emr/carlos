@@ -34,9 +34,11 @@ import java.util.List;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.EpisodeDao;
 import io.github.carlos_emr.carlos.commn.model.Episode;
@@ -48,9 +50,6 @@ import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 
 import io.github.carlos_emr.CarlosProperties;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Lists and edits episodes, which are coded diagnoses, for users with read/write rights on both
@@ -72,7 +71,8 @@ public class EpisodeController extends PageSupport {
     }
 
     /** Dispatches the requested episode operation, defaulting to the patient list. */
-    @RequestMapping(path = "/Episode", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/Episode")
+    @RequiresSignIn("checks _demographic and _eChart, for the patient when the request names one")
     @Outcome(name = "list", view = "/WEB-INF/jsp/episode/episodeList.jsp")
     @Outcome(name = "form", view = "/WEB-INF/jsp/episode/episodeForm.jsp")
     @Outcome(view = "/WEB-INF/jsp/episode/success.jsp")

@@ -44,6 +44,7 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.commn.model.Lab;
 import io.github.carlos_emr.carlos.commn.model.LabTest;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -66,8 +67,7 @@ import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 @PageController
 public class SubmitLabByFormController extends PageSupport {
@@ -88,7 +88,8 @@ public class SubmitLabByFormController extends PageSupport {
         this.securityInfoManager = securityInfoManager;
     }
 
-    @RequestMapping(path = "/oscarMDS/SubmitLab", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/oscarMDS/SubmitLab")
+    @RequiresSignIn("which right it needs depends on the request: _lab")
     @Outcome(name = "manage", view = "/WEB-INF/jsp/oscarMDS/CreateLab.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) throws Exception {
         if ("saveManage".equals(request.getParameter("method"))) {
@@ -123,11 +124,6 @@ public class SubmitLabByFormController extends PageSupport {
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "w", null)) {
             throw new SecurityException("missing required sec object (_lab)");
-        }
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
         }
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 

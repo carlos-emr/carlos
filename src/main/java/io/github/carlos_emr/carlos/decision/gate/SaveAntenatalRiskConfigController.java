@@ -12,15 +12,14 @@ package io.github.carlos_emr.carlos.decision.gate;
 import java.io.IOException;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.decision.AntenatalRiskConfigService;
 import io.github.carlos_emr.carlos.decision.AntenatalRiskConfigService.InvalidConfigurationException;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -73,24 +72,11 @@ public final class SaveAntenatalRiskConfigController extends PageSupport {
      * @throws SecurityException when the caller lacks {@code _form w}, or lacks both
      *         {@code _admin w} and {@code _admin.misc w}
      */
-    @RequestMapping(path = "/decision/antenatal/SaveAntenatalRiskConfig",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/decision/antenatal/SaveAntenatalRiskConfig")
+    @RequiresPrivilege(value = "_form", level = SecurityInfoManager.WRITE)
     @Outcome(redirect = "/decision/antenatal/obarriskedit_99_12")
     @Outcome(name = "input", view = "/WEB-INF/jsp/decision/antenatal/obarriskedit_99_12.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        // Rejected with sendError + NONE rather than a "methodNotAllowed" result so
-        // that MutatorActionGetRejectionContractUnitTest's discovery scan — which
-        // keys on the SC_METHOD_NOT_ALLOWED reference — can see this mutator.
-        //
-        // Compared case-sensitively: RFC 9110 defines the method token as
-        // case-sensitive, and equalsIgnoreCase here raises a SpotBugs
-        // IMPROPER_UNICODE alert that would need a suppression to silence.
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-
+    public String execute(HttpServletRequest request) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         requireWritePrivileges(loggedInInfo);
 
@@ -117,10 +103,6 @@ public final class SaveAntenatalRiskConfigController extends PageSupport {
     }
 
     private void requireWritePrivileges(LoggedInInfo loggedInInfo) {
-        if (loggedInInfo == null
-                || !securityInfoManager.hasPrivilege(loggedInInfo, "_form", "w", null)) {
-            throw new SecurityException("missing required sec object (_form w)");
-        }
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)
                 && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.misc", "w", null)) {
             throw new SecurityException("missing required sec object (_admin w or _admin.misc w)");

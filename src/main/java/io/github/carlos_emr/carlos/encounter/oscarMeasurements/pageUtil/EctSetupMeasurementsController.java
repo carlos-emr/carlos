@@ -35,9 +35,11 @@ import java.util.Vector;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypesBeanHandler;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -45,9 +47,6 @@ import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasuringInstructionBeanHandler;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public final class EctSetupMeasurementsController extends PageSupport {
@@ -57,8 +56,8 @@ public final class EctSetupMeasurementsController extends PageSupport {
         this.securityInfoManager = securityInfoManager;
     }
 
-    @RequestMapping(path = "/encounter/oscarMeasurements/SetupMeasurements",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/encounter/oscarMeasurements/SetupMeasurements")
+    @RequiresSignIn("checks _measurement for the patient")
     @Outcome(name = "continue", view = "/WEB-INF/jsp/encounter/oscarMeasurements/Measurements.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response)
             throws Exception {

@@ -575,7 +575,7 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
                 (charts, _) -> when(charts.getDemographic(login, "710000")).thenReturn(patient))) {
             SecurityInfoManager security = mock(SecurityInfoManager.class);
             when(security.hasPrivilege(login, "_billing", "w", null)).thenReturn(true);
-            BillingReProcessBillController action = newController(BillingReProcessBillController.class, security);
+            BillingReProcessBillController action = newController(BillingReProcessBillController.class);
             BillingReProcessBillForm form = new BillingReProcessBillForm();
             if (fromBillStatus) {
                 request.setParameter("billCheck", claim.getBillingNo() + "_" + claim.getBillingmasterNo());

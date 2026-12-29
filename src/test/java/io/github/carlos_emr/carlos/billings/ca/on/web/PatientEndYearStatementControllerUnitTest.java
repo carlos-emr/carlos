@@ -91,7 +91,7 @@ class PatientEndYearStatementControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("lastNameParam", "Doe");
 
         PatientEndYearStatementController action =
-                new PatientEndYearStatementController(mockSecurityInfoManager);
+                new PatientEndYearStatementController();
         assertThat(action.execute(mockRequest)).isEqualTo(PageSupport.SUCCESS);
 
         // The page reads only requestScope.summary, which this initial render leaves empty.
@@ -106,7 +106,7 @@ class PatientEndYearStatementControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("firstNameParam", "Jane");
         // lastNameParam missing -> displayName is empty (not "Jane null")
         PatientEndYearStatementController action =
-                new PatientEndYearStatementController(mockSecurityInfoManager);
+                new PatientEndYearStatementController();
         action.execute(mockRequest);
 
         assertThat(mockRequest.getAttribute("patientNameDisplay")).isEqualTo("");
@@ -118,7 +118,7 @@ class PatientEndYearStatementControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(false);
 
         PatientEndYearStatementController action =
-                new PatientEndYearStatementController(mockSecurityInfoManager);
+                new PatientEndYearStatementController();
         assertThatThrownBy(() -> action.execute(mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");

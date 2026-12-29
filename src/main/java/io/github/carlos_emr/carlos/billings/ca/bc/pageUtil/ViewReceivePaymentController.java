@@ -34,36 +34,24 @@ import java.util.List;
 import jakarta.servlet.http.HttpServletRequest;
 
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.entities.PaymentType;
 
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class ViewReceivePaymentController
         extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
-    public ViewReceivePaymentController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-    @RequestMapping(path = "/billing/CA/BC/viewReceivePaymentAction", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/billing/CA/BC/viewReceivePaymentAction")
+    @RequiresPrivilege("_billing")
     @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/receivePayment.jsp")
     public String execute(HttpServletRequest request, @ModelAttribute ReceivePaymentForm form) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
-
         request.setAttribute("paymentMethodList", manualPaymentTypes());
         form.setBillingmasterNo(request.getParameter("lineNo"));
         form.setBillNo(request.getParameter("billNo"));

@@ -23,9 +23,11 @@
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -45,8 +47,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.UUID;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 
 /**
@@ -91,7 +91,8 @@ public class EConsultController extends PageSupport {
         this.demographicDao = demographicDao;
     }
 
-    @RequestMapping(path = "/econsult", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/econsult")
+    @RequiresPrivilege({SmartPrivileges.CON, SmartPrivileges.EREFERRAL})
     @Outcome(name = "stepUp", view = "/WEB-INF/jsp/launch/econsultResume.jsp")
     @Outcome(name = "chooseOrganisation", view = "/WEB-INF/jsp/launch/econsultResume.jsp")
     @Outcome(name = "continueLaunch", view = "/WEB-INF/jsp/launch/econsultResume.jsp")
@@ -104,23 +105,7 @@ public class EConsultController extends PageSupport {
         response.setHeader("Cache-Control", "no-store");
         response.setHeader("Referrer-Policy", "no-referrer");
 
-        String method = request.getMethod();
-        if (!"GET".equals(method) && !"POST".equals(method)) {
-            response.setHeader("Allow", "GET, POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null || loggedInInfo.getLoggedInProviderNo() == null) {
-            response.sendError(HttpServletResponse.SC_FORBIDDEN);
-            return NONE;
-        }
-        boolean hasGlobalRead = securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.CON, SecurityInfoManager.READ, null)
-                || securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.EREFERRAL, SecurityInfoManager.READ, null);
-        if (!hasGlobalRead) {
-            throw new SecurityException("missing required sec object (_con/_ereferral)");
-        }
         if (!availability.isOntarioBillingRegion()) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;

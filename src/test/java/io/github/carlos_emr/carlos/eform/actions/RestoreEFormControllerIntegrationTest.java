@@ -66,7 +66,7 @@ class RestoreEFormControllerIntegrationTest extends CarlosWebTestBase {
                 .thenReturn(false);
         mockRequest.setMethod("POST");
         mockRequest.setParameter("fid", FID);
-        action = new RestoreEFormController(mockSecurityInfoManager);
+        action = new RestoreEFormController();
     }
 
     @Test

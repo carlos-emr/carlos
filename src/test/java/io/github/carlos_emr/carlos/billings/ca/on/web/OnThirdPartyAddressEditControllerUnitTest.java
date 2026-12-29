@@ -101,7 +101,7 @@ class OnThirdPartyAddressEditControllerUnitTest {
                 .thenReturn(true);
 
         OnThirdPartyAddressEditController action = new OnThirdPartyAddressEditController(
-                mockSecurityInfoManager, mockThirdPartyService);
+                mockThirdPartyService);
 
         assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
         assertThat(mockRequest.getAttribute("addrModel")).isNotNull();
@@ -119,7 +119,7 @@ class OnThirdPartyAddressEditControllerUnitTest {
         mockRequest.setParameter("company_name", "Acme");
 
         OnThirdPartyAddressEditController action = new OnThirdPartyAddressEditController(
-                mockSecurityInfoManager, mockThirdPartyService);
+                mockThirdPartyService);
 
         assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
@@ -135,7 +135,7 @@ class OnThirdPartyAddressEditControllerUnitTest {
         mockRequest.setMethod("GET");
 
         OnThirdPartyAddressEditController action = new OnThirdPartyAddressEditController(
-                mockSecurityInfoManager, mockThirdPartyService);
+                mockThirdPartyService);
 
         assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);

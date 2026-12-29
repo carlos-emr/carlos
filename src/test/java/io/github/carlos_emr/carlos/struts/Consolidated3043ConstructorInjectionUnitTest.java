@@ -72,12 +72,7 @@ class Consolidated3043ConstructorInjectionUnitTest extends CarlosUnitTestBase {
 
     private static final class TestPreventionGate2Action extends AbstractPreventionGateController {
         TestPreventionGate2Action(SecurityInfoManager securityInfoManager) {
-            super(securityInfoManager);
-        }
-
-        @Override
-        protected String privilegeType() {
-            return "r";
+            super();
         }
     }
 

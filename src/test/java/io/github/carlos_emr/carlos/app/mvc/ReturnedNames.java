@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.Handle;
@@ -45,6 +46,8 @@ final class ReturnedNames {
 
     private static final String CARLOS = "io/github/carlos_emr/";
     private static final Type TEXT = Type.getType(String.class);
+    private static final Type ADDRESS = Type.getType(LocalAddress.class);
+    private static final String TEXT_OF_OBJECT = "(Ljava/lang/Object;)Ljava/lang/String;";
 
     /**
      * What a method can return.
@@ -126,7 +129,13 @@ final class ReturnedNames {
                 case LdcInsnNode constant when constant.cst instanceof String text -> value.names.add(text);
                 case InvokeDynamicInsnNode dynamic when makesLambda(dynamic) -> value.lambdas.add((Handle) dynamic.bsmArgs[1]);
                 case InvokeDynamicInsnNode text when text.bsm.getOwner().equals("java/lang/invoke/StringConcatFactory") ->
-                        value.names.add(((String) text.bsmArgs[0]).replace('\1', '*'));
+                        value.names.addAll(joined(self, code, text, arguments));
+                case MethodInsnNode call when call.owner.equals(ADDRESS.getInternalName()) ->
+                        value.add(value(self, code, start(code, call), arguments));
+                // Written by the compiler for an object that is joined with a text.
+                case MethodInsnNode call when call.name.equals("valueOf") && call.desc.equals(TEXT_OF_OBJECT)
+                        && !code.taken(call, 1).getFirst().insns.isEmpty() ->
+                        value.add(value(self, code, code.taken(call, 1).getFirst(), arguments));
                 case MethodInsnNode call -> value.add(call(self, code, call, arguments));
                 case FieldInsnNode field -> value.computed.add(simple(field.owner) + "." + field.name);
                 case AbstractInsnNode none when none.getOpcode() == Opcodes.ACONST_NULL -> value.names.add(PageRoute.HANDLED);
@@ -136,12 +145,39 @@ final class ReturnedNames {
         return value;
     }
 
+    /** A text put together from parts: a part that is only known when the code runs becomes a star. */
+    private Set<String> joined(String self, Code code, InvokeDynamicInsnNode text, List<Value> arguments) {
+        List<SourceValue> parts = code.taken(text, Type.getArgumentTypes(text.desc).length);
+        Set<String> joined = Set.of("");
+        int part = 0;
+        for (char sign : ((String) text.bsmArgs[0]).toCharArray()) {
+            Set<String> ends = sign == '\1' ? known(value(self, code, parts.get(part++), arguments))
+                    : Set.of(String.valueOf(sign));
+            joined = joined.stream().flatMap(start -> ends.stream().map(start::concat)).collect(Collectors.toSet());
+        }
+        return joined;
+    }
+
+    private static Set<String> known(Value part) {
+        Set<String> texts = new TreeSet<>(part.names);
+        if (texts.remove(PageRoute.HANDLED) || texts.isEmpty() || !part.computed.isEmpty()) {
+            texts.add("*");
+        }
+        return texts;
+    }
+
+    /** What a {@link LocalAddress} begins with; the parameters that it is given are left out. */
+    private static SourceValue start(Code code, MethodInsnNode call) {
+        int object = call.getOpcode() == Opcodes.INVOKESTATIC ? 0 : 1;
+        return code.taken(call, Type.getArgumentTypes(call.desc).length + object).getFirst();
+    }
+
     private Value call(String self, Code code, MethodInsnNode call, List<Value> arguments) {
         Type[] types = Type.getArgumentTypes(call.desc);
         List<SourceValue> taken = code.taken(call, types.length);
         List<Value> given = new ArrayList<>();
         for (int i = 0; i < types.length; i++) {
-            given.add(types[i].equals(TEXT) ? value(self, code, taken.get(i), arguments) : lambdas(self, code, taken.get(i), arguments));
+            given.add(isText(types[i]) ? value(self, code, taken.get(i), arguments) : lambdas(self, code, taken.get(i), arguments));
         }
         boolean own = call.getOpcode() == Opcodes.INVOKEVIRTUAL && inherits(self, call.owner);
         String start = own ? self : call.owner;
@@ -260,6 +296,11 @@ final class ReturnedNames {
         });
     }
 
+    /** An address stands for the text that it begins with. */
+    private static boolean isText(Type type) {
+        return type.equals(TEXT) || type.equals(ADDRESS);
+    }
+
     private static String simple(String owner) {
         return owner.substring(Math.max(owner.lastIndexOf('/'), owner.lastIndexOf('$')) + 1);
     }
@@ -352,7 +393,7 @@ final class ReturnedNames {
         }
 
         private static SourceValue of(Type type, AbstractInsnNode instruction) {
-            return type.equals(TEXT) || type.getClassName().equals("java.lang.Object") ? new SourceValue(1, instruction)
+            return isText(type) || type.getClassName().equals("java.lang.Object") ? new SourceValue(1, instruction)
                     : type.getSize() == 2 ? LONG : SHORT;
         }
     }

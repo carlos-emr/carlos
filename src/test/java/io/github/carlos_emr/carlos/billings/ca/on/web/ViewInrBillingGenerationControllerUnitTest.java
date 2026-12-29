@@ -145,7 +145,7 @@ class ViewInrBillingGenerationControllerUnitTest extends CarlosUnitTestBase {
     }
 
     private ViewInrBillingGenerationController newAction() {
-        return new ViewInrBillingGenerationController(mockSecurityInfoManager, mockBillingInrDao, mockBillingDao,
+        return new ViewInrBillingGenerationController(mockBillingInrDao, mockBillingDao,
                 mockBillingDetailDao, new InrBatchBillingService(mockBillingInrDao, mockAssembler, transactions));
     }
 

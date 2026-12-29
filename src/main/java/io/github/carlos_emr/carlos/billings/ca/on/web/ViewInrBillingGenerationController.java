@@ -33,6 +33,7 @@ import io.github.carlos_emr.MyDateFormat;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillingDetailDao;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillingInrDao;
 import io.github.carlos_emr.carlos.billing.CA.model.BillingDetail;
@@ -48,9 +49,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Generates legacy {@link Billing}/{@link BillingDetail} rows from accepted
@@ -79,48 +78,27 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 @PageController
 public class ViewInrBillingGenerationController extends PageSupport {
 
-    private final SecurityInfoManager securityInfoManager;
     private final BillingInrDao billingInrDao;
     private final BillingDao billingDao;
     private final BillingDetailDao billingDetailDao;
     private final InrBatchBillingService batches;
 
-    public ViewInrBillingGenerationController(SecurityInfoManager securityInfoManager,
-                                BillingInrDao billingInrDao,
+    public ViewInrBillingGenerationController(BillingInrDao billingInrDao,
                                 BillingDao billingDao,
                                 BillingDetailDao billingDetailDao,
                                 InrBatchBillingService batches) {
-        this.securityInfoManager = securityInfoManager;
         this.billingInrDao = billingInrDao;
         this.billingDao = billingDao;
         this.billingDetailDao = billingDetailDao;
         this.batches = batches;
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @RequestMapping(path = "/billing/CA/ON/ViewInrGenINRbilling", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/billing/CA/ON/ViewInrGenINRbilling")
+    @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
     @Outcome(name = "refused", view = "/WEB-INF/jsp/billing/CA/ON/inr/reportINR.jsp")
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String execute(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (loggedInInfo == null) {
-            throw new SecurityException("missing session");
-        }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
-
-        if (!"POST".equalsIgnoreCase(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            try {
-                response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            } catch (IOException ignore) {
-                // Container is shutting down or response already committed.
-            }
-            return NONE;
-        }
 
         String clinicNo = request.getParameter("clinic_no");
         String clinicRefCode = request.getParameter("xml_location");

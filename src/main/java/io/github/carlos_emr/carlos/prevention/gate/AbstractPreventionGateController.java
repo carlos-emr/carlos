@@ -16,7 +16,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -51,24 +50,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  */
 public abstract class AbstractPreventionGateController extends PageSupport {
 
-    private final transient SecurityInfoManager securityInfoManager;
-
-    /**
-     * Constructs an {@code AbstractPreventionGateController} with an explicit {@link SecurityInfoManager}.
-     *
-     * @param securityInfoManager SecurityInfoManager used for patient and privilege checks
-     */
-    protected AbstractPreventionGateController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-    /**
-     * Returns the privilege type the subclass requires on {@code _prevention}.
-     *
-     * @return {@code "r"} for view-only gates, {@code "w"} for mutation gates.
-     */
-    protected abstract String privilegeType();
-
     /**
      * Whether the gate should enforce POST when a {@code formAction} parameter
      * is present. Default is {@code false}; subclasses whose JSPs self-post
@@ -94,12 +75,6 @@ public abstract class AbstractPreventionGateController extends PageSupport {
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public final String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_prevention", privilegeType(), null)) {
-            throw new SecurityException("missing required sec object (_prevention)");
-        }
-
         if (requireConditionalPost()) {
             String formAction = request.getParameter("formAction");
             if (formAction != null && !formAction.isEmpty()

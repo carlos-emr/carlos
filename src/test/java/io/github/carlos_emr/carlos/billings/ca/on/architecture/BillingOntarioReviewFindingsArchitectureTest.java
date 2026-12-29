@@ -86,7 +86,7 @@ class BillingOntarioReviewFindingsArchitectureTest {
     @ValueSource(classes = {BillingValidationException.class, BillingFileWriteException.class, BillingDataLoadException.class})
     void shouldKeepOntarioErrorPages_outOfBcBilling(Class<? extends Exception> failure) throws Exception {
         ViewBillingTAController controller = mock(ViewBillingTAController.class);
-        when(controller.execute(any())).thenThrow(failure.getConstructor(String.class).newInstance("FAKE detail"));
+        when(controller.execute(/*request:any()*/)).thenThrow(failure.getConstructor(String.class).newInstance("FAKE detail"));
 
         MockHttpServletResponse response = answerOf(controller);
 
@@ -97,7 +97,7 @@ class BillingOntarioReviewFindingsArchitectureTest {
     @Test
     void shouldShowTheSharedRefusalPage_forAMissingRightInBcBilling() throws Exception {
         ViewBillingTAController controller = mock(ViewBillingTAController.class);
-        when(controller.execute(any())).thenThrow(new SecurityException("missing required sec object (_billing)"));
+        when(controller.execute(/*request:any()*/)).thenThrow(new SecurityException("missing required sec object (_billing)"));
 
         MockHttpServletResponse response = answerOf(controller);
 

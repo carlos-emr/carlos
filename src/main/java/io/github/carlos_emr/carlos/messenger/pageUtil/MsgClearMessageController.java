@@ -39,14 +39,12 @@ import jakarta.servlet.http.HttpServletResponse;
 
 
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts2 action behind the compose page's "Clear New Message" button: drops what that compose
@@ -74,12 +72,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
  */
 @PageController
 public final class MsgClearMessageController extends PageSupport {
-    private final transient SecurityInfoManager securityInfoManager;
-
-    public MsgClearMessageController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
     /**
      * Drops the attachments of the compose window named by {@code attachmentKey}; the user must
      * attach again for the new message. Other compose windows keep theirs.
@@ -92,15 +84,11 @@ public final class MsgClearMessageController extends PageSupport {
      * @throws IOException if there's an I/O error (declared but not typically thrown)
      * @throws ServletException if there's a servlet processing error (declared but not typically thrown)
      */
-    @RequestMapping(path = "/messenger/ClearMessage", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/messenger/ClearMessage")
+    @RequiresPrivilege(value = "_msg", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/messenger/CreateMessage.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response)
             throws IOException, ServletException {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_msg", "w", null)) {
-            throw new SecurityException("missing required sec object (_msg)");
-        }
-
         // Retrieve the message session bean from the HTTP session
         MsgSessionBean bean;
         bean = (MsgSessionBean) request.getSession().getAttribute("msgSessionBean");

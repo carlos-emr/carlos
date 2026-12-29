@@ -20,8 +20,10 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.form.engine.web.RemovedForms;
 import io.github.carlos_emr.carlos.form.gate.FormViewRoutes;
 import io.github.carlos_emr.carlos.form.gate.FormViewVersionValidator;
@@ -30,9 +32,6 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Replaces the legacy public {@code forwardname.jsp} helper.
@@ -53,15 +52,11 @@ public class FormForwardNamedController extends PageSupport {
         this.removedForms = removedForms;
     }
 
-    @RequestMapping(path = "/form/forwardname", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/form/forwardname")
+    @RequiresPrivilege("_eChart")
     public String execute(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(
-                loggedInInfo, "_eChart", SecurityInfoManager.READ, null)) {
-            throw new SecurityException("missing required sec object (_eChart)");
-        }
 
         String formLink = request.getParameter("form_link");
         String demographicNo = PatientRecordAccess.canonicalizePositiveDemographicNo(request.getParameter("demographic_no"));

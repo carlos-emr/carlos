@@ -26,16 +26,14 @@ import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.BillingPaymentTypeDao;
 import io.github.carlos_emr.carlos.commn.model.BillingPaymentType;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Lists all billing payment types for the admin Manage Payment Types page.
@@ -51,23 +49,16 @@ import org.springframework.web.bind.annotation.RequestMethod;
  */
 @PageController
 public class PaymentTypeController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
     private final BillingPaymentTypeDao billingPaymentTypeDao;
 
-    public PaymentTypeController(SecurityInfoManager securityInfoManager,
-                              BillingPaymentTypeDao billingPaymentTypeDao) {
-        this.securityInfoManager = securityInfoManager;
+    public PaymentTypeController(BillingPaymentTypeDao billingPaymentTypeDao) {
         this.billingPaymentTypeDao = billingPaymentTypeDao;
     }
 
-    @RequestMapping(path = "/billing/CA/ON/managePaymentType", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/billing/CA/ON/managePaymentType")
+    @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/manageBillingPaymentType.jsp")
     public String execute(HttpServletRequest request) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
-
         List<BillingPaymentType> paymentTypeList = billingPaymentTypeDao.findAll();
         request.setAttribute("paymentTypeList", paymentTypeList);
         return SUCCESS;

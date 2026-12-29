@@ -83,7 +83,7 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
         setSessionAttribute(loggedInInfoKey, mockLoggedInInfo);
         setSessionAttribute("user", TEST_PROVIDER);
 
-        action = newController(MsgCreateMessageController.class, mockSecurityInfoManager, mockDemoManager);
+        action = newController(MsgCreateMessageController.class, mockDemoManager);
     }
 
     @Test
@@ -394,7 +394,7 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
             mockRequest = new org.springframework.mock.web.MockHttpServletRequest("POST", "/messenger/CreateMessage");
             mockRequest.setSession(getMockSession());
             mockRequest.setParameter("archiveMessageId", recoveredId.toString());
-            action = newController(MsgCreateMessageController.class, mockSecurityInfoManager, mockDemoManager);
+            action = newController(MsgCreateMessageController.class, mockDemoManager);
             form = new MsgCreateMessageForm();
             form.setAttachmentKey(thisWindow);
             form.setDemographic_no("101");
@@ -421,7 +421,7 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
             if (token != null) {
                 mockRequest.setParameter(FormSubmissionGuard.PARAMETER, token);
             }
-            action = newController(MsgCreateMessageController.class, mockSecurityInfoManager, mockDemoManager);
+            action = newController(MsgCreateMessageController.class, mockDemoManager);
             form.setAttachmentKey(thisWindow);
             form.setDemographic_no("101");
             form.setSubject("FAKE subject");

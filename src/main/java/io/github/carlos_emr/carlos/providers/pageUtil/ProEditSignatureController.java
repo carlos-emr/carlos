@@ -39,6 +39,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.casemgmt.model.ProviderExt;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -47,8 +48,7 @@ import io.github.carlos_emr.carlos.providers.data.ProSignatureData;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Saves the authenticated provider's signature using _pref write permission and POST.
@@ -61,39 +61,21 @@ public class ProEditSignatureController extends PageSupport {
     public static final String TOO_LONG = "tooLong";
     public static final String REFUSED_SIGNATURE = "refusedSignature";
 
-    private final SecurityInfoManager securityInfoManager;
-
-    public ProEditSignatureController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-
     /**
      * Persists the bound signature for the session provider after authorization.
      *
      * @return {@link #SUCCESS} on save, {@link #TOO_LONG} with HTTP 400 when the column cannot
      *         hold the signature, {@link #NONE} after HTTP 405 for a non-POST request, or {@code eject} when the session has no provider number
-     * @throws SecurityException if _pref write permission is absent
      * @throws ServletException if servlet processing fails
      * @throws IOException if the HTTP error cannot be written
      */
-    @RequestMapping(path = "/EnterSignature", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/EnterSignature")
+    @RequiresPrivilege(value = "_pref", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/provider/providerSignature.jsp")
     @Outcome(name = "tooLong", view = "/WEB-INF/jsp/provider/editSignature.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute ProEditSignatureForm form)
             throws ServletException, IOException {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_pref", "w", null)) {
-            throw new SecurityException("missing required sec object (_pref)");
-        }
-
-        if (!"POST".equals(request.getMethod())) {
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
-            return NONE;
-        }
         String providerNo = LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo();
-        if (providerNo == null)
-            return "eject";
 
         if (!ProviderExt.signatureFits(form.getSignature())) {
             // The form shows the typed text again, so that the provider can shorten it.

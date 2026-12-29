@@ -17,11 +17,11 @@ import java.io.IOException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.util.WebUtils;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartSessionKeys;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
@@ -57,21 +57,6 @@ public final class ViewStoreApptInSessionController extends BaseProviderViewGate
     ViewStoreApptInSessionController(SecurityInfoManager securityInfoManager, OscarAppointmentDao appointmentDao) {
         super(securityInfoManager);
         this.appointmentDao = appointmentDao;
-    }
-
-    @Override
-    protected String getSecurityObject() {
-        return "_appointment";
-    }
-
-    @Override
-    protected String getAccessRight() {
-        return "r";
-    }
-
-    @Override
-    protected boolean requirePost() {
-        return true;
     }
 
     /**
@@ -119,7 +104,8 @@ public final class ViewStoreApptInSessionController extends BaseProviderViewGate
         }
     }
 
-    @RequestMapping(path = "/provider/ViewStoreApptInSession", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/provider/ViewStoreApptInSession")
+    @RequiresPrivilege("_appointment")
     public String viewStoreApptInSession(HttpServletRequest request, HttpServletResponse response) throws Exception {
         return execute(request, response);
     }

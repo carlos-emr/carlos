@@ -32,13 +32,10 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.utility.RedirectValidationUtils;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.GetMapping;
 
 /**
  * View gate for {@code share/CalendarPopup.jsp} — a pure client-side
@@ -88,12 +85,6 @@ public final class ViewShareCalendarPopupController extends PageSupport {
      * @param fieldName String validated element name inside {@code form.elements}
      */
     public record FormDateBoxTarget(int formIndex, String fieldName) {
-    }
-
-    private final SecurityInfoManager securityInfoManager;
-
-    public ViewShareCalendarPopupController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
     }
 
     /**
@@ -172,24 +163,10 @@ public final class ViewShareCalendarPopupController extends PageSupport {
         return true;
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @RequestMapping(path = "/share/CalendarPopup", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping("/share/CalendarPopup")
+    @RequiresPrivilege({"_appointment", "_report", "_admin.reporting", "_billing", "_admin.billing", "_admin"})
     @Outcome(view = "/WEB-INF/jsp/share/CalendarPopup.jsp")
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String method = request.getMethod();
-        if (!"GET".equalsIgnoreCase(method) && !"HEAD".equalsIgnoreCase(method)) {
-            response.setHeader("Allow", "GET, HEAD");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo,
-                "_appointment,_report,_admin.reporting,_billing,_admin.billing,_admin", "r", null)) {
-            throw new SecurityException("missing required security object for share/CalendarPopup");
-        }
-
         String urlfrom = request.getParameter("urlfrom");
         if (!isValidUrlFrom(urlfrom)) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid redirect target");

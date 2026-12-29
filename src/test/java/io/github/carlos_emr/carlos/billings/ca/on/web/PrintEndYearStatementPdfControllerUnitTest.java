@@ -132,7 +132,7 @@ class PrintEndYearStatementPdfControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.getSession(true).setAttribute("summary", statementFor("202"));
 
         PrintEndYearStatementPdfController action = formAction(
-                new PrintEndYearStatementPdfController(mockSecurityInfoManager, mockService), "101");
+                new PrintEndYearStatementPdfController(mockService), "101");
         // NONE terminates direct-response processing after the binary write
         assertThat(action.execute(mockRequest, mockResponse, Forms.of(PrintEndYearStatementPdfForm.class, form), PageRequests.messages())).isEqualTo("none");
 
@@ -143,7 +143,7 @@ class PrintEndYearStatementPdfControllerUnitTest extends CarlosUnitTestBase {
     void shouldPrintTheStatementOnScreen_whenTheFieldsWereChangedSinceItWasCreated() throws Exception {
         PatientEndYearStatementSummary onScreen = statementFor("101");
         statementFor("202");
-        PrintEndYearStatementPdfController action = new PrintEndYearStatementPdfController(mockSecurityInfoManager, mockService);
+        PrintEndYearStatementPdfController action = new PrintEndYearStatementPdfController(mockService);
         Map<String, Object> actionForm = new HashMap<>();
         // The statement Create Statement showed...
         actionForm.put("statementDemographicNo", "101");
@@ -163,7 +163,7 @@ class PrintEndYearStatementPdfControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldSendBadRequest_whenTheShownStatementNamesNoChartNumber() throws Exception {
         PrintEndYearStatementPdfController action = formAction(
-                new PrintEndYearStatementPdfController(mockSecurityInfoManager, mockService), "101");
+                new PrintEndYearStatementPdfController(mockService), "101");
         form.put("statementDemographicNo", "101 OR 1=1");
 
         assertThat(action.execute(mockRequest, mockResponse, Forms.of(PrintEndYearStatementPdfForm.class, form), PageRequests.messages())).isEqualTo("none");
@@ -181,7 +181,7 @@ class PrintEndYearStatementPdfControllerUnitTest extends CarlosUnitTestBase {
                 .thenThrow(new PatientEndYearStatementService.Failure(
                         PatientEndYearStatementService.Reason.DATABASE_ERROR));
         PrintEndYearStatementPdfController action = formAction(
-                new PrintEndYearStatementPdfController(mockSecurityInfoManager, mockService), "101");
+                new PrintEndYearStatementPdfController(mockService), "101");
 
         assertThat(action.execute(mockRequest, mockResponse, Forms.of(PrintEndYearStatementPdfForm.class, form), PageRequests.messages())).isEqualTo("none");
 
@@ -198,7 +198,7 @@ class PrintEndYearStatementPdfControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.getSession(true).setAttribute("summary",
                 PatientEndYearStatementSummary.builder().patientNo("202").build());
         PrintEndYearStatementPdfController action = formAction(
-                new PrintEndYearStatementPdfController(mockSecurityInfoManager, mockService), "");
+                new PrintEndYearStatementPdfController(mockService), "");
 
         assertThat(action.execute(mockRequest, mockResponse, Forms.of(PrintEndYearStatementPdfForm.class, form), PageRequests.messages())).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(400);
@@ -208,7 +208,7 @@ class PrintEndYearStatementPdfControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldSendBadRequest_whenADateIsMalformed() throws Exception {
         PrintEndYearStatementPdfController action = formAction(
-                new PrintEndYearStatementPdfController(mockSecurityInfoManager, mockService), "101");
+                new PrintEndYearStatementPdfController(mockService), "101");
         form.put("toDateParam", "31/12/2025");
 
         assertThat(action.execute(mockRequest, mockResponse, Forms.of(PrintEndYearStatementPdfForm.class, form), PageRequests.messages())).isEqualTo("none");
@@ -225,7 +225,7 @@ class PrintEndYearStatementPdfControllerUnitTest extends CarlosUnitTestBase {
                 .when(mockService).writePdfResponse(any(), any(), any(), any(), any());
 
         PrintEndYearStatementPdfController action = formAction(
-                new PrintEndYearStatementPdfController(mockSecurityInfoManager, mockService), "101");
+                new PrintEndYearStatementPdfController(mockService), "101");
 
         mockResponse.setContentType("application/pdf");
         mockResponse.setHeader("Content-Disposition", "attachment");
@@ -244,7 +244,7 @@ class PrintEndYearStatementPdfControllerUnitTest extends CarlosUnitTestBase {
                 PatientEndYearStatementService.Reason.IO_ERROR))
                 .when(mockService).writePdfResponse(any(), any(), any(), any(), any());
 
-        var action = formAction(new PrintEndYearStatementPdfController(mockSecurityInfoManager, mockService), "101");
+        var action = formAction(new PrintEndYearStatementPdfController(mockService), "101");
         assertThat(action.execute(mockRequest, mockResponse, Forms.of(PrintEndYearStatementPdfForm.class, form), PageRequests.messages())).isEqualTo("none");
         assertThat(mockResponse.getContentAsString()).isEqualTo("%PDF-partial");
         assertThat(mockResponse.getStatus()).isEqualTo(200);
@@ -256,7 +256,7 @@ class PrintEndYearStatementPdfControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(false);
 
         PrintEndYearStatementPdfController action =
-                new PrintEndYearStatementPdfController(mockSecurityInfoManager, mockService);
+                new PrintEndYearStatementPdfController(mockService);
         assertThatThrownBy(() -> action.execute(mockRequest, mockResponse, Forms.of(PrintEndYearStatementPdfForm.class, Map.of()), PageRequests.messages()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");

@@ -28,9 +28,11 @@
  */
 package io.github.carlos_emr.carlos.fax.admin;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.fax.provider.FaxRouting;
 import io.github.carlos_emr.carlos.fax.provider.FaxNumberRefusedException;
 import java.text.ParseException;
@@ -50,8 +52,6 @@ import org.apache.commons.lang3.time.DateUtils;
 import org.apache.logging.log4j.Logger;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.dao.FaxClientLogDao;
@@ -105,7 +105,8 @@ public class ManageFaxesController extends FaxController {
         this.faxClientLogDao = faxClientLogDao;
     }
 
-    @RequestMapping(path = "/admin/ManageFaxes", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/admin/ManageFaxes")
+    @RequiresSignIn("which right it needs depends on the request: _admin.fax, _admin, _edoc or _fax")
     @Outcome(name = "faxstatus", view = "/WEB-INF/jsp/admin/faxStatusResults.jspf")
     @Override
     public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute FaxForm form,

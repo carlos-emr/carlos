@@ -83,7 +83,7 @@ class WLSetupDisplayPatientWaitingListControllerTest extends CarlosWebTestBase {
         // WaitingListDao: return empty list by default so the handler does not NPE
         when(mockWaitingListDao.findByDemographic(any())).thenReturn(Collections.emptyList());
 
-        action = newController(WLSetupDisplayPatientWaitingListController.class, mockSecurityInfoManager);
+        action = newController(WLSetupDisplayPatientWaitingListController.class);
     }
 
     // -------------------------------------------------------------------------

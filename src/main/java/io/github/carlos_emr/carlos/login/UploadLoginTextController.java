@@ -31,18 +31,17 @@
 package io.github.carlos_emr.carlos.login;
 
 import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.model.Property;
 import io.github.carlos_emr.carlos.commn.service.AcceptableUseAgreementManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 
@@ -69,22 +68,17 @@ import java.time.format.ResolverStyle;
 public class UploadLoginTextController extends PageSupport implements UploadReceiver {
 
     private static Logger _logger = MiscUtils.getLogger();
-    private final SecurityInfoManager securityInfoManager;
     private final PropertyDao propertyDao;
 
-    public UploadLoginTextController(SecurityInfoManager securityInfoManager, PropertyDao propertyDao) {
-        this.securityInfoManager = securityInfoManager;
+    public UploadLoginTextController(PropertyDao propertyDao) {
         this.propertyDao = propertyDao;
     }
 
-    @RequestMapping(path = "/admin/uploadEntryText", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/admin/uploadEntryText")
+    @RequiresPrivilege(value = "_admin", level = SecurityInfoManager.WRITE)
     @Outcome(name = "input", view = "/WEB-INF/jsp/admin/uploadEntryText.jsp")
     @Outcome(view = "/WEB-INF/jsp/admin/uploadEntryText.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) {
-
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin", "w", null)) {
-            throw new SecurityException("missing required sec object (_admin)");
-        }
 
         String validDurationNumber = request.getParameter("validDurationNumber");
         String validDurationPeriod = request.getParameter("validDurationPeriod");

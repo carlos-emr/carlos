@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.on.command.BillingCorrectionSubmitCommand;
 import io.github.carlos_emr.carlos.billings.ca.on.command.BillingCorrectionSubmitItemCommand;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionSubmissionService;
@@ -34,13 +35,11 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 import java.util.ArrayList;
 import java.util.List;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Struts boundary for committing a reviewed Ontario billing correction.
@@ -48,26 +47,18 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public class BillingCorrectionSubmitController extends PageSupport {
 
-    private final SecurityInfoManager securityInfoManager;
     private final BillingCorrectionSubmissionService submissionService;
 
-    public BillingCorrectionSubmitController(SecurityInfoManager securityInfoManager,
-                                          BillingCorrectionSubmissionService submissionService) {
-        this.securityInfoManager = securityInfoManager;
+    public BillingCorrectionSubmitController(BillingCorrectionSubmissionService submissionService) {
         this.submissionService = submissionService;
     }
 
-    @RequestMapping(path = "/billing/CA/ON/BillingCorrectionSubmit", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/billing/CA/ON/BillingCorrectionSubmit")
+    @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/billingCorrectionSubmit.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/billing/CA/ON/billingCorrectionSubmit.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
+    public String execute(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
-        if (!BillingRequestGuards.requirePost(request, response)) {
-            return NONE;
-        }
 
         try {
             submissionService.submit(loggedInInfo, toCommand(request));

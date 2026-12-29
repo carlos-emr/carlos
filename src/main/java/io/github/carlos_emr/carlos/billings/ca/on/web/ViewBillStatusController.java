@@ -21,16 +21,11 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import jakarta.servlet.http.HttpServletRequest;
-
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 
 /**
  * Legacy URL alias for {@code billing/CA/ON/ViewBillingONStatus}. Enforces
@@ -43,20 +38,10 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public class ViewBillStatusController extends PageSupport {
 
-    private final SecurityInfoManager securityInfoManager;
-
-    public ViewBillStatusController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-    @RequestMapping(path = "/billing/CA/ON/ViewBillStatus", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/billing/CA/ON/ViewBillStatus")
+    @RequiresPrivilege("_billing")
     @Outcome(forward = "/billing/CA/ON/ViewBillingONStatus")
-    public String execute(HttpServletRequest request) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
-
+    public String execute() throws Exception {
         return SUCCESS;
     }
 }

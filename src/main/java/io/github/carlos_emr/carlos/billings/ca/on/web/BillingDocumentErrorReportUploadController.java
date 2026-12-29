@@ -24,12 +24,12 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 
 import org.apache.commons.lang3.StringUtils;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.commn.dao.BatchEligibilityDao;
@@ -85,7 +85,6 @@ public class BillingDocumentErrorReportUploadController extends PageSupport impl
      */
     static final String INBOX_NAME_TAKEN_ATTRIBUTE = "reportInboxNameTaken";
 
-    private final SecurityInfoManager securityInfoManager;
     private final BatchEligibilityDao batchEligibilityDao;
     private final DemographicCustDao demographicCustDao;
     private final DemographicManager demographicManager;
@@ -94,15 +93,13 @@ public class BillingDocumentErrorReportUploadController extends PageSupport impl
     private final BillingClaimsErrorReportImportService claimsErrorReportImportService;
     private final BillingObecOutputApplyService obecOutputApplyService;
 
-    public BillingDocumentErrorReportUploadController(SecurityInfoManager securityInfoManager,
-                                                   DemographicManager demographicManager,
+    public BillingDocumentErrorReportUploadController(DemographicManager demographicManager,
                                                    BatchEligibilityDao batchEligibilityDao,
                                                    DemographicCustDao demographicCustDao,
                                                    ProviderDao providerDao,
                                                    BillingOnErrorReportService errorReportService,
                                                    BillingClaimsErrorReportImportService claimsErrorReportImportService,
                                                    BillingObecOutputApplyService obecOutputApplyService) {
-        this.securityInfoManager = securityInfoManager;
         this.demographicManager = demographicManager;
         this.batchEligibilityDao = batchEligibilityDao;
         this.demographicCustDao = demographicCustDao;
@@ -111,7 +108,8 @@ public class BillingDocumentErrorReportUploadController extends PageSupport impl
         this.claimsErrorReportImportService = claimsErrorReportImportService;
         this.obecOutputApplyService = obecOutputApplyService;
     }
-    @RequestMapping(path = "/oscarBilling/DocumentErrorReportUpload", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/oscarBilling/DocumentErrorReportUpload")
+    @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     @Outcome(name = "input", view = "/WEB-INF/jsp/billing/CA/ON/billingOBECEA.jsp")
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/billingEAreport.jsp")
     @Outcome(name = "outside", forward = "/billing/CA/ON/billingLreport")
@@ -119,9 +117,6 @@ public class BillingDocumentErrorReportUploadController extends PageSupport impl
     public String execute(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
 
         String filename = request.getParameter("filename");
         if (requiresPost(filename) && !isPost(request)) {

@@ -15,16 +15,15 @@ package io.github.carlos_emr.carlos.lab.gate;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.lab.service.LabPatientAccess;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View gate for {@code lab/CA/ON/labValuesGraph.jsp}. Enforces {@code _lab}
@@ -47,14 +46,11 @@ public final class ViewLabValuesGraphController extends PageSupport {
         this.securityInfoManager = securityInfoManager;
     }
 
-    @RequestMapping(path = "/lab/CA/ON/ViewLabValuesGraph", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/lab/CA/ON/ViewLabValuesGraph")
+    @RequiresPrivilege("_lab")
     @Outcome(view = "/WEB-INF/jsp/lab/CA/ON/labValuesGraph.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "r", null)) {
-            throw new SecurityException("missing required sec object (_lab)");
-        }
 
         // labValuesGraph.jsp reads the requested patient's medications and embeds that patient's
         // lab-value graph. Its demographic lookup enforces only _demographic$N, so refuse an

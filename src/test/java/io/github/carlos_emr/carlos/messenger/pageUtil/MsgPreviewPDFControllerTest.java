@@ -65,7 +65,7 @@ class MsgPreviewPDFControllerTest extends CarlosWebTestBase {
         String key = LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY";
         setSessionAttribute(key, mockLoggedInInfo);
 
-        action = newController(MsgPreviewPDFController.class, mockSecurityInfoManager);
+        action = newController(MsgPreviewPDFController.class);
     }
 
     @Test

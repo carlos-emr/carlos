@@ -23,8 +23,8 @@ import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
 
 /**
- * Has Spring Security check what an address declares about its users, before the controller, its form
- * object or an uploaded file exists.
+ * Has Spring Security check what an address declares about its users, before the handler is called and
+ * before its arguments and its form object are made.
  *
  * @since 2026-12-29
  */

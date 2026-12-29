@@ -23,20 +23,18 @@
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnCorrectionViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionService;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.GetMapping;
 
 /**
  * GET-only view gate for the Ontario billing correction page. Mapped at
@@ -66,41 +64,17 @@ import org.springframework.web.bind.annotation.RequestMethod;
  */
 @PageController
 public class BillingCorrectionController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
     private final BillingOnCorrectionViewModelAssembler assembler;
 
-    public BillingCorrectionController(SecurityInfoManager securityInfoManager,
-                             BillingOnCorrectionViewModelAssembler assembler) {
-        this.securityInfoManager = securityInfoManager;
+    public BillingCorrectionController(BillingOnCorrectionViewModelAssembler assembler) {
         this.assembler = assembler;
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @RequestMapping(path = "/billing/CA/ON/BillingONCorrection", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping("/billing/CA/ON/BillingONCorrection")
+    @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/billingONCorrection.jsp")
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
+    public String execute(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (loggedInInfo == null) {
-            throw new SecurityException("missing session");
-        }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
-
-        // GET / HEAD only — mutations live on the sibling action URLs.
-        // Anything else gets 405 with an Allow header per RFC 7231 §6.5.5.
-        String method = request.getMethod();
-        if (!"GET".equalsIgnoreCase(method) && !"HEAD".equalsIgnoreCase(method)) {
-            response.setHeader("Allow", "GET, HEAD");
-            try {
-                response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            } catch (java.io.IOException ignore) {
-                // Container is shutting down or response already committed.
-            }
-            return NONE;
-        }
 
         // Build the view model and render the form.
         request.setAttribute("correctionModel", assembler.assemble(request, loggedInInfo));

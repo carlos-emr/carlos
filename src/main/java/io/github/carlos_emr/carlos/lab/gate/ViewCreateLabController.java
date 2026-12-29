@@ -14,16 +14,14 @@ package io.github.carlos_emr.carlos.lab.gate;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.lab.ca.all.web.ManualLabSubmissionReceipt;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View gate for {@code oscarMDS/CreateLab.jsp}. Enforces {@code _lab}
@@ -36,29 +34,16 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public final class ViewCreateLabController extends PageSupport {
 
-    private final SecurityInfoManager securityInfoManager;
-
-    public ViewCreateLabController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-    
     /**
      * Enforces the create-lab view gate and forwards to the configured success result.
      *
      * `@return` {`@link` `#SUCCESS`} when the caller has required lab write privilege
      * `@throws` Exception when action processing fails
      */
-    @RequestMapping(path = "/oscarMDS/ViewCreateLab", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/oscarMDS/ViewCreateLab")
+    @RequiresPrivilege(value = "_lab", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/oscarMDS/CreateLab.jsp")
     public String execute(HttpServletRequest request, PageMessages messages) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null) {
-            throw new SecurityException("missing LoggedInInfo");
-        }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "w", null)) {
-            throw new SecurityException("missing required sec object (_lab)");
-        }
-
         // HEAD probes and unrelated POSTs must not swallow a redirected GET's notice.
         if ("GET".equals(request.getMethod())) {
             ManualLabSubmissionReceipt.Outcome outcome = ManualLabSubmissionReceipt.consume(

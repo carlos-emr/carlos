@@ -41,6 +41,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import io.github.carlos_emr.carlos.entities.WCB;
@@ -61,7 +62,6 @@ import io.github.carlos_emr.carlos.util.UtilDateUtilities;
  *
  * @author jaygallagher
  */
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.RefusalNotice;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.form.LegacyFormRefusal;
@@ -71,27 +71,24 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 @PageController
 public class WcbFormController extends PageSupport {
     /** A saved form's id, as the form posts it back in {@code wcbFormId}; a new form posts 0. */
     private static final Pattern SAVED_FORM_ID = Pattern.compile("[1-9]\\d{0,8}");
 
-    private final SecurityInfoManager securityInfoManager;
-
     private final OriginalFormTable originalFormTable;
     private final BillingmasterDAO billingmasterDAO;
 
-    public WcbFormController(SecurityInfoManager securityInfoManager, OriginalFormTable originalFormTable,
+    public WcbFormController(OriginalFormTable originalFormTable,
             @Qualifier("billingmasterDAO") BillingmasterDAO billingmasterDAO) {
-        this.securityInfoManager = securityInfoManager;
         this.originalFormTable = originalFormTable;
         this.billingmasterDAO = billingmasterDAO;
     }
 
-    @RequestMapping(path = "/billing/CA/BC/formwcb", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/billing/CA/BC/formwcb")
+    @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     @Outcome(name = "newbill", forward = "/billing?newWCBClaim=1")
     @Outcome(name = "saveAndClose", view = "/WEB-INF/jsp/billing/CA/BC/wcbClose.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute WcbFormForm form)
@@ -102,21 +99,6 @@ public class WcbFormController extends PageSupport {
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     public String save(HttpServletRequest request, HttpServletResponse response, WcbFormForm form) throws Exception {
-        // A save writes a wcb row, so only the form's own POST may do it (issue #4864 item 8).
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-        if (request.getSession().getAttribute("user") == null) {
-            return "Logout";
-        }
-
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
-
         MiscUtils.getLogger().debug("In WcbFormController Jackson");
 
         // A saved form opens for viewing only (#4947). Every save inserts a new row, so a post that names a

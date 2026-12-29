@@ -23,16 +23,15 @@ package io.github.carlos_emr.carlos.dxresearch.gate;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PagePath;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Read-only view gate for dxresearch form JSPs that previously rendered via
@@ -45,6 +44,7 @@ import org.springframework.web.bind.annotation.RequestMethod;
  *  - {@code currentCodeList.jsp} (AJAX fragment for currently-selected codes)
  */
 @PageController
+@RequiresPrivilege("_dxresearch")
 public final class ViewDxResearchController extends PageSupport {
 
     private final SecurityInfoManager securityInfoManager;
@@ -52,29 +52,25 @@ public final class ViewDxResearchController extends PageSupport {
         this.securityInfoManager = securityInfoManager;
     }
 
-    @RequestMapping(path = "/oscarResearch/oscarDxResearch/ViewDxResearchCustomization",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/oscarResearch/oscarDxResearch/ViewDxResearchCustomization")
     @Outcome(view = "/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearchCustomization.jsp")
     public String viewDxResearchCustomization(HttpServletRequest request) throws Exception {
         return execute(request);
     }
 
-    @RequestMapping(path = "/oscarResearch/oscarDxResearch/ViewDxResearchNewQuickList",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/oscarResearch/oscarDxResearch/ViewDxResearchNewQuickList")
     @Outcome(view = "/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearchNewQuickList.jsp")
     public String viewDxResearchNewQuickList(HttpServletRequest request) throws Exception {
         return execute(request);
     }
 
-    @RequestMapping(path = "/oscarResearch/oscarDxResearch/ViewCurrentCodeList",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/oscarResearch/oscarDxResearch/ViewCurrentCodeList")
     @Outcome(view = "/WEB-INF/jsp/oscarResearch/oscarDxResearch/currentCodeList.jsp")
     public String viewCurrentCodeList(HttpServletRequest request) throws Exception {
         return execute(request);
     }
 
-    @RequestMapping(path = "/oscarResearch/oscarDxResearch/ViewQuickCodeList",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/oscarResearch/oscarDxResearch/ViewQuickCodeList")
     @Outcome(view = "/WEB-INF/jsp/oscarResearch/oscarDxResearch/quickCodeList.jsp")
     public String viewQuickCodeList(HttpServletRequest request) throws Exception {
         return execute(request);
@@ -82,9 +78,6 @@ public final class ViewDxResearchController extends PageSupport {
 
     public String execute(HttpServletRequest request) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_dxresearch", "r", null)) {
-            throw new SecurityException("missing required sec object (_dxresearch r)");
-        }
         // Customization and quick-list setup are patient-free. Code lists use demographicNo.
         String patient = request.getParameter("demographicNo");
         if (PagePath.of(request).endsWith("CodeList") && (patient == null || patient.isBlank())) {

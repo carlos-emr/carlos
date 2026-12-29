@@ -40,9 +40,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONExtDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONItemDao;
@@ -69,8 +71,6 @@ import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnThirdPartyP
 
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -97,8 +97,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
  */
 @PageController
 public class BillingOnPaymentsController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
     private static Logger logger = MiscUtils.getLogger();
 
     private final BillingONItemDao billingONItemDao;
@@ -114,8 +112,7 @@ public class BillingOnPaymentsController extends PageSupport {
 
     private static final ObjectMapper objectMapper = new ObjectMapper();
 
-    BillingOnPaymentsController(SecurityInfoManager securityInfoManager,
-                             BillingONItemDao billingONItemDao,
+    BillingOnPaymentsController(BillingONItemDao billingONItemDao,
                              BillingONPaymentDao billingONPaymentDao,
                              BillingPaymentTypeDao billingPaymentTypeDao,
                              BillingONCHeader1Dao billingClaimDAO,
@@ -125,7 +122,6 @@ public class BillingOnPaymentsController extends PageSupport {
                              BillingPaymentSaveService billingPaymentSaveService,
                              BillingPaymentDeletionService billingPaymentDeletionService,
                              PlatformTransactionManager transactionManager) {
-        this.securityInfoManager = securityInfoManager;
         this.billingONItemDao = billingONItemDao;
         this.billingONPaymentDao = billingONPaymentDao;
         this.billingPaymentTypeDao = billingPaymentTypeDao;
@@ -138,13 +134,12 @@ public class BillingOnPaymentsController extends PageSupport {
         this.transactionManager = transactionManager;
     }
 
-    @RequestMapping(path = "/billing/CA/ON/billingON3rdPayments", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/billing/CA/ON/billingON3rdPayments")
+    @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/billingON3rdPayments.jsp")
     @Outcome(name = "failure", view = "/WEB-INF/jsp/billing/CA/ON/billingON3rdPayments.jsp")
     @Outcome(name = "viewPayment", view = "/WEB-INF/jsp/billing/CA/ON/billingON3rdViewPayment.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        requireBillingWritePrivilege(request);
-
         PaymentCommand command = PaymentCommand.from(request.getParameter("method"));
         if (command.requiresPost() && !BillingRequestGuards.requirePost(request, response)) {
             return NONE;
@@ -187,21 +182,12 @@ public class BillingOnPaymentsController extends PageSupport {
         }
     }
 
-    private void requireBillingWritePrivilege(HttpServletRequest request) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
-    }
-
     public String listPayments(HttpServletRequest request, HttpServletResponse response) throws java.io.IOException {
         return listPayments(request, response, java.util.Collections.emptyList());
     }
 
     private String listPayments(HttpServletRequest request, HttpServletResponse response,
             List<String> errors) throws java.io.IOException {
-        requireBillingWritePrivilege(request);
-
         // billingNo is required for the legitimate flow (caller passes it from
         // the parent invoice). A direct GET without the param previously NPE'd
         // here with NumberFormatException("Cannot parse null string"); 400 with
@@ -796,7 +782,6 @@ public class BillingOnPaymentsController extends PageSupport {
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
     public String viewPayment(HttpServletRequest request, HttpServletResponse response) {
-        requireBillingWritePrivilege(request);
         String id = request.getParameter("paymentId");
         int paymentId = 0;
         try {
@@ -856,8 +841,6 @@ public class BillingOnPaymentsController extends PageSupport {
     }
 
     public String viewPayment_ext(HttpServletRequest request) {
-        requireBillingWritePrivilege(request);
-
         // 1.get payment details according to billing_on_item_payment
         String billPaymentIdRaw = request.getParameter("billPaymentId");
         int billPaymentId;

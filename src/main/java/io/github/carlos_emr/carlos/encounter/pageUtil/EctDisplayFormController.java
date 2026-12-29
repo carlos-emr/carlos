@@ -32,12 +32,12 @@ package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.form.engine.availability.FormAccess;
 import io.github.carlos_emr.carlos.form.engine.status.HandlerProblem;
 import io.github.carlos_emr.carlos.form.engine.history.ChartForms;
@@ -187,7 +187,8 @@ public class EctDisplayFormController extends EctDisplayController {
         return cmd;
     }
 
-    @RequestMapping(path = "/encounter/displayForms", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/encounter/displayForms")
+    @RequiresSignIn("checks _eChart for the patient; a box that needs a right the user lacks stays empty")
     @Outcome(view = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/encounter/LeftNavBarError.jsp", onFailure = true)
     public String displayForms(HttpServletRequest request, HttpServletResponse response, PageMessages messages)

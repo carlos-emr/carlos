@@ -26,6 +26,7 @@ import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
@@ -45,8 +46,8 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.util.WebUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -57,6 +58,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * @since 2026-10-25
  */
 @PageController
+@RequiresSignIn("checks _eChart, _casemgmt.notes and _demographic for the patient")
 public class GroupNoteSelectController extends PageSupport {
     private final SecurityInfoManager security;
     private final CaseManagementManager notes;
@@ -84,12 +86,9 @@ public class GroupNoteSelectController extends PageSupport {
     /** @param earlierVersion the chart still shows a version older than the one open now */
     public record Member(String id, String name, boolean anonymous, boolean earlierVersion) { }
 
-    @RequestMapping(path = "/casemgmt/ViewGroupNoteSelect", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping("/casemgmt/ViewGroupNoteSelect")
     @Outcome(view = "/WEB-INF/jsp/casemgmt/groupNoteSelect.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        if (!"GET".equals(request.getMethod()) && !"HEAD".equals(request.getMethod())) {
-            return refuse(response, 405, "GET, HEAD");
-        }
         Selection selection = authorize(request, response);
         if (selection == null) return NONE;
         if ("0".equals(selection.noteId())) {
@@ -121,17 +120,16 @@ public class GroupNoteSelectController extends PageSupport {
         return SUCCESS;
     }
 
-    @RequestMapping(path = "/casemgmt/SaveGroupNoteSelection", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/casemgmt/SaveGroupNoteSelection")
     public String save(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        if (!"POST".equals(request.getMethod())) return refuse(response, 405, "POST");
         Selection selection = authorize(request, response);
         if (selection == null) return NONE;
         String count = "0";
         String[] rawAnonymous = request.getParameterValues("num_anonymous");
         if (rawAnonymous != null) {
             try { count = number(request, "num_anonymous", true); }
-            catch (IllegalArgumentException invalid) { return refuse(response, 400, null); }
-            if (Integer.parseInt(count) != 0) return refuse(response, 400, null);
+            catch (IllegalArgumentException invalid) { return refuse(response, 400); }
+            if (Integer.parseInt(count) != 0) return refuse(response, 400);
         }
         Set<String> available = new LinkedHashSet<>();
         List<GroupNoteLink> existing = links.findLinksOfEveryRevision(Integer.parseInt(selection.noteId()));
@@ -141,14 +139,14 @@ public class GroupNoteSelectController extends PageSupport {
         if (posted != null) for (String value : posted) {
             String patient;
             try { patient = positive(value); }
-            catch (IllegalArgumentException invalid) { return refuse(response, 400, null); }
-            if (!available.contains(patient)) return refuse(response, 403, null);
+            catch (IllegalArgumentException invalid) { return refuse(response, 400); }
+            if (!available.contains(patient)) return refuse(response, 403);
             selected.add(patient);
         }
         // Replacing or clearing a group also retires its old recipients. Authorize
         // that complete set before GroupNoteAction changes its first link/patient.
         for (var link : existing) {
-            if (!canWriteRecipient(selection.login(), link.getDemographicNo())) return refuse(response, 403, null);
+            if (!canWriteRecipient(selection.login(), link.getDemographicNo())) return refuse(response, 403);
         }
         CaseManagementEntryFormBean detached = new CaseManagementEntryFormBean();
         detached.setNoteId(selection.noteId());
@@ -158,7 +156,7 @@ public class GroupNoteSelectController extends PageSupport {
         synchronized (WebUtils.getSessionMutex(request.getSession())) {
             if (request.getSession().getAttribute(selection.formKey()) != selection.form()
                     || !selection.noteId().equals(selectedNoteId(selection.form()))) {
-                return refuse(response, 409, null);
+                return refuse(response, 409);
             }
         }
         saveGroupNote(selection.login(), detached, programId);
@@ -220,11 +218,11 @@ public class GroupNoteSelectController extends PageSupport {
         try {
             demographicNo = EncounterPatientContext.requireDemographicNo(request);
             noteId = number(request, "noteId", !"POST".equals(request.getMethod()));
-        } catch (IllegalArgumentException invalid) { refuse(response, 400, null); return null; }
+        } catch (IllegalArgumentException invalid) { refuse(response, 400); return null; }
         // Both values are derived from the signed window/per-patient capture, never posted program hints.
         chartContext = ChartProgramContext.token(request);
         programId = ChartProgramContext.resolve(request);
-        if (programId == null) { refuse(response, 400, null); return null; }
+        if (programId == null) { refuse(response, 400); return null; }
         LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
         boolean groupNotesEnabled = systemPreferencesDao.isReadBooleanPreference(
                 io.github.carlos_emr.carlos.commn.model.SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes);
@@ -232,24 +230,24 @@ public class GroupNoteSelectController extends PageSupport {
                 || !security.hasPrivilege(login, "_eChart", "w", demographicNo)
                 || !security.hasPrivilege(login, "_casemgmt.notes", "w", demographicNo)
                 || !security.isAllowedAccessToPatientRecord(login, Integer.parseInt(demographicNo))) {
-            refuse(response, 403, null); return null;
+            refuse(response, 403); return null;
         }
         String provider = login.getLoggedInProviderNo();
         if (notes.hasAccessRight("note-read-only", "access", provider, demographicNo, programId)
                 || !notes.isClientInProgramDomain(provider, demographicNo)) {
-            refuse(response, 403, null); return null;
+            refuse(response, 403); return null;
         }
         String key = ChartProgramContext.formKey(request, demographicNo);
         Object value = request.getSession().getAttribute(key);
         if (!(value instanceof CaseManagementEntryFormBean form)
                 || !noteId.equals(selectedNoteId(form))) {
-            refuse(response, 409, null); return null;
+            refuse(response, 409); return null;
         }
         if ("0".equals(noteId)) return new Selection(login, form, key, noteId);
         CaseManagementNote note = notes.getNote(noteId);
         if (note == null || !demographicNo.equals(note.getDemographic_no())
                 || notes.filterNotes(login, provider, List.of(note), programId).isEmpty()) {
-            refuse(response, 403, null); return null;
+            refuse(response, 403); return null;
         }
         return new Selection(login, form, key, noteId);
     }
@@ -315,9 +313,8 @@ public class GroupNoteSelectController extends PageSupport {
         return result;
     }
 
-    private static String refuse(HttpServletResponse response, int status, String allow) {
+    private static String refuse(HttpServletResponse response, int status) {
         response.setStatus(status);
-        if (allow != null) response.setHeader("Allow", allow);
         return NONE;
     }
 

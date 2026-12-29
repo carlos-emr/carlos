@@ -25,10 +25,7 @@ package io.github.carlos_emr.carlos.integration.launch.web;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.integration.launch.service.ContextualLaunchService;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
-import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.OptionalBean;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -51,32 +48,17 @@ public class EConsultResumeController extends PageSupport {
 
     private static final long serialVersionUID = 1L;
 
-    private final SecurityInfoManager securityInfoManager;
     private final SmartFeatureAvailability availability;
     private final ObjectProvider<ContextualLaunchService> contextualLaunchService;
 
     public EConsultResumeController(
-            SecurityInfoManager securityInfoManager,
             SmartFeatureAvailability availability,
             ObjectProvider<ContextualLaunchService> contextualLaunchService) {
-        this.securityInfoManager = securityInfoManager;
         this.availability = availability;
         this.contextualLaunchService = contextualLaunchService;
     }
 
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (loggedInInfo == null
-                || (!securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.EREFERRAL, "r", null)
-                        && !securityInfoManager.hasPrivilege(loggedInInfo, "_con", "r", null))) {
-            throw new SecurityException("missing required sec object (" + SmartPrivileges.EREFERRAL + " or _con)");
-        }
-        if (!"GET".equals(request.getMethod())) {
-            response.setHeader("Allow", "GET");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
         if (!availability.isOntarioBillingRegion()) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;

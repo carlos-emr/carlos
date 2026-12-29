@@ -21,17 +21,15 @@
  */
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import jakarta.servlet.http.HttpServletRequest;
-import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts2 action for demographic label generation. Replaces the
@@ -44,8 +42,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
  */
 @PageController
 public class DemographicPdfLabelController extends PageSupport {
-
-    private static final Logger logger = MiscUtils.getLogger();
 
     private final SecurityInfoManager securityInfoManager;
 
@@ -62,14 +58,11 @@ public class DemographicPdfLabelController extends PageSupport {
      * @throws SecurityException if the session is missing or the user lacks
      *         {@code _demographic} read privilege or patient record access
      */
-    @RequestMapping(path = "/demographic/DemographicPdfLabel", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/demographic/DemographicPdfLabel")
+    @RequiresSignIn("checks _demographic, for the patient when the request names one")
     @Outcome(view = "/WEB-INF/jsp/demographic/demographicpdflabel.jsp")
     public String execute(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null) {
-            logger.warn("DemographicPdfLabelController: missing session");
-            throw new SecurityException("missing required session");
-        }
         PatientRecordAccess.requireCanonicalOrGeneral(
                 securityInfoManager, loggedInInfo, request.getParameter("demographic_no"), "_demographic", "r");
         return SUCCESS;

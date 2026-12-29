@@ -34,9 +34,11 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.InstitutionDao;
 import io.github.carlos_emr.carlos.commn.model.Institution;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -47,30 +49,22 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import org.owasp.encoder.Encode;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class EctConEditInstitutionsController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
     private final InstitutionDao institutionDao;
 
-    public EctConEditInstitutionsController(SecurityInfoManager securityInfoManager, InstitutionDao institutionDao) {
-        this.securityInfoManager = securityInfoManager;
+    public EctConEditInstitutionsController(InstitutionDao institutionDao) {
         this.institutionDao = institutionDao;
     }
 
-    @RequestMapping(path = "/encounter/EditInstitutions", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/encounter/EditInstitutions")
+    @RequiresPrivilege(value = {"_admin", "_admin.consult"}, level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/AddInstitution.jsp")
     @Outcome(name = "delete", view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/EditInstitutions.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/error/errorpage.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute EctConEditInstitutionsForm form)
             throws ServletException, IOException {
-
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_admin,_admin.consult", "w", null)) {
-            throw new SecurityException("missing required sec object (_admin.consult)");
-        }
 
         String id = form.getId();
         String delete = form.getDelete();

@@ -62,10 +62,10 @@ class EctAddMeasurementTypeControllerUnitTest extends CarlosUnitTestBase {
             form.put("measuringInstrc", "Test");
             form.put("validation", "1");
             if (duplicate) {
-                assertThat(action.execute(request, new MockHttpServletResponse(), Forms.of(EctAddMeasurementTypeForm.class, form), PageRequests.messages())).isEqualTo("failure");
+                assertThat(action.execute(/*response:new MockHttpServletResponse()*/ request, Forms.of(EctAddMeasurementTypeForm.class, form), PageRequests.messages())).isEqualTo("failure");
                 verify(dao, never()).persist(any());
             } else {
-                assertThat(action.execute(request, new MockHttpServletResponse(), Forms.of(EctAddMeasurementTypeForm.class, form), PageRequests.messages())).isEqualTo(EctAddMeasurementTypeController.SUCCESS);
+                assertThat(action.execute(/*response:new MockHttpServletResponse()*/ request, Forms.of(EctAddMeasurementTypeForm.class, form), PageRequests.messages())).isEqualTo(EctAddMeasurementTypeController.SUCCESS);
                 assertThat(request.getAttribute("messages"))
                         .isEqualTo(List.of("Measurement type has been added successfully!"));
                 verify(dao).persist(argThat(row -> row instanceof MeasurementType type && "ID".equals(type.getType())));
@@ -100,7 +100,7 @@ class EctAddMeasurementTypeControllerUnitTest extends CarlosUnitTestBase {
             form.put("measuringInstrc", "Instruction!");
             form.put("validation", "1");
 
-            assertThat(action.execute(request, new MockHttpServletResponse(), Forms.of(EctAddMeasurementTypeForm.class, form), messages)).isEqualTo("failure");
+            assertThat(action.execute(/*response:new MockHttpServletResponse()*/ request, Forms.of(EctAddMeasurementTypeForm.class, form), messages)).isEqualTo("failure");
 
             assertThat(messages.errors()).contains(
                     "errors.invalid:" + codeField,

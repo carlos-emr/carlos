@@ -77,7 +77,7 @@ class ViewBillingOnHistoryControllerUnitTest extends CarlosUnitTestBase {
     void shouldAuditTheReadAgainstThePatient_whenTheBillingHistoryIsOpened() throws Exception {
         request.setParameter("demographic_no", "42");
 
-        String result = new ViewBillingOnHistoryController(security, assembler).execute(request);
+        String result = new ViewBillingOnHistoryController(assembler).execute(request);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         // One row for the page, keyed by the patient like the chart's own read rows; no per-invoice rows.
@@ -92,7 +92,7 @@ class ViewBillingOnHistoryControllerUnitTest extends CarlosUnitTestBase {
         registerMock(io.github.carlos_emr.carlos.managers.DemographicManager.class,
                 mock(io.github.carlos_emr.carlos.managers.DemographicManager.class));
 
-        String result = new ViewBillingOnHistorySpecialistController(security, specialistAssembler).execute(request);
+        String result = new ViewBillingOnHistorySpecialistController(specialistAssembler).execute(request);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         logActionMock.verify(() -> LogAction.addLog(login, LogConst.READ, LogConst.CON_BILLING_HISTORY, "42", "42", null));
@@ -114,7 +114,7 @@ class ViewBillingOnHistoryControllerUnitTest extends CarlosUnitTestBase {
     void shouldNotAuditAPatientRead_whenNoPatientIsNamed(String demographicNo) throws Exception {
         request.setParameter("demographic_no", demographicNo);
 
-        new ViewBillingOnHistoryController(security, assembler).execute(request);
+        new ViewBillingOnHistoryController(assembler).execute(request);
 
         // The page lists nothing for such a value; there is no patient to file a read under.
         logActionMock.verifyNoInteractions();
@@ -125,7 +125,7 @@ class ViewBillingOnHistoryControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographic_no", "42");
         when(security.hasPrivilege(login, "_billing", "r", null)).thenReturn(false);
 
-        assertThatThrownBy(() -> new ViewBillingOnHistoryController(security, assembler).execute(request))
+        assertThatThrownBy(() -> new ViewBillingOnHistoryController(assembler).execute(request))
                 .isInstanceOf(SecurityException.class);
 
         logActionMock.verifyNoInteractions();

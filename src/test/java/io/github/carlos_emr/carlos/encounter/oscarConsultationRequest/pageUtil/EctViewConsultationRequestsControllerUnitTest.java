@@ -109,7 +109,7 @@ class EctViewConsultationRequestsControllerUnitTest extends CarlosUnitTestBase {
     }
 
     private EctViewConsultationRequestsController newAction() {
-        return new EctViewConsultationRequestsController(securityInfoManager, filterResolver());
+        return new EctViewConsultationRequestsController(filterResolver());
     }
 
     @Test
@@ -221,7 +221,7 @@ class EctViewConsultationRequestsControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         when(scopeResolver.resolveAllowedProviderNos(loggedInInfo)).thenReturn(Optional.of(Set.of("202")));
 
-        String result = new EctIncomingConsultationController(securityInfoManager, filterResolver()).execute(request);
+        String result = new EctIncomingConsultationController(filterResolver()).execute(request);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("consultListMrpOptions")).isEqualTo(List.of(MRP_OUT_OF_SCOPE));
@@ -232,7 +232,7 @@ class EctViewConsultationRequestsControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should reject the schedule banner entry without _con write before querying")
     void shouldThrowSecurityException_whenIncomingConsultationLacksConWrite() {
-        assertThatThrownBy(() -> new EctIncomingConsultationController(securityInfoManager, filterResolver()).execute(request))
+        assertThatThrownBy(() -> new EctIncomingConsultationController(filterResolver()).execute(request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_con)");
         verifyNoInteractions(consultationRequestDao, scopeResolver);

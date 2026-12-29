@@ -109,9 +109,9 @@ class BillingDiagUpdateControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("001", "Acute infection");
 
         BillingDiagUpdateController action = new BillingDiagUpdateController(
-                mockSecurityInfoManager, mockAssembler, mockPersister);
+                mockAssembler, mockPersister);
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.SUCCESS);
         assertThat(mockRequest.getAttribute("digUpdateModel")).isSameAs(vm);
         verify(mockSecurityInfoManager).hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull());
         verify(mockPersister).updateDescription("update001", "Acute infection");
@@ -128,9 +128,9 @@ class BillingDiagUpdateControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("desc_250", "Diabetes mellitus");
 
         BillingDiagUpdateController action = new BillingDiagUpdateController(
-                mockSecurityInfoManager, mockAssembler, mockPersister);
+                mockAssembler, mockPersister);
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.SUCCESS);
         verify(mockPersister).updateDescription("Update 250", "Diabetes mellitus");
     }
 
@@ -145,9 +145,9 @@ class BillingDiagUpdateControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("desc_740", "Unrelated row");
 
         BillingDiagUpdateController action = new BillingDiagUpdateController(
-                mockSecurityInfoManager, mockAssembler, mockPersister);
+                mockAssembler, mockPersister);
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.SUCCESS);
         verify(mockPersister).updateDescription("Update 2740", "Gout");
     }
 
@@ -162,9 +162,9 @@ class BillingDiagUpdateControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("250", "Stale text");
 
         BillingDiagUpdateController action = new BillingDiagUpdateController(
-                mockSecurityInfoManager, mockAssembler, mockPersister);
+                mockAssembler, mockPersister);
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.SUCCESS);
         verify(mockPersister).updateDescription("Update 250", "New text");
     }
 
@@ -174,9 +174,9 @@ class BillingDiagUpdateControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(false);
 
         BillingDiagUpdateController action = new BillingDiagUpdateController(
-                mockSecurityInfoManager, mockAssembler, mockPersister);
+                mockAssembler, mockPersister);
 
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
+        assertThatThrownBy(() -> action.execute(/*response:mockResponse*/ mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
     }
@@ -187,9 +187,9 @@ class BillingDiagUpdateControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(false);
 
         BillingDiagUpdateController action = new BillingDiagUpdateController(
-                mockSecurityInfoManager, mockAssembler, mockPersister);
+                mockAssembler, mockPersister);
 
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(/*response:mockResponse*/ mockRequest)).isInstanceOf(SecurityException.class);
         verify(mockPersister, never()).updateDescription(anyString(), any());
         verify(mockAssembler, never()).assembleUpdate(anyBoolean());
     }
@@ -201,9 +201,9 @@ class BillingDiagUpdateControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setMethod("GET");
 
         BillingDiagUpdateController action = new BillingDiagUpdateController(
-                mockSecurityInfoManager, mockAssembler, mockPersister);
+                mockAssembler, mockPersister);
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(405);
         verify(mockPersister, never()).updateDescription(anyString(), any());
         verify(mockAssembler, never()).assembleUpdate(anyBoolean());
@@ -220,9 +220,9 @@ class BillingDiagUpdateControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("999", "Unknown");
 
         BillingDiagUpdateController action = new BillingDiagUpdateController(
-                mockSecurityInfoManager, mockAssembler, mockPersister);
+                mockAssembler, mockPersister);
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.SUCCESS);
         assertThat(mockRequest.getAttribute("digUpdateModel")).isSameAs(vm);
         verify(mockAssembler).assembleUpdate(true);
     }
@@ -238,9 +238,9 @@ class BillingDiagUpdateControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("001", "Acute infection");
 
         BillingDiagUpdateController action = new BillingDiagUpdateController(
-                mockSecurityInfoManager, mockAssembler, mockPersister);
+                mockAssembler, mockPersister);
 
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isSameAs(failure);
+        assertThatThrownBy(() -> action.execute(/*response:mockResponse*/ mockRequest)).isSameAs(failure);
         verify(mockAssembler, never()).assembleUpdate(anyBoolean());
     }
 }

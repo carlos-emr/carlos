@@ -38,12 +38,11 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.data.DemographicSets;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Creates a saved demographic patient set from posted demographic IDs with POST-only enforcement
@@ -57,31 +56,16 @@ public class RptCreateDemographicSetController extends PageSupport {
     /** Maximum number of demographic IDs accepted in one demographic set creation request. */
     public static final int MAX_DEMOGRAPHIC_SET_SIZE = 10_000;
 
-    private final SecurityInfoManager securityInfoManager;
-
-    public RptCreateDemographicSetController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
     /**
      * Validates HTTP method, {@code _report w} privilege, and bounded set size before persisting.
      *
      * @return {@link #SUCCESS} on creation, or {@link #NONE} when rejected with 400/405
      * @throws IOException if writing an error response fails
      */
-    @RequestMapping(path = "/report/CreateDemographicSet", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/report/CreateDemographicSet")
+    @RequiresPrivilege(value = "_report", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/oscarReport/ReportDemographicReport.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
-            return NONE;
-        }
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_report", "w", null)) {
-            throw new SecurityException("missing required sec object (_report)");
-        }
-
         String setName = request.getParameter("setName");
         String sizestr = request.getParameter("size");
         int size;

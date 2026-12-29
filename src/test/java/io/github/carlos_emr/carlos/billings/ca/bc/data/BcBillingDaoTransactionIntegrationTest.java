@@ -29,7 +29,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.ContextConfiguration;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -161,7 +160,6 @@ class BcBillingDaoTransactionIntegrationTest extends CarlosTestBase {
             session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(user);
             var action = newController(BillingReProcessBillController.class);
             BillingReProcessBillForm form = new BillingReProcessBillForm();
-            ReflectionTestUtils.setField(action, "securityInfoManager", access);
             form.setBillingmasterNo(line);
             form.setLocationVisit("00");
             form.setServiceDate("2026-10-15");

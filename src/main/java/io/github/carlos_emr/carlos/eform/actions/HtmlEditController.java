@@ -34,6 +34,7 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.eform.EFormLibraryAccess;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -43,15 +44,13 @@ import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.eform.data.EFormBase;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import java.io.File;
 import java.io.IOException;
 import java.util.HashMap;
 
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 @PageController
 public class HtmlEditController extends PageSupport {
@@ -69,21 +68,15 @@ public class HtmlEditController extends PageSupport {
      * @throws IOException if the method-rejection response cannot be sent
      * @throws SecurityException if a POST lacks the required write privilege
      */
-    @RequestMapping(path = "/eform/editForm", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/eform/editForm")
+    @RequiresPrivilege(value = {"_admin.eform", "_admin"}, level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/eform/efmformmanageredit.jsp")
     // The Administration panel shows an answer only when its status is 2xx.
     @Outcome(name = Outcome.INPUT, view = "/WEB-INF/jsp/common/uploadRejected.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute HtmlEditForm form, BindingResult problems, PageMessages messages) throws IOException {
+    public String execute(HttpServletRequest request, @ModelAttribute HtmlEditForm form, BindingResult problems, PageMessages messages) throws IOException {
         if (problems.hasErrors()) {
             messages.addErrors(problems);
             return INPUT;
-        }
-        // This route only saves; the editor view has a separate GET route. CSRFGuard
-        // does not validate GET/HEAD, so reject them before reading or storing a form.
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
-            return NONE;
         }
 
         EFormLibraryAccess.requireWrite(securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request));

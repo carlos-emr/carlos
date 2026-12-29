@@ -37,17 +37,16 @@ import java.util.List;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctTypeDisplayNameBeanHandler;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctValidationsBeanHandler;
@@ -55,8 +54,7 @@ import io.github.carlos_emr.carlos.messenger.util.MsgStringQuote;
 
 
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 /**
@@ -70,102 +68,87 @@ import org.springframework.web.bind.annotation.RequestParam;
 public class EctAddMeasuringInstructionController extends PageSupport {
 
     private final MeasurementTypeDao dao;
-    private final SecurityInfoManager securityInfoManager;
 
-    public EctAddMeasuringInstructionController(MeasurementTypeDao dao, SecurityInfoManager securityInfoManager) {
+    public EctAddMeasuringInstructionController(MeasurementTypeDao dao) {
         this.dao = dao;
-        this.securityInfoManager = securityInfoManager;
     }
 
-    @RequestMapping(path = "/encounter/oscarMeasurements/AddMeasuringInstruction",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/encounter/oscarMeasurements/AddMeasuringInstruction")
+    @RequiresPrivilege(value = {"_admin", "_admin.measurements"}, level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/AddMeasuringInstruction.jsp")
     @Outcome(name = "failure", view = "/WEB-INF/jsp/encounter/oscarMeasurements/AddMeasuringInstruction.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response,
+    public String execute(HttpServletRequest request,
             @RequestParam(required = false) String typeDisplayName,
             @RequestParam(required = false) String measuringInstrc, @RequestParam(required = false) String validation,
             PageMessages pageMessages)
             throws ServletException, IOException {
-        // Writes only from the form's POST: a link, image tag or prefetch must never change the
-        // measurement configuration (issue #3335).
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-        if (securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin", "w", null) || securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin.measurements", "w", null)) {
-            MsgStringQuote str = new MsgStringQuote();
-            String requestId = "";
-            List messages = new LinkedList();
+        MsgStringQuote str = new MsgStringQuote();
+        String requestId = "";
+        List messages = new LinkedList();
 
-            if (typeDisplayName == null || typeDisplayName.isEmpty() || measuringInstrc == null || measuringInstrc.isEmpty()) {
-                pageMessages.addError("errors.invalid", "Display name and measuring instruction are required");
-                return "failure";
-            }
-
-            boolean isValid = true;
-
-            EctValidation validate = new EctValidation();
-            String regExp = validate.getRegCharacterExp();
-            String errorField = "The measuring instruction " + measuringInstrc;
-            if (!validate.matchRegExp(regExp, measuringInstrc)) {
-                pageMessages.addError("errors.invalid", errorField);
-                isValid = false;
-            }
-            if (!validate.maxLength(255, measuringInstrc)) {
-                pageMessages.addError("errors.maxlength", errorField, "255");
-                isValid = false;
-            }
-            if (!isValid) {
-                return "failure";
-            }
-
-            List<MeasurementType> mts = dao.findByMeasuringInstructionAndTypeDisplayName(measuringInstrc, typeDisplayName);
-            if (mts.size() > 0) {
-                pageMessages.addError("error.encounter.Measurements.duplicateTypeName");
-                return "failure";
-            }
-
-            mts = dao.findByTypeDisplayName(typeDisplayName);
-            if (mts.isEmpty()) {
-                pageMessages.addError("errors.invalid", "The display name " + typeDisplayName + " (no matching measurement type found)");
-                return "failure";
-            }
-
-            MeasurementType mt = mts.get(0);
-            String type = mt.getType();
-            String typeDesc = mt.getTypeDescription();
-
-            MeasurementType m = new MeasurementType();
-            m.setType(type);
-            m.setTypeDisplayName(typeDisplayName);
-            m.setTypeDescription(typeDesc);
-            m.setMeasuringInstruction(measuringInstrc);
-            m.setValidation(validation);
-
-            dao.persist(m);
-
-            requestId = m.getId().toString();
-
-            String msg = pageMessages.text("encounter.oscarMeasurements.AddMeasuringInstruction.successful", "!");
-            messages.add(msg);
-            request.setAttribute("messages", messages);
-
-            EctTypeDisplayNameBeanHandler typeHd = new EctTypeDisplayNameBeanHandler();
-            Collection typeDisplayNameList = typeHd.getTypeDisplayNameVector();
-
-            EctValidationsBeanHandler validationHd = new EctValidationsBeanHandler();
-            Collection validationsList = validationHd.getValidationsVector();
-
-            HttpSession session = request.getSession();
-            session.setAttribute("typeDisplayNames", typeDisplayNameList); // nosemgrep: tainted-session-from-http-request -- DAO result list from EctTypeDisplayNameBeanHandler
-            session.setAttribute("validations", validationsList); // nosemgrep: tainted-session-from-http-request -- DAO result list from EctValidationsBeanHandler
-
-            return SUCCESS;
-
-        } else {
-            throw new SecurityException("missing required sec object (_admin.measurements)");
+        if (typeDisplayName == null || typeDisplayName.isEmpty() || measuringInstrc == null || measuringInstrc.isEmpty()) {
+            pageMessages.addError("errors.invalid", "Display name and measuring instruction are required");
+            return "failure";
         }
 
+        boolean isValid = true;
+
+        EctValidation validate = new EctValidation();
+        String regExp = validate.getRegCharacterExp();
+        String errorField = "The measuring instruction " + measuringInstrc;
+        if (!validate.matchRegExp(regExp, measuringInstrc)) {
+            pageMessages.addError("errors.invalid", errorField);
+            isValid = false;
+        }
+        if (!validate.maxLength(255, measuringInstrc)) {
+            pageMessages.addError("errors.maxlength", errorField, "255");
+            isValid = false;
+        }
+        if (!isValid) {
+            return "failure";
+        }
+
+        List<MeasurementType> mts = dao.findByMeasuringInstructionAndTypeDisplayName(measuringInstrc, typeDisplayName);
+        if (mts.size() > 0) {
+            pageMessages.addError("error.encounter.Measurements.duplicateTypeName");
+            return "failure";
+        }
+
+        mts = dao.findByTypeDisplayName(typeDisplayName);
+        if (mts.isEmpty()) {
+            pageMessages.addError("errors.invalid", "The display name " + typeDisplayName + " (no matching measurement type found)");
+            return "failure";
+        }
+
+        MeasurementType mt = mts.get(0);
+        String type = mt.getType();
+        String typeDesc = mt.getTypeDescription();
+
+        MeasurementType m = new MeasurementType();
+        m.setType(type);
+        m.setTypeDisplayName(typeDisplayName);
+        m.setTypeDescription(typeDesc);
+        m.setMeasuringInstruction(measuringInstrc);
+        m.setValidation(validation);
+
+        dao.persist(m);
+
+        requestId = m.getId().toString();
+
+        String msg = pageMessages.text("encounter.oscarMeasurements.AddMeasuringInstruction.successful", "!");
+        messages.add(msg);
+        request.setAttribute("messages", messages);
+
+        EctTypeDisplayNameBeanHandler typeHd = new EctTypeDisplayNameBeanHandler();
+        Collection typeDisplayNameList = typeHd.getTypeDisplayNameVector();
+
+        EctValidationsBeanHandler validationHd = new EctValidationsBeanHandler();
+        Collection validationsList = validationHd.getValidationsVector();
+
+        HttpSession session = request.getSession();
+        session.setAttribute("typeDisplayNames", typeDisplayNameList); // nosemgrep: tainted-session-from-http-request -- DAO result list from EctTypeDisplayNameBeanHandler
+        session.setAttribute("validations", validationsList); // nosemgrep: tainted-session-from-http-request -- DAO result list from EctValidationsBeanHandler
+
+        return SUCCESS;
     }
 }

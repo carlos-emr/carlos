@@ -24,16 +24,12 @@ package io.github.carlos_emr.carlos.appointment.gate;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Write-scope view gate for appointment forms (add / edit / copy /
@@ -56,27 +52,22 @@ import org.springframework.web.bind.annotation.RequestMethod;
  * @since 2026-04-14
  */
 @PageController
+@RequiresPrivilege(value = "_appointment", level = SecurityInfoManager.WRITE)
 public class ViewAppointmentWriteController extends PageSupport {
 
-    private final transient SecurityInfoManager securityInfoManager;
-
-    public ViewAppointmentWriteController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-    @RequestMapping(path = "/appointment/addappointment", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/appointment/addappointment")
     @Outcome(view = "/WEB-INF/jsp/appointment/addappointment.jsp")
     public String addappointment(HttpServletRequest request, HttpServletResponse response) throws Exception {
         return execute(request, response);
     }
 
-    @RequestMapping(path = "/appointment/appointmentaddrecordcard", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/appointment/appointmentaddrecordcard")
     @Outcome(view = "/WEB-INF/jsp/appointment/appointmentaddrecordcard.jsp")
     public String appointmentaddrecordcard(HttpServletRequest request, HttpServletResponse response) throws Exception {
         return execute(request, response);
     }
 
-    @RequestMapping(path = "/appointment/appointmentcopyrecord", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/appointment/appointmentcopyrecord")
     @Outcome(view = "/WEB-INF/jsp/appointment/appointmentcopyrecord.jsp")
     public String appointmentcopyrecord(HttpServletRequest request, HttpServletResponse response) throws Exception {
         return execute(request, response);
@@ -91,28 +82,7 @@ public class ViewAppointmentWriteController extends PageSupport {
      *         lacks {@code _appointment w}
      * @throws Exception propagated from Struts I/O
      */
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public final String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null) {
-            MiscUtils.getLogger().warn("Denied appointment write: no session");
-            throw new SecurityException("missing required sec object (_appointment w)");
-        }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", "w", null)) {
-            MiscUtils.getLogger().warn("Denied appointment write: provider={} lacks _appointment w",
-                    loggedInInfo.getLoggedInProviderNo());
-            throw new SecurityException("missing required sec object (_appointment w)");
-        }
-
-        String method = request.getMethod();
-        if (!"GET".equalsIgnoreCase(method)
-                && !"HEAD".equalsIgnoreCase(method)
-                && !"POST".equalsIgnoreCase(method)) {
-            response.setHeader("Allow", "GET, HEAD, POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
         return afterPrivilegeGranted(request, response);
     }
 

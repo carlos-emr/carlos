@@ -45,13 +45,14 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -62,19 +63,11 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementM
  */
 
 @PageController
+@RequiresPrivilege(value = {"_admin", "_admin.measurements"}, level = SecurityInfoManager.WRITE)
 public class EctRemoveMeasurementMapController extends PageSupport {
     Logger logger = MiscUtils.getLogger();
-    private final SecurityInfoManager securityInfoManager;
 
-    /**
-     * Creates a new instance of EctEditMeasurementMapAction
-     */
-    public EctRemoveMeasurementMapController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-    @RequestMapping(path = "/encounter/oscarMeasurements/RemoveMeasurementMap",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/encounter/oscarMeasurements/RemoveMeasurementMap")
     @Outcome(name = "continue", view = "/WEB-INF/jsp/encounter/oscarMeasurements/removeMeasurementMap.jsp")
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/removeMeasurementMap.jsp?outcome=success")
     @Outcome(name = "failure",
@@ -84,8 +77,7 @@ public class EctRemoveMeasurementMapController extends PageSupport {
         return execute(request, response);
     }
 
-    @RequestMapping(path = "/encounter/oscarMeasurements/RemapMeasurementMap",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/encounter/oscarMeasurements/RemapMeasurementMap")
     @Outcome(name = "continue", view = "/WEB-INF/jsp/encounter/oscarMeasurements/remapMeasurementMap.jsp")
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/remapMeasurementMap.jsp?outcome=success")
     @Outcome(name = "failure",
@@ -113,10 +105,6 @@ public class EctRemoveMeasurementMapController extends PageSupport {
         }
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)
-                && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.measurements", "w", null)) {
-            throw new SecurityException("missing required sec object (_admin.measurements)");
-        }
 
         if (id == null) {
             return "continue";

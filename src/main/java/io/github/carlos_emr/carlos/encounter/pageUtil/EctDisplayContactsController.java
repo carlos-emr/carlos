@@ -36,9 +36,11 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.commn.dao.ContactDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicContactDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
@@ -54,9 +56,6 @@ import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.util.StringUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class EctDisplayContactsController extends EctDisplayController {
@@ -226,7 +225,8 @@ public class EctDisplayContactsController extends EctDisplayController {
         return cmd;
     }
 
-    @RequestMapping(path = "/encounter/displayContacts", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/encounter/displayContacts")
+    @RequiresSignIn("checks _eChart for the patient; a box that needs a right the user lacks stays empty")
     @Outcome(view = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/encounter/LeftNavBarError.jsp", onFailure = true)
     public String displayContacts(HttpServletRequest request, HttpServletResponse response, PageMessages messages)

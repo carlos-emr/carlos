@@ -28,17 +28,17 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.daos.security.SecuserroleDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import org.apache.commons.lang3.StringUtils;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -87,16 +87,12 @@ public class ProviderRoleController extends PageSupport {
     }
 
     // FindSecBugs IMPROPER_UNICODE: the only case fold is the ASCII HTTP method name ("POST"), compared after the privilege check; not a security or authorization decision. See docs/static-analysis-workflows.md
-    @RequestMapping(path = "/admin/ProviderRole", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/admin/ProviderRole")
+    @RequiresPrivilege({"_admin", "_admin.userAdmin"})
     @Outcome(view = "/WEB-INF/jsp/admin/providerRole.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "the only case fold is the ASCII HTTP method name, compared after the privilege check; not a security or authorization decision")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)
-                && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.userAdmin", "r", null)) {
-            throw new SecurityException("missing required sec object (_admin or _admin.userAdmin)");
-        }
 
         // Any value counts, an empty one included: the JSP decides what to write, not this gate.
         long presentWriteParams = WRITE_PARAMETERS.stream()

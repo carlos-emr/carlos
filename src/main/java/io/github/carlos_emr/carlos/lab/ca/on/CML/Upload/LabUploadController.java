@@ -36,16 +36,15 @@ import java.security.MessageDigest;
 import java.sql.SQLException;
 
 import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.FileValidationException;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.CarlosProperties;
@@ -70,25 +69,18 @@ public class LabUploadController extends PageSupport implements UploadReceiver {
     private static final String OUTCOME_UPLOADED_PREVIOUSLY = "uploadedPreviously";
     private static final String OUTCOME_DATABASE_NOT_STARTED = "databaseNotStarted";
 
-    private final SecurityInfoManager securityInfoManager;
     Logger _logger = MiscUtils.getLogger();
 
     // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use
-    @RequestMapping(path = "/lab/CMLlabUpload", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/lab/CMLlabUpload")
+    @RequiresPrivilege(value = "_lab", level = SecurityInfoManager.WRITE)
     // Not the page for a finished upload: a refused file was not processed.
     @Outcome(name = "input", view = "/WEB-INF/jsp/common/uploadRejected.jsp")
     @Outcome(view = "/WEB-INF/jsp/lab/CA/ON/uploadComplete.jsp")
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
     public String execute(HttpServletRequest request) {
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_lab", "w", null)) {
-            throw new SecurityException("missing required sec object (_lab)");
-        }
-
         String filename = "";
         String proNo = (String) request.getSession().getAttribute("user");
-        if (proNo == null) {
-            proNo = "";
-        }
         String key = request.getParameter("key");
         String keyToMatch = CarlosProperties.getInstance().getProperty("CML_UPLOAD_KEY");
         _logger.debug("Checking whether the CML upload key was supplied");
@@ -186,10 +178,6 @@ public class LabUploadController extends PageSupport implements UploadReceiver {
         return SUCCESS;
     }
 
-
-    public LabUploadController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
 
     /**
      * Parses the archived lab and saves it. Runs inside {@link FileUploadCheck#storeIfNew}'s

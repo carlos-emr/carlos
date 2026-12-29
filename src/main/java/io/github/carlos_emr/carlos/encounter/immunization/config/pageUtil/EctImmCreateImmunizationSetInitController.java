@@ -39,13 +39,11 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 @PageController
 public class EctImmCreateImmunizationSetInitController extends PageSupport {
-    @RequestMapping(path = "/encounter/immunization/config/CreateInitImmunization",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/encounter/immunization/config/CreateInitImmunization")
     @RequiresPrivilege(value = "_prevention", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/encounter/immunization/config/CreateImmunizationSetConfig.jsp")
     @Outcome(name = Outcome.INPUT, view = "/WEB-INF/jsp/encounter/immunization/config/CreateImmunizationSetInit.jsp")

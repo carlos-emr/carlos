@@ -31,9 +31,11 @@ package io.github.carlos_emr.carlos.providers.pageUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -41,23 +43,18 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class ProEditAddressController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
     private final UserPropertyDAO propertyDao;
 
-    public ProEditAddressController(SecurityInfoManager securityInfoManager, UserPropertyDAO propertyDao) {
-        this.securityInfoManager = securityInfoManager;
+    public ProEditAddressController(UserPropertyDAO propertyDao) {
         this.propertyDao = propertyDao;
     }
 
-    @RequestMapping(path = "/EditAddress", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/EditAddress")
+    @RequiresPrivilege(value = "_pref", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/provider/providerAddress.jsp")
-    @Outcome(name = "eject", view = "/WEB-INF/jsp/login/index.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute ProEditAddressForm form) throws Exception {
         String method = request.getMethod();
         boolean isPost = "POST".equals(request.getMethod());
@@ -72,16 +69,7 @@ public class ProEditAddressController extends PageSupport {
         }
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null) {
-            return "eject";
-        }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_pref", "w", null)) {
-            throw new SecurityException("missing required sec object (_pref)");
-        }
         String providerNo = loggedInInfo.getLoggedInProviderNo();
-        if (providerNo == null) {
-            return "eject";
-        }
         if (!isPost) {
             return SUCCESS;
         }

@@ -52,12 +52,12 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.Logger;
 import org.openpdf.text.DocumentException;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.model.CdsLegacyProjectionException;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.MessageTbl;
@@ -69,7 +69,6 @@ import io.github.carlos_emr.carlos.messenger.pageUtil.MsgPdfAttachmentResolver.I
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver;
 import io.github.carlos_emr.carlos.util.Doc2PDF;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
-import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
@@ -187,23 +186,11 @@ public class MsgAttachPDFController extends PageSupport {
      * @throws SecurityException if the user lacks {@code _msg} write, access to the patient, or
      *         read on an item's security object
      */
-    @RequestMapping(path = "/messenger/Doc2PDF", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/messenger/Doc2PDF")
+    @RequiresPrivilege(value = "_msg", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/messenger/selfCloseAndRefreshOpener.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute MsgAttachPDFForm form) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_msg", "w", null)) {
-            logger.warn("MsgAttachPDFController denied: provider {} lacks _msg write", providerNo(loggedInInfo));
-            throw new SecurityException("missing required sec object (_msg)");
-        }
-
-        // Preview streams PHI and attach mutates the compose session, so both are POST-only.
-        if (!"POST".equals(request.getMethod())) {
-            logger.warn("MsgAttachPDFController refused {} from provider {}",
-                    LogSafe.sanitize(request.getMethod()), providerNo(loggedInInfo));
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
 
         int demographicNo = parsePositiveInt(form.getDemographic_no());
         if (demographicNo <= 0) {
@@ -583,11 +570,6 @@ public class MsgAttachPDFController extends PageSupport {
             String[] values = parameters.get(name);
             return values == null ? null : values.clone();
         }
-    }
-
-    /** The acting provider's number for a security log line, sanitized; "unknown" without a session. */
-    private static String providerNo(LoggedInInfo loggedInInfo) {
-        return loggedInInfo == null ? "unknown" : LogSafe.sanitize(loggedInInfo.getLoggedInProviderNo());
     }
 
     private static int parsePositiveInt(String value) {

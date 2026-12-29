@@ -24,9 +24,9 @@ package io.github.carlos_emr.carlos.documentManager.actions;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -35,8 +35,7 @@ import io.github.carlos_emr.carlos.utility.ScheduleNav;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * POST-only endpoint that restores a soft-deleted document. Replaces the
@@ -55,8 +54,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public class DocumentUndeleteController extends PageSupport {
 
-    private static final String METHOD_NOT_ALLOWED = "methodNotAllowed";
-
     private final SecurityInfoManager securityInfoManager;
 
     public DocumentUndeleteController(SecurityInfoManager securityInfoManager) {
@@ -65,24 +62,12 @@ public class DocumentUndeleteController extends PageSupport {
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
-    @RequestMapping(path = "/documentManager/DocumentUndelete", method = {RequestMethod.GET, RequestMethod.POST})
-    @Outcome(name = "methodNotAllowed", status = 405)
+    @PostMapping("/documentManager/DocumentUndelete")
+    @RequiresPrivilege(value = {"_admin.edocdelete", "_edoc"}, level = SecurityInfoManager.WRITE)
     @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute DocumentUndeleteForm form) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null) {
-            throw new SecurityException("not logged in");
-        }
         boolean isAdmin = securityInfoManager.hasPrivilege(loggedInInfo, "_admin.edocdelete", "w", null);
-        boolean hasEdocWrite = securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null);
-        if (!isAdmin && !hasEdocWrite) {
-            throw new SecurityException("missing required sec object (_admin.edocdelete w or _edoc w)");
-        }
-
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            return METHOD_NOT_ALLOWED;
-        }
 
         if (form.undelDocumentNo() != null && !form.undelDocumentNo().isEmpty()) {
             if (!isPositiveInteger(form.undelDocumentNo())) {
@@ -94,7 +79,6 @@ public class DocumentUndeleteController extends PageSupport {
                 String providerNo = loggedInInfo.getLoggedInProviderNo();
                 if (doc == null
                         || doc.getCreatorId() == null
-                        || providerNo == null
                         || !providerNo.equals(doc.getCreatorId())) {
                     throw new SecurityException("only admins or the document creator may undelete");
                 }

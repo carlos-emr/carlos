@@ -60,8 +60,8 @@ class EFormLibraryMutatorAuthorizationUnitTest extends CarlosUnitTestBase {
                 route("eform/manageEForm", () -> newController(ManageEFormController.class)),
                 route("eform/imageUpload", () -> newController(ImageUploadController.class)),
                 route("eform/deleteImage", () -> newController(DelImageController.class)),
-                Arguments.of("eform/restoreEForm", (ActionFactory) RestoreEFormController::new),
-                Arguments.of("eform/delEForm", (ActionFactory) DelEFormController::new),
+                Arguments.of("eform/restoreEForm", (ActionFactory) unused -> new RestoreEFormController()),
+                Arguments.of("eform/delEForm", (ActionFactory) unused -> new DelEFormController()),
                 route("eform/addGroup", () -> newController(AddGroupController.class)),
                 route("eform/addToGroup", () -> newController(AddToGroupController.class)),
                 route("eforms/removeFromGroup", () -> newController(RemoveFromGroupController.class)),
@@ -91,14 +91,14 @@ class EFormLibraryMutatorAuthorizationUnitTest extends CarlosUnitTestBase {
             MockHttpServletResponse response = new MockHttpServletResponse();
 
             AddGroupController add = newController(AddGroupController.class);
-            assertThat(add.execute(request, response, groupName)).isEqualTo("redirect:/eform/efmmanageformgroups?group_view=Synthetic+test+group");
+            assertThat(add.execute(/*response:response*/ request, groupName)).isEqualTo("redirect:/eform/efmmanageformgroups?group_view=Synthetic+test+group");
             forms.verify(() -> EFormUtil.addEFormToGroup(groupName, "0"));
 
             AddToGroupController addTemplate = newController(AddToGroupController.class);
-            assertThat(addTemplate.execute(request, response, "42", groupName)).isEqualTo("redirect:/eform/efmmanageformgroups?group_view=Synthetic+test+group");
+            assertThat(addTemplate.execute(/*response:response*/ request, "42", groupName)).isEqualTo("redirect:/eform/efmmanageformgroups?group_view=Synthetic+test+group");
             forms.verify(() -> EFormUtil.addEFormToGroup(groupName, "42"));
 
-            assertThat(newController(DeleteGroupController.class).execute(request, response)).isEqualTo("redirect:/eform/efmmanageformgroups");
+            assertThat(newController(DeleteGroupController.class).execute(/*response:response*/ request)).isEqualTo("redirect:/eform/efmmanageformgroups");
             forms.verify(() -> EFormUtil.delEFormGroup(groupName));
         }
     }
@@ -108,7 +108,7 @@ class EFormLibraryMutatorAuthorizationUnitTest extends CarlosUnitTestBase {
         assertRefused("eform/uploadHtml", () -> {
             HtmlUploadController upload = newController(HtmlUploadController.class);
             upload.setFormName("Synthetic template");
-            upload.validate(request);
+            upload.validate();
         });
     }
 
@@ -122,7 +122,7 @@ class EFormLibraryMutatorAuthorizationUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<EFormUtil> forms = mockStatic(EFormUtil.class)) {
             HtmlUploadController upload = newController(HtmlUploadController.class);
             upload.setFormName("Synthetic template");
-            upload.validate(request);
+            upload.validate();
 
             assertThat(upload.getFieldErrors()).containsOnlyKeys("formHtml");
             assertThat(upload.getFieldErrors().get("formHtml")).containsExactly("Form HTML file is required.");

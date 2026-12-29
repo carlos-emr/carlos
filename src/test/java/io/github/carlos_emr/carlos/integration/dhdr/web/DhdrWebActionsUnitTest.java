@@ -368,7 +368,7 @@ class DhdrWebActionsUnitTest {
     class Resume {
 
         private final ResumeDhdrSearchController action =
-                new ResumeDhdrSearchController(security, providerOf(availabilityResolver), providerOf(new DhdrResumeViewModelAssembler()));
+                new ResumeDhdrSearchController(providerOf(availabilityResolver), providerOf(new DhdrResumeViewModelAssembler()));
 
         @Test
         @DisplayName("should give the return page the DHDR page's address and the note's age limit")

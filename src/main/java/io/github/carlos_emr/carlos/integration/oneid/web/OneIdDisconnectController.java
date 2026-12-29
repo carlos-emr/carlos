@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdPrivileges;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLogoutService;
@@ -32,8 +33,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Struts 2 action for {@code POST /oneId/disconnect} (§7.2): disconnects ONE ID from the current
@@ -60,17 +60,13 @@ public class OneIdDisconnectController extends OneIdControllerSupport {
         this.logoutService = logoutService;
     }
 
-    @RequestMapping(path = "/oneId/disconnect", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/oneId/disconnect")
+    @RequiresPrivilege("_oneid.use")
     public String execute(HttpServletRequest req, HttpServletResponse resp) throws Exception {
         requirePrivilege(securityInfoManager, req, OneIdPrivileges.USE, "r");
 
         applySensitiveHeaders(resp);
 
-        if (!"POST".equalsIgnoreCase(req.getMethod())) {
-            resp.setHeader("Allow", "POST");
-            resp.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
         if (!availability.isOntarioBillingRegion()) {
             return sendUnavailable(resp, availability);
         }

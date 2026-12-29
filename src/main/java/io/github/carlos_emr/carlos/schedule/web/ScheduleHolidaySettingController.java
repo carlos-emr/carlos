@@ -24,14 +24,12 @@ package io.github.carlos_emr.carlos.schedule.web;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Gate action for the holiday settings page.
@@ -44,29 +42,17 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public final class ScheduleHolidaySettingController extends PageSupport {
 
-    private final transient SecurityInfoManager securityInfoManager;
-
-    public ScheduleHolidaySettingController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
     /**
      * Validates schedule admin write privilege and POST-only enforcement for mutations.
      *
      * @return String {@link #SUCCESS} when access is allowed, {@link #NONE} when a mutation arrived via non-POST
-     * @throws SecurityException when the required privilege is missing
      * @throws Exception if writing the 405 response fails
      * @since 2026-04-05
      */
-    @RequestMapping(path = "/schedule/HolidaySetting", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/schedule/HolidaySetting")
+    @RequiresPrivilege(value = "_admin.schedule", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/schedule/scheduleholidaysetting.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin.schedule", "w", null)) {
-            throw new SecurityException("missing required sec object (_admin.schedule)");
-        }
-
         String op = request.getParameter("dboperation");
         // Opening the page and its Edit only read. Any other value may write, so it is refused by what it
         // is not: a list of the writing words is wrong as soon as the page names one of them differently.

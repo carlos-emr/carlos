@@ -21,10 +21,12 @@
  */
 package io.github.carlos_emr.carlos.programs.web;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.programs.service.ProgramReferralManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -33,8 +35,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 import java.io.IOException;
 import java.util.Locale;
@@ -60,7 +60,8 @@ public class ProgramWaitlistController extends PageSupport {
         this.referralManager = referralManager;
     }
 
-    @RequestMapping(path = "/programs/ProgramWaitlist", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/programs/ProgramWaitlist")
+    @RequiresPrivilege("_program")
     @Outcome(name = "list", view = "/WEB-INF/jsp/programs/programWaitlist.jsp")
     @Outcome(name = "input", status = 400)
     public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute ProgramWaitlistForm form, BindingResult problems,

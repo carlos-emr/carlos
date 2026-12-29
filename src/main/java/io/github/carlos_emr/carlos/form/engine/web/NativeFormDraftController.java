@@ -22,6 +22,7 @@ package io.github.carlos_emr.carlos.form.engine.web;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycle;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal;
 import io.github.carlos_emr.carlos.form.engine.store.AnswerPatch;
@@ -33,8 +34,7 @@ import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.Set;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /** {@code form/nativeDraft}: keeps or discards the unsaved work of this user. A draft is not a save and is not audited as one. */
 @PageController
@@ -44,7 +44,7 @@ public class NativeFormDraftController extends FormRouteController {
     private final transient FormLifecycle forms;
 
     public NativeFormDraftController(FormLifecycle forms, FormAudit audit) {
-        super(audit, true);
+        super(audit);
         this.forms = forms;
     }
 
@@ -65,7 +65,8 @@ public class NativeFormDraftController extends FormRouteController {
         JsonReply.send(response, reply);
     }
 
-    @RequestMapping(path = "/form/nativeDraft", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/form/nativeDraft")
+    @RequiresSignIn("checks the right of the form for the patient; a refusal is answered with JSON")
     public String nativeDraft(HttpServletRequest request, HttpServletResponse response) throws IOException {
         return execute(request, response);
     }

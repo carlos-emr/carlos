@@ -12,16 +12,11 @@
  */
 package io.github.carlos_emr.carlos.demographic.gate;
 
-import jakarta.servlet.http.HttpServletRequest;
-
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 
 /**
  * View gate for {@code demographic/zdemographicswipe.jsp}. Enforces {@code _demographic}
@@ -35,21 +30,10 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public final class ViewZdemographicSwipeController extends PageSupport {
 
-    private final SecurityInfoManager securityInfoManager;
-
-    public ViewZdemographicSwipeController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-    @RequestMapping(path = "/demographic/ViewZdemographicSwipe", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/demographic/ViewZdemographicSwipe")
+    @RequiresPrivilege("_demographic")
     @Outcome(view = "/WEB-INF/jsp/demographic/zdemographicswipe.jsp")
-    public String execute(HttpServletRequest request) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
-            throw new SecurityException("missing required sec object (_demographic)");
-        }
-
+    public String execute() throws Exception {
         return SUCCESS;
     }
 }

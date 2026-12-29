@@ -429,7 +429,7 @@ class EFormImagePublicationOwnershipUnitTest {
             var action = newController(ImageUploadController.class);
             action.setImage(source.toFile());
             action.setImageFileName(shared.getFileName().toString());
-            assertThat(action.execute(request, response)).isEqualTo(expectedOutcome);
+            assertThat(action.execute(/*response:response*/ request)).isEqualTo(expectedOutcome);
             assertThat(request.getAttribute("status")).isEqualTo(expectedOutcome.equals("success") ? "uploaded" : null);
         }
         return Files.readString(shared);

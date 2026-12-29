@@ -38,6 +38,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.model.Tickler;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
@@ -46,8 +47,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import org.owasp.encoder.Encode;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -74,11 +74,9 @@ public final class DbTicklerDemoMainController extends PageSupport {
     private static final long serialVersionUID = 1L;
 
     private final transient TicklerManager ticklerManager;
-    private final transient SecurityInfoManager securityInfoManager;
 
-    public DbTicklerDemoMainController(TicklerManager ticklerManager, SecurityInfoManager securityInfoManager) {
+    public DbTicklerDemoMainController(TicklerManager ticklerManager) {
         this.ticklerManager = ticklerManager;
-        this.securityInfoManager = securityInfoManager;
     }
 
     /**
@@ -88,24 +86,13 @@ public final class DbTicklerDemoMainController extends PageSupport {
      * @return {@link #NONE} after redirecting
      * @throws SecurityException if the user lacks {@code _tickler} update privilege
      */
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
-    @RequestMapping(path = "/tickler/DbTicklerDemoMain", method = {RequestMethod.GET, RequestMethod.POST})
-    @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
+    @PostMapping("/tickler/DbTicklerDemoMain")
+    @RequiresPrivilege(value = "_tickler", level = SecurityInfoManager.UPDATE)
+    @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
 
-        if (!"POST".equalsIgnoreCase(request.getMethod())) {
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
-            return NONE;
-        }
-
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        // Security check — requires _tickler update privilege
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", "u", null)) {
-            response.sendRedirect(request.getContextPath() + "/securityError?type=_tickler");
-            return NONE;
-        }
 
         String demoview = request.getParameter("demoview") == null ? "all" : request.getParameter("demoview");
         String parentAjaxId = request.getParameter("parentAjaxId") == null ? "" : request.getParameter("parentAjaxId");

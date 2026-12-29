@@ -79,7 +79,7 @@ class ViewAdminDisplayMyGroupControllerTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, object, "r", null))
                 .thenReturn(true);
 
-        assertThat(action.execute(request)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(/*request:request*/)).isEqualTo(PageSupport.SUCCESS);
 
         verify(securityInfoManager).hasPrivilege(loggedInInfo, object, "r", null);
     }
@@ -90,7 +90,7 @@ class ViewAdminDisplayMyGroupControllerTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_site_access_privacy", "r", null))
                 .thenReturn(true);
 
-        assertThatThrownBy(() -> action.execute(request))
+        assertThatThrownBy(() -> action.execute(/*request:request*/))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_admin.schedule");
     }

@@ -6,16 +6,14 @@ package io.github.carlos_emr.carlos.eform.actions;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.form.JSONUtil;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.apache.commons.lang3.StringUtils;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -38,25 +36,17 @@ import jakarta.servlet.http.HttpServletResponse;
 public class LetterAddresseeSearchController extends PageSupport {
     private static final int SHORTEST_KEYWORD = 2;
 
-    // transient: ActionSupport is Serializable, these collaborators are not, and an action serves one request.
-    private final transient SecurityInfoManager securityInfoManager;
     private final transient ProfessionalSpecialistDao professionalSpecialistDao;
     private final transient ObjectMapper objectMapper = new ObjectMapper();
 
-    public LetterAddresseeSearchController(SecurityInfoManager securityInfoManager,
-            ProfessionalSpecialistDao professionalSpecialistDao) {
-        this.securityInfoManager = securityInfoManager;
+    public LetterAddresseeSearchController(ProfessionalSpecialistDao professionalSpecialistDao) {
         this.professionalSpecialistDao = professionalSpecialistDao;
     }
 
     // The address must not end in .json: such addresses are files.
-    @RequestMapping(path = "/eform/searchLetterAddressee", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/eform/searchLetterAddressee")
+    @RequiresPrivilege("_con")
     public String execute(HttpServletRequest request, HttpServletResponse response) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.READ, null)) {
-            throw new SecurityException("missing required sec object (_con)");
-        }
-
         String keyword = StringUtils.trimToEmpty(request.getParameter("keyword"));
         ArrayNode found = objectMapper.createArrayNode();
         if (keyword.length() >= SHORTEST_KEYWORD) {

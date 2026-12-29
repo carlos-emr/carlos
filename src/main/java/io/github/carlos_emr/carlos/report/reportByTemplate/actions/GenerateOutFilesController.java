@@ -36,10 +36,11 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.report.SpreadsheetExport;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportCsvDownloads;
 import io.github.carlos_emr.carlos.utility.ClientAbort;
@@ -51,8 +52,6 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVParser;
 import org.apache.commons.csv.CSVRecord;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -92,40 +91,21 @@ public class GenerateOutFilesController extends PageSupport {
     /** Result naming the "run the report again" page, for a token this session no longer holds. */
     static final String UNAVAILABLE = "unavailable";
     private static final Pattern CANONICAL_DECIMAL = Pattern.compile("-?(?:0|[1-9]\\d*+)(?:\\.\\d++)?");
-    private final SecurityInfoManager securityInfoManager;
-
-    GenerateOutFilesController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
 
     /**
      * Sends one query's kept CSV as a CSV or XLSX attachment.
      *
      * @return {@link #NONE} once the response is written (the download, or a 400, 405 or 500 status), or
      *     {@link #UNAVAILABLE}, with status 410, when this session and provider hold no such result
-     * @throws SecurityException when the signed-in provider has neither {@code _admin} nor {@code _report} read
      */
-    @RequestMapping(path = "/oscarReport/reportByTemplate/generateOutFilesAction",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/oscarReport/reportByTemplate/generateOutFilesAction")
+    @RequiresPrivilege({"_admin", "_report"})
     @Outcome(name = "unavailable", view = "/WEB-INF/jsp/oscarReport/reportByTemplate/resultUnavailable.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
 
         // The same privileges as running the report (GenerateReportController).
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null) {
-            throw new SecurityException("missing required sec object (_admin or _report)");
-        }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", SecurityInfoManager.READ, null)
-                && !securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null)) {
-            throw new SecurityException("missing required sec object (_admin or _report)");
-        }
 
-        String method = request.getMethod();
-        if (!"GET".equals(method) && !"POST".equals(method)) {
-            response.setHeader("Allow", "GET, POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
         boolean csvFormat = request.getParameter("getCSV") != null;
         if (!csvFormat && request.getParameter("getXLS") == null) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);

@@ -26,17 +26,16 @@
 package io.github.carlos_emr.carlos.admin.web;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.lab.service.ProviderLinkingRulesService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.GetMapping;
 
 /**
  * View gate for Administration &rarr; Labs/Inbox &rarr; Provider Linking Rules.
@@ -61,20 +60,11 @@ public class ProviderLinkingRulesController extends PageSupport {
         this.providerLinkingRulesService = providerLinkingRulesService;
     }
 
-    @RequestMapping(path = "/admin/providerLinkingRules", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping("/admin/providerLinkingRules")
+    @RequiresPrivilege("_admin")
     @Outcome(view = "/WEB-INF/jsp/admin/providerLinkingRules.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
-        String method = request.getMethod();
-        if (!"GET".equals(method) && !"HEAD".equals(method)) {
-            response.setHeader("Allow", "GET, HEAD");
-            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-
+    public String execute(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", SecurityInfoManager.READ, null)) {
-            throw new SecurityException("missing required sec object (_admin)");
-        }
 
         request.setAttribute("providerLinkingRulesEnabled", providerLinkingRulesService.isEnabled());
         request.setAttribute("providerLinkingRulesCanWrite",

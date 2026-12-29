@@ -24,15 +24,14 @@ package io.github.carlos_emr.carlos.integration.ereferral.web;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.integration.launch.service.ContextualLaunchService;
 import io.github.carlos_emr.carlos.integration.launch.web.EConsultResumeController;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import java.io.IOException;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.GetMapping;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -52,13 +51,13 @@ public class ResumeEConsultLaunchController extends EConsultResumeController {
     private static final long serialVersionUID = 1L;
 
     public ResumeEConsultLaunchController(
-            SecurityInfoManager securityInfoManager,
             SmartFeatureAvailability availability,
             ObjectProvider<ContextualLaunchService> contextualLaunchService) {
-        super(securityInfoManager, availability, contextualLaunchService);
+        super(availability, contextualLaunchService);
     }
 
-    @RequestMapping(path = "/econsult/resume", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping("/econsult/resume")
+    @RequiresPrivilege({"_ereferral", "_con"})
     @Outcome(view = "/WEB-INF/jsp/launch/econsultResume.jsp")
     public String resume(HttpServletRequest request, HttpServletResponse response) throws IOException {
         return execute(request, response);

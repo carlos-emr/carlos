@@ -30,12 +30,13 @@
 
 package io.github.carlos_emr.carlos.messenger.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.MessagingManager;
 import io.github.carlos_emr.carlos.managers.MessengerDemographicManager;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.commn.model.MessageTbl;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -55,9 +56,6 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts2 action for viewing individual messages with full details and attachments.
@@ -97,11 +95,6 @@ public class MsgViewMessageController extends PageSupport {
             Arrays.asList("status", "from", "subject", "date", "sentto", "linked"));
 
     /**
-     * Security manager for enforcing read permissions on messaging operations.
-     */
-    private final transient SecurityInfoManager securityInfoManager;
-    
-    /**
      * Manager for core messaging operations including message retrieval and status updates.
      */
     private final transient MessagingManager messagingManager;
@@ -112,11 +105,9 @@ public class MsgViewMessageController extends PageSupport {
     private final transient MessengerDemographicManager messengerDemographicManager;
     private final DemographicManager demographicManager;
 
-    public MsgViewMessageController(SecurityInfoManager securityInfoManager,
-            MessagingManager messagingManager,
+    public MsgViewMessageController(MessagingManager messagingManager,
             MessengerDemographicManager messengerDemographicManager,
             DemographicManager demographicManager) {
-        this.securityInfoManager = securityInfoManager;
         this.messagingManager = messagingManager;
         this.messengerDemographicManager = messengerDemographicManager;
         this.demographicManager = demographicManager;
@@ -159,20 +150,13 @@ public class MsgViewMessageController extends PageSupport {
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
-    @RequestMapping(path = "/messenger/ViewMessage", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/messenger/ViewMessage")
+    @RequiresPrivilege("_msg")
     @Outcome(view = "/WEB-INF/jsp/messenger/ViewMessage.jsp")
     @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     public String execute(HttpServletRequest request, HttpServletResponse response)
             throws IOException, ServletException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null || loggedInInfo.getLoggedInProviderNo() == null) {
-            throw new SecurityException("No valid session found");
-        }
-
-        // Verify user has read permission for messages
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_msg", SecurityInfoManager.READ, null)) {
-            throw new SecurityException("missing required sec object (_msg)");
-        }
 
         // Always use the logged-in provider's identity — never override from session bean
         String providerNo = loggedInInfo.getLoggedInProviderNo();

@@ -172,7 +172,7 @@ class DhdrAuditActionsUnitTest {
         private final DhdrConsentReportLoader loader = mock(DhdrConsentReportLoader.class);
         private final DhdrConsentReportViewModelAssembler assembler = mock(DhdrConsentReportViewModelAssembler.class);
         private final ViewDhdrConsentReportController action =
-                new ViewDhdrConsentReportController(security, providerOf(availabilityResolver), providerOf(validator), providerOf(loader), providerOf(assembler));
+                new ViewDhdrConsentReportController(providerOf(availabilityResolver), providerOf(validator), providerOf(loader), providerOf(assembler));
         private final DhdrConsentReportViewModel model =
                 new DhdrConsentReportViewModel(Map.of(), Map.of(), null, false, List.of(), PAGER);
 
@@ -377,7 +377,7 @@ class DhdrAuditActionsUnitTest {
         private final DhdrTransactionLogViewModelAssembler assembler =
                 mock(DhdrTransactionLogViewModelAssembler.class);
         private final ViewDhdrTransactionLogController action =
-                new ViewDhdrTransactionLogController(security, providerOf(availabilityResolver), providerOf(validator), providerOf(loader), providerOf(assembler));
+                new ViewDhdrTransactionLogController(providerOf(availabilityResolver), providerOf(validator), providerOf(loader), providerOf(assembler));
         private final DhdrTransactionLogViewModel model = new DhdrTransactionLogViewModel(Map.of(), Map.of(), null,
                 "", List.of(), PAGER, List.of(), PAGER);
         private final DhdrTransactionLogCommand expected = new DhdrTransactionLogCommand(LocalDate.of(2026, 12, 1),

@@ -17,17 +17,12 @@
  */
 package io.github.carlos_emr.carlos.clinical.gate;
 
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.GetMapping;
 
 /**
  * View gate for measurement-mapping administration pages.
@@ -40,54 +35,43 @@ import org.springframework.web.bind.annotation.RequestMethod;
  * @since 2026-12-06
  */
 @PageController
+@RequiresPrivilege({"_admin", "_admin.measurements"})
 public final class ViewMeasurementMapController extends PageSupport {
 
-    private final transient SecurityInfoManager securityInfoManager;
-
-    public ViewMeasurementMapController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-    @RequestMapping(path = "/encounter/oscarMeasurements/ViewAddMeasurementMap",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping("/encounter/oscarMeasurements/ViewAddMeasurementMap")
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/addMeasurementMap.jsp")
-    public String viewAddMeasurementMap(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        return execute(request, response);
+    public String viewAddMeasurementMap() throws Exception {
+        return execute();
     }
 
-    @RequestMapping(path = "/encounter/oscarMeasurements/ViewAddMeasurementMap2",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping("/encounter/oscarMeasurements/ViewAddMeasurementMap2")
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/addMeasurementMap2.jsp")
-    public String viewAddMeasurementMap2(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        return execute(request, response);
+    public String viewAddMeasurementMap2() throws Exception {
+        return execute();
     }
 
-    @RequestMapping(path = "/encounter/oscarMeasurements/ViewNewMeasurementMap",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping("/encounter/oscarMeasurements/ViewNewMeasurementMap")
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/newMeasurementMap.jsp")
-    public String viewNewMeasurementMap(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        return execute(request, response);
+    public String viewNewMeasurementMap() throws Exception {
+        return execute();
     }
 
-    @RequestMapping(path = "/encounter/oscarMeasurements/ViewRemapMeasurementMap",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping("/encounter/oscarMeasurements/ViewRemapMeasurementMap")
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/remapMeasurementMap.jsp")
-    public String viewRemapMeasurementMap(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        return execute(request, response);
+    public String viewRemapMeasurementMap() throws Exception {
+        return execute();
     }
 
-    @RequestMapping(path = "/encounter/oscarMeasurements/ViewRemoveMeasurementMap",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping("/encounter/oscarMeasurements/ViewRemoveMeasurementMap")
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/removeMeasurementMap.jsp")
-    public String viewRemoveMeasurementMap(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        return execute(request, response);
+    public String viewRemoveMeasurementMap() throws Exception {
+        return execute();
     }
 
-    @RequestMapping(path = "/encounter/oscarMeasurements/ViewViewMeasurementMap",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping("/encounter/oscarMeasurements/ViewViewMeasurementMap")
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/viewMeasurementMap.jsp")
-    public String viewViewMeasurementMap(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        return execute(request, response);
+    public String viewViewMeasurementMap() throws Exception {
+        return execute();
     }
 
     /**
@@ -96,21 +80,8 @@ public final class ViewMeasurementMapController extends PageSupport {
      *
      * @return String {@link #SUCCESS} when authorized, or {@link #NONE} when rejecting an unsafe HTTP method
      * @throws Exception if writing an HTTP error response fails
-     * @throws SecurityException if the caller lacks {@code _admin} or {@code _admin.measurements} read privilege
      */
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null
-                || (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)
-                        && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.measurements", "r", null))) {
-            throw new SecurityException("missing required sec object (_admin.measurements)");
-        }
-        String method = request.getMethod();
-        if (!"GET".equals(method) && !"HEAD".equals(method)) {
-            response.setHeader("Allow", "GET, HEAD");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
+    public String execute() throws Exception {
         return SUCCESS;
     }
 }

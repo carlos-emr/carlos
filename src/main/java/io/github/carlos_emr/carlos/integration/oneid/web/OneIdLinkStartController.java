@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.integration.oneid.audit.OneIdSecurityAuditService;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
@@ -47,8 +48,7 @@ import java.time.Clock;
 import java.time.Instant;
 
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 /**
@@ -101,14 +101,11 @@ public final class OneIdLinkStartController extends OneIdControllerSupport {
         this.auditService = auditService;
     }
 
-    @RequestMapping(path = "/oneId/linkStart", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/oneId/linkStart")
+    @RequiresPrivilege(value = "_oneid.use", level = SecurityInfoManager.WRITE)
     public String execute(HttpServletRequest req, HttpServletResponse resp,
             @RequestParam(required = false) String localPassword, @RequestParam(required = false) String pin,
             @RequestParam(required = false) String mfaCode) throws Exception {
-        if (!"POST".equalsIgnoreCase(req.getMethod())) {
-            return rejectMethod(resp, "POST");
-        }
-
         LoggedInInfo loggedInInfo = requirePrivilege(securityInfoManager, req, OneIdPrivileges.USE, "w");
 
         if (!availability.isOntarioBillingRegion()) {

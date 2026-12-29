@@ -30,9 +30,11 @@
 
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.utility.LegacyXmlBeans;
 import cdsrourke.PatientDocument;
 import cdsrourke.PatientDocument.Patient;
@@ -41,8 +43,6 @@ import org.apache.logging.log4j.Logger;
 import org.apache.xmlbeans.XmlOptions;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.DataExportDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
@@ -121,7 +121,7 @@ public class RourkeExportController extends PageSupport {
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "The recorded export filename must equal a strict basename allowlist input, and PathValidationUtils enforces canonical containment including symlinks under the configured document root")
     public String getFile(HttpServletRequest request, HttpServletResponse response) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
+        if (loggedInInfo == null) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)) {
@@ -215,14 +215,12 @@ public class RourkeExportController extends PageSupport {
         }
     }
 
-    @RequestMapping(path = "/demographic/eRourkeExport", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/demographic/eRourkeExport")
+    @RequiresPrivilege("_demographic")
     @Outcome(name = "display", view = "/WEB-INF/jsp/demographic/rourkeExport.jsp")
     @SuppressWarnings("rawtypes")
     public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RourkeExportForm form) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
-            throw new SecurityException("missing required sec object (_demographic)");
-        }
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)) {
             throw new SecurityException("missing required sec object (_admin)");
         }

@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.integration.dhdr.web;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.integration.dhdr.assembler.DhdrSettingsViewModelAssembler;
 import io.github.carlos_emr.carlos.integration.dhdr.config.DhdrPrivileges;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrAvailability;
@@ -42,8 +43,7 @@ import java.util.List;
 import java.util.ResourceBundle;
 
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.GetMapping;
 
 /**
  * {@code GET admin/dhdr/settings}: the DHDR settings page (plan sections 11.5 and 13).
@@ -83,18 +83,11 @@ public class ViewDhdrSettingsController extends PageSupport {
         this.assembler = assembler;
     }
 
-    @RequestMapping(path = "/admin/dhdr/settings", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping("/admin/dhdr/settings")
+    @RequiresPrivilege(DhdrPrivileges.ADMIN_CONFIG)
     @Outcome(view = "/WEB-INF/jsp/admin/dhdr/settings.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, DhdrPrivileges.ADMIN_CONFIG, "r", null)) {
-            throw new SecurityException("missing required sec object (" + DhdrPrivileges.ADMIN_CONFIG + ")");
-        }
-        if (!"GET".equals(request.getMethod())) {
-            response.setHeader("Allow", "GET");
-            DhdrWebReplies.sendError(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
         DhdrAvailability availability = availabilityResolver.getObject().resolve();
         if (!availability.isOntario()) {
             DhdrWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);

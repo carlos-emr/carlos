@@ -40,7 +40,7 @@ class KeygenUpdateMethodUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"GET", "HEAD", "PUT", "DELETE", "OPTIONS", "post", "PoSt"})
     void shouldRefuseUpdate_whenMethodIsNotPost(String method) throws Exception {
         request.setMethod(method);
-        assertThat(newController(ViewKeygenUpdateMatchingProfessionalSpecialistController.class).execute(request, response)).isEqualTo("none");
+        assertThat(newController(ViewKeygenUpdateMatchingProfessionalSpecialistController.class).execute(/*request:request*//*response:response*/)).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verify(security).hasPrivilege(user, "_admin", "w", null);
@@ -49,7 +49,7 @@ class KeygenUpdateMethodUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldForwardAuthorizedPost_toUpdateView() throws Exception {
         request.setMethod("POST");
-        assertThat(newController(ViewKeygenUpdateMatchingProfessionalSpecialistController.class).execute(request, response)).isEqualTo("success");
+        assertThat(newController(ViewKeygenUpdateMatchingProfessionalSpecialistController.class).execute(/*request:request*//*response:response*/)).isEqualTo("success");
         assertThat(response.getStatus()).isEqualTo(200);
     }
 
@@ -58,6 +58,6 @@ class KeygenUpdateMethodUnitTest extends CarlosUnitTestBase {
     void shouldKeepAdminWriteRequirement_forUpdate(String method) throws Exception {
         request.setMethod(method);
         when(security.hasPrivilege(user, "_admin", "w", null)).thenReturn(false);
-        assertThatThrownBy(() -> newController(ViewKeygenUpdateMatchingProfessionalSpecialistController.class).execute(request, response)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> newController(ViewKeygenUpdateMatchingProfessionalSpecialistController.class).execute(/*request:request*//*response:response*/)).isInstanceOf(SecurityException.class);
     }
 }

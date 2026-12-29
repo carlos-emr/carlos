@@ -27,6 +27,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.dao.PharmacyInfoDao;
 import io.github.carlos_emr.carlos.commn.dao.ServiceSpecialistsDao;
@@ -40,8 +41,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.GetMapping;
 
 import java.util.List;
 
@@ -90,18 +90,13 @@ public class FaxRecipientSearchController extends PageSupport {
         this.providerDao = providerDao;
     }
 
-    @RequestMapping(path = "/fax/SearchFaxRecipient", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping("/fax/SearchFaxRecipient")
+    @RequiresSignIn("answers a missing _fax right with JSON")
     // Sonar flags the constant NONE return. That is the contract for a direct-response action:
     // this endpoint writes JSON itself, and any named result would resolve to a JSP forward that
     // corrupts the response body. Status codes carry the outcome instead.
     @SuppressWarnings("java:S3516") // direct-response action: NONE on every branch is mandatory
     public String execute(HttpServletRequest request, HttpServletResponse response) {
-        if (!"GET".equals(request.getMethod())) {
-            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            response.setHeader("Allow", "GET");
-            return NONE;
-        }
-
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_fax", "r", null)) {
             // Return 403 JSON rather than throwing SecurityException: this is a

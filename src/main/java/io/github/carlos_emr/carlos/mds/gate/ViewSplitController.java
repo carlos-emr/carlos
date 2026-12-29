@@ -23,9 +23,11 @@
  */
 package io.github.carlos_emr.carlos.mds.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
@@ -38,8 +40,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View gate and MVC ViewModel builder for {@code oscarMDS/Split.jsp}.
@@ -72,14 +72,11 @@ public final class ViewSplitController extends PageSupport {
         this.documentDao = documentDao;
     }
 
-    @RequestMapping(path = "/oscarMDS/ViewSplit", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/oscarMDS/ViewSplit")
+    @RequiresPrivilege("_lab")
     @Outcome(view = "/WEB-INF/jsp/oscarMDS/Split.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "r", null)) {
-            throw new SecurityException("missing required sec object (_lab)");
-        }
 
         response.setHeader("Cache-Control", "no-store");
         int documentNo;

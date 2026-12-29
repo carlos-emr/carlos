@@ -210,7 +210,7 @@ class Batch4bCharacterizationTest extends CarlosUnitTestBase {
 
         {
             ViewSignatureControlController action = newController(ViewSignatureControlController.class);
-            assertThatThrownBy(() -> action.execute(unauthRequest, response)).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> action.execute(/*response:response*/ unauthRequest)).isInstanceOf(SecurityException.class);
         }
 
         MockHttpServletRequest readOnlyRequest = authenticatedRequest("GET", "/library/eforms/signatureControl");
@@ -219,7 +219,7 @@ class Batch4bCharacterizationTest extends CarlosUnitTestBase {
 
         {
             ViewSignatureControlController action = newController(ViewSignatureControlController.class);
-            assertThatThrownBy(() -> action.execute(readOnlyRequest, new MockHttpServletResponse())).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> action.execute(/*response:new MockHttpServletResponse()*/ readOnlyRequest)).isInstanceOf(SecurityException.class);
         }
     }
 
@@ -230,7 +230,7 @@ class Batch4bCharacterizationTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eform"), eq("w"), isNull()))
                 .thenReturn(true);
 
-        String result = newController(ViewSignatureControlController.class).execute(request, response);
+        String result = newController(ViewSignatureControlController.class).execute(/*response:response*/ request);
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");
@@ -243,7 +243,7 @@ class Batch4bCharacterizationTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eform"), eq("w"), isNull()))
                 .thenReturn(true);
 
-        String result = newController(ViewSignatureControlController.class).execute(request, response);
+        String result = newController(ViewSignatureControlController.class).execute(/*response:response*/ request);
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
     }
 

@@ -57,8 +57,8 @@ class ScheduleOfBenefitsUploadJspIntegrationTest {
         when(security.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
         server = JspRenderServer.builder(directory)
                 .controller(ScheduleOfBenefitsUploadController.class,
-                        () -> new ScheduleOfBenefitsUploadController(security, IMPORT))
-                .controller(ViewBenefitScheduleUploadController.class, () -> new ViewBenefitScheduleUploadController(security))
+                        () -> new ScheduleOfBenefitsUploadController(IMPORT))
+                .controller(ViewBenefitScheduleUploadController.class, () -> new ViewBenefitScheduleUploadController())
                 .grantRole("admin", "x", security)
                 .start();
     }

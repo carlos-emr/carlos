@@ -38,8 +38,10 @@ import java.util.List;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
@@ -61,8 +63,6 @@ import io.github.carlos_emr.carlos.log.LogAction;
 
 import org.openpdf.text.DocumentException;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -117,7 +117,8 @@ public class EChartPrintController extends PageSupport {
      * @return String always {@code null} (response written directly to output stream)
      * @throws Exception if PDF generation fails
      */
-    @RequestMapping(path = "/OscarChartPrint", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/OscarChartPrint")
+    @RequiresSignIn("checks _demographic, _eChart, _casemgmt.notes, _allergy, _rx, _prevention, _tickler, _dxresearch and _casemgmt.issues, for the patient when the request names one")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         // Default action is to print
         return print(request, response);

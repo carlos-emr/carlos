@@ -117,19 +117,19 @@ class ViewBillingOnMriControllerUnitTest extends CarlosUnitTestBase {
     }
 
     private ViewBillingOnMriController newAction() {
-        return new ViewBillingOnMriController(mockSecurityInfoManager, mockAssembler);
+        return new ViewBillingOnMriController(mockAssembler);
     }
 
     @Test
     @DisplayName("should return success when assembler succeeds")
     void shouldReturnSuccess_whenAssemblerSucceeds() throws Exception {
-        assertThat(newAction().execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newAction().execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
     @DisplayName("should expose model as request attribute")
     void shouldExposeModel_asRequestAttribute() throws Exception {
-        newAction().execute(mockRequest, mockResponse);
+        newAction().execute(/*response:mockResponse*/ mockRequest);
         assertThat(mockRequest.getAttribute("mriModel")).isSameAs(STUB_MODEL);
     }
 
@@ -139,7 +139,7 @@ class ViewBillingOnMriControllerUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(null);
 
-        assertThat(newAction().execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
+        assertThat(newAction().execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getRedirectedUrl()).isEqualTo("/logoutPage");
         verify(mockSecurityInfoManager, never()).hasPrivilege(any(), any(), any(), any());
     }
@@ -152,7 +152,7 @@ class ViewBillingOnMriControllerUnitTest extends CarlosUnitTestBase {
         RedirectFailingResponse failingResponse = new RedirectFailingResponse();
 
         try (LogCapture capture = LogCapture.forLogger(ViewBillingOnMriController.class)) {
-            assertThat(newAction().execute(mockRequest, failingResponse)).isEqualTo(PageSupport.NONE);
+            assertThat(newAction().execute(/*response:failingResponse*/ mockRequest)).isEqualTo(PageSupport.NONE);
             assertThat(failingResponse.getStatus()).isEqualTo(500);
 
             assertThat(capture.events()).anySatisfy(event -> {
@@ -172,7 +172,7 @@ class ViewBillingOnMriControllerUnitTest extends CarlosUnitTestBase {
         CommittedRedirectFailingResponse failingResponse = new CommittedRedirectFailingResponse();
 
         try (LogCapture capture = LogCapture.forLogger(ViewBillingOnMriController.class)) {
-            assertThat(newAction().execute(mockRequest, failingResponse)).isEqualTo(PageSupport.NONE);
+            assertThat(newAction().execute(/*response:failingResponse*/ mockRequest)).isEqualTo(PageSupport.NONE);
             assertThat(failingResponse.getStatus()).isEqualTo(200);
 
             assertThat(capture.events()).anySatisfy(event -> {
@@ -190,7 +190,7 @@ class ViewBillingOnMriControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("r"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> newAction().execute(mockRequest, mockResponse))
+        assertThatThrownBy(() -> newAction().execute(/*response:mockResponse*/ mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
     }
@@ -201,7 +201,7 @@ class ViewBillingOnMriControllerUnitTest extends CarlosUnitTestBase {
         RuntimeException cause = new NullPointerException("null bill center");
         when(mockAssembler.assemble(any(), any())).thenThrow(cause);
 
-        assertThatThrownBy(() -> newAction().execute(mockRequest, mockResponse))
+        assertThatThrownBy(() -> newAction().execute(/*response:mockResponse*/ mockRequest))
                 .isInstanceOf(BillingDataLoadException.class)
                 .hasMessageContaining("OHIP report view model")
                 .hasCause(cause);
@@ -213,7 +213,7 @@ class ViewBillingOnMriControllerUnitTest extends CarlosUnitTestBase {
         BillingDataLoadException original = new BillingDataLoadException("disk error");
         when(mockAssembler.assemble(any(), any())).thenThrow(original);
 
-        assertThatThrownBy(() -> newAction().execute(mockRequest, mockResponse))
+        assertThatThrownBy(() -> newAction().execute(/*response:mockResponse*/ mockRequest))
                 .isSameAs(original);
     }
 

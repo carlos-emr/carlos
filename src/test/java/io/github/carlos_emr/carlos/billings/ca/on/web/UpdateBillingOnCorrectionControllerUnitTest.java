@@ -120,7 +120,7 @@ class UpdateBillingOnCorrectionControllerUnitTest extends CarlosUnitTestBase {
 
     private UpdateBillingOnCorrectionController newAction() {
         return new UpdateBillingOnCorrectionController(
-                mockSecurityInfoManager, mockAssembler, mockService);
+                mockAssembler, mockService);
     }
 
     @Test

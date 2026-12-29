@@ -24,20 +24,16 @@
 package io.github.carlos_emr.carlos.library.eforms.gate;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.GetMapping;
 
 /**
  * View gate for library/eforms/signatureControl.jsp — JS library (JSP-rendered) for eForm signature pad integration. Requires _eform w. GET/HEAD only.
@@ -45,36 +41,11 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public final class ViewSignatureControlController extends PageSupport {
 
-    private final SecurityInfoManager securityInfoManager;
-
-    public ViewSignatureControlController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     // Installed eForms contain the .jsp address.
-    @RequestMapping(path = {"/library/eforms/signatureControl", "/library/eforms/signatureControl.jsp"},
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping({"/library/eforms/signatureControl", "/library/eforms/signatureControl.jsp"})
+    @RequiresPrivilege(value = "_eform", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/library/eforms/signatureControl.jsp")
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null) {
-            MiscUtils.getLogger().warn("Denied signatureControl: no session");
-            throw new SecurityException("missing session");
-        }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_eform", "w", null)) {
-            MiscUtils.getLogger().warn("Denied signatureControl: provider={} lacks _eform w",
-                    loggedInInfo.getLoggedInProviderNo());
-            throw new SecurityException("missing required sec object (_eform w)");
-        }
-
-        String method = request.getMethod();
-        if (!"GET".equalsIgnoreCase(method) && !"HEAD".equalsIgnoreCase(method)) {
-            response.setHeader("Allow", "GET, HEAD");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
+    public String execute(HttpServletRequest request) throws Exception {
         request.setAttribute("eformSignatureEnabled",
                 CarlosProperties.getInstance().isEFormSignatureEnabled());
         request.setAttribute("bundleLocale", LocaleUtils.resolveBundleLocale(request));

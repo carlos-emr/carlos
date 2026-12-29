@@ -35,43 +35,29 @@ import java.util.Collection;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctStyleSheetBeanHandler;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
-
 @PageController
 public final class EctSetupStyleSheetListController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
-    public EctSetupStyleSheetListController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-    @RequestMapping(path = "/encounter/oscarMeasurements/SetupStyleSheetList",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/encounter/oscarMeasurements/SetupStyleSheetList")
+    @RequiresPrivilege(value = {"_admin", "_admin.measurements"}, level = SecurityInfoManager.WRITE)
     @Outcome(name = "continue", view = "/WEB-INF/jsp/encounter/oscarMeasurements/DefineNewMeasurementGroup.jsp")
     public String execute(HttpServletRequest request)
             throws Exception {
 
-        if (securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin", "w", null) || securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin.measurements", "w", null)) {
+        EctStyleSheetBeanHandler sshd = new EctStyleSheetBeanHandler();
+        Collection allStyleSheets = sshd.getStyleSheetNameVector();
 
-            EctStyleSheetBeanHandler sshd = new EctStyleSheetBeanHandler();
-            Collection allStyleSheets = sshd.getStyleSheetNameVector();
+        HttpSession session = request.getSession();
+        session.setAttribute("allStyleSheets", allStyleSheets); // nosemgrep: tainted-session-from-http-request -- DAO result list from EctStyleSheetBeanHandler
 
-            HttpSession session = request.getSession();
-            session.setAttribute("allStyleSheets", allStyleSheets); // nosemgrep: tainted-session-from-http-request -- DAO result list from EctStyleSheetBeanHandler
-
-            return "continue";
-
-        } else {
-            throw new SecurityException("Access Denied!"); //missing required sec object (_admin) or (_admin.measurements)
-        }
+        return "continue";
     }
 }

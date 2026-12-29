@@ -32,27 +32,23 @@ package io.github.carlos_emr.carlos.dxresearch.pageUtil;
 import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.AbstractCodeSystemDao;
 import io.github.carlos_emr.carlos.commn.dao.CodeSystemDaoResolver;
 import io.github.carlos_emr.carlos.commn.dao.QuickListDao;
 import io.github.carlos_emr.carlos.commn.model.AbstractCodeSystemModel;
 import io.github.carlos_emr.carlos.commn.model.QuickList;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Struts2 action for adding or removing diagnosis research codes from a provider's quick list.
@@ -63,34 +59,22 @@ import org.springframework.web.bind.annotation.RequestMethod;
  */
 @PageController
 public class DxResearchUpdateQuickListController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
     private final QuickListDao quickListDao;
     private final CodeSystemDaoResolver codeSystemDaoResolver;
 
-    public DxResearchUpdateQuickListController(SecurityInfoManager securityInfoManager, QuickListDao quickListDao,
+    public DxResearchUpdateQuickListController(QuickListDao quickListDao,
             CodeSystemDaoResolver codeSystemDaoResolver) {
-        this.securityInfoManager = securityInfoManager;
         this.quickListDao = quickListDao;
         this.codeSystemDaoResolver = codeSystemDaoResolver;
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @RequestMapping(path = "/oscarResearch/oscarDxResearch/dxResearchUpdateQuickList",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/oscarResearch/oscarDxResearch/dxResearchUpdateQuickList")
+    @RequiresPrivilege(value = "_dxresearch", level = SecurityInfoManager.WRITE)
     @Outcome(forward = "/oscarResearch/oscarDxResearch/dxResearchLoadQuickListItems")
     @Outcome(name = "failure", view = "/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearchEditQuickList.jsp")
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute DxResearchUpdateQuickListForm form,
+    public String execute(HttpServletRequest request, @ModelAttribute DxResearchUpdateQuickListForm form,
             Model model,
             PageMessages messages) throws IOException {
-        if (!"POST".equalsIgnoreCase(request.getMethod())) {
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_dxresearch", "w", null)) {
-            throw new SecurityException("missing required sec object (_dxresearch w)");
-        }
-
         String codingSystem = form.getSelectedCodingSystem();
         String curUser = (String) request.getSession().getAttribute("user");
         boolean valid = true;

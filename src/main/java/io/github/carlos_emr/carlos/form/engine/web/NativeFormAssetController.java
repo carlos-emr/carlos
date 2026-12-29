@@ -20,6 +20,7 @@
 package io.github.carlos_emr.carlos.form.engine.web;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
@@ -31,8 +32,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Optional;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.GetMapping;
 
 /**
  * {@code form/nativeAsset}: an image or PDF of an approved release. The request names a manifest digest and a path that
@@ -45,7 +45,7 @@ public class NativeFormAssetController extends FormRouteController {
     private final transient SecurityInfoManager security;
 
     public NativeFormAssetController(FormAudit audit, FormCatalog catalog, SecurityInfoManager security) {
-        super(audit, false);
+        super(audit);
         this.catalog = catalog;
         this.security = security;
     }
@@ -84,7 +84,8 @@ public class NativeFormAssetController extends FormRouteController {
         response.setHeader("ETag", tag);
     }
 
-    @RequestMapping(path = "/form/nativeAsset", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping("/form/nativeAsset")
+    @RequiresSignIn("checks the right of the form for the patient; a refusal is answered with JSON")
     public String nativeAsset(HttpServletRequest request, HttpServletResponse response) throws IOException {
         return execute(request, response);
     }

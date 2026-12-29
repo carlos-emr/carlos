@@ -31,13 +31,12 @@
 package io.github.carlos_emr.carlos.report.pageUtil;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.report.data.DemographicSets;
 
@@ -45,26 +44,14 @@ import io.github.carlos_emr.carlos.report.data.DemographicSets;
  * @author Jay Gallagher
  */
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 @PageController
 public class DemographicSetEligibilityController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
-    @RequestMapping(path = "/report/SetEligibility", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/report/SetEligibility")
+    @RequiresPrivilege(value = "_report", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/oscarReport/demographicSetEdit.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws java.io.IOException {
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
-            return NONE;
-        }
-
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_report", "w", null)) {
-            throw new SecurityException("missing required sec object (_report)");
-        }
-
+    public String execute(HttpServletRequest request) throws java.io.IOException {
         String[] s = request.getParameterValues("demoNo");
         String setName = request.getParameter("setName");
         DemographicSets dsets = new DemographicSets();
@@ -87,9 +74,4 @@ public class DemographicSetEligibilityController extends PageSupport {
 
         return SUCCESS;
     }
-
-    public DemographicSetEligibilityController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
 }

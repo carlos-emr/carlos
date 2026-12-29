@@ -117,7 +117,7 @@ class ManageBillingFormAddControllerUnitTest extends CarlosUnitTestBase {
     }
 
     private ManageBillingFormAddController action() {
-        return new ManageBillingFormAddController(securityInfoManager, ctlBillingServiceDao,
+        return new ManageBillingFormAddController(ctlBillingServiceDao,
                 billingFormConfigurationService);
     }
 

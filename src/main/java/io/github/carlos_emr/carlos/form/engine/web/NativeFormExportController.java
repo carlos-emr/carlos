@@ -20,6 +20,7 @@
 package io.github.carlos_emr.carlos.form.engine.web;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.ExportedForm;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycle;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal;
@@ -28,8 +29,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.GetMapping;
 
 /** {@code form/nativeExport}: one saved record as a FHIR R4 QuestionnaireResponse. It only reads. */
 @PageController
@@ -37,7 +37,7 @@ public class NativeFormExportController extends FormRouteController {
     private final transient FormLifecycle forms;
 
     public NativeFormExportController(FormLifecycle forms, FormAudit audit) {
-        super(audit, false);
+        super(audit);
         this.forms = forms;
     }
 
@@ -56,7 +56,8 @@ public class NativeFormExportController extends FormRouteController {
         response.getOutputStream().write(document);
     }
 
-    @RequestMapping(path = "/form/nativeExport", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping("/form/nativeExport")
+    @RequiresSignIn("checks the right of the form for the patient; a refusal is answered with JSON")
     public String nativeExport(HttpServletRequest request, HttpServletResponse response) throws IOException {
         return execute(request, response);
     }

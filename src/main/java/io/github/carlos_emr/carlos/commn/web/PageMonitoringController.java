@@ -41,6 +41,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.util.DateUtils;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -52,8 +53,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Slot-lock and viewer-count endpoint ({@code /PageMonitoringService}) used by
@@ -67,8 +67,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
  */
 @PageController
 public class PageMonitoringController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
     private final PageMonitorDao pageMonitorDao;
 
     
@@ -78,8 +76,7 @@ public class PageMonitoringController extends PageSupport {
     // lock acquisition from a second request in this application JVM.
     private static final Object PAGE_MONITOR_LOCK = new Object();
 
-    public PageMonitoringController(SecurityInfoManager securityInfoManager, PageMonitorDao pageMonitorDao) {
-        this.securityInfoManager = securityInfoManager;
+    public PageMonitoringController(PageMonitorDao pageMonitorDao) {
         this.pageMonitorDao = pageMonitorDao;
     }
 
@@ -92,25 +89,10 @@ public class PageMonitoringController extends PageSupport {
      * the overlapping viewers as JSON; anything else releases the caller's monitor for the page.
      *
      * @return {@code NONE} after refusing any method other than POST, otherwise the result of the dispatched operation
-     * @throws SecurityException when there is no session or the caller lacks {@code _appointment} w
      */
-    @RequestMapping(path = "/PageMonitoringService", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/PageMonitoringService")
+    @RequiresPrivilege(value = "_appointment", level = SecurityInfoManager.WRITE)
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception{
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        // Same right as the Add Appointment page that drives this endpoint; see the class Javadoc.
-        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", "w", null)) {
-            throw new SecurityException("missing required sec object (_appointment)");
-        }
-
-        // Both actions mutate PageMonitor rows (update persists, the default path deletes the caller's),
-        // and addappointment.jsp only ever POSTs. Refuse every other method before any side effect.
-        // HTTP method names are case-sensitive, so an exact match is the correct comparison.
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-
         if ("update".equals(request.getParameter("method"))) {
             return update(request, response);
         }

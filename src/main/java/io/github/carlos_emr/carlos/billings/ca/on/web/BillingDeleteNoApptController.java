@@ -26,6 +26,7 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.commn.model.Billing;
 import io.github.carlos_emr.carlos.commn.model.BillingStatus;
@@ -34,11 +35,9 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecordService;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Struts 2Action for Ontario billing deletion by billing number without appointment
@@ -60,29 +59,21 @@ public class BillingDeleteNoApptController extends PageSupport {
     /** Struts result name, and the request attribute the cannot-delete JSP tests, for a refused unbill. */
     private static final String CANNOT_DELETE = "cannotDelete";
 
-    private final SecurityInfoManager securityInfoManager;
     private final BillingDao billingDao;
     private final BillingCorrectionRecordService correctionPrep;
 
-    public BillingDeleteNoApptController(SecurityInfoManager securityInfoManager,
-                                      BillingDao billingDao,
+    public BillingDeleteNoApptController(BillingDao billingDao,
                                       BillingCorrectionRecordService correctionPrep) {
-        this.securityInfoManager = securityInfoManager;
         this.billingDao = billingDao;
         this.correctionPrep = correctionPrep;
     }
-    @RequestMapping(path = "/billing/CA/ON/BillingDeleteNoAppt", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/billing/CA/ON/BillingDeleteNoAppt")
+    @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/billingDeleteNoAppt.jsp")
     @Outcome(name = "cannotDelete", view = "/WEB-INF/jsp/billing/CA/ON/billingCannotDelete.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/billing/CA/ON/billingCannotDelete.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
+    public String execute(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
-        if (!BillingRequestGuards.requirePost(request, response)) {
-            return NONE;
-        }
 
         String curUserNo = loggedInInfo.getLoggedInProviderNo();
         String billingNoStr = request.getParameter("billing_no");

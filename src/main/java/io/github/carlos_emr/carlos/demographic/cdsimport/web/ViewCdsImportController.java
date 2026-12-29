@@ -21,18 +21,17 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsimport.web;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.demographic.cdsimport.assembler.CdsImportViewModelAssembler;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.Map;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /** Preserves the existing bookmark/menu route; stale synchronous clients never reach the old writer. */
 @PageController
@@ -50,16 +49,12 @@ public class ViewCdsImportController extends PageSupport {
         this.assembler = assembler;
     }
 
-    @RequestMapping(path = "/form/importUpload", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/form/importUpload")
+    @RequiresPrivilege(value = "_demographic", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/demographic/demographicImport.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo =
-                request.getSession(false) == null
-                        ? null
-                        : LoggedInInfo.getLoggedInInfoFromSession(request.getSession(false));
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w", (String) null)) {
-            throw new SecurityException("missing required sec object (_demographic)");
-        }
+                LoggedInInfo.getLoggedInInfoFromSession(request.getSession(false));
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", (String) null)
                 && !securityInfoManager.hasPrivilege(
                         loggedInInfo, "_cds_import", "w", (String) null)) {

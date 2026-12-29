@@ -34,10 +34,10 @@ package io.github.carlos_emr.carlos.lab.ca.all.pageUtil;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.lab.service.LabAssignmentReviewService;
 import io.github.carlos_emr.carlos.lab.service.LabPatientAccess;
 import io.github.carlos_emr.carlos.lab.service.LabPatientUnlinkService;
@@ -75,12 +75,9 @@ public class UnlinkDemographicController extends PageSupport {
     private static final Logger logger = MiscUtils.getLogger();
     private static final ObjectMapper objectMapper = new ObjectMapper();
 
-    // transient: ActionSupport implements Serializable; Spring-managed beans are not serializable.
-    private final transient SecurityInfoManager securityInfoManager;
     private final transient LabPatientUnlinkService unlinkService;
 
-    UnlinkDemographicController(SecurityInfoManager securityInfoManager, LabPatientUnlinkService unlinkService) {
-        this.securityInfoManager = securityInfoManager;
+    UnlinkDemographicController(LabPatientUnlinkService unlinkService) {
         this.unlinkService = unlinkService;
     }
 
@@ -90,20 +87,10 @@ public class UnlinkDemographicController extends PageSupport {
      * @return {@link #NONE}: the response is completed here
      * @throws IOException if the response cannot be written
      */
-    @RequestMapping(path = "/lab/CA/ALL/UnlinkDemographic", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/lab/CA/ALL/UnlinkDemographic")
+    @RequiresPrivilege(value = "_lab", level = SecurityInfoManager.UPDATE)
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        // Unlinking rewrites the report's patient routing and archives the readings it filed, so a
-        // crafted link must not reach it: CSRFGuard does not protect GET. The only caller posts.
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "u", null)) {
-            throw new SecurityException("missing required sec object (_lab)");
-        }
 
         String reason = request.getParameter("reason");
         Integer labNo = LabPatientAccess.positiveIdentity(request.getParameter("labNo"));

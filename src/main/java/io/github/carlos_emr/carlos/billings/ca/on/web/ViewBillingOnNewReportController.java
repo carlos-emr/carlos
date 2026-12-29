@@ -23,17 +23,15 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnNewReportViewModel;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnNewReportViewModelAssembler;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View action for {@code billing/CA/ON/billingONNewReport.jsp}. The legacy JSP
@@ -49,30 +47,18 @@ import org.springframework.web.bind.annotation.RequestMethod;
  */
 @PageController
 public class ViewBillingOnNewReportController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
     private final BillingOnNewReportViewModelAssembler assembler;
     private BillingOnNewReportViewModel model;
 
-    public ViewBillingOnNewReportController(SecurityInfoManager securityInfoManager,
-                                         BillingOnNewReportViewModelAssembler assembler) {
-        this.securityInfoManager = securityInfoManager;
+    public ViewBillingOnNewReportController(BillingOnNewReportViewModelAssembler assembler) {
         this.assembler = assembler;
     }
 
-    @RequestMapping(path = "/billing/CA/ON/ViewBillingONNewReport", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/billing/CA/ON/ViewBillingONNewReport")
+    @RequiresPrivilege("_billing")
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/billingONNewReport.jsp")
     public String execute(HttpServletRequest request) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        // Reject sessionless requests up front. SecurityInfoManagerImpl.hasPrivilege
-        // dereferences loggedInInfo and emits an internal ERROR log on null, which
-        // pollutes the log signal for real privilege denials.
-        if (loggedInInfo == null) {
-            throw new SecurityException("missing session");
-        }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
 
         model = assembler.assemble(request, loggedInInfo);
         request.setAttribute("model", model);

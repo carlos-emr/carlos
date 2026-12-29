@@ -23,9 +23,11 @@
  */
 package io.github.carlos_emr.carlos.hospitalReportManager.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmDocumentListViewModel;
@@ -36,9 +38,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Read-only view gate and ViewModel assembler for {@code displayHRMDocList.jsp} -- the
@@ -63,13 +62,11 @@ public final class ViewHRMDocListController extends PageSupport {
         this.securityInfoManager = securityInfoManager;
     }
 
-    @RequestMapping(path = "/hospitalReportManager/ViewDocList", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/hospitalReportManager/ViewDocList")
+    @RequiresPrivilege("_hrm")
     @Outcome(view = "/WEB-INF/jsp/hospitalReportManager/displayHRMDocList.jsp")
     public String execute(HttpServletRequest request) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", "r", null)) {
-            throw new SecurityException("missing required sec object (_hrm r)");
-        }
         String rawDemographicNo = request.getParameter("demographic_no");
         Integer patient = HRMReportAccess.number(rawDemographicNo);
         if (patient != null && patient > 0 && !HRMReportAccess.mayReadPatient(securityInfoManager, loggedInInfo, patient)) {

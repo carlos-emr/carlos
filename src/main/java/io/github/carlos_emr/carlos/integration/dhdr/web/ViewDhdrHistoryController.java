@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.integration.dhdr.web;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.integration.dhdr.assembler.DhdrHistoryViewModelAssembler;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrAvailability;
 import io.github.carlos_emr.carlos.integration.dhdr.service.DhdrAvailabilityResolver;
@@ -45,8 +46,7 @@ import java.io.IOException;
 import java.util.Optional;
 
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.GetMapping;
 
 /**
  * {@code GET dhdr/history}: the DHDR page for one patient (plan sections 5.2 and 11.3). The page
@@ -90,16 +90,12 @@ public class ViewDhdrHistoryController extends PageSupport {
         this.framePolicyResolver = framePolicyResolver;
     }
 
-    @RequestMapping(path = "/dhdr/history", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping("/dhdr/history")
+    @RequiresSignIn("checks _rx for the patient")
     @Outcome(view = "/WEB-INF/jsp/dhdr/history.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         RxRequestedPatientAccess.require(securityInfoManager, loggedInInfo, request, "_rx", "r");
-        if (!"GET".equals(request.getMethod())) {
-            response.setHeader("Allow", "GET");
-            DhdrWebReplies.sendError(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
         DhdrAvailability availability = availabilityResolver.getObject().resolve();
         if (!availability.isEnabled()) {
             DhdrWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);

@@ -27,15 +27,12 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingThirdPartyService;
 import io.github.carlos_emr.carlos.billings.ca.on.web.OnThirdPartyAddressEditController;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Mutation gate for {@code billing/CA/BC/onAddEdit3rdAddr.jsp}. Enforces
@@ -48,12 +45,9 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public final class OnAddEdit3rdAddrController extends PageSupport {
 
-    private final SecurityInfoManager securityInfoManager;
     private final BillingThirdPartyService billingThirdPartyService;
 
-    public OnAddEdit3rdAddrController(SecurityInfoManager securityInfoManager,
-            BillingThirdPartyService billingThirdPartyService) {
-        this.securityInfoManager = securityInfoManager;
+    public OnAddEdit3rdAddrController(BillingThirdPartyService billingThirdPartyService) {
         this.billingThirdPartyService = billingThirdPartyService;
     }
 
@@ -66,23 +60,10 @@ public final class OnAddEdit3rdAddrController extends PageSupport {
      * @throws Exception if the underlying Struts framework signals an error
      * @since 2026-04-13
      */
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @RequestMapping(path = "/billing/CA/BC/OnAddEdit3rdAddr", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/billing/CA/BC/OnAddEdit3rdAddr")
+    @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/onAddEdit3rdAddr.jsp")
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
-
-        if (!"POST".equalsIgnoreCase(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-
         request.setAttribute("addrModel", OnThirdPartyAddressEditController.assembleViewModel(
                 request, response, billingThirdPartyService));
         return SUCCESS;

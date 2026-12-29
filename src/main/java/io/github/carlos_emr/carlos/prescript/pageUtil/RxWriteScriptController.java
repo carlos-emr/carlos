@@ -30,9 +30,11 @@
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 
@@ -66,8 +68,6 @@ import org.apache.commons.lang3.Strings;
 import org.apache.logging.log4j.Logger;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.utility.DoseText;
 
 import jakarta.servlet.ServletException;
@@ -90,6 +90,7 @@ import java.util.Vector;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 @PageController
+@RequiresSignIn("checks _rx, for the patient when the request names one")
 public final class RxWriteScriptController extends PageSupport {
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
     private final SecurityInfoManager securityInfoManager;
@@ -164,7 +165,7 @@ public final class RxWriteScriptController extends PageSupport {
                 || ("updateReRxDrug".equals(method) && RE_RX_ACTIONS.contains(selector));
     }
 
-    @RequestMapping(path = "/carlosrx/WriteScript", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/carlosrx/WriteScript")
     @Outcome(name = "newRx", view = "/WEB-INF/jsp/carlosrx/prescribe.jsp")
     @Outcome(name = "refresh", view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
     @Outcome(name = "addAnother", view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
@@ -174,7 +175,7 @@ public final class RxWriteScriptController extends PageSupport {
         return execute(request, response, form);
     }
 
-    @RequestMapping(path = "/carlosrx/writeScript", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/carlosrx/writeScript")
     @Outcome(name = "refresh", view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
     @Outcome(name = "addAnother", view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
     @Outcome(name = "viewScript", view = "/WEB-INF/jsp/carlosrx/ViewScript2.jsp")
@@ -183,14 +184,13 @@ public final class RxWriteScriptController extends PageSupport {
         return execute(request, response, form);
     }
 
-    @RequestMapping(path = {"/carlosrx/UpdateScript", "/carlosrx/search", "/rx/UpdateScript", "/rx/search"},
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping({"/carlosrx/UpdateScript", "/carlosrx/search", "/rx/UpdateScript", "/rx/search"})
     public String updateScript(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RxScriptForm form)
             throws IOException, ServletException, Exception {
         return execute(request, response, form);
     }
 
-    @RequestMapping(path = "/rx/WriteScript", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/rx/WriteScript")
     @Outcome(name = "newRx", view = "/WEB-INF/jsp/rx/prescribe.jsp")
     @Outcome(name = "refresh", view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
     @Outcome(name = "addAnother", view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
@@ -200,7 +200,7 @@ public final class RxWriteScriptController extends PageSupport {
         return execute(request, response, form);
     }
 
-    @RequestMapping(path = "/rx/writeScript", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/rx/writeScript")
     @Outcome(name = "refresh", view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
     @Outcome(name = "addAnother", view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
     @Outcome(name = "viewScript", view = "/WEB-INF/jsp/rx/ViewScript2.jsp")

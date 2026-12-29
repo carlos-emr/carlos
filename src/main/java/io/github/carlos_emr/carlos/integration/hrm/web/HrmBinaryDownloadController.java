@@ -22,8 +22,10 @@
  */
 package io.github.carlos_emr.carlos.integration.hrm.web;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReport;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportParser;
@@ -46,9 +48,6 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Clean-room Struts 7 action replacing {@code /hospitalReportManager/HRMDownloadFile} for
@@ -140,16 +139,10 @@ public class HrmBinaryDownloadController extends PageSupport {
         };
     }
 
-    @RequestMapping(path = "/hospitalReportManager/HRMDownloadFile", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/hospitalReportManager/HRMDownloadFile")
+    @RequiresPrivilege("_hrm")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null) {
-            response.sendError(HttpServletResponse.SC_UNAUTHORIZED);
-            return NONE;
-        }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", SecurityInfoManager.READ, null)) {
-            throw new SecurityException("missing required sec object (_hrm)");
-        }
 
         String rawDocId = trimToNull(request.getParameter("hrmDocumentId"));
         String rawHash = trimToNull(request.getParameter("hash"));

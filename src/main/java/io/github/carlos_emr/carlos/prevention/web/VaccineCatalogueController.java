@@ -3,11 +3,11 @@ package io.github.carlos_emr.carlos.prevention.web;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.model.CVCImmunization;
 import io.github.carlos_emr.carlos.commn.model.CVCMedication;
 import io.github.carlos_emr.carlos.commn.model.CVCMedicationLotNumber;
 import io.github.carlos_emr.carlos.managers.CanadianVaccineCatalogueManager;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.JsonResponseWriter;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
@@ -20,33 +20,23 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /** Authenticated lookup of the locally installed vaccine catalogue. */
 @PageController
 public class VaccineCatalogueController extends PageSupport {
     private final transient CanadianVaccineCatalogueManager catalogue;
-    private final transient SecurityInfoManager security;
 
-    public VaccineCatalogueController(CanadianVaccineCatalogueManager catalogue, SecurityInfoManager security) {
+    public VaccineCatalogueController(CanadianVaccineCatalogueManager catalogue) {
         this.catalogue = catalogue;
-        this.security = security;
     }
 
-    @RequestMapping(path = "/cvc", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/cvc")
+    @RequiresPrivilege("_prevention")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         response.setHeader("Cache-Control", "no-store");
         response.setHeader("X-Content-Type-Options", "nosniff");
         LoggedInInfo user = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (user == null) return error(response, HttpServletResponse.SC_UNAUTHORIZED, "Session expired");
-        if (!security.hasPrivilege(user, "_prevention", SecurityInfoManager.READ, null)) {
-            return error(response, HttpServletResponse.SC_FORBIDDEN, "Prevention access required");
-        }
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            return error(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
-        }
         String operation = request.getParameter("method");
         if ("query".equals(operation)) {
             String query = request.getParameter("query");

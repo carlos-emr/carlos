@@ -49,11 +49,11 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DiagnosticCode;
@@ -175,7 +175,8 @@ public class ManageTeleplanController extends PageSupport {
         this.demographicManager = demographicManager;
     }
 
-    @RequestMapping(path = "/billing/CA/BC/ManageTeleplan", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/billing/CA/BC/ManageTeleplan")
+    @RequiresPrivilege({"_billing", "_admin.billing"})
     @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/teleplan/ManageTeleplan.jsp")
     @Outcome(name = "codelist", view = "/WEB-INF/jsp/billing/CA/BC/teleplan/ManageBillingCodes.jsp")
     @Outcome(name = "submission", view = "/WEB-INF/jsp/billing/CA/BC/TeleplanSubmission.jsp")

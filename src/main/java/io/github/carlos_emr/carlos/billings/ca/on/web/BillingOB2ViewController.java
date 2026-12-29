@@ -24,17 +24,14 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOhipBillingHistoryViewModel;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOhipBillingHistoryViewModelAssembler;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View gate for {@code billing/CA/ON/billingOB2.jsp}, the read-only OHIP
@@ -56,28 +53,16 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public class BillingOB2ViewController extends PageSupport {
 
-    private final SecurityInfoManager securityInfoManager;
-
     private final BillingOhipBillingHistoryViewModelAssembler billingOB2Assembler;
 
-    public BillingOB2ViewController(SecurityInfoManager securityInfoManager,
-                                  BillingOhipBillingHistoryViewModelAssembler billingOB2Assembler) {
-        this.securityInfoManager = securityInfoManager;
+    public BillingOB2ViewController(BillingOhipBillingHistoryViewModelAssembler billingOB2Assembler) {
         this.billingOB2Assembler = billingOB2Assembler;
     }
     // OB stands for OHIP Billing here, not for obstetrics.
-    @RequestMapping(path = "/billing/CA/ON/ViewBillingOB2", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/billing/CA/ON/ViewBillingOB2")
+    @RequiresPrivilege("_billing")
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/billingOB2.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (loggedInInfo == null) {
-            throw new SecurityException("missing session");
-        }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
-
         // Same input-validation guard the BC action applies to its private
         // path: only accept 1-9 digit billing_no; otherwise 400 Bad Request.
         String billingNoParam = request.getParameter("billing_no");

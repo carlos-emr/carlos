@@ -28,8 +28,10 @@ import java.util.List;
 import java.util.Optional;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao;
 import io.github.carlos_emr.carlos.billing.CA.model.BillActivity;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.BcTeleplanAccessValidator;
@@ -48,8 +50,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Downloads one Teleplan batch file, the MSP claim file or its HTML report, for the file links of
@@ -105,11 +105,12 @@ public final class DownloadBillingController extends PageSupport {
      */
     // FindSecBugs PATH_TRAVERSAL_IN: the name is a single validated path component that a billactivity row names,
     // and the resolved file is checked to lie inside the canonical HOME_DIR before it is read.
-    @RequestMapping(path = "/billing/CA/BC/DownloadBilling", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/billing/CA/BC/DownloadBilling")
+    @RequiresPrivilege({"_admin.billing", "_billing"})
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "the name is a single validated path component that a billactivity row names, and the resolved file is checked to lie inside the canonical HOME_DIR before it is read")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null || !BcTeleplanAccessValidator.hasBillingReadPrivilege(securityInfoManager, loggedInInfo)) {
+        if (!BcTeleplanAccessValidator.hasBillingReadPrivilege(securityInfoManager, loggedInInfo)) {
             throw new SecurityException("missing required sec object (_billing)");
         }
 

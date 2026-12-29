@@ -16,16 +16,12 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.demographic.DemographicExtensionScript;
-
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View gate for {@code demographic/demographiceditdemographic.js.jsp}. Enforces {@code _demographic}
@@ -39,23 +35,11 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public final class ViewDemographicEditDemographicJsController extends PageSupport {
 
-    private final SecurityInfoManager securityInfoManager;
-
-    public ViewDemographicEditDemographicJsController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-    @RequestMapping(path = "/demographic/ViewDemographicEditDemographicJs",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/demographic/ViewDemographicEditDemographicJs")
+    @RequiresPrivilege("_demographic")
     @Outcome(view = "/WEB-INF/jsp/demographic/demographiceditdemographic.js.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
         boolean extension = "extension".equals(request.getParameter("asset"));
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)
-                && !(extension && securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w", null))) {
-            throw new SecurityException("missing required sec object (_demographic)");
-        }
 
         if (extension) {
             response.setContentType("application/javascript; charset=UTF-8");

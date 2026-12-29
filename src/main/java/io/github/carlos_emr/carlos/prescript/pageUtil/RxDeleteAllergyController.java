@@ -33,6 +33,7 @@ package io.github.carlos_emr.carlos.prescript.pageUtil;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyWrite;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 
@@ -52,10 +53,10 @@ import io.github.carlos_emr.carlos.prescript.data.RxPatientData;
 
 
 import org.apache.commons.lang3.StringUtils;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 @PageController
+@RequiresPrivilege(value = "_allergy", level = SecurityInfoManager.UPDATE)
 public final class RxDeleteAllergyController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
 
@@ -63,16 +64,14 @@ public final class RxDeleteAllergyController extends PageSupport {
         this.securityInfoManager = securityInfoManager;
     }
 
-    @RequestMapping(path = {"/carlosrx/deleteAllergy", "/carlosrx/deleteAllergy2"},
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping({"/carlosrx/deleteAllergy", "/carlosrx/deleteAllergy2"})
     @Outcome(view = "/WEB-INF/jsp/carlosrx/ShowAllergies2.jsp")
     public String deleteAllergy(HttpServletRequest request, HttpServletResponse response)
             throws IOException, ServletException {
         return execute(request, response);
     }
 
-    @RequestMapping(path = {"/rx/deleteAllergy", "/rx/deleteAllergy2"},
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping({"/rx/deleteAllergy", "/rx/deleteAllergy2"})
     @Outcome(view = "/WEB-INF/jsp/rx/ShowAllergies2.jsp")
     public String rxDeleteAllergy(HttpServletRequest request, HttpServletResponse response)
             throws IOException, ServletException {
@@ -87,23 +86,9 @@ public final class RxDeleteAllergyController extends PageSupport {
      * Deletes or re-activates one allergy, which must belong to that patient (403 otherwise).
      *
      * @return the result for the allergy page, or {@code NONE} after an error response
-     * @throws SecurityException when the caller may not update the patient's allergies
      */
     public String execute(HttpServletRequest request, HttpServletResponse response)
             throws IOException, ServletException {
-        // Deleting or re-activating an allergy changes the chart: POST-only, refused before
-        // anything else (#3908). ShowAllergies2's $.ajax posts it.
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
-            return NONE;
-        }
-
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_allergy", "u", null)) {
-            throw new SecurityException("missing required sec object (_allergy)");
-        }
-
-
         // Setup variables
         // Add allergy
 

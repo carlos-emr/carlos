@@ -39,36 +39,20 @@ import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.billings.ca.on.web.BillingRequestGuards;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 @PageController
 public class SaveAssocController
         extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
-    public SaveAssocController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-    @RequestMapping(path = "/billing/CA/BC/saveAssocAction", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/billing/CA/BC/saveAssocAction")
+    @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     @Outcome(forward = "/billing/CA/BC/showServiceCodeAssocs")
     @Outcome(name = "input", view = "/WEB-INF/jsp/billing/CA/BC/dxcode_svccode_assoc.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
-        // The association editor posts; a GET or HEAD is refused before anything is checked or saved.
-        if (!BillingRequestGuards.requirePost(request, response)) {
-            return NONE;
-        }
-
         ServiceCodeAssociation assoc = this.getSvcAssoc();
         String serviceCode = assoc.getServiceCode() == null ? "" : assoc.getServiceCode().trim();
         assoc.setServiceCode(serviceCode);

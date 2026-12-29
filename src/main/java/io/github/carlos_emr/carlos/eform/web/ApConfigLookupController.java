@@ -26,6 +26,7 @@ package io.github.carlos_emr.carlos.eform.web;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.eform.ApCacheLookupParameterResolver;
@@ -41,8 +42,7 @@ import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.List;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.GetMapping;
 
 /**
  * Struts 7 GET/HEAD-only MVC action serving interactive eForm APCache database-tag lookups
@@ -89,23 +89,11 @@ public class ApConfigLookupController extends PageSupport {
      *         HTTP error response
      * @throws IOException if writing an HTTP error fails
      */
-    @RequestMapping(path = "/eform/efmformapconfig_lookup", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping("/eform/efmformapconfig_lookup")
+    @RequiresPrivilege("_eform")
     @Outcome(view = "/WEB-INF/jsp/eform/efmformapconfig_lookup.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        String method = request.getMethod();
-        if (!"GET".equalsIgnoreCase(method) && !"HEAD".equalsIgnoreCase(method)) {
-            response.setHeader("Allow", "GET, HEAD");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-
         LoggedInInfo loggedInInfo = readAuthenticatedSession(request);
-        if (loggedInInfo == null
-                || !securityInfoManager.hasPrivilege(
-                        loggedInInfo, "_eform", SecurityInfoManager.READ, null)) {
-            response.sendError(HttpServletResponse.SC_FORBIDDEN, ACCESS_DENIED_MESSAGE);
-            return NONE;
-        }
 
         final String fid;
         final String rawDemographicNo;
@@ -204,9 +192,6 @@ public class ApConfigLookupController extends PageSupport {
 
     private static LoggedInInfo readAuthenticatedSession(HttpServletRequest request) {
         HttpSession session = request.getSession(false);
-        if (session == null) {
-            return null;
-        }
         return LoggedInInfo.getLoggedInInfoFromSession(session);
     }
 

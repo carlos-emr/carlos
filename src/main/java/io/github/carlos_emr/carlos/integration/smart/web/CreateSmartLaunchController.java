@@ -28,6 +28,7 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartEhrLaunchService;
@@ -42,8 +43,7 @@ import java.util.Objects;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Issues the one-time EHR launch parameters to the same-origin CARLOS chart.
@@ -63,7 +63,8 @@ public class CreateSmartLaunchController extends PageSupport {
         this.launchService = Objects.requireNonNull(launchService, "launchService");
     }
 
-    @RequestMapping(path = "/smart/launch", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/smart/launch")
+    @RequiresPrivilege(SmartPrivileges.DEMOGRAPHIC)
     @Outcome(name = "input", error = 400)
     @SuppressFBWarnings(
             value = "SERVLET_QUERY_STRING",
@@ -75,15 +76,7 @@ public class CreateSmartLaunchController extends PageSupport {
         }
         response.setHeader("Cache-Control", "no-store");
         response.setHeader("X-Content-Type-Options", "nosniff");
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
         LoggedInInfo staff = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(staff, SmartPrivileges.DEMOGRAPHIC, "r", (String) null)) {
-            throw new SecurityException("missing required sec object (" + SmartPrivileges.DEMOGRAPHIC + ")");
-        }
         if (!request.isSecure() || request.getQueryString() != null || !SmartBrowser.isNativeMfaVerified(staff)
                 || SmartBrowser.isDirectOneIdSession(staff.getSession())) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN);

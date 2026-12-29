@@ -39,6 +39,7 @@ import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.service.StaleNoteRevisionException;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
@@ -63,8 +64,7 @@ import java.util.Objects;
 import java.util.Locale;
 
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 @PageController
 public class RxWriteToEncounterController extends PageSupport {
@@ -102,21 +102,16 @@ public class RxWriteToEncounterController extends PageSupport {
      * @throws IOException if request/response processing fails
      * @throws ServletException if servlet processing fails
      */
-    @RequestMapping(path = {"/carlosrx/WriteToEncounter", "/rx/WriteToEncounter"},
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping({"/carlosrx/WriteToEncounter", "/rx/WriteToEncounter"})
+    @RequiresPrivilege(value = "_rx", level = SecurityInfoManager.WRITE)
     public String execute(HttpServletRequest request, HttpServletResponse response)
             throws IOException, ServletException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        checkPrivilege(loggedInInfo, "w");
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            return rejectBeforeWrite(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-        }
 
         HttpSession session = request.getSession(false);
         // Writes clinical text to a chart: only the bean of the patient the request explicitly names,
         // never the active-patient fallback (#3875). ViewScript2.jsp posts demographicNo.
-        rxSessionBean = session == null ? null : RxSessionBeanResolver.resolveForWrite(request);
+        rxSessionBean = RxSessionBeanResolver.resolveForWrite(request);
         if (rxSessionBean == null) {
             return rejectBeforeWrite(response, HttpServletResponse.SC_CONFLICT);
         }
@@ -293,12 +288,6 @@ public class RxWriteToEncounterController extends PageSupport {
         String note = addDateString ? dateString : "";
         note += noteBody;
         return note;
-    }
-
-    private void checkPrivilege(LoggedInInfo loggedInInfo, String privilege) {
-        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_rx", privilege, null)) {
-            throw new SecurityException("missing required sec object (_rx)");
-        }
     }
 
     public CaseManagementNote getLastSaved(HttpServletRequest request, String demono, String providerNo, CaseManagementManager caseManagementMgr) {

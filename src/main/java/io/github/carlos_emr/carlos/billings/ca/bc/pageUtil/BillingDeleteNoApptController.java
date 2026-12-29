@@ -30,18 +30,15 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.BcClaimStatus;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.BcClaimUnbillService;
-import io.github.carlos_emr.carlos.billings.ca.on.web.BillingRequestGuards;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Struts 2Action for BC billing deletion by billing number (no appointment).
@@ -70,35 +67,23 @@ public final class BillingDeleteNoApptController extends PageSupport {
     /** Request attribute telling the cannot-delete JSP that a payment, not a submission, kept the bill. */
     private static final String PAYMENT_RECORDED = "paymentRecorded";
 
-    private final SecurityInfoManager securityInfoManager;
     private final BcClaimUnbillService unbillService;
 
     /**
      * Creates the action with its collaborators.
      *
-     * @param securityInfoManager the privilege check
      * @param unbillService the locked, transactional unbill
      */
-    public BillingDeleteNoApptController(SecurityInfoManager securityInfoManager,
-                                      BcClaimUnbillService unbillService) {
-        this.securityInfoManager = securityInfoManager;
+    public BillingDeleteNoApptController(BcClaimUnbillService unbillService) {
         this.unbillService = unbillService;
     }
 
-    @RequestMapping(path = "/billing/CA/BC/BillingDeleteNoAppt", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/billing/CA/BC/BillingDeleteNoAppt")
+    @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/billingDeleteNoAppt.jsp")
     @Outcome(name = "cannotDelete", view = "/WEB-INF/jsp/billing/CA/BC/billingCannotDelete.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/billing/CA/BC/billingCannotDelete.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
-        // The delete is a write: like its Ontario twin, it takes only the form post its pages send.
-        if (!BillingRequestGuards.requirePost(request, response)) {
-            return NONE;
-        }
-
+    public String execute(HttpServletRequest request) {
         String billingNoStr = request.getParameter("billing_no");
         int billingNo;
         try {

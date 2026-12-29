@@ -7,14 +7,13 @@ package io.github.carlos_emr.carlos.integration.hrm.web;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.integration.hrm.dao.HrmPollRunDao;
 import io.github.carlos_emr.carlos.integration.hrm.dao.HrmSftpConfigDao;
 import io.github.carlos_emr.carlos.integration.hrm.model.HrmPollRun;
 import io.github.carlos_emr.carlos.integration.hrm.model.HrmSftpConfig;
 import io.github.carlos_emr.carlos.integration.hrm.service.HrmFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.hrm.service.HrmSftpPollingOrchestrator;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.OptionalBean;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -24,8 +23,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.GetMapping;
 
 /**
  * Read-only page on which anyone who may read hospital reports can fetch them, and sees how that ended.
@@ -41,36 +39,26 @@ public class ViewFetchHrmReportsController extends PageSupport {
     /** Request attribute with the {@link HrmFetchReportsViewModel}. */
     public static final String VIEW_MODEL_ATTR = "hrmFetchReports";
 
-    private final transient SecurityInfoManager securityInfoManager;
     private final transient HrmFeatureAvailability featureAvailability;
     private final ObjectProvider<HrmSftpPollingOrchestrator> pollingOrchestrator;
     private final ObjectProvider<HrmPollRunDao> pollRunDao;
     private final ObjectProvider<HrmSftpConfigDao> configDao;
 
     ViewFetchHrmReportsController(
-            SecurityInfoManager securityInfoManager,
             HrmFeatureAvailability featureAvailability,
             ObjectProvider<HrmSftpPollingOrchestrator> pollingOrchestrator,
             ObjectProvider<HrmPollRunDao> pollRunDao,
             ObjectProvider<HrmSftpConfigDao> configDao) {
-        this.securityInfoManager = securityInfoManager;
         this.featureAvailability = featureAvailability;
         this.pollingOrchestrator = pollingOrchestrator;
         this.pollRunDao = pollRunDao;
         this.configDao = configDao;
     }
 
-    @RequestMapping(path = "/hospitalReportManager/ViewFetchReports", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping("/hospitalReportManager/ViewFetchReports")
+    @RequiresPrivilege("_hrm")
     @Outcome(view = "/WEB-INF/jsp/hospitalReportManager/fetchReports.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        if (!HrmAdminSupport.requireGet(request, response)) {
-            return NONE;
-        }
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null
-                || !securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", SecurityInfoManager.READ, null)) {
-            throw new SecurityException("missing required sec object (_hrm)");
-        }
         if (!featureAvailability.isOntarioDeployment()) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;

@@ -46,13 +46,13 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.commn.dao.IncomingLabRulesDao;
 import io.github.carlos_emr.carlos.commn.model.IncomingLabRules;
 
@@ -68,6 +68,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 @PageController
+@RequiresPrivilege(value = "_lab", level = SecurityInfoManager.WRITE)
 public class ForwardingRulesController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
 
@@ -80,7 +81,7 @@ public class ForwardingRulesController extends PageSupport {
         this.dao = dao;
     }
 
-    @RequestMapping(path = "/oscarMDS/ForwardingRules", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/oscarMDS/ForwardingRules")
     @Outcome(name = "failure", view = "/WEB-INF/jsp/error/errorpage.jsp")
     @Outcome(view = "/WEB-INF/jsp/oscarMDS/ForwardingRules.jsp")
     public String forwardingRules(HttpServletRequest request, HttpServletResponse response)
@@ -88,7 +89,7 @@ public class ForwardingRulesController extends PageSupport {
         return execute(request, response);
     }
 
-    @RequestMapping(path = "/admin/ForwardingRules", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/admin/ForwardingRules")
     @Outcome(name = "failure", view = "/WEB-INF/jsp/error/errorpage.jsp")
     @Outcome(view = "/WEB-INF/jsp/admin/labforwardingrules.jsp")
     public String adminForwardingRules(HttpServletRequest request, HttpServletResponse response)
@@ -99,9 +100,6 @@ public class ForwardingRulesController extends PageSupport {
     public String execute(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "w", null)) {
-            throw new SecurityException("missing required sec object (_lab)");
-        }
 
         String operation = request.getParameter("operation");
         if (operation != null && !"POST".equals(request.getMethod())) {

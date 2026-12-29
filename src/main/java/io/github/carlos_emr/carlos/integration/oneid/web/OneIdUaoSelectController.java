@@ -22,8 +22,10 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdPrivileges;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfile;
@@ -50,8 +52,6 @@ import java.util.List;
 import java.util.Optional;
 
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 
 /**
@@ -113,7 +113,8 @@ public final class OneIdUaoSelectController extends OneIdControllerSupport {
         this.completionService = completionService;
     }
 
-    @RequestMapping(path = "/oneId/uaoSelect", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/oneId/uaoSelect")
+    @PublicPage
     @Outcome(view = "/WEB-INF/jsp/provider/oneIdUaoSelect.jsp")
     public String execute(HttpServletRequest req, HttpServletResponse resp,
             @RequestParam(required = false) String selectedUaoUpi) throws Exception {

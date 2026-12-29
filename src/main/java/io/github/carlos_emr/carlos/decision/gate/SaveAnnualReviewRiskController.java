@@ -12,12 +12,12 @@ package io.github.carlos_emr.carlos.decision.gate;
 import java.io.IOException;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import io.github.carlos_emr.carlos.decision.AnnualReviewConfig;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -31,8 +31,8 @@ public final class SaveAnnualReviewRiskController extends AnnualReviewEditorCont
     }
 
     /** Accepts an authorized POST for the annual review risk document. */
-    @RequestMapping(path = "/decision/annualreview/SaveAnnualReviewRisk",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/decision/annualreview/SaveAnnualReviewRisk")
+    @RequiresPrivilege(value = "_form", level = SecurityInfoManager.WRITE)
     @Outcome(redirect = "/decision/annualreview/riskedit")
     @Outcome(name = "input", view = "/WEB-INF/jsp/decision/annualreview/riskedit.jsp")
     @Override

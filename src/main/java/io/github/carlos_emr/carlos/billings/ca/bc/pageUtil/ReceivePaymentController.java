@@ -37,6 +37,7 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.BcClaimStatus;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPReconcile;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.BcPrivatePaymentService;
@@ -49,14 +50,12 @@ import java.io.IOException;
 import java.util.List;
 import java.util.regex.Pattern;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Receives a payment, or a refund, that a patient makes on one line of a private BC bill (Receive
@@ -67,8 +66,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public class ReceivePaymentController
         extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
     private static final Pattern DIGITS = Pattern.compile("\\d{1,9}");
     private static final Pattern AMOUNT = Pattern.compile("\\d{1,4}(\\.\\d{1,2})?");
     /** Characters of a payment, a refund's minus sign included: 9999.99 is the largest payment, 999.99 the largest refund. */
@@ -88,14 +85,11 @@ public class ReceivePaymentController
      * @param payments records the payment under the bill's locks
      * @param transactionManager runs the transaction the payment commits in, which the once-only
      *        submission claim observes
-     * @param securityInfoManager the right to record a payment
      * @param billingDao the bill that is paid
      */
-    ReceivePaymentController(BcPrivatePaymentService payments, PlatformTransactionManager transactionManager,
-            SecurityInfoManager securityInfoManager, @Qualifier("billingBCDaoImpl") BillingDao billingDao) {
+    ReceivePaymentController(BcPrivatePaymentService payments, PlatformTransactionManager transactionManager, @Qualifier("billingBCDaoImpl") BillingDao billingDao) {
         this.payments = payments;
         this.transactionManager = transactionManager;
-        this.securityInfoManager = securityInfoManager;
         this.billingDao = billingDao;
     }
 
@@ -104,22 +98,12 @@ public class ReceivePaymentController
      * before anything is read or written. A malformed submission re-renders the form with the
      * payment methods rather than saving.
      */
-    @RequestMapping(path = "/billing/CA/BC/receivePaymentAction", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/billing/CA/BC/receivePaymentAction")
+    @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
     @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/receivePayment.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute ReceivePaymentForm form,
             PageMessages messages) throws IOException {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
-        // HTTP method names are case-sensitive (RFC 9110), so only an exact POST may save.
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-
         // paymentReceived is bindable from the request; a forged true would send an error
         // re-render into the confirmation branch, which formats the (possibly malformed) amount.
         form.setPaymentReceived(false);

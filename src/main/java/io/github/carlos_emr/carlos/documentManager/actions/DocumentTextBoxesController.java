@@ -27,6 +27,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.documentManager.annotation.AnnotatedDocumentService;
@@ -43,8 +44,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.GetMapping;
 
 import java.io.File;
 import java.io.IOException;
@@ -105,7 +105,8 @@ public class DocumentTextBoxesController extends PageSupport {
     // regardless of Locale, so it cannot be cleared in code.
     // PATH_TRAVERSAL_IN: the stored filename becomes a File only through
     // PathValidationUtils.validateExistingPath, which confines it to DOCUMENT_DIR.
-    @RequestMapping(path = "/documentManager/DocumentTextBoxes", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping("/documentManager/DocumentTextBoxes")
+    @RequiresPrivilege("_edoc")
     @SuppressFBWarnings(
             value = {"XSS_SERVLET", "IMPROPER_UNICODE", "PATH_TRAVERSAL_IN"},
             justification = "application/json body serialised by Jackson with no caller-supplied content; "
@@ -115,16 +116,8 @@ public class DocumentTextBoxesController extends PageSupport {
         // Read-scope, so GET and HEAD only. This endpoint carries no CSRF token because it
         // mutates nothing; accepting POST would widen a token-free surface for no gain.
         String method = request.getMethod();
-        if (!"GET".equalsIgnoreCase(method) && !"HEAD".equalsIgnoreCase(method)) {
-            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            response.setHeader("Allow", "GET, HEAD");
-            return NONE;
-        }
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", SecurityInfoManager.READ, null)) {
-            throw new SecurityException("missing required sec object (_edoc)");
-        }
 
         int docId;
         int page;

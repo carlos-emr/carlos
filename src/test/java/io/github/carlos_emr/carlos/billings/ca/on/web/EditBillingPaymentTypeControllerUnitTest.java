@@ -94,7 +94,7 @@ class EditBillingPaymentTypeControllerUnitTest {
                 .thenReturn(true);
         when(mockAssembler.assemble(mockRequest, mockLoggedInInfo)).thenReturn(mockViewModel);
 
-        EditBillingPaymentTypeController action = new EditBillingPaymentTypeController(mockSecurityInfoManager, mockAssembler);
+        EditBillingPaymentTypeController action = new EditBillingPaymentTypeController(mockAssembler);
 
         assertThat(action.execute(mockRequest)).isEqualTo(PageSupport.SUCCESS);
         assertThat(mockRequest.getAttribute("paymentTypeModel")).isSameAs(mockViewModel);
@@ -105,7 +105,7 @@ class EditBillingPaymentTypeControllerUnitTest {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.billing"), eq("w"), isNull()))
                 .thenReturn(false);
 
-        EditBillingPaymentTypeController action = new EditBillingPaymentTypeController(mockSecurityInfoManager, mockAssembler);
+        EditBillingPaymentTypeController action = new EditBillingPaymentTypeController(mockAssembler);
 
         assertThatThrownBy(() -> action.execute(mockRequest))
                 .isInstanceOf(SecurityException.class)

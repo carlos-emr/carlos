@@ -30,8 +30,10 @@
 
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.A1cPercent;
 import java.io.IOException;
 import io.github.carlos_emr.carlos.eform.util.BrowserChartRenderer;
@@ -54,8 +56,6 @@ import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.math.NumberUtils;
 import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
 import io.github.carlos_emr.carlos.commn.model.MeasurementsExt;
 import io.github.carlos_emr.carlos.demographic.PatientReadAccess;
@@ -90,7 +90,8 @@ public class MeasurementGraphController extends PageSupport {
     }
 
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
-    @RequestMapping(path = "/encounter/GraphMeasurements", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/encounter/GraphMeasurements")
+    @RequiresSignIn("checks _measurement, _rx and _lab for the patient")
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException, ParseException {
         log.debug("In MeasurementGraphController");

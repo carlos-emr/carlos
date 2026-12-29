@@ -34,68 +34,49 @@ import java.io.IOException;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao;
 import io.github.carlos_emr.carlos.commn.model.MeasurementGroupStyle;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 @PageController
 public class EctEditMeasurementStyleController extends PageSupport {
     private final MeasurementGroupStyleDao dao;
-    private final SecurityInfoManager securityInfoManager;
 
-    public EctEditMeasurementStyleController(MeasurementGroupStyleDao dao, SecurityInfoManager securityInfoManager) {
+    public EctEditMeasurementStyleController(MeasurementGroupStyleDao dao) {
         this.dao = dao;
-        this.securityInfoManager = securityInfoManager;
     }
 
-    @RequestMapping(path = "/encounter/oscarMeasurements/EditMeasurementStyle",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/encounter/oscarMeasurements/EditMeasurementStyle")
+    @RequiresPrivilege(value = {"_admin", "_admin.measurements"}, level = SecurityInfoManager.WRITE)
     @Outcome(name = "continue", forward = "/encounter/oscarMeasurements/SetupGroupList")
-    public String execute(HttpServletRequest request, HttpServletResponse response,
+    public String execute(HttpServletRequest request,
             @RequestParam(required = false) String groupName, @RequestParam(required = false) String styleSheet)
             throws ServletException, IOException {
-        // Writes only from the form's POST: a link, image tag or prefetch must never change the
-        // measurement configuration (issue #3335).
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
+        // CWE-501: validate groupName BEFORE any use or session storage
+        if (groupName != null && (groupName.length() > 100 || !groupName.matches("[^\\p{Cntrl}]+"))) {
+            throw new SecurityException("Invalid measurement group name");
         }
 
-        if (securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin", "w", null) || securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin.measurements", "w", null)) {
+        changeCSS(groupName, styleSheet);
 
-            // CWE-501: validate groupName BEFORE any use or session storage
-            if (groupName != null && (groupName.length() > 100 || !groupName.matches("[^\\p{Cntrl}]+"))) {
-                throw new SecurityException("Invalid measurement group name");
-            }
+        MiscUtils.getLogger().debug("The selected style sheet is: {}", styleSheet);
+        HttpSession session = request.getSession();
+        // nosemgrep: tainted-session-from-http-request -- groupName validated via regex [^\\p{Cntrl}]+, length-capped to 100; admin-only action guarded by _admin/_admin.measurements write privilege
+        session.setAttribute("groupName", groupName);
 
-            changeCSS(groupName, styleSheet);
-
-            MiscUtils.getLogger().debug("The selected style sheet is: {}", styleSheet);
-            HttpSession session = request.getSession();
-            // nosemgrep: tainted-session-from-http-request -- groupName validated via regex [^\\p{Cntrl}]+, length-capped to 100; admin-only action guarded by _admin/_admin.measurements write privilege
-            session.setAttribute("groupName", groupName);
-
-            return "continue";
-
-        } else {
-            throw new SecurityException("missing required sec object (_admin.measurements)");
-        }
-
+        return "continue";
     }
 
     /*****************************************************************************************

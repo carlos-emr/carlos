@@ -445,7 +445,6 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
         var security = mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
         when(security.hasPrivilege(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.eq("_billing"),
                 org.mockito.ArgumentMatchers.eq("w"),org.mockito.ArgumentMatchers.isNull())).thenReturn(true);
-        org.springframework.test.util.ReflectionTestUtils.setField(action,"securityInfoManager",security);
         // A browser submits empty text controls too; leave none of the form's String
         // fields null merely because this integration fixture binds without a browser.
         for (var setter : WcbFormForm.class.getMethods()) {
@@ -575,7 +574,6 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
         when(patients.getDemographic(login, "985560")).thenReturn(worker);
         var action = newController(TeleplanCorrectionWcbController.class);
         TeleplanCorrectionWcbForm form = new TeleplanCorrectionWcbForm();
-        ReflectionTestUtils.setField(action, "securityInfoManager", security);
         ReflectionTestUtils.setField(action, "demographicManager", patients);
         form.setStatus("W");
         form.setProviderNo("91234");

@@ -36,38 +36,23 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.report.bean.RptByExampleQueryBeanHandler;
-
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class RptViewAllQueryByExamplesController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
-    public RptViewAllQueryByExamplesController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-
-    @RequestMapping(path = "/oscarReport/RptViewAllQueryByExamples", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/oscarReport/RptViewAllQueryByExamples")
+    @RequiresPrivilege({"_admin", "_report"})
     @Outcome(view = "/WEB-INF/jsp/oscarReport/RptViewAllQueryByExamples.jsp")
     public String execute(HttpServletRequest request, @ModelAttribute RptViewAllQueryByExamplesForm form, Model model)
             throws ServletException, IOException {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", SecurityInfoManager.READ, null)
-                && !securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null)) {
-            throw new SecurityException("missing required sec object (_admin or _report)");
-        }
-
         RptByExampleQueryBeanHandler hd = new RptByExampleQueryBeanHandler(form.getStartDate(), form.getEndDate());
         request.setAttribute("allQueries", hd);
         model.addAttribute("startDate", form.getStartDate());

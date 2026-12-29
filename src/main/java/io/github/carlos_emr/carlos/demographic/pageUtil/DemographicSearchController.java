@@ -21,17 +21,17 @@
  */
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.demographic.PatientReadAccess;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts2 action for demographic search. Replaces the {@code demographiccontrol.jsp}
@@ -67,23 +67,13 @@ public class DemographicSearchController extends PageSupport {
      *
      * @return {@link #SUCCESS} for general search results, or {@code "apptResults"}
      *         for appointment-context search (when {@code displaymode} is {@code "Search "})
-     * @throws SecurityException if the session is missing or the user lacks
-     *         {@code _demographic} read privilege
      */
-    @RequestMapping(path = "/demographic/DemographicSearch", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/demographic/DemographicSearch")
+    @RequiresPrivilege("_demographic")
     @Outcome(view = "/WEB-INF/jsp/demographic/demographicsearchresults.jsp")
     @Outcome(name = "apptResults", view = "/WEB-INF/jsp/demographic/demographicsearch2apptresults.jsp")
     public String execute(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null) {
-            logger.warn("DemographicSearchController: missing session");
-            throw new SecurityException("missing required session");
-        }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
-            logger.warn("DemographicSearchController: provider {} lacks _demographic read privilege",
-                    loggedInInfo.getLoggedInProviderNo());
-            throw new SecurityException("missing required sec object (_demographic)");
-        }
 
         PatientReadAccess.deniedPatientsFromRequest(request, securityInfoManager, loggedInInfo,
                 "_demographic", SecurityInfoManager.READ);

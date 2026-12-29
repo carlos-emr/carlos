@@ -45,10 +45,10 @@ import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
@@ -93,7 +93,8 @@ public class ReportStatusUpdateController extends PageSupport {
      * @throws IOException for response I/O failures
      * @throws SecurityException if the caller lacks lab write access
      */
-    @RequestMapping(path = "/oscarMDS/UpdateStatus", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/oscarMDS/UpdateStatus")
+    @RequiresPrivilege(value = "_lab", level = SecurityInfoManager.WRITE)
     @Outcome(name = "failure", view = "/WEB-INF/jsp/error/errorpage.jsp")
     @Outcome(view = "/WEB-INF/jsp/oscarMDS/Close.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response)
@@ -114,14 +115,7 @@ public class ReportStatusUpdateController extends PageSupport {
      */
     public String executemain(HttpServletRequest request, HttpServletResponse response) {
 
-        if (!requirePost(request, response)) {
-            return NONE;
-        }
         if (!requireCanonicalReportType(request, response)) return NONE;
-
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_lab", "w", null)) {
-            throw new SecurityException("missing required sec object (_lab)");
-        }
 
         int labNo = Integer.parseInt(request.getParameter("segmentID"));
         String multiID = request.getParameter("multiID");
@@ -194,13 +188,7 @@ public class ReportStatusUpdateController extends PageSupport {
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
     public String addComment(HttpServletRequest request, HttpServletResponse response) {
-        if (!requirePost(request, response)) {
-            return NONE;
-        }
         if (!requireCanonicalReportType(request, response)) return NONE;
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_lab", "w", null)) {
-            throw new SecurityException("missing required sec object (_lab)");
-        }
         int labNo = Integer.parseInt(request.getParameter("segmentID"));
         // Session-derived for the same reason as executemain(): a comment on a lab is signed
         // by the provider it is recorded against.
@@ -279,15 +267,6 @@ public class ReportStatusUpdateController extends PageSupport {
         if (types != null && types.length == 1 && types[0] != null && java.util.Set.of(
                 "MDS", "CML", "BCP", "HL7", "DOC", "Epsilon", "HRM", "Spire", "ALPHA", "TRUENORTH").contains(types[0])) return true;
         response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-        return false;
-    }
-
-    private boolean requirePost(HttpServletRequest request, HttpServletResponse response) {
-        if ("POST".equals(request.getMethod())) {
-            return true;
-        }
-        response.setHeader("Allow", "POST");
-        response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         return false;
     }
 

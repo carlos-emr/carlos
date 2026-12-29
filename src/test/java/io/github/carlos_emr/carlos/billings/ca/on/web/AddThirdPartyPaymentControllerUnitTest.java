@@ -120,7 +120,7 @@ class AddThirdPartyPaymentControllerUnitTest extends CarlosUnitTestBase {
 
     private AddThirdPartyPaymentController newAction() {
         return new AddThirdPartyPaymentController(
-                mockSecurityInfoManager, mockAssembler, mockService, transactions);
+                mockAssembler, mockService, transactions);
     }
 
     /** A payment form for invoice 4242 carrying a token issued for {@code boundTo}. */

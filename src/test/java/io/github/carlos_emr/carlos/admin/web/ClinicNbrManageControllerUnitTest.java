@@ -80,7 +80,7 @@ class ClinicNbrManageControllerUnitTest extends CarlosUnitTestBase {
         if (nbrDesc != null) {
             request.setParameter("nbrDesc", nbrDesc);
         }
-        assertThat(new ClinicNbrManageController(clinicNbrDao, methodSecurity).execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(new ClinicNbrManageController(clinicNbrDao).execute(request, response)).isEqualTo(PageSupport.NONE);
         return MAPPER.readTree(response.getContentAsString());
     }
 
@@ -142,7 +142,7 @@ class ClinicNbrManageControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("method", "add");
         request.setParameter("nbr", "4");
 
-        ClinicNbrManageController action = new ClinicNbrManageController(clinicNbrDao, methodSecurity);
+        ClinicNbrManageController action = new ClinicNbrManageController(clinicNbrDao);
 
         assertThatThrownBy(() -> action.execute(request, response))
                 .isInstanceOf(SecurityException.class)

@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.integration.ereferral.web;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralMessageLog;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralPartnerCredentialService;
@@ -42,8 +43,7 @@ import java.util.List;
 import java.util.Objects;
 
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.GetMapping;
 
 /**
  * {@code GET /admin/ereferral/viewSettings}: read-only Ontario eReferral/eConsult settings and
@@ -75,21 +75,14 @@ public class ViewEReferralSettingsController extends PageSupport {
         this.credentialService = Objects.requireNonNull(credentialService, "credentialService");
     }
 
-    @RequestMapping(path = "/admin/ereferral/viewSettings", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping("/admin/ereferral/viewSettings")
+    @RequiresPrivilege(SmartPrivileges.EREFERRAL_ADMIN)
     @Outcome(view = "/WEB-INF/jsp/integration/ereferral/adminSettings.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.EREFERRAL_ADMIN, "r", null)) {
-            throw new SecurityException("missing required sec object (" + SmartPrivileges.EREFERRAL_ADMIN + ")");
-        }
         if (!availability.isOntarioBillingRegion()) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
-            return NONE;
-        }
-        if (!"GET".equals(request.getMethod())) {
-            response.setHeader("Allow", "GET");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
 

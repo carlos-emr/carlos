@@ -124,7 +124,7 @@ class FluBillingAddControllerUnitTest extends CarlosUnitTestBase {
 
     private FluBillingAddController newAction() {
         return new FluBillingAddController(
-                mockSecurityInfoManager, mockBillingDao, mockBillingDetailDao, mockBillingServiceDao,
+                mockBillingDao, mockBillingDetailDao, mockBillingServiceDao,
                 mockFluBillingPersistenceService);
     }
 

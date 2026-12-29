@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -32,8 +33,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Struts 2Action for BC billing correction submission.
@@ -63,31 +63,19 @@ public final class BillingCorrectionSubmitController extends PageSupport {
     /** Request attribute telling the result page that the invoice changed after the correction started. */
     static final String STALE_ATTRIBUTE = "correctionStale";
 
-    private final SecurityInfoManager securityInfoManager;
     private final BillingCorrectionSubmitService submitService;
 
-    public BillingCorrectionSubmitController(SecurityInfoManager securityInfoManager,
-            BillingCorrectionSubmitService submitService) {
-        this.securityInfoManager = securityInfoManager;
+    public BillingCorrectionSubmitController(BillingCorrectionSubmitService submitService) {
         this.submitService = submitService;
     }
 
-    @RequestMapping(path = "/billing/CA/BC/BillingCorrectionSubmit", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/billing/CA/BC/BillingCorrectionSubmit")
+    @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/billingCorrectionSubmit.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/billing/CA/BC/billingCorrectionSubmit.jsp")
     @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) {
-        // Before anything else: a GET or HEAD (a link, a prefetch, a cross-site image) must not
-        // apply a staged correction.
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
 
         String key = request.getParameter(BcCorrectionStaging.KEY_PARAMETER);
         FormSubmissionGuard.Attempt attempt = FormSubmissionGuard.attempt(request.getSession(),

@@ -31,12 +31,12 @@ import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Security gate for the Provider Update admin page.
@@ -51,37 +51,23 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public class ProviderUpdateController extends PageSupport {
 
-    private final transient SecurityInfoManager securityInfoManager;
     private final transient UserAdminTargetValidator targetValidator;
 
     /**
      * Creates the controller with its collaborators.
      *
-     * @param securityInfoManager SecurityInfoManager the privilege checker
      * @param targetValidator     UserAdminTargetValidator target-provider and site-assignment validator
      */
-    public ProviderUpdateController(SecurityInfoManager securityInfoManager,
-                                 UserAdminTargetValidator targetValidator) {
-        this.securityInfoManager = securityInfoManager;
+    public ProviderUpdateController(UserAdminTargetValidator targetValidator) {
         this.targetValidator = targetValidator;
     }
 
-    @RequestMapping(path = "/admin/ProviderUpdate", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/admin/ProviderUpdate")
+    @RequiresPrivilege(value = {"_admin", "_admin.userAdmin"}, level = SecurityInfoManager.WRITE)
     @Outcome(name = "phoneError", view = "/WEB-INF/jsp/common/phoneFormError.jsp")
     @Outcome(view = "/WEB-INF/jsp/admin/providerupdate.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)
-                && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.userAdmin", "w", null)) {
-            throw new SecurityException("missing required sec object (_admin or _admin.userAdmin)");
-        }
-
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
-            return NONE;
-        }
 
         String providerNo = request.getParameter("provider_no");
         if (!targetValidator.mayAdministerProvider(loggedInInfo, providerNo)) {

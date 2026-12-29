@@ -21,16 +21,11 @@
  */
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
-import jakarta.servlet.http.HttpServletRequest;
-import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 
 /**
  * Struts2 action for demographic appointment history. Replaces the
@@ -43,35 +38,16 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public class DemographicApptHistoryController extends PageSupport {
 
-    private static final Logger logger = MiscUtils.getLogger();
-
-    private final SecurityInfoManager securityInfoManager;
-
-    public DemographicApptHistoryController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
     /**
      * Validates session and demographic read privileges, then forwards to the
      * appointment history JSP.
      *
      * @return {@link #SUCCESS} on successful authorization
-     * @throws SecurityException if the session is missing or the user lacks
-     *         {@code _demographic} read privilege
      */
-    @RequestMapping(path = "/demographic/DemographicApptHistory", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/demographic/DemographicApptHistory")
+    @RequiresPrivilege("_demographic")
     @Outcome(view = "/WEB-INF/jsp/demographic/demographicappthistory.jsp")
-    public String execute(HttpServletRequest request) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null) {
-            logger.warn("DemographicApptHistoryController: missing session");
-            throw new SecurityException("missing required session");
-        }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
-            logger.warn("DemographicApptHistoryController: provider {} lacks _demographic read privilege",
-                    loggedInInfo.getLoggedInProviderNo());
-            throw new SecurityException("missing required sec object (_demographic)");
-        }
+    public String execute() {
         return SUCCESS;
     }
 }

@@ -34,18 +34,16 @@ import java.io.IOException;
 import java.util.Objects;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementGroupCreationService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 /**
@@ -63,34 +61,19 @@ import org.springframework.web.bind.annotation.RequestParam;
 @PageController
 public class EctDefineNewMeasurementGroupController extends PageSupport {
 
-    private final transient SecurityInfoManager securityInfoManager;
     private final transient MeasurementGroupCreationService creationService;
 
-    public EctDefineNewMeasurementGroupController(SecurityInfoManager securityInfoManager,
-                                               MeasurementGroupCreationService creationService) {
-        this.securityInfoManager = securityInfoManager;
+    public EctDefineNewMeasurementGroupController(MeasurementGroupCreationService creationService) {
         this.creationService = creationService;
     }
 
-    @RequestMapping(path = "/encounter/oscarMeasurements/DefineNewMeasurementGroup",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/encounter/oscarMeasurements/DefineNewMeasurementGroup")
+    @RequiresPrivilege(value = {"_admin", "_admin.measurements"}, level = SecurityInfoManager.WRITE)
     @Outcome(name = "continue", view = "/WEB-INF/jsp/encounter/oscarMeasurements/ProcessAddMeasurementGroupAction.jsp")
     @Outcome(name = "error", forward = "/encounter/oscarMeasurements/SetupStyleSheetList", onFailure = true)
-    public String execute(HttpServletRequest request, HttpServletResponse response,
+    public String execute(HttpServletRequest request,
             @RequestParam(required = false) String groupName, @RequestParam(required = false) String styleSheet,
             PageMessages messages) throws IOException {
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)
-                && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.measurements", "w", null)) {
-            throw new SecurityException("missing required sec object (_admin.measurements)");
-        }
-
         if (!MeasurementGroupCreationService.isValidGroupName(groupName)) {
             messages.addError("errors.invalid", Objects.toString(groupName, ""));
             return "error";

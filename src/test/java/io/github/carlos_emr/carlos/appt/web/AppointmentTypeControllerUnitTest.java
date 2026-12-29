@@ -561,7 +561,7 @@ class AppointmentTypeControllerUnitTest extends CarlosWebTestBase {
         private boolean multisitesEnabled;
 
         private TestAppointmentTypeController() {
-            super(mockSecurityInfoManager, appointmentTypeDao, siteDao);
+            super(appointmentTypeDao, siteDao);
         }
 
         @Override

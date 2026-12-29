@@ -113,8 +113,8 @@ class LegacyGetMutationIntegrationTest extends CarlosTestBase {
         for (String verb : List.of("GET", "HEAD")) {
             response.reset();
             request.setMethod(verb);
-            AddGroupController add = newController(AddGroupController.class, permissiveSecurity);
-            assertThat(add.execute(request, response, groupName)).isEqualTo(PageSupport.NONE);
+            AddGroupController add = newController(AddGroupController.class);
+            assertThat(add.execute(/*response:response*/ request, groupName)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             hibernateTemplate.flush();
             assertThat(eFormGroupDao.getByGroupName(groupName)).isEmpty();
@@ -122,8 +122,8 @@ class LegacyGetMutationIntegrationTest extends CarlosTestBase {
 
         response.reset();
         request.setMethod("POST");
-        AddGroupController addPost = newController(AddGroupController.class, permissiveSecurity);
-        assertThat(addPost.execute(request, response, groupName))
+        AddGroupController addPost = newController(AddGroupController.class);
+        assertThat(addPost.execute(/*response:response*/ request, groupName))
                 .isEqualTo("redirect:/eform/efmmanageformgroups?group_view=" + groupName);
         hibernateTemplate.flush();
         List<EFormGroup> created = eFormGroupDao.getByGroupName(groupName);
@@ -131,15 +131,15 @@ class LegacyGetMutationIntegrationTest extends CarlosTestBase {
 
         request.setMethod("GET");
         request.setParameter("group_name", groupName);
-        DeleteGroupController delGet = newController(DeleteGroupController.class, permissiveSecurity);
-        assertThat(delGet.execute(request, response)).isEqualTo(PageSupport.NONE);
+        DeleteGroupController delGet = newController(DeleteGroupController.class);
+        assertThat(delGet.execute(/*response:response*/ request)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         hibernateTemplate.flush();
         assertThat(eFormGroupDao.getByGroupName(groupName)).hasSize(1);
 
         request.setMethod("POST");
-        DeleteGroupController delPost = newController(DeleteGroupController.class, permissiveSecurity);
-        assertThat(delPost.execute(request, response)).isEqualTo("redirect:/eform/efmmanageformgroups");
+        DeleteGroupController delPost = newController(DeleteGroupController.class);
+        assertThat(delPost.execute(/*response:response*/ request)).isEqualTo("redirect:/eform/efmmanageformgroups");
         hibernateTemplate.flush();
         assertThat(eFormGroupDao.getByGroupName(groupName)).isEmpty();
     }
@@ -151,8 +151,8 @@ class LegacyGetMutationIntegrationTest extends CarlosTestBase {
         for (String verb : List.of("GET", "HEAD")) {
             response.reset();
             request.setMethod(verb);
-            RBTAddGroupController add = newController(RBTAddGroupController.class, permissiveSecurity);
-            assertThat(add.execute(request, response)).isEqualTo(PageSupport.NONE);
+            RBTAddGroupController add = newController(RBTAddGroupController.class);
+            assertThat(add.execute(/*response:response*/ request)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             hibernateTemplate.flush();
             assertThat(rbtGroupDao.getByGroupName(groupName)).isEmpty();
@@ -160,21 +160,21 @@ class LegacyGetMutationIntegrationTest extends CarlosTestBase {
 
         response.reset();
         request.setMethod("POST");
-        RBTAddGroupController addPost = newController(RBTAddGroupController.class, permissiveSecurity);
-        assertThat(addPost.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        RBTAddGroupController addPost = newController(RBTAddGroupController.class);
+        assertThat(addPost.execute(/*response:response*/ request)).isEqualTo(PageSupport.SUCCESS);
         hibernateTemplate.flush();
         assertThat(rbtGroupDao.getByGroupName(groupName)).hasSize(1);
 
         request.setMethod("GET");
-        RBTDeleteGroupController delGet = newController(RBTDeleteGroupController.class, permissiveSecurity);
-        assertThat(delGet.execute(request, response)).isEqualTo(PageSupport.NONE);
+        RBTDeleteGroupController delGet = newController(RBTDeleteGroupController.class);
+        assertThat(delGet.execute(/*response:response*/ request)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         hibernateTemplate.flush();
         assertThat(rbtGroupDao.getByGroupName(groupName)).hasSize(1);
 
         request.setMethod("POST");
-        RBTDeleteGroupController delPost = newController(RBTDeleteGroupController.class, permissiveSecurity);
-        assertThat(delPost.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        RBTDeleteGroupController delPost = newController(RBTDeleteGroupController.class);
+        assertThat(delPost.execute(/*response:response*/ request)).isEqualTo(PageSupport.SUCCESS);
         hibernateTemplate.flush();
         assertThat(rbtGroupDao.getByGroupName(groupName)).isEmpty();
     }
@@ -210,15 +210,15 @@ class LegacyGetMutationIntegrationTest extends CarlosTestBase {
     @Test
     void shouldPreserveConsultFlags_onGetWhileUpdatingOnPost() throws Exception {
         request.setMethod("GET");
-        EctConEnableReqRespController getAction = newController(EctConEnableReqRespController.class, permissiveSecurity);
-        assertThat(getAction.execute(request, response, true, true)).isEqualTo(PageSupport.NONE);
+        EctConEnableReqRespController getAction = newController(EctConEnableReqRespController.class);
+        assertThat(getAction.execute(/*response:response*/ request, true, true)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         hibernateTemplate.flush();
         assertThat(propertyDao.findByName(ConsultationManager.CON_REQUEST_ENABLED)).isEmpty();
 
         request.setMethod("POST");
-        EctConEnableReqRespController postAction = newController(EctConEnableReqRespController.class, permissiveSecurity);
-        assertThat(postAction.execute(request, response, true, true)).isEqualTo(PageSupport.SUCCESS);
+        EctConEnableReqRespController postAction = newController(EctConEnableReqRespController.class);
+        assertThat(postAction.execute(/*response:response*/ request, true, true)).isEqualTo(PageSupport.SUCCESS);
         hibernateTemplate.flush();
         assertThat(propertyDao.findByName(ConsultationManager.CON_REQUEST_ENABLED))
                 .singleElement()

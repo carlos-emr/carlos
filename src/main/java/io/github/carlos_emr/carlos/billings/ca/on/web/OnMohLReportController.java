@@ -23,9 +23,11 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.OnMohLReportViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.OnMohLReportViewModelAssembler.AssemblyResult;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingMohReportHtmlComposer;
@@ -34,7 +36,6 @@ import io.github.carlos_emr.carlos.billings.ca.on.validator.OnMohFilenameValidat
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.OnMohLReportViewModel;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -42,8 +43,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.Locale;
 import java.util.Optional;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts 7 Pattern-2 prototype action serving {@code billing/CA/ON/billingLreport}.
@@ -75,22 +74,18 @@ public class OnMohLReportController extends PageSupport {
     private static final String INVALID_REQUEST_MESSAGE = "Invalid MOH report request.";
     private static final String STYLESHEET_FOLDER = "/billing/CA/ON/";
 
-    private final transient SecurityInfoManager securityInfoManager;
     private final transient OnMohFilenameValidator filenameValidator;
     private final transient OnMohLReportViewModelAssembler viewModelAssembler;
 
     /**
      * Creates the controller with its collaborators.
      *
-     * @param securityInfoManager SecurityInfoManager privilege verification collaborator
      * @param filenameValidator OnMohFilenameValidator pure-Java MOH filename validator
      * @param viewModelAssembler OnMohLReportViewModelAssembler report reader and view-model builder
      */
     public OnMohLReportController(
-            SecurityInfoManager securityInfoManager,
             OnMohFilenameValidator filenameValidator,
             OnMohLReportViewModelAssembler viewModelAssembler) {
-        this.securityInfoManager = securityInfoManager;
         this.filenameValidator = filenameValidator;
         this.viewModelAssembler = viewModelAssembler;
     }
@@ -101,17 +96,11 @@ public class OnMohLReportController extends PageSupport {
      *
      * @return String {@link #SUCCESS} on valid request, or {@link #NONE} after sending HTTP 400
      * @throws IOException if sending an HTTP error response fails
-     * @throws SecurityException if the viewer lacks {@code _admin.billing} write privilege
      */
-    @RequestMapping(path = "/billing/CA/ON/billingLreport", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/billing/CA/ON/billingLreport")
+    @RequiresPrivilege(value = "_admin.billing", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/billingLreport.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_admin.billing)");
-        }
-
         OnEdtFolder targetFolder = resolveDirectlyAccessibleFolder(request.getParameter("folder"));
         if (targetFolder == null) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, INVALID_REQUEST_MESSAGE);

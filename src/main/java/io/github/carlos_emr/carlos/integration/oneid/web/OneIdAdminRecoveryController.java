@@ -22,8 +22,10 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.integration.oneid.audit.OneIdSecurityAuditService;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdPrivileges;
@@ -45,8 +47,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 import java.util.List;
 import java.util.Locale;
@@ -110,7 +110,8 @@ public class OneIdAdminRecoveryController extends OneIdControllerSupport {
         this.auditService = auditService;
     }
 
-    @RequestMapping(path = "/admin/oneId/recovery", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/admin/oneId/recovery")
+    @RequiresPrivilege(value = "_admin.oneid.recovery", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/admin/oneid/recovery.jsp")
     public String execute(HttpServletRequest req, HttpServletResponse resp) throws Exception {
         LoggedInInfo info = requirePrivilege(securityInfoManager, req, OneIdPrivileges.ADMIN_RECOVERY, "w");
@@ -120,11 +121,6 @@ public class OneIdAdminRecoveryController extends OneIdControllerSupport {
         String method = req.getMethod();
         boolean isGet = "GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method);
         boolean isPost = "POST".equalsIgnoreCase(method);
-        if (!isGet && !isPost) {
-            resp.setHeader("Allow", "GET, HEAD, POST");
-            resp.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
         if (isGet && (req.getParameter("operation") != null || req.getParameter("targetSecurityNo") != null)) {
             resp.setHeader("Allow", "POST");
             resp.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);

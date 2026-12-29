@@ -20,6 +20,7 @@
 package io.github.carlos_emr.carlos.form.engine.web;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycle;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal;
@@ -35,8 +36,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * {@code form/nativeReport}: the PDF of a saved record or, where the report allows it, of the unsaved answers of an open
@@ -54,7 +54,7 @@ public class NativeFormReportController extends FormRouteController {
     private final transient FormCatalog catalog;
 
     public NativeFormReportController(FormLifecycle forms, FormAudit audit, FormCatalog catalog) {
-        super(audit, true);
+        super(audit);
         this.forms = forms;
         this.catalog = catalog;
     }
@@ -99,7 +99,8 @@ public class NativeFormReportController extends FormRouteController {
                 .filter(name -> name != null && name.matches("[A-Za-z0-9][A-Za-z0-9_-]{0,80}")).orElse("form");
     }
 
-    @RequestMapping(path = "/form/nativeReport", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/form/nativeReport")
+    @RequiresSignIn("checks the right of the form for the patient; a refusal is answered with JSON")
     public String nativeReport(HttpServletRequest request, HttpServletResponse response) throws IOException {
         return execute(request, response);
     }

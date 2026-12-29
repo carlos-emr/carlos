@@ -79,7 +79,7 @@ class ProviderLinkingRulesControllerUnitTest {
     }
 
     private SaveProviderLinkingRulesController save() {
-        return new SaveProviderLinkingRulesController(security, rules);
+        return new SaveProviderLinkingRulesController(rules);
     }
 
     @ParameterizedTest
@@ -87,7 +87,7 @@ class ProviderLinkingRulesControllerUnitTest {
     @DisplayName("view should require _admin read before reading the setting")
     void shouldThrowSecurityException_whenViewerLacksAdminRead(String method) {
         request.setMethod(method);
-        assertThatThrownBy(() -> view().execute(request, response))
+        assertThatThrownBy(() -> view().execute(/*response:response*/ request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin)");
         verifyNoInteractions(rules);
@@ -102,7 +102,7 @@ class ProviderLinkingRulesControllerUnitTest {
         when(security.hasPrivilege(loggedInInfo, "_admin", "w", null)).thenReturn(false);
         when(rules.isEnabled()).thenReturn(true);
 
-        assertThat(view().execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(view().execute(/*response:response*/ request)).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(request.getAttribute("providerLinkingRulesEnabled")).isEqualTo(true);
         assertThat(request.getAttribute("providerLinkingRulesCanWrite")).isEqualTo(false);
@@ -114,7 +114,7 @@ class ProviderLinkingRulesControllerUnitTest {
     @DisplayName("view should answer 405 to anything but GET and HEAD")
     void shouldRejectUnsafeMethod_onViewRoute(String method) {
         request.setMethod(method);
-        assertThat(view().execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(view().execute(/*response:response*/ request)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");
         verifyNoInteractions(security, rules);

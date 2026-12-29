@@ -28,17 +28,16 @@ import java.util.regex.Pattern;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.billings.ca.on.service.PatientEndYearStatementService;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Streams the end-year-statement PDF of the statement the page shows. Create Statement renders
@@ -67,22 +66,17 @@ public class PrintEndYearStatementPdfController extends PageSupport {
     /** The shown statement's patient, as Create Statement renders it: a chart number. */
     private static final Pattern STATEMENT_PATIENT = Pattern.compile("\\d{1,9}");
 
-    private final SecurityInfoManager securityInfoManager;
     private final PatientEndYearStatementService statementService;
 
-    public PrintEndYearStatementPdfController(SecurityInfoManager securityInfoManager,
-                                           PatientEndYearStatementService statementService) {
-        this.securityInfoManager = securityInfoManager;
+    public PrintEndYearStatementPdfController(PatientEndYearStatementService statementService) {
         this.statementService = statementService;
     }
 
-    @RequestMapping(path = "/billing/CA/ON/endYearStatement/pdf", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/billing/CA/ON/endYearStatement/pdf")
+    @RequiresPrivilege("_billing")
     public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute PrintEndYearStatementPdfForm form,
             PageMessages messages) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
 
         PatientEndYearStatements.echoNames(request);
 

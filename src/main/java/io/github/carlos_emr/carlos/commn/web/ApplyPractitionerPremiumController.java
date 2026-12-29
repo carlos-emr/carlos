@@ -38,14 +38,13 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import org.apache.commons.lang3.StringUtils;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 import io.github.carlos_emr.carlos.commn.dao.BillingONPremiumDao;
 import io.github.carlos_emr.carlos.commn.model.BillingONPremium;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
  * @author mweston4
@@ -54,17 +53,16 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 @PageController
 public class ApplyPractitionerPremiumController extends PageSupport {
     private final BillingONPremiumDao bPremiumDao;
-    private final SecurityInfoManager securityInfoManager;
     private final ProviderDao providerDao;
 
-    public ApplyPractitionerPremiumController(BillingONPremiumDao bPremiumDao, SecurityInfoManager securityInfoManager,
+    public ApplyPractitionerPremiumController(BillingONPremiumDao bPremiumDao,
             ProviderDao providerDao) {
         this.bPremiumDao = bPremiumDao;
-        this.securityInfoManager = securityInfoManager;
         this.providerDao = providerDao;
     }
 
-    @RequestMapping(path = "/billing/CA/ON/ApplyPractitionerPremium", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/billing/CA/ON/ApplyPractitionerPremium")
+    @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     @Outcome(forward = "/billing/CA/ON/ViewGenRADesc")
     @Outcome(name = "failure", view = "/WEB-INF/jsp/error/failure.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) {
@@ -72,16 +70,7 @@ public class ApplyPractitionerPremiumController extends PageSupport {
     }
 
     public String applyPremium(HttpServletRequest request, HttpServletResponse response) {
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
-
         // Reject before reading or changing premiums; the chained report is too late.
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
 
         // rano is the page's own hidden field; a missing or altered value is a bad request, not a 500.
         Integer raHeaderNo;

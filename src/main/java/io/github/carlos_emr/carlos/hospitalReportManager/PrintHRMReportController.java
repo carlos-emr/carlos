@@ -30,10 +30,10 @@
 package io.github.carlos_emr.carlos.hospitalReportManager;
 
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
@@ -78,12 +78,10 @@ public class PrintHRMReportController extends PageSupport {
         this.hrmDocumentToDemographicDao = hrmDocumentToDemographicDao;
     }
 
-    @RequestMapping(path = "/hospitalReportManager/PrintHRMReport", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/hospitalReportManager/PrintHRMReport")
+    @RequiresPrivilege("_hrm")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", "r", null)) {
-            throw new SecurityException("missing required sec object (_hrm)");
-        }
 
 
         List<Object> pdfDocs = new ArrayList<Object>();

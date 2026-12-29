@@ -44,12 +44,9 @@ public abstract class FormRouteController extends PageSupport {
     private static final Logger LOGGER = MiscUtils.getLogger();
 
     final transient FormAudit audit;
-    private final boolean writes;
 
-    /** @param writes the route takes POST only; otherwise GET and HEAD */
-    FormRouteController(FormAudit audit, boolean writes) {
+    FormRouteController(FormAudit audit) {
         this.audit = audit;
-        this.writes = writes;
     }
 
     /** One accepted request. The address only names what the browser believes to be open. */
@@ -59,16 +56,8 @@ public abstract class FormRouteController extends PageSupport {
     abstract void answer(Call call, HttpServletResponse response) throws FormRefusal, RequestRefused, IOException;
 
     public final String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        if (writes ? !"POST".equals(request.getMethod()) : !reads(request)) {
-            JsonReply.allowOnly(response, writes ? "POST" : "GET, HEAD");
-            return NONE;
-        }
         LoggedInInfo user = LoggedInInfo.getLoggedInInfoFromSession(request);
         HttpSession session = request.getSession(false);
-        if (user == null || session == null) {
-            JsonReply.deny(response);
-            return NONE;
-        }
         FormAddress address = FormAddress.NONE;
         try {
             address = FormAddress.of(request);

@@ -21,19 +21,11 @@
  */
 package io.github.carlos_emr.carlos.appointment.gate;
 
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 
 /**
  * Read-scope view gate for appointment JSPs that render lists, cards, search
@@ -44,30 +36,25 @@ import org.springframework.web.bind.annotation.RequestMethod;
  * @since 2026-04-14
  */
 @PageController
+@RequiresPrivilege("_appointment")
 public final class ViewAppointmentController extends PageSupport {
 
-    private final transient SecurityInfoManager securityInfoManager;
-
-    public ViewAppointmentController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-    @RequestMapping(path = "/appointment/appointmentsearch", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/appointment/appointmentsearch")
     @Outcome(view = "/WEB-INF/jsp/appointment/appointmentsearch.jsp")
-    public String appointmentsearch(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        return execute(request, response);
+    public String appointmentsearch() throws Exception {
+        return execute();
     }
 
-    @RequestMapping(path = "/appointment/appointmentviewrecordcard", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/appointment/appointmentviewrecordcard")
     @Outcome(view = "/WEB-INF/jsp/appointment/appointmentviewrecordcard.jsp")
-    public String appointmentviewrecordcard(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        return execute(request, response);
+    public String appointmentviewrecordcard() throws Exception {
+        return execute();
     }
 
-    @RequestMapping(path = "/appointment/printappointment", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/appointment/printappointment")
     @Outcome(view = "/WEB-INF/jsp/appointment/printappointment.jsp")
-    public String printappointment(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        return execute(request, response);
+    public String printappointment() throws Exception {
+        return execute();
     }
 
     /**
@@ -79,28 +66,7 @@ public final class ViewAppointmentController extends PageSupport {
      *         lacks {@code _appointment r}
      * @throws Exception propagated from Struts I/O
      */
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null) {
-            MiscUtils.getLogger().warn("Denied appointment read: no session");
-            throw new SecurityException("missing required sec object (_appointment r)");
-        }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", "r", null)) {
-            MiscUtils.getLogger().warn("Denied appointment read: provider={} lacks _appointment r",
-                    loggedInInfo.getLoggedInProviderNo());
-            throw new SecurityException("missing required sec object (_appointment r)");
-        }
-
-        String method = request.getMethod();
-        if (!"GET".equalsIgnoreCase(method)
-                && !"HEAD".equalsIgnoreCase(method)
-                && !"POST".equalsIgnoreCase(method)) {
-            response.setHeader("Allow", "GET, HEAD, POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
+    public String execute() throws Exception {
         return SUCCESS;
     }
 }

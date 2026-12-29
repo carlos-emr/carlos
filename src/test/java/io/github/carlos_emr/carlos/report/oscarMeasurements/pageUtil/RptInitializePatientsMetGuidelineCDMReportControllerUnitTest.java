@@ -251,7 +251,7 @@ class RptInitializePatientsMetGuidelineCDMReportControllerUnitTest extends Carlo
                     rows = filled;
                 }
                 case "PatientsInAbnormalRange" -> {
-                    action = new RptInitializePatientsInAbnormalRangeCDMReportController(registered(SecurityInfoManager.class), registered(MeasurementDao.class));
+                    action = new RptInitializePatientsInAbnormalRangeCDMReportController(registered(MeasurementDao.class));
                     suffix = "C";
                     checkbox = "AbnormalCheckbox";
                     typePrefix = "measurementTypeC";
@@ -261,7 +261,7 @@ class RptInitializePatientsMetGuidelineCDMReportControllerUnitTest extends Carlo
                     rows = filled;
                 }
                 default -> {
-                    action = new RptInitializeFrequencyOfRelevantTestsCDMReportController(registered(SecurityInfoManager.class), registered(MeasurementDao.class));
+                    action = new RptInitializeFrequencyOfRelevantTestsCDMReportController(registered(MeasurementDao.class));
                     suffix = "D";
                     checkbox = "FrequencyCheckbox";
                     typePrefix = "measurementTypeD";
@@ -288,7 +288,7 @@ class RptInitializePatientsMetGuidelineCDMReportControllerUnitTest extends Carlo
         private RptInitializeFrequencyOfRelevantTestsCDMReportController frequencyAction() {
             request.setParameter("value(measurementTypeD0)", "AACP");
             request.setParameter("value(mInstrcsCheckboxD00)", "Yes/No");
-            var action = new RptInitializeFrequencyOfRelevantTestsCDMReportController(registered(SecurityInfoManager.class), registered(MeasurementDao.class));
+            var action = new RptInitializeFrequencyOfRelevantTestsCDMReportController(registered(MeasurementDao.class));
             lastForm = frequencyForm(null);
             return action;
         }
@@ -360,7 +360,7 @@ class RptInitializePatientsMetGuidelineCDMReportControllerUnitTest extends Carlo
         void shouldFailReport_whenRangeQueryFailsAfterValidation() {
             request.setParameter("value(measurementTypeC0)", "AACP");
             request.setParameter("value(mInstrcsCheckboxC00)", "Yes/No");
-            var action = new RptInitializePatientsInAbnormalRangeCDMReportController(registered(SecurityInfoManager.class), registered(MeasurementDao.class));
+            var action = new RptInitializePatientsInAbnormalRangeCDMReportController(registered(MeasurementDao.class));
             RptInitializePatientsInAbnormalRangeCDMReportForm actionForm = new RptInitializePatientsInAbnormalRangeCDMReportForm();
             actionForm.setAbnormalCheckbox(new String[]{"0"});
             actionForm.setStartDateC(new String[]{"2025-01-01"});

@@ -33,6 +33,7 @@ package io.github.carlos_emr.carlos.form.pageUtil;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.form.LegacyFormRefusal;
 import io.github.carlos_emr.carlos.form.StaleFormRevisionException;
 import java.sql.SQLException;
@@ -59,7 +60,7 @@ import io.github.carlos_emr.carlos.workflow.WorkFlowState;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 
 /*
- 
+
  CREATE TABLE `formRhImmuneGlobulin` (
   `ID` int(10) NOT NULL auto_increment,
   `demographic_no` int(10) NOT NULL default '0',
@@ -67,7 +68,7 @@ import io.github.carlos_emr.carlos.util.UtilDateUtilities;
   `formCreated` date default NULL,
   `formEdited` timestamp(14) NOT NULL,
   `workflowId` int(10),
- 
+
   `state`               char(1),
   `dateOfReferral`      datetime,
   `edd`                 datetime,
@@ -86,13 +87,13 @@ import io.github.carlos_emr.carlos.util.UtilDateUtilities;
   `refPhyAddress`       varchar(60), 
   `refPhyPhone`         varchar(20),
   `refPhyFax`           varchar(20),
-                     
-  
+
+
   PRIMARY KEY  (`ID`)
 ) TYPE=MyISAM
- 
- 
- 
+
+
+
  */
 
 
@@ -101,8 +102,7 @@ import io.github.carlos_emr.carlos.util.UtilDateUtilities;
  */
 
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 @PageController
 public class FrmFormRHPreventionController extends PageSupport {
@@ -115,7 +115,8 @@ public class FrmFormRHPreventionController extends PageSupport {
         this.platformTransactionManager = platformTransactionManager;
     }
 
-    @RequestMapping(path = "/form/RHPrevention", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/form/RHPrevention")
+    @RequiresPrivilege(value = "_form", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/form/formRhImmuneGlobulin.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) {
         String demographicNo = RhFormRequestGuard.authorize(request, response, securityInfoManager);

@@ -129,8 +129,7 @@ class BillingDocumentErrorReportUploadControllerUnitTest extends CarlosUnitTestB
     }
 
     private BillingDocumentErrorReportUploadController newAction() {
-        return new BillingDocumentErrorReportUploadController(mockSecurityInfoManager,
-                mockDemographicManager, mockBatchEligibilityDao, mockDemographicCustDao,
+        return new BillingDocumentErrorReportUploadController(mockDemographicManager, mockBatchEligibilityDao, mockDemographicCustDao,
                 mockProviderDao, mockErrorReportService, mockImportService, mockApplyService);
     }
 

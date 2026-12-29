@@ -23,13 +23,13 @@ package io.github.carlos_emr.carlos.demographic.cdsexport.web;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportArtifactService;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import java.util.Set;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -54,15 +54,11 @@ public class CdsExportDownloadController extends PageSupport {
         this.artifacts = artifacts;
     }
 
-    @RequestMapping(path = "/form/cdsExportDownload", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/form/cdsExportDownload")
+    @RequiresSignIn("answers a missing _demographic or _cds_export right with JSON")
     public String execute(HttpServletRequest request, HttpServletResponse response,
             @RequestParam(required = false) String runId,
             @RequestParam(required = false) String artifact) throws Exception {
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(jakarta.servlet.http.HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
         try {
             var viewer = web.authorize(request, securityInfoManager);
             web.parameters(request, Set.of("runId", "artifact"), false);

@@ -18,7 +18,6 @@ import org.springframework.mock.web.MockHttpServletRequest;
 
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
 /**
@@ -48,7 +47,7 @@ class ManageFlowsheetsRefusedUploadUnitTest extends CarlosUnitTestBase {
         var flowsheets = mock(MeasurementTemplateFlowSheetConfig.class);
         try (var registry = mockStatic(MeasurementTemplateFlowSheetConfig.class);
              var pages = PageServletFixture.with(ManageFlowsheetsUploadController.class,
-                     () -> new ManageFlowsheetsUploadController(mock(SecurityInfoManager.class)))) {
+                     () -> new ManageFlowsheetsUploadController())) {
             registry.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(flowsheets);
             MockHttpServletRequest request = pages.signedIn("POST", "/admin/ManageFlowsheetsUpload");
             request.setContentType("multipart/form-data; boundary=FAKE");

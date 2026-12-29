@@ -12,18 +12,17 @@
  */
 package io.github.carlos_emr.carlos.tickler.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.demographic.PatientReadAccess;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View gate for {@code tickler/ticklerDemoMain.jsp}. Enforces {@code _tickler}
@@ -62,20 +61,15 @@ public final class ViewTicklerDemoMainController extends PageSupport {
      *         {@code demoview} is malformed or conflicting. The package-level
      *         {@code global-exception-mappings} in {@code struts-scheduling.xml} routes the
      *         {@link SecurityException} thrown on denial to {@code /securityError}.
-     * @throws SecurityException when the caller lacks {@code _tickler w}, or the selected
-     *         patient is locked or not readable for {@code _tickler}
      * @throws Exception if the underlying {@code ActionSupport.execute} contract
      *         declares one (not thrown by this implementation)
      * @since 2026-04-13
      */
-    @RequestMapping(path = "/tickler/ViewTicklerDemoMain", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/tickler/ViewTicklerDemoMain")
+    @RequiresPrivilege(value = "_tickler", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/tickler/ticklerDemoMain.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", "w", null)) {
-            throw new SecurityException("missing required sec object (_tickler)");
-        }
 
         final int patient;
         try {

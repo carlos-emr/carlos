@@ -34,82 +34,65 @@ import java.io.IOException;
 import java.util.List;
 
 import jakarta.servlet.ServletException;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupDao;
 import io.github.carlos_emr.carlos.commn.model.MeasurementGroup;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 
 
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 @PageController
 public class EctEditMeasurementGroupController extends PageSupport {
     private final MeasurementGroupDao dao;
-    private final SecurityInfoManager securityInfoManager;
 
-    public EctEditMeasurementGroupController(MeasurementGroupDao dao, SecurityInfoManager securityInfoManager) {
+    public EctEditMeasurementGroupController(MeasurementGroupDao dao) {
         this.dao = dao;
-        this.securityInfoManager = securityInfoManager;
     }
 
-    @RequestMapping(path = "/encounter/oscarMeasurements/EditMeasurementGroup",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/encounter/oscarMeasurements/EditMeasurementGroup")
+    @RequiresPrivilege(value = {"_admin", "_admin.measurements"}, level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/ProcessEditMeasurementGroupAction.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute EctEditMeasurementGroupForm form)
+    public String execute(@ModelAttribute EctEditMeasurementGroupForm form)
             throws ServletException, IOException {
-        // Writes only from the form's POST: a link, image tag or prefetch must never change the
-        // measurement configuration (issue #3335).
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-        if (securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin", "w", null) || securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin.measurements", "w", null)) {
-            if (form.getForward() != null) {
-                if (form.getForward().compareTo("add") == 0) {
-                    MiscUtils.getLogger().debug("the add button is pressed");
-                    String[] selectedAddTypes = form.getSelectedAddTypes();
-                    if (selectedAddTypes != null) {
-                        for (int i = 0; i < selectedAddTypes.length; i++) {
-                            MiscUtils.getLogger().debug(selectedAddTypes[i]);
-                            MeasurementGroup mg = new MeasurementGroup();
-                            mg.setName(form.getGroupName());
-                            mg.setTypeDisplayName(selectedAddTypes[i]);
-                            dao.persist(mg);
-                        }
-                    }
-                } else if (form.getForward().compareTo("delete") == 0) {
-                    MiscUtils.getLogger().debug("the delete button is pressed");
-                    String[] selectedDeleteTypes = form.getSelectedDeleteTypes();
-                    List<MeasurementGroup> mesList = null;
-                    if (selectedDeleteTypes != null) {
-                        for (int i = 0; i < selectedDeleteTypes.length; i++) {
-                            MiscUtils.getLogger().debug(selectedDeleteTypes[i]);
-
-                            List<MeasurementGroup> mgList = dao.findByNameAndTypeDisplayName(form.getGroupName(), selectedDeleteTypes[i]);
-                            if (mgList != null && mgList.size() == 1)
-                                dao.remove(mgList.get(0).getId());
-                        }
+        if (form.getForward() != null) {
+            if (form.getForward().compareTo("add") == 0) {
+                MiscUtils.getLogger().debug("the add button is pressed");
+                String[] selectedAddTypes = form.getSelectedAddTypes();
+                if (selectedAddTypes != null) {
+                    for (int i = 0; i < selectedAddTypes.length; i++) {
+                        MiscUtils.getLogger().debug(selectedAddTypes[i]);
+                        MeasurementGroup mg = new MeasurementGroup();
+                        mg.setName(form.getGroupName());
+                        mg.setTypeDisplayName(selectedAddTypes[i]);
+                        dao.persist(mg);
                     }
                 }
+            } else if (form.getForward().compareTo("delete") == 0) {
+                MiscUtils.getLogger().debug("the delete button is pressed");
+                String[] selectedDeleteTypes = form.getSelectedDeleteTypes();
+                List<MeasurementGroup> mesList = null;
+                if (selectedDeleteTypes != null) {
+                    for (int i = 0; i < selectedDeleteTypes.length; i++) {
+                        MiscUtils.getLogger().debug(selectedDeleteTypes[i]);
 
-
+                        List<MeasurementGroup> mgList = dao.findByNameAndTypeDisplayName(form.getGroupName(), selectedDeleteTypes[i]);
+                        if (mgList != null && mgList.size() == 1)
+                            dao.remove(mgList.get(0).getId());
+                    }
+                }
             }
 
-            return SUCCESS;
 
-        } else {
-            throw new SecurityException("missing required sec object (_admin.measurements)");
         }
+
+        return SUCCESS;
     }
 }

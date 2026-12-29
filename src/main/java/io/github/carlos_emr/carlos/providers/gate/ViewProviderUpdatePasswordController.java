@@ -19,12 +19,12 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.login.Login2Action;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -63,21 +63,6 @@ public class ViewProviderUpdatePasswordController extends BaseProviderViewGateCo
         return CarlosProperties.getInstance();
     }
 
-    @Override
-    protected String getSecurityObject() {
-        return "_appointment";
-    }
-
-    @Override
-    protected String getAccessRight() {
-        return "w";
-    }
-
-    @Override
-    protected boolean requirePost() {
-        return true;
-    }
-
     /**
      * Refuses a new password or PIN that breaks the configured policy before the update page runs.
      *
@@ -98,7 +83,7 @@ public class ViewProviderUpdatePasswordController extends BaseProviderViewGateCo
         }
         // The symbolic reason only: never the candidate, its length or the groups it used.
         LOGGER.info("Refused a provider password or PIN change that breaks the configured policy: provider={}, reason={}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-                LogSafe.sanitize(loggedInInfo == null ? null : loggedInInfo.getLoggedInProviderNo()),
+                LogSafe.sanitize(loggedInInfo.getLoggedInProviderNo()),
                 LogSafe.sanitize(refusal.auditReason()));
         String message = refusal.message(key -> Login2Action.message(request, key));
         response.sendRedirect(request.getContextPath() + CHANGE_PASSWORD_FORM + "?errormsg="
@@ -124,7 +109,8 @@ public class ViewProviderUpdatePasswordController extends BaseProviderViewGateCo
         return null;
     }
 
-    @RequestMapping(path = "/provider/ViewProviderUpdatePassword", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/provider/ViewProviderUpdatePassword")
+    @RequiresPrivilege(value = "_appointment", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/provider/providerupdatepassword.jsp")
     public String viewProviderUpdatePassword(HttpServletRequest request, HttpServletResponse response)
             throws Exception {

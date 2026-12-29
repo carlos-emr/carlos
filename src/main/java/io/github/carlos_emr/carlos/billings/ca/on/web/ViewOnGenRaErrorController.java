@@ -23,17 +23,14 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.OnRaErrorViewModel;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.OnRaErrorViewModelAssembler;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View gate for {@code billing/CA/ON/onGenRAError.jsp}. Enforces {@code _billing}
@@ -50,24 +47,15 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public class ViewOnGenRaErrorController extends PageSupport {
 
-    private final SecurityInfoManager securityInfoManager;
-
     private final OnRaErrorViewModelAssembler onGenRAErrorAssembler;
 
-    public ViewOnGenRaErrorController(SecurityInfoManager securityInfoManager,
-                                    OnRaErrorViewModelAssembler onGenRAErrorAssembler) {
-        this.securityInfoManager = securityInfoManager;
+    public ViewOnGenRaErrorController(OnRaErrorViewModelAssembler onGenRAErrorAssembler) {
         this.onGenRAErrorAssembler = onGenRAErrorAssembler;
     }
-    @RequestMapping(path = "/billing/CA/ON/ViewOnGenRAError", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/billing/CA/ON/ViewOnGenRAError")
+    @RequiresPrivilege("_billing")
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/onGenRAError.jsp")
     public String execute(HttpServletRequest request) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
-
         OnRaErrorViewModel model = onGenRAErrorAssembler.assemble(
                 request.getParameter("rano"),
                 request.getParameter("proNo"));

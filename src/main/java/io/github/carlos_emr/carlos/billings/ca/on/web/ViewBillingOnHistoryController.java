@@ -23,19 +23,17 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnHistoryViewModel;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnHistoryViewModelAssembler;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View gate for {@code billing/CA/ON/billingONHistory.jsp}. Enforces
@@ -49,23 +47,16 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public class ViewBillingOnHistoryController extends PageSupport {
 
-    private final SecurityInfoManager securityInfoManager;
-
     private final BillingOnHistoryViewModelAssembler billingONHistoryAssembler;
 
-    public ViewBillingOnHistoryController(SecurityInfoManager securityInfoManager,
-                                        BillingOnHistoryViewModelAssembler billingONHistoryAssembler) {
-        this.securityInfoManager = securityInfoManager;
+    public ViewBillingOnHistoryController(BillingOnHistoryViewModelAssembler billingONHistoryAssembler) {
         this.billingONHistoryAssembler = billingONHistoryAssembler;
     }
-    @RequestMapping(path = "/billing/CA/ON/ViewBillingONHistory", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/billing/CA/ON/ViewBillingONHistory")
+    @RequiresPrivilege("_billing")
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/billingONHistory.jsp")
     public String execute(HttpServletRequest request) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
 
         BillingOnHistoryViewModel model = billingONHistoryAssembler
                 .assemble(loggedInInfo, request.getParameter("demographic_no"));
@@ -105,7 +96,7 @@ public class ViewBillingOnHistoryController extends PageSupport {
      */
     static void auditHistoryRead(LoggedInInfo loggedInInfo, String demographicNo) {
         String patient = auditPatientNumber(demographicNo);
-        if (loggedInInfo != null && patient != null) {
+        if (patient != null) {
             LogAction.addLog(loggedInInfo, LogConst.READ, LogConst.CON_BILLING_HISTORY, patient, patient, null);
         }
     }

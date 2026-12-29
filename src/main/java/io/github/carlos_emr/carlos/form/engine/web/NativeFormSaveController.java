@@ -23,6 +23,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycle;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.SaveOutcome;
@@ -35,8 +36,7 @@ import java.io.IOException;
 import java.util.Set;
 import java.util.UUID;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /** {@code form/nativeSave}: appends one revision with the changes of an open editor. Also used for timed saves. */
 @PageController
@@ -46,7 +46,7 @@ public class NativeFormSaveController extends FormRouteController {
     private final transient FormLifecycle forms;
 
     public NativeFormSaveController(FormLifecycle forms, FormAudit audit) {
-        super(audit, true);
+        super(audit);
         this.forms = forms;
     }
 
@@ -100,7 +100,8 @@ public class NativeFormSaveController extends FormRouteController {
         throw new RequestRefused("The field receipt is not valid.");
     }
 
-    @RequestMapping(path = "/form/nativeSave", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/form/nativeSave")
+    @RequiresSignIn("checks the right of the form for the patient; a refusal is answered with JSON")
     public String nativeSave(HttpServletRequest request, HttpServletResponse response) throws IOException {
         return execute(request, response);
     }

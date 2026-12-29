@@ -31,38 +31,28 @@ package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.EncounterTemplateDao;
 import io.github.carlos_emr.carlos.commn.model.EncounterTemplate;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public final class EctInsertTemplateController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
     private final EncounterTemplateDao encounterTemplateDao;
 
-    public EctInsertTemplateController(SecurityInfoManager securityInfoManager,
-            EncounterTemplateDao encounterTemplateDao) {
-        this.securityInfoManager = securityInfoManager;
+    public EctInsertTemplateController(EncounterTemplateDao encounterTemplateDao) {
         this.encounterTemplateDao = encounterTemplateDao;
     }
 
     // The script of the Ocean Toolbar, which CARLOS cannot change, uses the .do address of OSCAR 19.
-    @RequestMapping(path = {"/encounter/InsertTemplate", "/oscarEncounter/InsertTemplate.do"},
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping({"/encounter/InsertTemplate", "/oscarEncounter/InsertTemplate.do"})
+    @RequiresPrivilege("_newCasemgmt.templates")
     @Outcome(view = "/WEB-INF/jsp/encounter/InsertTemplate.jsp")
     @Outcome(name = "success2", view = "/WEB-INF/jsp/encounter/InsertTemplate2.jsp")
     public String execute(HttpServletRequest request) throws Exception {
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_newCasemgmt.templates", "r", null)) {
-            throw new SecurityException("missing required security object: _newCasemgmt.templates");
-        }
-
         String templateName = request.getParameter("templateName");
         if (templateName == null || templateName.isBlank()) {
             return SUCCESS;

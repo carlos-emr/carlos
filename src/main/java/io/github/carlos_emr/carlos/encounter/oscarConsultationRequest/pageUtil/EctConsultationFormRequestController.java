@@ -34,6 +34,7 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.*;
 import io.github.carlos_emr.carlos.managers.*;
@@ -65,8 +66,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionException;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Struts2 action that handles creating, updating, printing, faxing, and electronically
@@ -668,7 +668,8 @@ public class EctConsultationFormRequestController extends PageSupport {
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
-    @RequestMapping(path = "/encounter/RequestConsultation", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/encounter/RequestConsultation")
+    @RequiresSignIn("checks _con for the patient, and _fax when the request is faxed")
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/ConfirmConsultationRequest.jsp")
     @Outcome(name = "error", forward = "/encounter/ViewRequest?error=true", onFailure = true)
     @Outcome(name = "input", forward = "/encounter/ViewRequest?error=true")
@@ -681,13 +682,6 @@ public class EctConsultationFormRequestController extends PageSupport {
         if (problems.hasErrors()) {
             messages.addErrors(problems);
             return INPUT;
-        }
-        // Mutator: every legitimate entry (form submit and the AJAX print-preview fetch) is a POST.
-        // Reject every other verb before any side effect. See MutatorActionGetRejectionContractUnitTest.
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
         }
         // for every outcome, an exception included: the form selects the consultant again
         request.setAttribute("specialist", form.getSpecialist());

@@ -21,6 +21,7 @@ package io.github.carlos_emr.carlos.form.engine.web;
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycle;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal;
 import jakarta.servlet.http.HttpServletRequest;
@@ -28,8 +29,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Set;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * {@code form/nativeWindow}: tells whether the page of an editor is still open. An open page says so from time to time, and
@@ -43,7 +43,7 @@ public class NativeFormWindowController extends FormRouteController {
     private final transient FormLifecycle forms;
 
     public NativeFormWindowController(FormLifecycle forms, FormAudit audit) {
-        super(audit, true);
+        super(audit);
         this.forms = forms;
     }
 
@@ -57,7 +57,8 @@ public class NativeFormWindowController extends FormRouteController {
         JsonReply.send(response, JsonNodeFactory.instance.objectNode().put("open", open));
     }
 
-    @RequestMapping(path = "/form/nativeWindow", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/form/nativeWindow")
+    @RequiresSignIn("checks the right of the form for the patient; a refusal is answered with JSON")
     public String nativeWindow(HttpServletRequest request, HttpServletResponse response) throws IOException {
         return execute(request, response);
     }

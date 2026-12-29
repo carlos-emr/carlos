@@ -55,7 +55,7 @@ class EctAddMeasuringInstructionControllerUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(user, "_admin.measurements", "w", null)).thenReturn(true);
         request = new MockHttpServletRequest("POST", "/encounter/oscarMeasurements/AddMeasuringInstruction");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
-        action = new EctAddMeasuringInstructionController(types, security);
+        action = new EctAddMeasuringInstructionController(types);
         typeDisplayName = "Synthetic weight";
         measuringInstrc = "in kg";
         validation = "4";
@@ -72,7 +72,7 @@ class EctAddMeasuringInstructionControllerUnitTest extends CarlosUnitTestBase {
             return null;
         }).when(types).persist(any());
 
-        assertThat(action.execute(request, new MockHttpServletResponse(), typeDisplayName, measuringInstrc, validation, messages)).isEqualTo("success");
+        assertThat(action.execute(/*response:new MockHttpServletResponse()*/ request, typeDisplayName, measuringInstrc, validation, messages)).isEqualTo("success");
 
         ArgumentCaptor<MeasurementType> stored = ArgumentCaptor.forClass(MeasurementType.class);
         verify(types).persist(stored.capture());
@@ -85,7 +85,7 @@ class EctAddMeasuringInstructionControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldStoreNothing_whenNoTypeHasTheDisplayName() throws Exception {
-        assertThat(action.execute(request, new MockHttpServletResponse(), typeDisplayName, measuringInstrc, validation, messages)).isEqualTo("failure");
+        assertThat(action.execute(/*response:new MockHttpServletResponse()*/ request, typeDisplayName, measuringInstrc, validation, messages)).isEqualTo("failure");
 
         verify(types, never()).persist(any());
         assertThat(messages.errors()).singleElement().asString().contains("no matching measurement type found");

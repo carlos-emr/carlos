@@ -34,6 +34,7 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.ProfessionalSpecialistsManager;
 import io.github.carlos_emr.carlos.phone.PhoneColumnForm;
 import io.github.carlos_emr.carlos.phone.PhoneFormResult;
@@ -50,8 +51,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -67,34 +67,21 @@ public class EctConAddSpecialistController extends PageSupport {
     private static final Logger logger = MiscUtils.getLogger();
 
     private final ProfessionalSpecialistDao professionalSpecialistDao;
-    private final SecurityInfoManager securityInfoManager;
     private final ProfessionalSpecialistsManager professionalSpecialistsManager;
 
-    public EctConAddSpecialistController(ProfessionalSpecialistDao professionalSpecialistDao,
-            SecurityInfoManager securityInfoManager, ProfessionalSpecialistsManager professionalSpecialistsManager) {
+    public EctConAddSpecialistController(ProfessionalSpecialistDao professionalSpecialistDao, ProfessionalSpecialistsManager professionalSpecialistsManager) {
         this.professionalSpecialistDao = professionalSpecialistDao;
-        this.securityInfoManager = securityInfoManager;
         this.professionalSpecialistsManager = professionalSpecialistsManager;
     }
 
-    @RequestMapping(path = "/encounter/AddSpecialist", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/encounter/AddSpecialist")
+    @RequiresPrivilege(value = {"_admin", "_admin.consult"}, level = SecurityInfoManager.WRITE)
     @Outcome(name = "phoneError", view = "/WEB-INF/jsp/common/phoneFormError.jsp")
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/AddSpecialist.jsp")
     @Outcome(name = "edited", view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/EditSpecialists.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute EctConAddSpecialistForm form,
             Model model, PageMessages messages)
             throws ServletException, IOException {
-
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_admin,_admin.consult", "w", null)) {
-            throw new SecurityException("missing required sec object (_admin.consult)");
-        }
-
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
 
         ProfessionalSpecialist professionalSpecialist = null;
         //EctConAddSpecialistForm addSpecailistForm = (EctConAddSpecialistForm) form;

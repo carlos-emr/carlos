@@ -18,14 +18,13 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsimport.web;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.Map;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -44,14 +43,12 @@ public class LegacyCdsImportLogController extends PageSupport {
         this.web = web;
     }
 
-    @RequestMapping(path = "/form/importLogDownload", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/form/importLogDownload")
+    @RequiresPrivilege(value = "_demographic", level = SecurityInfoManager.WRITE)
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         var session = request.getSession(false);
         LoggedInInfo loggedInInfo =
-                session == null ? null : LoggedInInfo.getLoggedInInfoFromSession(session);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w", (String) null)) {
-            throw new SecurityException("missing required sec object (_demographic)");
-        }
+                LoggedInInfo.getLoggedInInfoFromSession(session);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", (String) null)
                 && !securityInfoManager.hasPrivilege(
                         loggedInInfo, "_cds_import", "w", (String) null)) {

@@ -22,8 +22,10 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.integration.oneid.audit.OneIdSecurityAuditService;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
@@ -43,8 +45,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 
 import java.util.Date;
@@ -89,7 +89,8 @@ public final class OneIdLinkConfirmController extends OneIdControllerSupport {
         this.auditService = auditService;
     }
 
-    @RequestMapping(path = "/oneId/linkConfirm", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/oneId/linkConfirm")
+    @RequiresPrivilege(value = "_oneid.use", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/provider/oneIdLinkConfirm.jsp")
     @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
     public String execute(HttpServletRequest req, HttpServletResponse resp,
@@ -145,8 +146,7 @@ public final class OneIdLinkConfirmController extends OneIdControllerSupport {
                 : "";
 
         req.setAttribute("oneIdLocalUserName", security.getUserName());
-        req.setAttribute("oneIdLocalProviderName", loggedInInfo.getLoggedInProvider() != null
-                ? loggedInInfo.getLoggedInProvider().getFormattedName() : loggedInInfo.getLoggedInProviderNo());
+        req.setAttribute("oneIdLocalProviderName", loggedInInfo.getLoggedInProvider().getFormattedName());
         req.setAttribute("oneIdSubjectFingerprint", staged.subjectFingerprint());
         req.setAttribute("oneIdUpstreamIdp", staged.upstreamIdp());
         req.setAttribute("oneIdFormSubmissionToken", submissionToken);

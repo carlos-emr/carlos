@@ -29,10 +29,12 @@
 
 package io.github.carlos_emr.carlos.fax.action;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.fax.core.FaxRecipient;
 import io.github.carlos_emr.carlos.fax.core.FaxCoverForm;
 import io.github.carlos_emr.carlos.fax.provider.FaxProviderException;
@@ -93,8 +95,6 @@ import org.apache.pdfbox.Loader;
 import org.springframework.http.ContentDisposition;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -183,7 +183,8 @@ public class FaxController extends PageSupport {
      * @return the Struts result name for the dispatched operation, or {@link #NONE}
      *         after a direct-response write or a 405 rejection
      */
-    @RequestMapping(path = "/fax/faxAction", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/fax/faxAction")
+    @RequiresSignIn("which right it needs depends on the request: _fax or _edoc")
     @Outcome(name = "renderBusy", view = "/WEB-INF/jsp/eform/EFormRenderCapacity.jsp")
     @Outcome(name = "faxUncertain", view = "/WEB-INF/jsp/fax/FaxSubmissionUncertain.jsp")
     @Outcome(name = "preview", view = "/WEB-INF/jsp/fax/CoverPage.jsp")
@@ -1440,7 +1441,7 @@ public class FaxController extends PageSupport {
      */
     private String claimFaxPreviewForCancellation(HttpServletRequest request, FaxForm form, LoggedInInfo loggedInInfo) {
         HttpSession session = request.getSession(false);
-        String providerNo = loggedInInfo == null ? null : loggedInInfo.getLoggedInProviderNo();
+        String providerNo = loggedInInfo.getLoggedInProviderNo();
         if (session == null || form.getFaxFilePath() == null || providerNo == null || providerNo.isBlank()) return null;
         var claims = claimedFaxFilePathsInSession(session);
         var active = currentPreviewClaim(form, providerNo, false);

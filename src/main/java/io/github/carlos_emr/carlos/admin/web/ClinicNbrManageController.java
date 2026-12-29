@@ -31,15 +31,11 @@ import java.io.IOException;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.ClinicNbrDao;
-import io.github.carlos_emr.carlos.security.CarlosMethodSecurity;
-import io.github.carlos_emr.carlos.utility.LogSafe;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
-import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * JSON endpoint that adds or removes clinic number entries.
@@ -53,41 +49,23 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 @PageController
 public class ClinicNbrManageController extends PageSupport {
 
-    private static final Logger logger = MiscUtils.getLogger();
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     private final transient ClinicNbrDao clinicNbrDao;
-    private final transient CarlosMethodSecurity methodSecurity;
 
     /**
      * Creates the controller with its collaborators.
      *
      * @param clinicNbrDao DAO used to add and remove clinic number records
-     * @param methodSecurity method-level authorization facade for admin write privileges
      * @since 2026-05-19
      */
-    public ClinicNbrManageController(ClinicNbrDao clinicNbrDao, CarlosMethodSecurity methodSecurity) {
+    public ClinicNbrManageController(ClinicNbrDao clinicNbrDao) {
         this.clinicNbrDao = clinicNbrDao;
-        this.methodSecurity = methodSecurity;
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @RequestMapping(path = "/admin/clinicNbrManage", method = {RequestMethod.GET, RequestMethod.POST})
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    @PostMapping("/admin/clinicNbrManage")
+    @RequiresPrivilege(value = "_admin", level = SecurityInfoManager.WRITE)
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        if (!methodSecurity.hasPrivilege("_admin", "w")) {
-            throw new SecurityException("missing required sec object (_admin)");
-        }
-
-        if (!"POST".equalsIgnoreCase(request.getMethod())) {
-            logger.warn("Rejected clinic-nbr-manage request with method {} from {}",
-                    LogSafe.sanitize(String.valueOf(request.getMethod())),
-                    LogSafe.sanitize(String.valueOf(request.getRemoteAddr())));
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
-            return NONE;
-        }
-
         String method = request.getParameter("method");
         ObjectNode json = MAPPER.createObjectNode();
         json.put("method", method);

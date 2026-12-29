@@ -110,7 +110,7 @@ class BcCompatibilityRoutesUnitTest extends CarlosUnitTestBase {
         var security=createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(),eq("_billing"),eq("w"),isNull())).thenReturn(true);
         var properties=mock(CarlosProperties.class); when(properties.getProperty("billregion","")).thenReturn("BC");
-        try(var pages=PageServletFixture.with(AssociateCodesController.class,()->new AssociateCodesController(security));
+        try(var pages=PageServletFixture.with(AssociateCodesController.class,()->new AssociateCodesController());
             var config=mockStatic(CarlosProperties.class);
             var persistence=mockConstruction(BillingAssociationPersistence.class,(mock,context)->{
                 when(mock.serviceCodeExists("00100")).thenReturn(true);
@@ -138,7 +138,7 @@ class BcCompatibilityRoutesUnitTest extends CarlosUnitTestBase {
         var security=createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(),eq("_billing"),eq("w"),isNull())).thenReturn(true);
         var properties=mock(CarlosProperties.class); when(properties.getProperty("billregion","")).thenReturn("BC");
-        try(var pages=PageServletFixture.with(AssociateCodesController.class,()->new AssociateCodesController(security));
+        try(var pages=PageServletFixture.with(AssociateCodesController.class,()->new AssociateCodesController());
             var config=mockStatic(CarlosProperties.class);
             var persistence=mockConstruction(BillingAssociationPersistence.class)) {
             config.when(CarlosProperties::getInstance).thenReturn(properties);

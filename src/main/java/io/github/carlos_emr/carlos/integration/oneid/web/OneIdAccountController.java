@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.integration.oneid.web;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdPrivileges;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdAccountLinkDao;
@@ -45,8 +46,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.GetMapping;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -108,18 +108,14 @@ public class OneIdAccountController extends OneIdControllerSupport {
         this.clock = clock;
     }
 
-    @RequestMapping(path = "/provider/oneIdAccount", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping("/provider/oneIdAccount")
+    @RequiresPrivilege("_oneid.use")
     @Outcome(view = "/WEB-INF/jsp/provider/oneIdAccount.jsp")
     public String execute(HttpServletRequest req, HttpServletResponse resp) throws Exception {
         LoggedInInfo info = requirePrivilege(securityInfoManager, req, OneIdPrivileges.USE, "r");
 
         applySensitiveHeaders(resp);
 
-        if (!"GET".equalsIgnoreCase(req.getMethod()) && !"HEAD".equalsIgnoreCase(req.getMethod())) {
-            resp.setHeader("Allow", "GET, HEAD");
-            resp.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
         if (!availability.isOntarioBillingRegion()) {
             return sendUnavailable(resp, availability);
         }

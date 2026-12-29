@@ -28,14 +28,14 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.service.MyGroupMembershipService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Preferences &#9656; View groups &#9656; Delete ({@code provider/DeleteMyGroupMembers}): removes
@@ -57,32 +57,19 @@ public class DeleteMyGroupMembersController extends PageSupport {
     /** Where the browser lands after a Delete: the group list the form was posted from. */
     static final String GROUP_LIST_ROUTE = "/provider/ViewProviderDisplayMyGroup";
 
-    // transient: ActionSupport implements Serializable; Spring-managed beans are not serializable.
-    private final transient SecurityInfoManager securityInfoManager;
     private final transient MyGroupMembershipService myGroupMembershipService;
 
-    public DeleteMyGroupMembersController(SecurityInfoManager securityInfoManager,
-            MyGroupMembershipService myGroupMembershipService) {
-        this.securityInfoManager = securityInfoManager;
+    public DeleteMyGroupMembersController(MyGroupMembershipService myGroupMembershipService) {
         this.myGroupMembershipService = myGroupMembershipService;
     }
 
     // FindSecBugs UNVALIDATED_REDIRECT: the target is the context path plus a fixed in-app route; no request value reaches it.
-    @RequestMapping(path = "/provider/DeleteMyGroupMembers", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/provider/DeleteMyGroupMembers")
+    @RequiresPrivilege(value = "_admin", level = SecurityInfoManager.WRITE)
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT",
             justification = "the target is the context path plus a fixed in-app route; no request value reaches it")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        // CSRFGuard does not validate GET, so the delete must never run on one.
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
-            return NONE;
-        }
-
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)) {
-            throw new SecurityException("missing required sec object (_admin)");
-        }
 
         myGroupMembershipService.deleteSelectedMembers(loggedInInfo, request.getParameterMap());
         response.sendRedirect(request.getContextPath() + GROUP_LIST_ROUTE);

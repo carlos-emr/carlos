@@ -97,7 +97,7 @@ class PaymentTypeControllerUnitTest extends CarlosUnitTestBase {
         cash.setPaymentType("CASH");
         when(mockDao.findAll()).thenReturn(List.of(cash));
 
-        PaymentTypeController action = new PaymentTypeController(mockSecurityInfoManager, mockDao);
+        PaymentTypeController action = new PaymentTypeController(mockDao);
         assertThat(action.execute(mockRequest)).isEqualTo(PageSupport.SUCCESS);
 
         @SuppressWarnings("unchecked")
@@ -111,7 +111,7 @@ class PaymentTypeControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
                 .thenReturn(false);
 
-        PaymentTypeController action = new PaymentTypeController(mockSecurityInfoManager, mockDao);
+        PaymentTypeController action = new PaymentTypeController(mockDao);
         assertThatThrownBy(() -> action.execute(mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");

@@ -12,16 +12,12 @@
  */
 package io.github.carlos_emr.carlos.admin.gate;
 
-import jakarta.servlet.http.HttpServletRequest;
-
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View gate for {@code admin/keygen/keyManager.jsp}. Enforces {@code _admin}
@@ -35,21 +31,10 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public final class ViewKeygenKeyManagerController extends PageSupport {
 
-    private final SecurityInfoManager securityInfoManager;
-
-    public ViewKeygenKeyManagerController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-    @RequestMapping(path = "/admin/ViewKeygenKeyManager", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/admin/ViewKeygenKeyManager")
+    @RequiresPrivilege(value = "_admin", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/admin/keygen/keyManager.jsp")
-    public String execute(HttpServletRequest request) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)) {
-            throw new SecurityException("missing required sec object (_admin)");
-        }
-
+    public String execute() throws Exception {
         return SUCCESS;
     }
 }

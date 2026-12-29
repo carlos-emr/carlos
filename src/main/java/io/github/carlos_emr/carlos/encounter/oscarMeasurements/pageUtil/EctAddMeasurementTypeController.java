@@ -39,24 +39,22 @@ import java.util.Locale;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementTypes;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Struts2 action for adding a new custom measurement type to the system.
@@ -81,67 +79,52 @@ public class EctAddMeasurementTypeController extends PageSupport {
 
 
     private final MeasurementTypeDao dao;
-    private final SecurityInfoManager securityInfoManager;
 
-    public EctAddMeasurementTypeController(MeasurementTypeDao dao, SecurityInfoManager securityInfoManager) {
+    public EctAddMeasurementTypeController(MeasurementTypeDao dao) {
         this.dao = dao;
-        this.securityInfoManager = securityInfoManager;
     }
 
     // FindSecBugs IMPROPER_UNICODE: Locale.ROOT upper-casing gives the measurement type code one stored and looked-up
     // form; it is not a security or authorization decision, and only codes matching the ASCII-only pattern are stored.
-    @RequestMapping(path = "/encounter/oscarMeasurements/AddMeasurementType",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/encounter/oscarMeasurements/AddMeasurementType")
+    @RequiresPrivilege(value = {"_admin", "_admin.measurements"}, level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/AddMeasurementType.jsp")
     @Outcome(name = "failure", view = "/WEB-INF/jsp/encounter/oscarMeasurements/AddMeasurementType.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "Locale.ROOT upper-casing gives the measurement type code one stored and looked-up form; not a security or authorization decision")
-    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute EctAddMeasurementTypeForm form,
+    public String execute(HttpServletRequest request, @ModelAttribute EctAddMeasurementTypeForm form,
             PageMessages pageMessages)
             throws ServletException, IOException {
-        // Writes only from the form's POST: a link, image tag or prefetch must never change the
-        // measurement configuration (issue #3335).
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
+        List<String> messages = new LinkedList<String>();
+
+        String type = form.type();
+        if (StringUtils.isBlank(type)) {
+            pageMessages.addError(ERRORS_INVALID, "Measurement type is required");
+            return "failure";
         }
-        if (securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin", "w", null) || securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin.measurements", "w", null)) {
-            List<String> messages = new LinkedList<String>();
-
-            String type = form.type();
-            if (StringUtils.isBlank(type)) {
-                pageMessages.addError(ERRORS_INVALID, "Measurement type is required");
-                return "failure";
-            }
-            String typeUp = type.trim().toUpperCase(Locale.ROOT);
-            String typeDesc = form.typeDesc();
-            String typeDisplayName = form.typeDisplayName();
-            String measuringInstrc = form.measuringInstrc();
-            String validation = form.validation();
-            if (!allInputIsValid(pageMessages, type, typeUp, typeDesc, typeDisplayName, measuringInstrc, validation)) {
-                return "failure";
-            }
-
-            MeasurementType mt = new MeasurementType();
-            mt.setType(typeUp);
-            mt.setTypeDescription(typeDesc);
-            mt.setTypeDisplayName(typeDisplayName);
-            mt.setMeasuringInstruction(measuringInstrc);
-            mt.setValidation(validation);
-            dao.persist(mt);
-
-
-            String msg = pageMessages.text("encounter.oscarMeasurements.AddMeasurementType.successful", "!");
-            messages.add(msg);
-            request.setAttribute("messages", messages);
-            MeasurementTypes mts = MeasurementTypes.getInstance();
-            mts.reInit();
-            return SUCCESS;
-
-        } else {
-            throw new SecurityException("missing required sec object (_admin.measurements)");
+        String typeUp = type.trim().toUpperCase(Locale.ROOT);
+        String typeDesc = form.typeDesc();
+        String typeDisplayName = form.typeDisplayName();
+        String measuringInstrc = form.measuringInstrc();
+        String validation = form.validation();
+        if (!allInputIsValid(pageMessages, type, typeUp, typeDesc, typeDisplayName, measuringInstrc, validation)) {
+            return "failure";
         }
 
+        MeasurementType mt = new MeasurementType();
+        mt.setType(typeUp);
+        mt.setTypeDescription(typeDesc);
+        mt.setTypeDisplayName(typeDisplayName);
+        mt.setMeasuringInstruction(measuringInstrc);
+        mt.setValidation(validation);
+        dao.persist(mt);
+
+
+        String msg = pageMessages.text("encounter.oscarMeasurements.AddMeasurementType.successful", "!");
+        messages.add(msg);
+        request.setAttribute("messages", messages);
+        MeasurementTypes mts = MeasurementTypes.getInstance();
+        mts.reInit();
+        return SUCCESS;
     }
 
     private boolean allInputIsValid(PageMessages messages,

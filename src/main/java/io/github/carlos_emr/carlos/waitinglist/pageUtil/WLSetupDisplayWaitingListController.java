@@ -30,9 +30,11 @@
 
 package io.github.carlos_emr.carlos.waitinglist.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -50,8 +52,6 @@ import io.github.carlos_emr.carlos.waitinglist.bean.WLWaitingListNameBeanHandler
 import io.github.carlos_emr.carlos.waitinglist.util.WLWaitingListUtil;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -138,7 +138,8 @@ public final class WLSetupDisplayWaitingListController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @RequestMapping(path = "/waitinglist/SetupDisplayWaitingList", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/waitinglist/SetupDisplayWaitingList")
+    @RequiresPrivilege("_demographic")
     @Outcome(name = "continue", view = "/WEB-INF/jsp/waitinglist/DisplayWaitingList.jsp")
     @Outcome(name = "failure", view = "/WEB-INF/jsp/waitinglist/DisplayWaitingList.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
@@ -146,9 +147,6 @@ public final class WLSetupDisplayWaitingListController extends PageSupport {
             throws Exception {
         log.debug("WLSetupDisplayWaitingListController/execute(): just entering.");
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
-            throw new SecurityException("missing required sec object (_demographic r)");
-        }
         String update = request.getParameter("update");
         String remove = request.getParameter("remove"); //actually not used for now, may in future?
 

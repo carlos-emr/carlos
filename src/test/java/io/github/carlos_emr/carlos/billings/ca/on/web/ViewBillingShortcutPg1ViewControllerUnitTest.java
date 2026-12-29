@@ -111,8 +111,8 @@ class ViewBillingShortcutPg1ViewControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldStashModelOnRequest_whenAuthorizedGet() throws Exception {
         ViewBillingShortcutPg1ViewController action =
-                new ViewBillingShortcutPg1ViewController(mockSecurityInfoManager, mockAssembler);
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
+                new ViewBillingShortcutPg1ViewController(mockAssembler);
+        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.SUCCESS);
         assertThat(action.getShortcutPg1Model()).isSameAs(STUB_MODEL);
         assertThat(mockRequest.getAttribute("shortcutPg1Model")).isSameAs(STUB_MODEL);
     }
@@ -122,15 +122,15 @@ class ViewBillingShortcutPg1ViewControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setMethod("POST");
 
         ViewBillingShortcutPg1ViewController action =
-                new ViewBillingShortcutPg1ViewController(mockSecurityInfoManager, mockAssembler);
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
+                new ViewBillingShortcutPg1ViewController(mockAssembler);
+        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
     void shouldDelegateToAssembler_whenExecuted() throws Exception {
         ViewBillingShortcutPg1ViewController action =
-                new ViewBillingShortcutPg1ViewController(mockSecurityInfoManager, mockAssembler);
-        action.execute(mockRequest, mockResponse);
+                new ViewBillingShortcutPg1ViewController(mockAssembler);
+        action.execute(/*response:mockResponse*/ mockRequest);
         verify(mockAssembler).assemble(any(), any());
     }
 
@@ -139,8 +139,8 @@ class ViewBillingShortcutPg1ViewControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setMethod("DELETE");
 
         ViewBillingShortcutPg1ViewController action =
-                new ViewBillingShortcutPg1ViewController(mockSecurityInfoManager, mock(BillingShortcutPg1ViewModelAssembler.class));
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
+                new ViewBillingShortcutPg1ViewController(mock(BillingShortcutPg1ViewModelAssembler.class));
+        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("GET, HEAD, POST");
     }
@@ -158,8 +158,8 @@ class ViewBillingShortcutPg1ViewControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(null);
 
         ViewBillingShortcutPg1ViewController action =
-                new ViewBillingShortcutPg1ViewController(mockSecurityInfoManager, mock(BillingShortcutPg1ViewModelAssembler.class));
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
+                new ViewBillingShortcutPg1ViewController(mock(BillingShortcutPg1ViewModelAssembler.class));
+        assertThatThrownBy(() -> action.execute(/*response:mockResponse*/ mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("session");
     }
@@ -170,8 +170,8 @@ class ViewBillingShortcutPg1ViewControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(false);
 
         ViewBillingShortcutPg1ViewController action =
-                new ViewBillingShortcutPg1ViewController(mockSecurityInfoManager, mock(BillingShortcutPg1ViewModelAssembler.class));
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
+                new ViewBillingShortcutPg1ViewController(mock(BillingShortcutPg1ViewModelAssembler.class));
+        assertThatThrownBy(() -> action.execute(/*response:mockResponse*/ mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
     }

@@ -85,7 +85,7 @@ class EctMeasurementGroupDecisionSupportControllerUnitTest {
     }
 
     private EctMeasurementGroupDecisionSupportController action() {
-        return new EctMeasurementGroupDecisionSupportController(security, measurements) {
+        return new EctMeasurementGroupDecisionSupportController(measurements) {
             @Override
             List<String> listedFiles() {
                 return List.of("FAKE.html", "FAKE2.html");

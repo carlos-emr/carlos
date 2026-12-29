@@ -16,6 +16,7 @@ import java.io.IOException;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
 import io.github.carlos_emr.carlos.login.Login2Action;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -24,8 +25,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
 import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.GetMapping;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -45,23 +45,11 @@ public final class ViewForcePasswordResetController extends BaseLoginPageViewCon
 
     private static final Logger LOGGER = MiscUtils.getLogger();
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @RequestMapping(path = "/forcepasswordreset", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping("/forcepasswordreset")
+    @PublicPage
     @Outcome(view = "/WEB-INF/jsp/login/forcepasswordreset.jsp")
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     @Override
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String method = request.getMethod();
-        if (!"GET".equalsIgnoreCase(method) && !"HEAD".equalsIgnoreCase(method)) {
-            LOGGER.info("Rejected /forcepasswordreset: unsupported method={}, uri={}, remote={}",
-                    LogSafe.sanitize(method),
-                    LogSafe.sanitizeUri(request.getRequestURI()),
-                    LogSafe.sanitize(request.getRemoteAddr()));
-            response.setHeader("Allow", "GET, HEAD");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-
         HttpSession session = request.getSession(false);
         if (session == null) {
             LOGGER.info("Rejected /forcepasswordreset: missing session, remote={}",

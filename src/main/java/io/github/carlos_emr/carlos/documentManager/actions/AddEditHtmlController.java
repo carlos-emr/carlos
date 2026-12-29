@@ -43,6 +43,7 @@ import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.documentManager.DocumentLink;
 import io.github.carlos_emr.carlos.documentManager.DocumentReviewService;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
@@ -60,10 +61,10 @@ import io.github.carlos_emr.carlos.utility.ScheduleNav;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 @PageController
+@RequiresPrivilege(value = "_edoc", level = SecurityInfoManager.WRITE)
 public class AddEditHtmlController extends PageSupport {
     private final transient SecurityInfoManager securityInfoManager;
     private final ProgramManager2 programManager2;
@@ -78,13 +79,13 @@ public class AddEditHtmlController extends PageSupport {
         this.oscarAppointmentDao = oscarAppointmentDao;
     }
 
-    @RequestMapping(path = "/documentManager/addLink", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/documentManager/addLink")
     @Outcome(name = "failed", view = "/WEB-INF/jsp/documentManager/documentReport.jsp")
     public String addLink(HttpServletRequest request, HttpServletResponse response, @ModelAttribute AddEditHtmlForm form) {
         return execute(request, response, form);
     }
 
-    @RequestMapping(path = "/documentManager/addEditHtml", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/documentManager/addEditHtml")
     @Outcome(name = "failed", view = "/WEB-INF/jsp/documentManager/addedithtmldocument.jsp")
     public String addEditHtml(HttpServletRequest request, HttpServletResponse response, @ModelAttribute AddEditHtmlForm form) {
         return execute(request, response, form);
@@ -96,15 +97,6 @@ public class AddEditHtmlController extends PageSupport {
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     public String execute(HttpServletRequest request, HttpServletResponse response, AddEditHtmlForm form) {
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_edoc", "w", null)) {
-            throw new SecurityException("missing required sec object (_edoc)");
-        }
-
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
         LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
         boolean creating = "addLink".equals(form.getMode()) || "addHtml".equals(form.getMode());
         String module = form.getFunction() == null ? "" : com.google.common.base.Ascii.toLowerCase(form.getFunction().trim());

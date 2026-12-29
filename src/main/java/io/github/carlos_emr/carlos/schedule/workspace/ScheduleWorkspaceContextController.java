@@ -9,12 +9,12 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.locks.Lock;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.util.WebUtils;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.SiteChoice;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
@@ -85,22 +85,11 @@ public class ScheduleWorkspaceContextController extends PageSupport {
      * @throws IOException when the response cannot be written
      * @throws SecurityException without a session or {@code _appointment} read, and for an ER clerk
      */
-    @RequestMapping(path = "/schedule/workspace/context", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/schedule/workspace/context")
+    @RequiresPrivilege("_appointment")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        // A write: refuse every other method before any other work, GET and HEAD included.
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null || loggedInInfo.getLoggedInProviderNo() == null) {
-            throw new SecurityException("missing session");
-        }
         ScheduleViewRoute.refuseErClerk(securityInfoManager, loggedInInfo);
-        if (!securityInfoManager.hasPrivilegeOrThrow(loggedInInfo, "_appointment", SecurityInfoManager.READ, null)) {
-            throw new SecurityException("missing required sec object (_appointment)");
-        }
         String group = request.getParameter("group");
         String site = request.getParameter("site");
         if ((group == null && site == null) || tooLong(group) || tooLong(site)) {

@@ -23,14 +23,13 @@ package io.github.carlos_emr.carlos.schedule.web;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Gate action for the schedule date final confirmation page.
@@ -56,7 +55,8 @@ public final class ScheduleDateFinalController extends PageSupport {
      * @throws SecurityException when neither privilege is held
      * @since 2026-04-05
      */
-    @RequestMapping(path = "/schedule/DateFinal", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/schedule/DateFinal")
+    @RequiresSignIn("needs _admin.schedule write, _appointment read or _site_access_privacy read")
     @Outcome(view = "/WEB-INF/jsp/schedule/scheduledatefinal.jsp")
     public String execute(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);

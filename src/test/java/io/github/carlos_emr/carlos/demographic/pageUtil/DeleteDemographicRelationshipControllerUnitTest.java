@@ -84,8 +84,7 @@ class DeleteDemographicRelationshipControllerUnitTest extends CarlosUnitTestBase
     }
 
     private DeleteDemographicRelationshipController action() {
-        return new DeleteDemographicRelationshipController(securityInfoManager,
-                new DemographicRelationshipService(securityInfoManager, demographicDao, relationships, relationshipTypes));
+        return new DeleteDemographicRelationshipController(new DemographicRelationshipService(securityInfoManager, demographicDao, relationships, relationshipTypes));
     }
 
     @AfterEach

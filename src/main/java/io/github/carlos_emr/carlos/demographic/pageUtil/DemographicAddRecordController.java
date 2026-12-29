@@ -25,6 +25,7 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.phone.PhoneFormErrors;
 import io.github.carlos_emr.carlos.phone.PhoneFormResult;
 import io.github.carlos_emr.carlos.phone.PhoneFormValidator;
@@ -58,8 +59,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 import java.io.IOException;
 import java.text.SimpleDateFormat;
@@ -95,7 +95,6 @@ public class DemographicAddRecordController extends PageSupport {
 
     private static final Logger logger = MiscUtils.getLogger();
 
-    private final SecurityInfoManager securityInfoManager;
     private final DemographicDao demographicDao;
     private final DemographicCustDao demographicCustDao;
     private final DemographicExtDao demographicExtDao;
@@ -109,12 +108,11 @@ public class DemographicAddRecordController extends PageSupport {
     private final PlatformTransactionManager platformTransactionManager;
     private final DemographicMergeResolver mergedCharts;
 
-    public DemographicAddRecordController(SecurityInfoManager securityInfoManager, DemographicDao demographicDao,
+    public DemographicAddRecordController(DemographicDao demographicDao,
             DemographicCustDao demographicCustDao, DemographicExtDao demographicExtDao,
             DemographicArchiveDao demographicArchiveDao, DemographicExtArchiveDao demographicExtArchiveDao,
             WaitingListAvailabilityService waitingListAvailabilityService, PatientConsentManager patientConsentManager,
             PlatformTransactionManager platformTransactionManager, DemographicMergeResolver mergedCharts) {
-        this.securityInfoManager = securityInfoManager;
         this.demographicDao = demographicDao;
         this.demographicCustDao = demographicCustDao;
         this.demographicExtDao = demographicExtDao;
@@ -132,31 +130,16 @@ public class DemographicAddRecordController extends PageSupport {
      *
      * @return {@code "success"}, {@code "duplicate"}, {@code "validationError"}, {@code "methodNotAllowed"}, or {@code NONE}
      * @throws IOException       if sending an error response fails
-     * @throws SecurityException if the session is missing or the provider lacks
-     *                           {@code _demographic} write privilege
      */
-    @RequestMapping(path = "/demographic/DemographicAddRecord", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/demographic/DemographicAddRecord")
+    @RequiresPrivilege(value = "_demographic", level = SecurityInfoManager.WRITE)
     @Outcome(name = "phoneError", forward = "/demographic/DemographicAdd")
     @Outcome(view = "/WEB-INF/jsp/demographic/demographicaddarecord.jsp")
     @Outcome(name = "duplicate", forward = "/demographic/DemographicAdd")
     @Outcome(name = "validationError", forward = "/demographic/DemographicAdd")
     @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
-    @Outcome(name = "methodNotAllowed", status = 405)
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        if (!"POST".equals(request.getMethod())) {
-            return "methodNotAllowed";
-        }
-
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null) {
-            logger.warn("DemographicAddRecordController: missing session");
-            throw new SecurityException("missing required session");
-        }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w", null)) {
-            logger.warn("DemographicAddRecordController: provider {} lacks _demographic write privilege",
-                    loggedInInfo.getLoggedInProviderNo());
-            throw new SecurityException("missing required sec object (_demographic)");
-        }
 
         // One rendered Add Demographic form registers one patient (issue #4225). The result page is
         // rendered straight from this POST, so reloading it, like a double click or a re-click while

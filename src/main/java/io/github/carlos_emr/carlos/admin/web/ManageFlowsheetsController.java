@@ -24,18 +24,17 @@ package io.github.carlos_emr.carlos.admin.web;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Admin action for managing flowsheet enable/disable state.
@@ -73,7 +72,8 @@ public class ManageFlowsheetsController extends PageSupport {
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
-    @RequestMapping(path = "/admin/ManageFlowsheets", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/admin/ManageFlowsheets")
+    @RequiresPrivilege({"_admin", "_admin.misc", "_admin.flowsheet"})
     @Outcome(view = "/WEB-INF/jsp/admin/manageFlowsheets.jsp")
     @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
@@ -84,7 +84,7 @@ public class ManageFlowsheetsController extends PageSupport {
 
         // Write satisfies read, so a writer needs no second lookup; a mutation never settles for read.
         boolean canWrite = hasFlowsheetAdminPrivilege(loggedInInfo, "w");
-        if (!canWrite && (mutation || !hasFlowsheetAdminPrivilege(loggedInInfo, "r"))) {
+        if (!canWrite && mutation) {
             throw new SecurityException("missing required sec object (_admin, _admin.misc, or _admin.flowsheet)");
         }
 

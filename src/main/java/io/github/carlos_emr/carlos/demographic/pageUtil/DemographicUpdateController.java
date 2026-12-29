@@ -26,6 +26,7 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.phone.PhoneFormErrors;
 import io.github.carlos_emr.carlos.phone.PhoneFormResult;
 import io.github.carlos_emr.carlos.phone.PhoneFormValidator;
@@ -67,8 +68,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.Logger;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 import java.io.IOException;
 import java.time.LocalDate;
@@ -190,13 +190,13 @@ public class DemographicUpdateController extends PageSupport {
      * @throws SecurityException if the session is missing or the provider lacks
      *         {@code _demographic} write privilege
      */
-    @RequestMapping(path = "/demographic/DemographicUpdate", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/demographic/DemographicUpdate")
+    @RequiresPrivilege(value = "_demographic", level = SecurityInfoManager.WRITE)
     @Outcome(name = "phoneError", forward = "/demographic/DemographicEdit")
     @Outcome(view = "/WEB-INF/jsp/demographic/demographicupdatearecord.jsp")
     @Outcome(name = "duplicate", view = "/WEB-INF/jsp/demographic/demographicupdatearecord.jsp")
     @Outcome(name = "validationError", view = "/WEB-INF/jsp/demographic/demographicupdatearecord.jsp")
     @Outcome(name = "conflict", view = "/WEB-INF/jsp/demographic/demographicUpdateConflict.jsp")
-    @Outcome(name = "methodNotAllowed", status = 405)
     @Outcome(name = "error", view = "/WEB-INF/jsp/error/errorpage.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) throws IOException {
         try {
@@ -212,20 +212,7 @@ public class DemographicUpdateController extends PageSupport {
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
     @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     private String updateRecord(HttpServletRequest request, HttpServletResponse response, PageMessages messages) throws IOException {
-        if (!"POST".equals(request.getMethod())) {
-            return "methodNotAllowed";
-        }
-
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null) {
-            logger.warn("DemographicUpdateController: missing session");
-            throw new SecurityException("missing required session");
-        }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w", null)) {
-            logger.warn("DemographicUpdateController: provider {} lacks _demographic write privilege",
-                    loggedInInfo.getLoggedInProviderNo());
-            throw new SecurityException("missing required sec object (_demographic)");
-        }
 
         // A list choice must still be one the Master Record would offer now: the list may
         // have been archived or moved, or the provider's group changed, since the form was

@@ -9,6 +9,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.security.CarlosMethodSecurity;
 import io.github.carlos_emr.carlos.test.support.ControllerFactory;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -19,6 +20,7 @@ import java.util.function.Supplier;
 import jakarta.servlet.ServletContext;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
 
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.AnnotatedBeanDefinitionReader;
@@ -50,6 +52,9 @@ import org.springframework.web.context.support.GenericWebApplicationContext;
 public final class PageServletFixture implements AutoCloseable {
 
     public static final String CONTEXT_PATH = "/carlos";
+
+    /** The bean of the application that the declared rights are asked of. */
+    private static final String RIGHTS = "carlosMethodSecurity";
 
     private final MockServletContext application = new MockServletContext();
     private final GenericWebApplicationContext pages;
@@ -111,8 +116,14 @@ public final class PageServletFixture implements AutoCloseable {
      * @param rights for example a mock that grants one right
      */
     public static ApplicationContext root(SecurityInfoManager rights) {
-        GenericApplicationContext root = new GenericApplicationContext();
-        root.registerBean("carlosMethodSecurity", CarlosMethodSecurity.class, () -> new CarlosMethodSecurity(rights));
+        return root(null, () -> rights);
+    }
+
+    private static ApplicationContext root(ApplicationContext application, Supplier<SecurityInfoManager> rights) {
+        GenericApplicationContext root = new GenericApplicationContext(application);
+        // Asked for when an address needs a right, so a test without such an address needs none.
+        root.registerBean(RIGHTS, CarlosMethodSecurity.class,
+                () -> new CarlosMethodSecurity(rights.get()), definition -> definition.setLazyInit(true));
         root.refresh();
         return root;
     }
@@ -141,11 +152,15 @@ public final class PageServletFixture implements AutoCloseable {
     /**
      * The context of the page servlet with these controllers only.
      *
+     * @param root        the root context; where it does not say who may use an address, or without one, the
+     *                    {@code SecurityInfoManager} that the test has registered with {@link SpringUtils} decides
      * @param controllers each class with what builds it; {@code null} if Spring does
      */
     public static GenericWebApplicationContext createContext(ServletContext application, ApplicationContext root,
                                                              Map<Class<?>, Supplier<?>> controllers) {
-        GenericWebApplicationContext pages = PageApplication.prepare(application, root);
+        GenericWebApplicationContext pages = PageApplication.prepare(application,
+                root != null && root.containsBean(RIGHTS) ? root
+                        : root(root, () -> SpringUtils.getBean(SecurityInfoManager.class)));
         AnnotatedBeanDefinitionReader reader = new AnnotatedBeanDefinitionReader(pages);
         controllers.forEach((type, controller) -> register(reader, type, controller));
         pages.refresh();
@@ -183,14 +198,19 @@ public final class PageServletFixture implements AutoCloseable {
     public MockHttpServletRequest signedIn(String method, String address) {
         MockHttpServletRequest request = request(method, address);
         MockHttpSession session = new MockHttpSession(application);
+        signIn(session);
+        request.setSession(session);
+        return request;
+    }
+
+    /** Provider 999998 is the user of this session from now on. */
+    public static void signIn(HttpSession session) {
         session.setAttribute("user", "999998");
         Provider provider = new Provider();
         provider.setProviderNo("999998");
         LoggedInInfo user = new LoggedInInfo();
         user.setLoggedInProvider(provider);
         LoggedInInfo.setLoggedInInfoIntoSession(session, user);
-        request.setSession(session);
-        return request;
     }
 
     /** Lets the servlet answer. */

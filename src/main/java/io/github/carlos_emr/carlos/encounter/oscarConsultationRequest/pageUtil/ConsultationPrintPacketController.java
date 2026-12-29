@@ -23,16 +23,16 @@
  */
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.Objects;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts 7 action assembling and streaming the combined inline consultation print PDF
@@ -44,7 +44,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 public class ConsultationPrintPacketController extends PageSupport {
 
     private static final long serialVersionUID = 1L;
-    private static final String MISSING_CON_PRIVILEGE = "missing required sec object (_con)";
 
     private final SecurityInfoManager securityInfoManager;
     private final ConsultationPacketAssemblerService packetAssemblerService;
@@ -67,15 +66,11 @@ public class ConsultationPrintPacketController extends PageSupport {
      * @return String {@link ActionSupport#NONE} on inline PDF stream or committed response,
      *         {@link ActionSupport#ERROR} on pre-commit failure
      */
-    @RequestMapping(path = "/encounter/oscarConsultationRequest/printPdf2",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/encounter/oscarConsultationRequest/printPdf2")
+    @RequiresPrivilege("_con")
     @Outcome(name = "error", forward = "/encounter/ViewRequest?error=true", onFailure = true)
     public String execute(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.READ, null)) {
-            throw new SecurityException(MISSING_CON_PRIVILEGE);
-        }
 
         return packetAssemblerService.assembleAndStream(loggedInInfo, request, response);
     }

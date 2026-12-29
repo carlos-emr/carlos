@@ -4,13 +4,13 @@ package io.github.carlos_emr.carlos.tickler.pageUtil;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.TicklerTextSuggestDao;
 import io.github.carlos_emr.carlos.documentManager.TicklerAttachmentService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -30,7 +30,8 @@ public class EditTicklerTextSuggestController extends EditTicklerController {
     @Override
     protected boolean suggestedTextRoute() { return true; }
 
-    @RequestMapping(path = "/tickler/EditTicklerTextSuggest", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/tickler/EditTicklerTextSuggest")
+    @RequiresPrivilege(value = "_tickler", level = SecurityInfoManager.UPDATE)
     @Outcome(name = "failure", view = "/WEB-INF/jsp/error/failure.jsp")
     @Outcome(name = "close", view = "/WEB-INF/jsp/common/closenreload.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/error/errorpage.jsp")

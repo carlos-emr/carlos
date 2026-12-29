@@ -14,15 +14,14 @@ package io.github.carlos_emr.carlos.prescript.gate;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View gate for {@code rx/Print.jsp} (formerly reachable at
@@ -33,6 +32,7 @@ import org.springframework.web.bind.annotation.RequestMethod;
  * @since 2026-04-13
  */
 @PageController
+@RequiresPrivilege("_rx")
 public final class ViewPrintController extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
@@ -41,13 +41,13 @@ public final class ViewPrintController extends PageSupport {
         this.securityInfoManager = securityInfoManager;
     }
 
-    @RequestMapping(path = "/carlosrx/ViewPrint", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/carlosrx/ViewPrint")
     @Outcome(view = "/WEB-INF/jsp/carlosrx/Print.jsp")
     public String viewPrint(HttpServletRequest request) throws Exception {
         return execute(request);
     }
 
-    @RequestMapping(path = "/rx/ViewPrint", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/rx/ViewPrint")
     @Outcome(view = "/WEB-INF/jsp/rx/Print.jsp")
     public String rxViewPrint(HttpServletRequest request) throws Exception {
         return execute(request);
@@ -63,9 +63,6 @@ public final class ViewPrintController extends PageSupport {
     public String execute(HttpServletRequest request) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "r", null)) {
-            throw new SecurityException("missing required sec object (_rx)");
-        }
         // The chooser does not render the active Rx patient. Authorise only a patient explicitly
         // named by this request, without letting malformed identifiers bypass that check.
         int demographicNo = RxSessionBeanResolver.requestedDemographicNo(request);

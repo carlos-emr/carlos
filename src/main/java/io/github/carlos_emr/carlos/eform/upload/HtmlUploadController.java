@@ -33,6 +33,7 @@ package io.github.carlos_emr.carlos.eform.upload;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
@@ -45,15 +46,13 @@ import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import java.io.File;
 import java.nio.file.Files;
 import java.util.List;
 import java.util.MissingResourceException;
 import java.util.ResourceBundle;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Struts 7.x action for uploading HTML eForm files.
@@ -71,19 +70,15 @@ public class HtmlUploadController extends PageSupport implements UploadReceiver 
         this.securityInfoManager = securityInfoManager;
     }
 
-    @RequestMapping(path = "/eform/uploadHtml", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/eform/uploadHtml")
+    @RequiresPrivilege(value = {"_admin.eform", "_admin"}, level = SecurityInfoManager.WRITE)
     @Outcome(name = "input", view = "/WEB-INF/jsp/eform/partials/upload.jsp")
     @Outcome(view = "/WEB-INF/jsp/eform/partials/upload.jsp")
     @Outcome(name = "fail", view = "/WEB-INF/jsp/eform/partials/upload.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
-        validate(request);
+    public String execute(HttpServletRequest request) {
+        validate();
         if (hasErrors()) {
             return INPUT;
-        }
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
         }
 
         EFormLibraryAccess.requireWrite(securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request));
@@ -223,11 +218,7 @@ public class HtmlUploadController extends PageSupport implements UploadReceiver 
         this.roleType = roleType;
     }
 
-    public void validate(HttpServletRequest request) {
-        if (!"POST".equals(request.getMethod())) {
-            return;
-        }
-        EFormLibraryAccess.requireWrite(securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request));
+    public void validate() {
         if (formName == null || formName.isEmpty()) {
             addFieldError("formName", "Form name is required.");
         }

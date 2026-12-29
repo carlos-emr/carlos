@@ -28,8 +28,10 @@
 package io.github.carlos_emr.carlos.security;
 
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
@@ -38,9 +40,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * This class handles actions related to Multi-Factor Authentication (MFA).
@@ -75,7 +74,8 @@ public final class MfaController extends PageSupport {
         this.targetValidator = targetValidator;
     }
 
-    @RequestMapping(path = "/securityRecord/mfa", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/securityRecord/mfa")
+    @RequiresSignIn("which right it needs depends on the request: _admin, _admin.userAdmin or _site_access_privacy")
     public String execute(HttpServletRequest request, HttpServletResponse response) {
         String method = request.getParameter("method");
         if (METHOD_RESET_MFA.equals(method)) {
@@ -106,11 +106,6 @@ public final class MfaController extends PageSupport {
 
         if (!"POST".equalsIgnoreCase(request.getMethod())) {
             response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-        if (loggedInInfo == null) {
-            // No authenticated session — return 403 rather than NPE in the privilege check below.
-            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
             return NONE;
         }
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)

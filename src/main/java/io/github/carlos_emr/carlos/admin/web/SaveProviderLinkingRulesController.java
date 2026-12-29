@@ -32,12 +32,12 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.lab.service.ProviderLinkingRulesService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Saves the clinic-wide Provider Linking Rules switch.
@@ -54,30 +54,18 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public class SaveProviderLinkingRulesController extends PageSupport {
 
-    // transient: ActionSupport implements Serializable; Spring-managed beans are not serializable.
-    private final transient SecurityInfoManager securityInfoManager;
     private final transient ProviderLinkingRulesService providerLinkingRulesService;
 
-    public SaveProviderLinkingRulesController(SecurityInfoManager securityInfoManager,
-                                           ProviderLinkingRulesService providerLinkingRulesService) {
-        this.securityInfoManager = securityInfoManager;
+    public SaveProviderLinkingRulesController(ProviderLinkingRulesService providerLinkingRulesService) {
         this.providerLinkingRulesService = providerLinkingRulesService;
     }
 
-    @RequestMapping(path = "/admin/saveProviderLinkingRules", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/admin/saveProviderLinkingRules")
+    @RequiresPrivilege(value = "_admin", level = SecurityInfoManager.WRITE)
     @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(value = "UNVALIDATED_REDIRECT",
             justification = "Container context path plus a constant application route; no request parameter determines the destination")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", SecurityInfoManager.WRITE, null)) {
-            throw new SecurityException("missing required sec object (_admin)");
-        }
 
         providerLinkingRulesService.setEnabled(loggedInInfo, "true".equals(request.getParameter("enabled")));
         response.sendRedirect(request.getContextPath() + "/admin/providerLinkingRules?saved=true");

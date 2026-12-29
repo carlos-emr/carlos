@@ -131,7 +131,7 @@ class ReceivePaymentControllerUnitTest extends CarlosUnitTestBase {
         }
 
         private RecordingAction(RecordingPayments payments, RecordingTransactionManager transactions) {
-            super(payments, transactions, registered(SecurityInfoManager.class), registered(BillingDao.class));
+            super(payments, transactions, registered(BillingDao.class));
             this.payments = payments;
         }
     }

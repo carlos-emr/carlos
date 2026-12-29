@@ -107,7 +107,7 @@ class RemovePaymentTypeControllerUnitTest extends CarlosUnitTestBase {
         when(mockPaymentDao.getCountOfPaymentByPaymentTypeId(5)).thenReturn(0);
 
         RemovePaymentTypeController action =
-                new RemovePaymentTypeController(mockSecurityInfoManager, mockTypeDao, mockPaymentDao, mockExtDao);
+                new RemovePaymentTypeController(mockTypeDao, mockPaymentDao, mockExtDao);
         assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
 
         verify(mockTypeDao, times(1)).remove(5);
@@ -120,7 +120,7 @@ class RemovePaymentTypeControllerUnitTest extends CarlosUnitTestBase {
         when(mockPaymentDao.getCountOfPaymentByPaymentTypeId(5)).thenReturn(3);
 
         RemovePaymentTypeController action =
-                new RemovePaymentTypeController(mockSecurityInfoManager, mockTypeDao, mockPaymentDao, mockExtDao);
+                new RemovePaymentTypeController(mockTypeDao, mockPaymentDao, mockExtDao);
         action.execute(mockRequest, mockResponse);
 
         verify(mockTypeDao, never()).remove(any());
@@ -135,7 +135,7 @@ class RemovePaymentTypeControllerUnitTest extends CarlosUnitTestBase {
         when(mockExtDao.existsByKeyAndValue("payMethod", "5")).thenReturn(true);
 
         RemovePaymentTypeController action =
-                new RemovePaymentTypeController(mockSecurityInfoManager, mockTypeDao, mockPaymentDao, mockExtDao);
+                new RemovePaymentTypeController(mockTypeDao, mockPaymentDao, mockExtDao);
         assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
 
         verify(mockTypeDao, never()).remove(any());
@@ -148,7 +148,7 @@ class RemovePaymentTypeControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("paymentTypeId", "not-a-number");
 
         RemovePaymentTypeController action =
-                new RemovePaymentTypeController(mockSecurityInfoManager, mockTypeDao, mockPaymentDao, mockExtDao);
+                new RemovePaymentTypeController(mockTypeDao, mockPaymentDao, mockExtDao);
         action.execute(mockRequest, mockResponse);
 
         verify(mockTypeDao, never()).remove(any());
@@ -161,7 +161,7 @@ class RemovePaymentTypeControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(false);
 
         RemovePaymentTypeController action =
-                new RemovePaymentTypeController(mockSecurityInfoManager, mockTypeDao, mockPaymentDao, mockExtDao);
+                new RemovePaymentTypeController(mockTypeDao, mockPaymentDao, mockExtDao);
         assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
@@ -174,7 +174,7 @@ class RemovePaymentTypeControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("paymentTypeId", "5");
 
         RemovePaymentTypeController action =
-                new RemovePaymentTypeController(mockSecurityInfoManager, mockTypeDao, mockPaymentDao, mockExtDao);
+                new RemovePaymentTypeController(mockTypeDao, mockPaymentDao, mockExtDao);
         String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
@@ -193,7 +193,7 @@ class RemovePaymentTypeControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("paymentTypeId", "0");
 
         RemovePaymentTypeController action =
-                new RemovePaymentTypeController(mockSecurityInfoManager, mockTypeDao, mockPaymentDao, mockExtDao);
+                new RemovePaymentTypeController(mockTypeDao, mockPaymentDao, mockExtDao);
         action.execute(mockRequest, mockResponse);
 
         String body = mockResponse.getContentAsString();

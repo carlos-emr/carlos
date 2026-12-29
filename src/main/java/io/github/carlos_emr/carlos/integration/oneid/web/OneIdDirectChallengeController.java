@@ -22,8 +22,10 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdDirectLoginService;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLocalProofReservation;
@@ -39,8 +41,6 @@ import java.util.Optional;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * {@code GET|POST /oneId/directChallenge} — Pre-authentication local proof (forced password reset,
@@ -74,7 +74,8 @@ public final class OneIdDirectChallengeController extends OneIdControllerSupport
         this.completionService = completionService;
     }
 
-    @RequestMapping(path = "/oneId/directChallenge", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/oneId/directChallenge")
+    @PublicPage
     @Outcome(view = "/WEB-INF/jsp/login/oneIdDirectChallenge.jsp")
     public String execute(HttpServletRequest req, HttpServletResponse resp, @ModelAttribute OneIdDirectChallengeForm form) throws Exception {
         String method = req.getMethod();

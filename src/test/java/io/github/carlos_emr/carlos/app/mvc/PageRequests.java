@@ -25,17 +25,22 @@ import org.springframework.context.MessageSource;
 import org.springframework.context.MessageSourceResolvable;
 import org.springframework.core.DefaultParameterNameDiscoverer;
 import org.springframework.core.MethodParameter;
+import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.ui.ExtendedModelMap;
 import org.springframework.ui.Model;
+import org.springframework.util.StringUtils;
 import org.springframework.validation.BeanPropertyBindingResult;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.method.annotation.ModelFactory;
 import org.springframework.web.method.annotation.RequestParamMethodArgumentResolver;
+
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 /**
  * What a test of a page controller needs that calls it without the servlet: the arguments a handler takes besides
@@ -168,6 +173,46 @@ public final class PageRequests {
     private static boolean isForm(Class<?> type) {
         return type.getName().startsWith("io.github.carlos_emr.") && type.getSimpleName().endsWith("Form")
                 && !Modifier.isAbstract(type.getModifiers());
+    }
+
+    /**
+     * Answers a request as the page servlet does: refuses an HTTP method that the handler does not declare, asks for
+     * the right that it declares, and then calls it. A request that names no HTTP method, as a new mock request does,
+     * is one whose test does not care: it is let through.
+     *
+     * @param handler the name of the handler method, usually {@code execute}
+     * @param rights  who has which right, for example a mock
+     * @param more    as in {@link #call}
+     * @return the outcome; {@link PageSupport#NONE} if the HTTP method was refused
+     * @throws SecurityException if the user may not use the address
+     */
+    public static String answer(Object controller, String handler, SecurityInfoManager rights,
+                                HttpServletRequest request, HttpServletResponse response, Object... more)
+            throws Exception {
+        if (StringUtils.hasLength(request.getMethod())
+                && !DeclaredMethods.of(DeclaredRights.typeOf(controller), handler).contains(request.getMethod())) {
+            DeclaredMethods.refuse(controller, handler, request, response);
+            return PageSupport.NONE;
+        }
+        DeclaredRights.check(controller, handler, rights, request);
+        return call(controller, handler, request, response, more);
+    }
+
+    /**
+     * The same for a controller with one handler, or with several that declare the same right and the same HTTP
+     * methods: for a test that asks one thing of many controllers.
+     */
+    public static String answer(Object controller, SecurityInfoManager rights, HttpServletRequest request,
+                                HttpServletResponse response, Object... more) throws Exception {
+        String handler = DeclaredRights.anyHandler(DeclaredRights.typeOf(controller)).getName();
+        return answer(controller, handler, rights, request, response, more);
+    }
+
+    /** Whether the page servlet can call this method: it has an address. */
+    public static boolean isHandler(Object controller, String name) {
+        return Arrays.stream(DeclaredRights.typeOf(controller).getMethods())
+                .anyMatch(method -> method.getName().equals(name)
+                        && AnnotatedElementUtils.hasAnnotation(method, RequestMapping.class));
     }
 
     /** The only public method of this name. */

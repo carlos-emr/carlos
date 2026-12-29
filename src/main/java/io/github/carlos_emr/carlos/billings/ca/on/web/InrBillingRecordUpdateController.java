@@ -29,22 +29,20 @@ import java.util.GregorianCalendar;
 import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillingInrDao;
 import io.github.carlos_emr.carlos.billing.CA.model.BillingInr;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.model.BillingService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Struts2 action for updating or deleting an INR billing record.
@@ -61,14 +59,11 @@ public class InrBillingRecordUpdateController extends PageSupport {
 
     private static final long serialVersionUID = 1L;
 
-    private final transient SecurityInfoManager securityInfoManager;
     private final transient BillingInrDao billingInrDao;
     private final transient BillingServiceDao billingServiceDao;
 
-    public InrBillingRecordUpdateController(SecurityInfoManager securityInfoManager,
-            BillingInrDao billingInrDao,
+    public InrBillingRecordUpdateController(BillingInrDao billingInrDao,
             BillingServiceDao billingServiceDao) {
-        this.securityInfoManager = securityInfoManager;
         this.billingInrDao = billingInrDao;
         this.billingServiceDao = billingServiceDao;
     }
@@ -80,19 +75,11 @@ public class InrBillingRecordUpdateController extends PageSupport {
      *         or {@link #NONE} if the method is not POST
      * @throws Exception if an unexpected error occurs during persistence
      */
-    @RequestMapping(path = "/billing/CA/ON/inr/DbUpdateINRbilling", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/billing/CA/ON/inr/DbUpdateINRbilling")
+    @RequiresPrivilege(value = "_admin.billing", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/inr/dbUpdateINRbilling.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/billing/CA/ON/inr/dbUpdateINRbilling.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)) {
-            throw new SecurityException("missing required security object: _admin.billing");
-        }
-
-        if (!BillingRequestGuards.requirePost(request, response)) {
-            return NONE;
-        }
-
+    public String execute(HttpServletRequest request, PageMessages messages) throws Exception {
         String billinginrNo = request.getParameter("billinginr_no") != null ? request.getParameter("billinginr_no").trim() : null;
         if (billinginrNo == null || billinginrNo.trim().isEmpty()) {
             messages.addErrorText("Missing billing INR number.");

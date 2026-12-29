@@ -143,7 +143,7 @@ class OnMohFilesWorkflowUnitTest {
             loginMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                     .thenReturn(loggedInInfo);
 
-            OnMohFilesController action = new OnMohFilesController(security, transferService, assembler);
+            OnMohFilesController action = new OnMohFilesController(transferService, assembler);
             assertThatThrownBy(() -> action.execute(request, response))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_admin.billing)");
@@ -300,7 +300,7 @@ class OnMohFilesWorkflowUnitTest {
                         return null;
                     });
 
-            OnMohFilesController action = new OnMohFilesController(security, transferService, assembler);
+            OnMohFilesController action = new OnMohFilesController(transferService, assembler);
             assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
         }
 
@@ -392,7 +392,7 @@ class OnMohFilesWorkflowUnitTest {
                             return null;
                         });
 
-                OnMohFilesController action = new OnMohFilesController(security, transferService, assembler);
+                OnMohFilesController action = new OnMohFilesController(transferService, assembler);
                 assertThat(action.execute(dlReq, dlResp)).isEqualTo(PageSupport.NONE);
             }
 
@@ -495,7 +495,7 @@ class OnMohFilesWorkflowUnitTest {
             logMock.when(() -> LogAction.addLogSynchronous(any(LoggedInInfo.class), anyString(), anyString()))
                     .thenAnswer(inv -> null);
 
-            OnMohFilesController action = new OnMohFilesController(security, transferService, assembler);
+            OnMohFilesController action = new OnMohFilesController(transferService, assembler);
             return action.execute(request, response);
         }
     }

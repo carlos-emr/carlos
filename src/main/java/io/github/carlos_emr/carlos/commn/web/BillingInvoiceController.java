@@ -43,9 +43,9 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.service.PdfRecordPrinter;
 import io.github.carlos_emr.carlos.managers.BillingONManager;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
@@ -59,8 +59,7 @@ import io.github.carlos_emr.carlos.util.UtilDateUtilities;
  */
 import io.github.carlos_emr.carlos.utility.LogSafe;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 @PageController
 public class BillingInvoiceController extends PageSupport {
@@ -71,15 +70,14 @@ public class BillingInvoiceController extends PageSupport {
      */
     public static final int MAX_INVOICES_PER_LIST_PRINT = 100;
 
-    private final SecurityInfoManager securityInfoManager;
     private final BillingONManager billingManager;
 
-    public BillingInvoiceController(SecurityInfoManager securityInfoManager, BillingONManager billingManager) {
-        this.securityInfoManager = securityInfoManager;
+    public BillingInvoiceController(BillingONManager billingManager) {
         this.billingManager = billingManager;
     }
 
-    @RequestMapping(path = "/BillingInvoice", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/BillingInvoice")
+    @RequiresPrivilege("_billing")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         String method = request.getParameter("method");
         if ("getPrintPDF".equals(method)) {
@@ -96,13 +94,6 @@ public class BillingInvoiceController extends PageSupport {
 
     public String getPrintPDF(HttpServletRequest request, HttpServletResponse response) throws IOException {
         String invoiceNo = request.getParameter("invoiceNo");
-
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_billing", "r", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
-        if (!isPost(request)) {
-            return refuseNonPost(response);
-        }
 
         if (invoiceNo != null) {
             // Sanitize invoiceNo to prevent HTTP Response Splitting
@@ -167,13 +158,6 @@ public class BillingInvoiceController extends PageSupport {
     // FindSecBugs PATH_TRAVERSAL_IN: path derived from trusted configuration/constant/DB value, not user-controllable input
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path derived from trusted configuration/constant/DB value, not user-controllable input")
     public String getListPrintPDF(HttpServletRequest request, HttpServletResponse response) throws IOException {
-
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_billing", "r", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
-        if (!isPost(request)) {
-            return refuseNonPost(response);
-        }
 
         String[] invoiceNos = request.getParameterValues("invoiceAction");
         if (invoiceNos != null && invoiceNos.length > MAX_INVOICES_PER_LIST_PRINT) {
@@ -306,21 +290,6 @@ public class BillingInvoiceController extends PageSupport {
         // }
 
         // return mapping.findForward(actionResult);
-    }
-
-    private boolean isPost(HttpServletRequest request) {
-        // HTTP methods are case-sensitive (RFC 9110): exact match, like the other POST-only actions.
-        return "POST".equals(request.getMethod());
-    }
-
-    /**
-     * Refuses a GET or HEAD print. Every print stamps a "Printed" comment on the bill, so a link,
-     * prefetch or crawler must not reach it (#7154 F8).
-     */
-    private String refuseNonPost(HttpServletResponse response) throws IOException {
-        response.setHeader("Allow", "POST");
-        response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-        return NONE;
     }
 
     private boolean renderPrintPDF(Integer invoiceNo, Locale locale, OutputStream os) {

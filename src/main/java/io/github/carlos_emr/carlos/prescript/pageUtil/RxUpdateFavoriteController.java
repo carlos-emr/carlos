@@ -39,9 +39,9 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.DoseText;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter;
@@ -51,28 +51,19 @@ import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 @PageController
+@RequiresPrivilege(value = "_rx", level = SecurityInfoManager.UPDATE)
 public final class RxUpdateFavoriteController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
-    public RxUpdateFavoriteController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-
-    @RequestMapping(path = {"/carlosrx/updateFavorite", "/carlosrx/updateFavorite2"},
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping({"/carlosrx/updateFavorite", "/carlosrx/updateFavorite2"})
     @Outcome(view = "/WEB-INF/jsp/carlosrx/EditFavorites2.jsp")
     public String updateFavorite(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RxUpdateFavoriteForm form)
             throws IOException, ServletException {
         return execute(request, response, form);
     }
 
-    @RequestMapping(path = {"/rx/updateFavorite", "/rx/updateFavorite2"},
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping({"/rx/updateFavorite", "/rx/updateFavorite2"})
     @Outcome(view = "/WEB-INF/jsp/rx/EditFavorites2.jsp")
     public String rxUpdateFavorite(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RxUpdateFavoriteForm form)
             throws IOException, ServletException {
@@ -89,13 +80,6 @@ public final class RxUpdateFavoriteController extends PageSupport {
      */
     public String execute(HttpServletRequest request, HttpServletResponse response, RxUpdateFavoriteForm form)
             throws IOException, ServletException {
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_rx", "u", null)) {
-            throw new SecurityException("missing required sec object (_rx)");
-        }
-        if (RxFavoriteAccess.refuseUnlessPost(request, response)) {
-            return NONE;
-        }
-
         if ("ajaxEditFavorite".equals(request.getParameter("method"))) {
             return ajaxEditFavorite(request, response);
         }
@@ -141,9 +125,6 @@ public final class RxUpdateFavoriteController extends PageSupport {
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of "true"/"false" form flags; not a security or authorization decision.
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of true/false form flags; not a security or authorization decision")
     public String ajaxEditFavorite(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_rx", "u", null)) {
-            throw new SecurityException("missing required sec object (_rx)");
-        }
         if (RxFavoriteAccess.refuseUnlessPost(request, response)) {
             return NONE;
         }

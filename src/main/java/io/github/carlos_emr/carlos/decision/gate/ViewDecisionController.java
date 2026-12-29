@@ -28,12 +28,12 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
@@ -66,6 +66,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * relying on this prefix heuristic.
  */
 @PageController
+@RequiresPrivilege("_form")
 public final class ViewDecisionController extends PageSupport {
 
     private static final Logger logger = MiscUtils.getLogger();
@@ -76,41 +77,37 @@ public final class ViewDecisionController extends PageSupport {
         this.securityInfoManager = securityInfoManager;
     }
 
-    @RequestMapping(path = "/decision/annualreview/annualreviewplanner",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/decision/annualreview/annualreviewplanner")
     @Outcome(view = "/WEB-INF/jsp/decision/annualreview/annualreviewplanner.jsp")
     public String annualreviewplanner(HttpServletRequest request, HttpServletResponse response) throws Exception {
         return execute(request, response);
     }
 
-    @RequestMapping(path = "/decision/annualreview/annualreviewplannerprint",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/decision/annualreview/annualreviewplannerprint")
     @Outcome(view = "/WEB-INF/jsp/decision/annualreview/annualreviewplannerprint.jsp")
     public String annualreviewplannerprint(HttpServletRequest request, HttpServletResponse response) throws Exception {
         return execute(request, response);
     }
 
-    @RequestMapping(path = "/decision/antenatal/antenatalplanner", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/decision/antenatal/antenatalplanner")
     @Outcome(view = "/WEB-INF/jsp/decision/antenatal/antenatalplanner.jsp")
     public String antenatalplanner(HttpServletRequest request, HttpServletResponse response) throws Exception {
         return execute(request, response);
     }
 
-    @RequestMapping(path = "/decision/antenatal/antenatalplannerprint",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/decision/antenatal/antenatalplannerprint")
     @Outcome(view = "/WEB-INF/jsp/decision/antenatal/antenatalplannerprint.jsp")
     public String antenatalplannerprint(HttpServletRequest request, HttpServletResponse response) throws Exception {
         return execute(request, response);
     }
 
-    @RequestMapping(path = "/decision/antenatal/obarchecklistedit_99_12",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/decision/antenatal/obarchecklistedit_99_12")
     @Outcome(view = "/WEB-INF/jsp/decision/antenatal/obarchecklistedit_99_12.jsp")
     public String obarchecklistedit9912(HttpServletRequest request, HttpServletResponse response) throws Exception {
         return execute(request, response);
     }
 
-    @RequestMapping(path = "/decision/antenatal/obarriskedit_99_12", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/decision/antenatal/obarriskedit_99_12")
     @Outcome(view = "/WEB-INF/jsp/decision/antenatal/obarriskedit_99_12.jsp")
     public String obarriskedit9912(HttpServletRequest request, HttpServletResponse response) throws Exception {
         return execute(request, response);
@@ -120,10 +117,6 @@ public final class ViewDecisionController extends PageSupport {
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null
-                || !securityInfoManager.hasPrivilege(loggedInInfo, "_form", "r", null)) {
-            throw new SecurityException("missing required sec object (_form r)");
-        }
 
         String patient = request.getParameter("demographic_no");
         if (patient != null) {

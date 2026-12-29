@@ -28,8 +28,10 @@
  */
 package io.github.carlos_emr.carlos.commn.web;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.phone.PhoneColumn;
 import io.github.carlos_emr.carlos.phone.PhoneFieldKind;
 
@@ -39,8 +41,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import org.apache.commons.io.IOUtils;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.commn.dao.DemographicArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtArchiveDao;
@@ -79,7 +79,8 @@ public class DemographicController extends PageSupport {
         this.securityInfoManager = securityInfoManager;
     }
 
-    @RequestMapping(path = "/demographicSupport", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/demographicSupport")
+    @RequiresPrivilege("_demographic")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         String method = request.getParameter("method");
         if ("getSubdivisionCodes".equals(method)) {
@@ -98,8 +99,6 @@ public class DemographicController extends PageSupport {
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
     public String getSubdivisionCodes(HttpServletRequest request, HttpServletResponse response)
             throws Exception {
-        requireDemographicRead(request);
-
         String selectedCountry = request.getParameter("country");
 
         ArrayNode results = objectMapper.createArrayNode();
@@ -151,8 +150,6 @@ public class DemographicController extends PageSupport {
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
     public String getCountryAndProvinceCodes(HttpServletRequest request, HttpServletResponse response)
             throws Exception {
-        requireDemographicRead(request);
-
         String selectedCountry = request.getParameter("country");
         //	String selectedSubDivision = request.getParameter("subdividion");
 
@@ -210,10 +207,6 @@ public class DemographicController extends PageSupport {
             throws Exception {
 
         String demographicNo = request.getParameter("demographicNo");
-
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_demographic", "r", null)) {
-            throw new SecurityException("missing required sec object (_demographic)");
-        }
 
         if (demographicNo != null) {
             List<DemographicArchive> archives = demographicArchiveDao.findByDemographicNoChronologically(Integer.parseInt(demographicNo));
@@ -296,18 +289,6 @@ public class DemographicController extends PageSupport {
     private static String extensionSuffix(DemographicExtArchive ext) {
         String value = historyExtensionValue(ext);
         return value.isEmpty() ? "" : "x" + value;
-    }
-
-    /**
-     * The country and province lookups serve only the demographic add/edit pages: they answer the same signed-in
-     * demographic reader as the other lookups of this action, never an anonymous request. A request without a
-     * session is refused before the rights lookup, which would otherwise log the missing identity as an error.
-     */
-    private void requireDemographicRead(HttpServletRequest request) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
-            throw new SecurityException("missing required sec object (_demographic)");
-        }
     }
 
     /** Missing, null and blank extension rows all represent the same cleared value. */

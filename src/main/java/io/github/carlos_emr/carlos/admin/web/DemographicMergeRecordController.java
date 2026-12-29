@@ -24,17 +24,16 @@ package io.github.carlos_emr.carlos.admin.web;
 import java.io.IOException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.demographic.data.DemographicMergeSearch;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Security gate for the Demographic Merge Record admin page.
@@ -48,23 +47,17 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public class DemographicMergeRecordController extends PageSupport {
 
-    private final transient SecurityInfoManager securityInfoManager;
-
     private final transient DemographicDao demographicDao;
 
-    public DemographicMergeRecordController(SecurityInfoManager securityInfoManager, DemographicDao demographicDao) {
-        this.securityInfoManager = securityInfoManager;
+    public DemographicMergeRecordController(DemographicDao demographicDao) {
         this.demographicDao = demographicDao;
     }
 
-    @RequestMapping(path = "/admin/DemographicMergeRecord", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/admin/DemographicMergeRecord")
+    @RequiresPrivilege(value = "_demographic", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/admin/demographicmergerecord.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w", null)) {
-            throw new SecurityException("missing required sec object (_demographic)");
-        }
 
         DemographicMergeSearch search;
         try {

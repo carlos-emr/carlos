@@ -47,15 +47,14 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.commons.lang3.time.DateUtils;
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.demographic.data.DemographicData;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -75,20 +74,11 @@ import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 public class PreventionReportController extends PageSupport {
     private static Logger log = MiscUtils.getLogger();
 
-    private final transient SecurityInfoManager securityInfoManager;
-
-    public PreventionReportController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-    @RequestMapping(path = "/prevention/PreventionReport", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/prevention/PreventionReport")
+    @RequiresPrivilege("_report")
     @Outcome(view = "/WEB-INF/jsp/prevention/PreventionReporting.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute PreventionReportForm form) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_report", "r", null)) {
-            throw new SecurityException("missing required sec object (_report)");
-        }
 
         if (form.getPatientSet() == null) form.setPatientSet(request.getParameter("patientSet"));
         if (form.getPrevention() == null) form.setPrevention(request.getParameter("prevention"));

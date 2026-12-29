@@ -83,7 +83,7 @@ class DbReportAgeSexControllerWritePrivilegeUnitTest extends CarlosUnitTestBase 
     void shouldRejectGetWithMethodNotAllowed_beforeTouchingDao() throws Exception {
         request.setMethod("GET");
 
-        assertThat(newController(DbReportAgeSexController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(newController(DbReportAgeSexController.class).execute(/*request:request*/ response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(securityInfoManager, reportAgeSexDao);
@@ -97,7 +97,7 @@ class DbReportAgeSexControllerWritePrivilegeUnitTest extends CarlosUnitTestBase 
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.WRITE, null)).thenReturn(false);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.reporting", SecurityInfoManager.WRITE, null)).thenReturn(false);
 
-        assertThatThrownBy(() -> newController(DbReportAgeSexController.class).execute(request, response))
+        assertThatThrownBy(() -> newController(DbReportAgeSexController.class).execute(/*request:request*/ response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_report or _admin.reporting)");
         verifyNoInteractions(reportAgeSexDao);
@@ -110,7 +110,7 @@ class DbReportAgeSexControllerWritePrivilegeUnitTest extends CarlosUnitTestBase 
         when(securityInfoManager.hasPrivilege(loggedInInfo, secObject, SecurityInfoManager.WRITE, null)).thenReturn(true);
         LocalDate before = LocalDate.now();
 
-        assertThat(newController(DbReportAgeSexController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(DbReportAgeSexController.class).execute(/*request:request*/ response)).isEqualTo(PageSupport.SUCCESS);
 
         // One call, so that the old rows leave and the new ones arrive in one transaction.
         verify(reportAgeSexDao).rebuild(argThat(date -> !date.isBefore(before) && !date.isAfter(LocalDate.now())));

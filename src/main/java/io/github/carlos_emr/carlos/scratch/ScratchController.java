@@ -32,8 +32,10 @@ package io.github.carlos_emr.carlos.scratch;
 
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.commn.dao.ScratchPadDao;
 import io.github.carlos_emr.carlos.commn.model.JsonController;
 import io.github.carlos_emr.carlos.commn.model.ScratchPad;
@@ -45,9 +47,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.util.List;
 import java.util.Locale;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Displays and saves the session provider's scratchpad and manages owned versions.
@@ -125,7 +124,8 @@ public class ScratchController extends JsonController {
      *         verb, 409 for a stale save revision, or 500 for invalid stored data or deletion failure
      * @throws Exception if scratchpad storage or response generation fails
      */
-    @RequestMapping(path = "/Scratch", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/Scratch")
+    @RequiresSignIn("the user's own scratch pad")
     @Outcome(view = "/WEB-INF/jsp/scratch/index.jsp")
     @Outcome(name = "scratchPadVersion", view = "/WEB-INF/jsp/scratch/version.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {

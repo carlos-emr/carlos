@@ -30,9 +30,11 @@
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 
@@ -63,8 +65,6 @@ import java.util.Collections;
 import java.util.List;
 import org.owasp.encoder.Encode;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -81,6 +81,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * @since 2006-04-20
  */
 @PageController
+@RequiresPrivilege("_allergy")
 public final class RxShowAllergyController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
 
@@ -125,10 +126,6 @@ public final class RxShowAllergyController extends PageSupport {
             }
             return NONE;
         }
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_allergy", "r", null)) {
-            throw new SecurityException("missing required sec object (_allergy)");
-        }
 
         String demoNoParam = request.getParameter("demographicNo");
         if (demoNoParam == null || !demoNoParam.matches("\\d{1,9}")) {
@@ -145,7 +142,7 @@ public final class RxShowAllergyController extends PageSupport {
         return NONE;
     }
 
-    @RequestMapping(path = "/carlosrx/allergies", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/carlosrx/allergies")
     @Outcome(view = "/WEB-INF/jsp/carlosrx/ShowAllergies2.jsp")
     @Outcome(name = "failure", view = "/WEB-INF/jsp/error/errorpage.jsp")
     public String allergies(HttpServletRequest request, HttpServletResponse response)
@@ -153,7 +150,7 @@ public final class RxShowAllergyController extends PageSupport {
         return execute(request, response);
     }
 
-    @RequestMapping(path = "/rx/showAllergy", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/rx/showAllergy")
     @Outcome(view = "/WEB-INF/jsp/rx/ShowAllergies2.jsp")
     @Outcome(name = "failure", view = "/WEB-INF/jsp/error/errorpage.jsp")
     public String showAllergy(HttpServletRequest request, HttpServletResponse response)
@@ -191,9 +188,6 @@ public final class RxShowAllergyController extends PageSupport {
             throws IOException, ServletException {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_allergy", "r", null)) {
-            throw new SecurityException("missing required sec object (_allergy)");
-        }
 
         String method = request.getParameter("method");
 

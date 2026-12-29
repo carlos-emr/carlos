@@ -35,10 +35,10 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.commons.io.FilenameUtils;
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 
@@ -49,26 +49,21 @@ import io.github.carlos_emr.carlos.report.FixedDaySheetReportService;
 import io.github.carlos_emr.carlos.report.data.ReportBusyNotice;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 @PageController
 public class PrintLabDaySheetController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
     private final FixedDaySheetReportService reportService;
 
     private static Logger logger = MiscUtils.getLogger();
 
-    public PrintLabDaySheetController(SecurityInfoManager securityInfoManager, FixedDaySheetReportService reportService) {
-        this.securityInfoManager = securityInfoManager;
+    public PrintLabDaySheetController(FixedDaySheetReportService reportService) {
         this.reportService = reportService;
     }
 
-    @RequestMapping(path = "/report/printLabDaySheetAction", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/report/printLabDaySheetAction")
+    @RequiresPrivilege("_report")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_report", "r", null)) {
-            throw new SecurityException("missing required sec object (_report)");
-        }
 
 
         var style = FixedDaySheetReportService.Style.LAB;

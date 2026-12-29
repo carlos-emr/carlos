@@ -33,17 +33,17 @@
 // c_lastVisited, formId - if the form has multiple pages
 package io.github.carlos_emr.carlos.form;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -82,7 +82,8 @@ public final class FrmController extends PageSupport {
         this.removedForms = removedForms;
     }
 
-    @RequestMapping(path = "/form/formname", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/form/formname")
+    @RequiresPrivilege("_form")
     @Outcome(name = "exit", view = "/WEB-INF/jsp/encounter/close.jsp")
     // Legacy print requests, including save-and-print, share the package-required refusal.
     @Outcome(name = "printAll", forward = "/form/createpdf")

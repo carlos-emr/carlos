@@ -28,15 +28,12 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnErrorReportService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * AJAX endpoint for the MOH error-report status toggle on
@@ -53,39 +50,15 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public class BillingOnStatusErUpdateStatusController extends PageSupport {
 
-    private final SecurityInfoManager securityInfoManager;
     private final BillingOnErrorReportService errorReportService;
 
-    public BillingOnStatusErUpdateStatusController(SecurityInfoManager securityInfoManager,
-                                         BillingOnErrorReportService errorReportService) {
-        this.securityInfoManager = securityInfoManager;
+    public BillingOnStatusErUpdateStatusController(BillingOnErrorReportService errorReportService) {
         this.errorReportService = errorReportService;
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @RequestMapping(path = "/billing/CA/ON/BillingONStatusERUpdateStatus",
-            method = {RequestMethod.GET, RequestMethod.POST})
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    @PostMapping("/billing/CA/ON/BillingONStatusERUpdateStatus")
+    @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     public String execute(HttpServletRequest request, HttpServletResponse response) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (loggedInInfo == null) {
-            throw new SecurityException("missing session");
-        }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
-
-        if (!"POST".equalsIgnoreCase(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            try {
-                response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            } catch (IOException ignore) {
-                // Container is shutting down or response already committed.
-            }
-            return NONE;
-        }
-
         String id = request.getParameter("id");
         String val = request.getParameter("val");
         if (id == null || id.isEmpty() || val == null || val.isEmpty()) {

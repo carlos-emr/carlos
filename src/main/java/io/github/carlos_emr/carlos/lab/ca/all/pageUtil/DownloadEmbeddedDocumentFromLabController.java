@@ -33,13 +33,13 @@
 package io.github.carlos_emr.carlos.lab.ca.all.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import java.io.IOException;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.GetMapping;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -71,7 +71,8 @@ public class DownloadEmbeddedDocumentFromLabController extends AbstractEmbeddedL
         return 0;
     }
 
-    @RequestMapping(path = "/lab/DownloadEmbeddedDocumentFromLab", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping("/lab/DownloadEmbeddedDocumentFromLab")
+    @RequiresPrivilege("_lab")
     public String downloadEmbeddedDocumentFromLab(HttpServletRequest request, HttpServletResponse response)
             throws IOException {
         return execute(request, response);

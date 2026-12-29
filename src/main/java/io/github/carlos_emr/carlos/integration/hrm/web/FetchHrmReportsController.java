@@ -6,10 +6,10 @@ package io.github.carlos_emr.carlos.integration.hrm.web;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.integration.hrm.model.HrmPollRun;
 import io.github.carlos_emr.carlos.integration.hrm.service.HrmFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.hrm.service.HrmSftpPollingOrchestrator;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.OptionalBean;
@@ -18,8 +18,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * POST-only action that fetches hospital reports at once for anyone who may read them, and then leads to
@@ -32,29 +31,20 @@ public class FetchHrmReportsController extends PageSupport {
 
     private static final long serialVersionUID = 1L;
 
-    private final transient SecurityInfoManager securityInfoManager;
     private final transient HrmFeatureAvailability featureAvailability;
     private final ObjectProvider<HrmSftpPollingOrchestrator> pollingOrchestrator;
 
     FetchHrmReportsController(
-            SecurityInfoManager securityInfoManager,
             HrmFeatureAvailability featureAvailability,
             ObjectProvider<HrmSftpPollingOrchestrator> pollingOrchestrator) {
-        this.securityInfoManager = securityInfoManager;
         this.featureAvailability = featureAvailability;
         this.pollingOrchestrator = pollingOrchestrator;
     }
 
-    @RequestMapping(path = "/hospitalReportManager/FetchReports", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/hospitalReportManager/FetchReports")
+    @RequiresPrivilege("_hrm")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        if (!HrmAdminSupport.requirePost(request, response)) {
-            return NONE;
-        }
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null
-                || !securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", SecurityInfoManager.READ, null)) {
-            throw new SecurityException("missing required sec object (_hrm)");
-        }
         if (!featureAvailability.isOntarioDeployment()) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;

@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdPrivileges;
@@ -37,8 +38,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 /**
@@ -75,14 +75,11 @@ public final class OneIdConnectController extends OneIdControllerSupport {
         this.grantEnforcementService = grantEnforcementService;
     }
 
-    @RequestMapping(path = "/oneId/connect", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/oneId/connect")
+    @RequiresPrivilege("_oneid.use")
     public String execute(HttpServletRequest req, HttpServletResponse resp,
             @RequestParam(required = false) String returnDestination,
             @RequestParam(required = false) String uao) throws Exception {
-        if (!"POST".equalsIgnoreCase(req.getMethod())) {
-            return rejectMethod(resp, "POST");
-        }
-
         LoggedInInfo loggedInInfo = requirePrivilege(securityInfoManager, req, OneIdPrivileges.USE, "r");
 
         if (!availability.isOntarioBillingRegion()) {

@@ -123,7 +123,7 @@ class SearchEndYearStatementControllerUnitTest extends CarlosUnitTestBase {
         when(mockService.aggregateInvoices(any(Demographic.class), any(), any())).thenReturn(result);
 
         SearchEndYearStatementController action =
-                new SearchEndYearStatementController(mockSecurityInfoManager, mockService);
+                new SearchEndYearStatementController(mockService);
         Map<String, Object> form = new HashMap<>();
         form.put("fromDateParam", "2025-01-01");
         form.put("toDateParam", "2025-12-31");
@@ -147,7 +147,7 @@ class SearchEndYearStatementControllerUnitTest extends CarlosUnitTestBase {
                         PatientEndYearStatementService.Reason.PATIENT_NOT_FOUND));
 
         SearchEndYearStatementController action =
-                new SearchEndYearStatementController(mockSecurityInfoManager, mockService);
+                new SearchEndYearStatementController(mockService);
         PageMessages messages = PageRequests.messages();
 
         assertThat(action.execute(mockRequest, Forms.of(SearchEndYearStatementForm.class, Map.of()), messages)).isEqualTo("failure");
@@ -163,7 +163,7 @@ class SearchEndYearStatementControllerUnitTest extends CarlosUnitTestBase {
                         PatientEndYearStatementService.Reason.DATABASE_ERROR));
 
         SearchEndYearStatementController action =
-                new SearchEndYearStatementController(mockSecurityInfoManager, mockService);
+                new SearchEndYearStatementController(mockService);
         PageMessages messages = PageRequests.messages();
 
         assertThat(action.execute(mockRequest, Forms.of(SearchEndYearStatementForm.class, Map.of()), messages)).isEqualTo("failure");
@@ -173,7 +173,7 @@ class SearchEndYearStatementControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldReturnFailure_whenDateFilterMalformed() throws Exception {
         SearchEndYearStatementController action =
-                new SearchEndYearStatementController(mockSecurityInfoManager, mockService);
+                new SearchEndYearStatementController(mockService);
         Map<String, Object> form = new HashMap<>();
         PageMessages messages = PageRequests.messages();
         form.put("fromDateParam", "not-a-date");
@@ -191,7 +191,7 @@ class SearchEndYearStatementControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(false);
 
         SearchEndYearStatementController action =
-                new SearchEndYearStatementController(mockSecurityInfoManager, mockService);
+                new SearchEndYearStatementController(mockService);
         assertThatThrownBy(() -> action.execute(mockRequest, Forms.of(SearchEndYearStatementForm.class, Map.of()), PageRequests.messages()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");

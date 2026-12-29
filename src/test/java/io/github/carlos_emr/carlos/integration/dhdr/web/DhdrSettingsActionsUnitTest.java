@@ -290,7 +290,7 @@ class DhdrSettingsActionsUnitTest {
                 mock(DhdrSettingsValidator.class, delegatesTo(new DhdrSettingsValidator()));
         private final DhdrSettingsPersister persister = mock(DhdrSettingsPersister.class);
         private final DhdrSearchService searchService = mock(DhdrSearchService.class);
-        private final SaveDhdrSettingsController action = new SaveDhdrSettingsController(security, providerOf(availabilityResolver),
+        private final SaveDhdrSettingsController action = new SaveDhdrSettingsController(providerOf(availabilityResolver),
                 providerOf(validator), providerOf(persister), providerOf(timeoutResolver), providerOf(searchService), providerOf(assembler));
 
         static Stream<RuntimeException> staleRowFailures() {

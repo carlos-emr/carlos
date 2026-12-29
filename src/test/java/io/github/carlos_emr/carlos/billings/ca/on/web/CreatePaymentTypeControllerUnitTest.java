@@ -105,7 +105,7 @@ class CreatePaymentTypeControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("paymentType", "CRYPTO");
         when(mockDao.getPaymentTypeByName("CRYPTO")).thenReturn(null);
 
-        CreatePaymentTypeController action = new CreatePaymentTypeController(mockSecurityInfoManager, mockDao);
+        CreatePaymentTypeController action = new CreatePaymentTypeController(mockDao);
         assertThat(action.execute(mockRequest, mockResponse)).isNull(); // null = bypass result rendering, JSON body already on wire
 
         verify(mockDao, times(1)).persist(any(BillingPaymentType.class));
@@ -119,7 +119,7 @@ class CreatePaymentTypeControllerUnitTest extends CarlosUnitTestBase {
         existing.setPaymentType("CASH");
         when(mockDao.getPaymentTypeByName("CASH")).thenReturn(existing);
 
-        CreatePaymentTypeController action = new CreatePaymentTypeController(mockSecurityInfoManager, mockDao);
+        CreatePaymentTypeController action = new CreatePaymentTypeController(mockDao);
         action.execute(mockRequest, mockResponse);
 
         verify(mockDao, never()).persist(any(BillingPaymentType.class));
@@ -130,7 +130,7 @@ class CreatePaymentTypeControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldNoOp_whenPaymentTypeParamMissing() throws Exception {
         // No paymentType param.
-        CreatePaymentTypeController action = new CreatePaymentTypeController(mockSecurityInfoManager, mockDao);
+        CreatePaymentTypeController action = new CreatePaymentTypeController(mockDao);
         action.execute(mockRequest, mockResponse);
 
         verify(mockDao, never()).persist(any(BillingPaymentType.class));
@@ -143,7 +143,7 @@ class CreatePaymentTypeControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
                 .thenReturn(false);
 
-        CreatePaymentTypeController action = new CreatePaymentTypeController(mockSecurityInfoManager, mockDao);
+        CreatePaymentTypeController action = new CreatePaymentTypeController(mockDao);
         assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
@@ -155,7 +155,7 @@ class CreatePaymentTypeControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setMethod(method);
         mockRequest.setParameter("paymentType", "CRYPTO");
 
-        CreatePaymentTypeController action = new CreatePaymentTypeController(mockSecurityInfoManager, mockDao);
+        CreatePaymentTypeController action = new CreatePaymentTypeController(mockDao);
         String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);

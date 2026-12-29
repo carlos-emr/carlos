@@ -26,12 +26,12 @@ import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.GetMapping;
 
 import java.io.IOException;
 import java.util.HashMap;
@@ -92,7 +92,8 @@ public class ChartSpaceBlockController extends PageSupport {
         this.roles = roles;
     }
 
-    @RequestMapping(path = "/encounter/chartspace/block", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping("/encounter/chartspace/block")
+    @RequiresSignIn("checks _eChart and _demographic for the patient")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         Optional<ChartSpaceRequestValidator.Validated> validated = validator.validate(request, response);
         if (validated.isEmpty()) {

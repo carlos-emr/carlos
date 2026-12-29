@@ -83,7 +83,7 @@ class MsgViewMessageControllerTest extends CarlosWebTestBase {
         setSessionAttribute(loggedInInfoKey, mockLoggedInInfo);
         setSessionAttribute("user", TEST_PROVIDER);
 
-        action = newController(MsgViewMessageController.class, mockSecurityInfoManager, mockMessagingManager, mockDemoManager);
+        action = newController(MsgViewMessageController.class, mockMessagingManager, mockDemoManager);
     }
 
     @Test

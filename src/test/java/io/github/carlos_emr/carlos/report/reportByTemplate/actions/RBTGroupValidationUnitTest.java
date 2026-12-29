@@ -63,7 +63,7 @@ class RBTGroupValidationUnitTest extends CarlosUnitTestBase {
     }
 
     private String execute(boolean create) {
-        return create ? newController(RBTAddGroupController.class).execute(request, response) : newController(RBTAddToGroupController.class).execute(request, response);
+        return create ? newController(RBTAddGroupController.class).execute(/*response:response*/ request) : newController(RBTAddToGroupController.class).execute(/*response:response*/ request);
     }
 
     static Stream<Arguments> invalidNames() {

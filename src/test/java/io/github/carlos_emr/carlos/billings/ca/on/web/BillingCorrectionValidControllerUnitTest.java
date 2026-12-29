@@ -114,7 +114,7 @@ class BillingCorrectionValidControllerUnitTest extends CarlosUnitTestBase {
         when(reviewViewModelAssembler.assemble(draft)).thenReturn(model);
 
         String result = new BillingCorrectionValidController(
-                securityInfoManager, preparationService, reviewViewModelAssembler).execute(request, response);
+                preparationService, reviewViewModelAssembler).execute(/*response:response*/ request);
 
         assertThat(result).isEqualTo("review");
         assertThat(request.getAttribute("reviewModel")).isSameAs(model);
@@ -132,7 +132,7 @@ class BillingCorrectionValidControllerUnitTest extends CarlosUnitTestBase {
                 .thenThrow(new BillingValidationException("Invalid coded field."));
 
         String result = new BillingCorrectionValidController(
-                securityInfoManager, preparationService, reviewViewModelAssembler).execute(request, response);
+                preparationService, reviewViewModelAssembler).execute(/*response:response*/ request);
 
         assertThat(result).isEqualTo("error");
         assertThat(request.getAttribute("correctionError")).isEqualTo(Boolean.TRUE);
@@ -170,7 +170,7 @@ class BillingCorrectionValidControllerUnitTest extends CarlosUnitTestBase {
         when(preparationService.prepareReviewDraft(any())).thenReturn(draft());
 
         new BillingCorrectionValidController(
-                securityInfoManager, preparationService, reviewViewModelAssembler).execute(request, response);
+                preparationService, reviewViewModelAssembler).execute(/*response:response*/ request);
 
         ArgumentCaptor<BillingCorrectionValidationCommand> captor =
                 forClass(BillingCorrectionValidationCommand.class);
@@ -193,7 +193,7 @@ class BillingCorrectionValidControllerUnitTest extends CarlosUnitTestBase {
         when(preparationService.prepareReviewDraft(any())).thenReturn(draft());
 
         new BillingCorrectionValidController(
-                securityInfoManager, preparationService, reviewViewModelAssembler).execute(request, response);
+                preparationService, reviewViewModelAssembler).execute(/*response:response*/ request);
 
         ArgumentCaptor<BillingCorrectionValidationCommand> captor =
                 forClass(BillingCorrectionValidationCommand.class);
@@ -221,7 +221,7 @@ class BillingCorrectionValidControllerUnitTest extends CarlosUnitTestBase {
         when(preparationService.prepareReviewDraft(any())).thenReturn(draft());
 
         new BillingCorrectionValidController(
-                securityInfoManager, preparationService, reviewViewModelAssembler).execute(request, response);
+                preparationService, reviewViewModelAssembler).execute(/*response:response*/ request);
 
         ArgumentCaptor<BillingCorrectionValidationCommand> captor =
                 forClass(BillingCorrectionValidationCommand.class);

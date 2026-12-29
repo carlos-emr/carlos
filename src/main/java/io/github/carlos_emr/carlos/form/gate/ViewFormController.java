@@ -12,9 +12,11 @@
  */
 package io.github.carlos_emr.carlos.form.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PagePath;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.form.engine.web.RemovedForms;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 
@@ -27,8 +29,6 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Gated wildcard view action for legacy form pages moved under WEB-INF.
@@ -55,7 +55,8 @@ public class ViewFormController extends PageSupport {
         this.removedForms = removedForms;
     }
 
-    @RequestMapping(path = "/form/*", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/form/*")
+    @RequiresSignIn("checks _form, for the patient when the request names one")
     public String execute(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -85,7 +86,7 @@ public class ViewFormController extends PageSupport {
 
         if (PATIENT_FREE_VIEWS.contains(actionName) && request.getParameter("demographic_no") == null
                 && alternate == null) {
-            if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_form", SecurityInfoManager.READ, null)) {
+            if (!securityInfoManager.hasPrivilege(loggedInInfo, "_form", SecurityInfoManager.READ, null)) {
                 throw new SecurityException("missing required sec object (_form)");
             }
         } else {

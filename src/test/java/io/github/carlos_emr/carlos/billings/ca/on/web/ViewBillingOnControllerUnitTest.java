@@ -108,13 +108,13 @@ class ViewBillingOnControllerUnitTest extends CarlosUnitTestBase {
     }
 
     private ViewBillingOnController newAction() {
-        return new ViewBillingOnController(mockSecurityInfoManager, mockAssembler);
+        return new ViewBillingOnController(mockAssembler);
     }
 
     @Test
     void shouldReturnSuccess_whenAuthorizedGetRequest() throws Exception {
         ViewBillingOnController action = newAction();
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.SUCCESS);
         assertThat(action.getModel()).isSameAs(STUB_MODEL);
     }
 
@@ -122,23 +122,23 @@ class ViewBillingOnControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturnSuccess_whenAuthorizedPostRequest() throws Exception {
         mockRequest.setMethod("POST");
         ViewBillingOnController action = newAction();
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
     void shouldReturnSuccess_whenAuthorizedHeadRequest() throws Exception {
         mockRequest.setMethod("HEAD");
         ViewBillingOnController action = newAction();
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
     void shouldSendMethodNotAllowedAndReturnNone_whenDeleteRequest() throws Exception {
         mockRequest.setMethod("DELETE");
         ViewBillingOnController action =
-                new ViewBillingOnController(mockSecurityInfoManager, mock(BillingOnFormViewModelAssembler.class));
+                new ViewBillingOnController(mock(BillingOnFormViewModelAssembler.class));
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("GET, HEAD, POST");
     }
@@ -149,8 +149,8 @@ class ViewBillingOnControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(null);
 
         ViewBillingOnController action =
-                new ViewBillingOnController(mockSecurityInfoManager, mock(BillingOnFormViewModelAssembler.class));
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
+                new ViewBillingOnController(mock(BillingOnFormViewModelAssembler.class));
+        assertThatThrownBy(() -> action.execute(/*response:mockResponse*/ mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("missing session");
         verify(mockSecurityInfoManager, never()).hasPrivilege(any(), eq("_billing"), eq("r"), isNull());
@@ -162,8 +162,8 @@ class ViewBillingOnControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(false);
 
         ViewBillingOnController action =
-                new ViewBillingOnController(mockSecurityInfoManager, mock(BillingOnFormViewModelAssembler.class));
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
+                new ViewBillingOnController(mock(BillingOnFormViewModelAssembler.class));
+        assertThatThrownBy(() -> action.execute(/*response:mockResponse*/ mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
     }
@@ -172,7 +172,7 @@ class ViewBillingOnControllerUnitTest extends CarlosUnitTestBase {
     void shouldDelegateToAssembler_andExposeItsModel() throws Exception {
         ViewBillingOnController action = newAction();
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.SUCCESS);
         verify(mockAssembler).assemble(any(), any());
         assertThat(action.getModel()).isSameAs(STUB_MODEL);
     }
@@ -180,7 +180,7 @@ class ViewBillingOnControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldExposeModel_asRequestAttribute() throws Exception {
         ViewBillingOnController action = newAction();
-        action.execute(mockRequest, mockResponse);
+        action.execute(/*response:mockResponse*/ mockRequest);
 
         Object attr = mockRequest.getAttribute("formModel");
         assertThat(attr).isInstanceOf(BillingOnFormViewModel.class);

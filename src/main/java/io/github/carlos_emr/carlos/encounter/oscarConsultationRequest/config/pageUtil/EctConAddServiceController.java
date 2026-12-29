@@ -39,17 +39,16 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationServiceDao;
 import io.github.carlos_emr.carlos.commn.model.ConsultationServices;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 /**
@@ -64,33 +63,21 @@ import org.springframework.web.bind.annotation.RequestParam;
 @PageController
 public class EctConAddServiceController extends PageSupport {
     private final ConsultationServiceDao consultationServiceDao;
-    private final SecurityInfoManager securityInfoManager;
     private final PlatformTransactionManager platformTransactionManager;
 
-    public EctConAddServiceController(ConsultationServiceDao consultationServiceDao,
-            SecurityInfoManager securityInfoManager, PlatformTransactionManager platformTransactionManager) {
+    public EctConAddServiceController(ConsultationServiceDao consultationServiceDao, PlatformTransactionManager platformTransactionManager) {
         this.consultationServiceDao = consultationServiceDao;
-        this.securityInfoManager = securityInfoManager;
         this.platformTransactionManager = platformTransactionManager;
     }
 
 
-    @RequestMapping(path = "/encounter/AddService", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/encounter/AddService")
+    @RequiresPrivilege(value = {"_admin", "_admin.consult"}, level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/AddService.jsp")
     @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response,
             @RequestParam(required = false) String service)
             throws ServletException, IOException {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_admin,_admin.consult", "w", null)) {
-            throw new SecurityException("missing required sec object (_admin.consult)");
-        }
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-
         // A post without a token keeps the previous behaviour.
         FormSubmissionGuard.Attempt attempt = FormSubmissionGuard.attempt(request.getSession(),
                 request.getParameter(FormSubmissionGuard.PARAMETER), FormSubmissionGuard.Scope.CONSULTATION_SERVICE_ADD,

@@ -23,8 +23,11 @@ import jakarta.servlet.http.HttpSession;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleViewRoute;
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspacePreferenceResolver;
@@ -34,8 +37,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * View gate for {@code provider/providercontrol.jsp} (the provider dashboard /
@@ -56,7 +57,7 @@ import org.springframework.web.bind.annotation.RequestMethod;
  * @since 2026-04-13
  */
 @PageController
-public final class ViewProviderControlController extends BaseProviderViewGateController {
+public final class ViewProviderControlController extends PageSupport {
 
     /** Result naming the schedule-unavailable page. */
     static final String NO_SCHEDULE_ACCESS = "noScheduleAccess";
@@ -66,12 +67,14 @@ public final class ViewProviderControlController extends BaseProviderViewGateCon
 
     private static final Logger LOGGER = MiscUtils.getLogger();
 
+    private final SecurityInfoManager securityInfoManager;
+
     /** Decides whether this schedule request opens in the Schedule Workspace (#7452). */
     private final ScheduleWorkspacePreferenceResolver workspacePreferences;
 
     ViewProviderControlController(SecurityInfoManager securityInfoManager,
                                ScheduleWorkspacePreferenceResolver workspacePreferences) {
-        super(securityInfoManager);
+        this.securityInfoManager = securityInfoManager;
         this.workspacePreferences = workspacePreferences;
     }
 
@@ -102,22 +105,21 @@ public final class ViewProviderControlController extends BaseProviderViewGateCon
     // (ScheduleViewRoute.workspaceUrl: context path, fixed path, fixed mode, re-encoded parameters
     // that each passed a fixed shape), never to a URL taken from the request.
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "same-origin redirect to this application's /schedule/workspace route built by ScheduleViewRoute from validated, re-encoded parameters, never to a URL taken from the request")
-    @Override
-    protected String checkRequest(HttpServletRequest request, HttpServletResponse response,
-                                  LoggedInInfo loggedInInfo) throws IOException {
+    private String openWorkspace(HttpServletRequest request, HttpServletResponse response,
+                                 LoggedInInfo loggedInInfo) throws IOException {
         if (!opensInWorkspace(request, loggedInInfo)) {
-            return null;
+            return SUCCESS;
         }
         HttpSession session = request.getSession(false);
         if (ScheduleViewRoute.legacyRequested(request)) {
             if ("GET".equals(request.getMethod())) {
                 session.setAttribute(ScheduleViewRoute.LEGACY_CHOICE, Boolean.TRUE);
             }
-            return null;
+            return SUCCESS;
         }
         // The bare address asks for the schedule afresh; every link of a legacy page names a date.
         if (session.getAttribute(ScheduleViewRoute.LEGACY_CHOICE) != null && !ScheduleViewRoute.isLanding(request)) {
-            return null;
+            return SUCCESS;
         }
         response.sendRedirect(ScheduleViewRoute.workspaceUrl(request.getContextPath(), request, landingViewAll()));
         return NONE;
@@ -150,7 +152,7 @@ public final class ViewProviderControlController extends BaseProviderViewGateCon
                 ? group != null && !group.isEmpty() : !"all".equals(providerView);
         if (month && picksOne && !ScheduleViewRoute.legacyRequested(request)) {
             // Asked for with scheduleView=legacy, it is still the legacy schedule being chosen: the
-            // checks go on, so that checkRequest remembers it.
+            // checks go on, so that openWorkspace remembers it.
             return false;
         }
         HttpSession session = request.getSession(false);
@@ -158,10 +160,10 @@ public final class ViewProviderControlController extends BaseProviderViewGateCon
                 || "true".equals(String.valueOf(session.getAttribute("archiveView")))) {
             return false;
         }
-        if (loggedInInfo == null || loggedInInfo.getLoggedInProviderNo() == null) {
+        if (loggedInInfo.getLoggedInProviderNo() == null) {
             return false;
         }
-        return mayOpenWorkspace(securityInfoManager(), loggedInInfo, month ? "_month" : "_day")
+        return mayOpenWorkspace(securityInfoManager, loggedInInfo, month ? "_month" : "_day")
                 && workspacePreferences.resolve(loggedInInfo.getLoggedInProviderNo()).openWorkspace();
     }
 
@@ -183,20 +185,8 @@ public final class ViewProviderControlController extends BaseProviderViewGateCon
                 && securityInfoManager.hasPrivilege(loggedInInfo, scheduleObject, "r", null);
     }
 
-    @Override
-    protected String getSecurityObject() {
-        return "_appointment";
-    }
-
-    @Override
-    protected String getAccessRight() {
-        return "r";
-    }
-
-    @Override
-    protected String renderPrivilegeDenied(HttpServletRequest request, HttpServletResponse response,
-                                           LoggedInInfo loggedInInfo) {
-        boolean noRole = securityInfoManager().getRoles(loggedInInfo).isEmpty();
+    private String refuse(HttpServletRequest request, HttpServletResponse response, LoggedInInfo loggedInInfo) {
+        boolean noRole = securityInfoManager.getRoles(loggedInInfo).isEmpty();
         // Same facts the generic refusal logs (action, path, provider, object), without the query
         // string; the role state tells an administrator which fix the user needs.
         if (LOGGER.isWarnEnabled()) {
@@ -204,7 +194,7 @@ public final class ViewProviderControlController extends BaseProviderViewGateCon
                             + "missing required sec object (_appointment); {}",
                     LogSafe.sanitize(request.getMethod()),
                     LogSafe.sanitizeUri(request.getRequestURI()),
-                    LogSafe.sanitize(loggedInInfo == null ? null : loggedInInfo.getLoggedInProviderNo()),
+                    LogSafe.sanitize(loggedInInfo.getLoggedInProviderNo()),
                     noRole ? "no active role assigned" : "active roles lack schedule access");
         }
         request.setAttribute(NO_ROLE_ATTRIBUTE, noRole);
@@ -212,10 +202,15 @@ public final class ViewProviderControlController extends BaseProviderViewGateCon
         return NO_SCHEDULE_ACCESS;
     }
 
-    @RequestMapping(path = "/provider/providercontrol", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/provider/providercontrol")
+    @RequiresSignIn("has a page of its own for a user without the right to the schedule")
     @Outcome(view = "/WEB-INF/jsp/provider/providercontrol.jsp")
     @Outcome(name = "noScheduleAccess", view = "/WEB-INF/jsp/provider/noScheduleAccess.jsp")
     public String providercontrol(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        return execute(request, response);
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", "r", null)) {
+            return refuse(request, response, loggedInInfo);
+        }
+        return openWorkspace(request, response, loggedInInfo);
     }
 }

@@ -12,16 +12,11 @@
  */
 package io.github.carlos_emr.carlos.admin.gate;
 
-import jakarta.servlet.http.HttpServletRequest;
-
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 
 /**
  * View gate for {@code admin/providersearchresults.jsp}. Requires {@code r} on {@code _admin} or {@code _admin.userAdmin} (matches the source JSP's {@code <security:oscarSec>} OR-list) before forwarding
@@ -34,24 +29,10 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public final class ViewProviderSearchResultsController extends PageSupport {
 
-    private final SecurityInfoManager securityInfoManager;
-
-    public ViewProviderSearchResultsController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-    @RequestMapping(path = "/admin/ViewProviderSearchResults", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/admin/ViewProviderSearchResults")
+    @RequiresPrivilege({"_admin", "_admin.userAdmin"})
     @Outcome(view = "/WEB-INF/jsp/admin/providersearchresults.jsp")
-    public String execute(HttpServletRequest request) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        boolean authorized = securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)
-                || securityInfoManager.hasPrivilege(loggedInInfo, "_admin.userAdmin", "r", null);
-
-        if (!authorized) {
-            throw new SecurityException("missing required sec object (_admin or _admin.userAdmin)");
-        }
-
+    public String execute() throws Exception {
         return SUCCESS;
     }
 }

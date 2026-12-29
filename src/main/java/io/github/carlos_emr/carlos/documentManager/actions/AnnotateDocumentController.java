@@ -22,9 +22,11 @@
 package io.github.carlos_emr.carlos.documentManager.actions;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.documentManager.annotation.AnnotatedDocumentService;
@@ -39,8 +41,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import org.springframework.ui.Model;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 import java.io.IOException;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
@@ -78,7 +78,8 @@ public class AnnotateDocumentController extends PageSupport {
         this.ctlDocumentDao = ctlDocumentDao;
     }
 
-    @RequestMapping(path = "/documentManager/AnnotateDocument", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/documentManager/AnnotateDocument")
+    @RequiresPrivilege(value = "_edoc", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/documentManager/annotateDocument.jsp")
     @Outcome(name = "noAnnotate", view = "/WEB-INF/jsp/documentManager/faxNotAvailable.jsp")
     // IMPROPER_UNICODE: case-insensitive comparison of the stored content type against "application/pdf", an ASCII protocol/domain
@@ -87,10 +88,6 @@ public class AnnotateDocumentController extends PageSupport {
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an ASCII protocol/domain constant; equalsIgnoreCase is locale-independent")
     public String execute(HttpServletRequest request, HttpServletResponse response, Model model) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", SecurityInfoManager.WRITE, null)) {
-            throw new SecurityException("missing required sec object (_edoc)");
-        }
 
         String raw = StringUtils.trimToNull(request.getParameter("docId"));
         if (raw == null) {

@@ -6,14 +6,14 @@ package io.github.carlos_emr.carlos.documentManager.actions;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.documentManager.UnavailableHrmAttachmentService;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationEditVersion;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.io.IOException;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -22,25 +22,15 @@ import jakarta.servlet.http.HttpServletResponse;
 @PageController
 public class RemoveUnavailableHrmController extends PageSupport {
 
-    private final SecurityInfoManager securityInfoManager;
     private final UnavailableHrmAttachmentService unavailableHrmAttachmentService;
-    public RemoveUnavailableHrmController(SecurityInfoManager securityInfoManager,
-            UnavailableHrmAttachmentService unavailableHrmAttachmentService) {
-        this.securityInfoManager = securityInfoManager;
+    public RemoveUnavailableHrmController(UnavailableHrmAttachmentService unavailableHrmAttachmentService) {
         this.unavailableHrmAttachmentService = unavailableHrmAttachmentService;
     }
 
-    @RequestMapping(path = "/documentManager/removeUnavailableHrm", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/documentManager/removeUnavailableHrm")
+    @RequiresPrivilege(value = "_con", level = SecurityInfoManager.WRITE)
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         var info = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (info == null || !securityInfoManager
-                .hasPrivilege(info, "_con", "w", (String) null)) {
-            response.sendError(403);
-            return NONE;
-        }
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST"); response.sendError(405); return NONE;
-        }
         try {
             String[] versions = request.getParameterValues(ConsultationEditVersion.PARAMETER);
             String editVersion = versions != null && versions.length == 1 ? versions[0] : null;

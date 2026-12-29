@@ -42,16 +42,16 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.function.Predicate;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.demographic.PatientReadAccess;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.model.CustomFilter;
@@ -99,19 +99,10 @@ public class TicklerListController extends PageSupport {
         this.ticklerAttachmentService = ticklerAttachmentService;
     }
 
-    @RequestMapping(path = "/tickler/ListTicklers", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/tickler/ListTicklers")
+    @RequiresPrivilege("_tickler")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (loggedInInfo == null) {
-            writeJsonError(response, HttpServletResponse.SC_UNAUTHORIZED, "Session expired");
-            return null;
-        }
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", "r", null)) {
-            writeJsonError(response, HttpServletResponse.SC_FORBIDDEN, "Access denied");
-            return null;
-        }
 
         final int requestedPatient;
         final java.util.Set<Integer> deniedPatients;

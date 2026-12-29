@@ -33,19 +33,18 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.CtlBillingServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.CtlDiagCodeDao;
 import io.github.carlos_emr.carlos.commn.model.CtlBillingService;
 import io.github.carlos_emr.carlos.commn.model.CtlDiagCode;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import java.util.Objects;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Struts2 action to delete all data associated with a generic billing service type.
@@ -64,13 +63,10 @@ public class DbManageBillingformDeleteController extends PageSupport {
 
     private static final long serialVersionUID = 1L;
 
-    private final SecurityInfoManager securityInfoManager;
     private final CtlBillingServiceDao billingServiceDao;
     private final CtlDiagCodeDao diagCodeDao;
 
-    public DbManageBillingformDeleteController(SecurityInfoManager securityInfoManager,
-            CtlBillingServiceDao billingServiceDao, CtlDiagCodeDao diagCodeDao) {
-        this.securityInfoManager = securityInfoManager;
+    public DbManageBillingformDeleteController(CtlBillingServiceDao billingServiceDao, CtlDiagCodeDao diagCodeDao) {
         this.billingServiceDao = billingServiceDao;
         this.diagCodeDao = diagCodeDao;
     }
@@ -83,21 +79,11 @@ public class DbManageBillingformDeleteController extends PageSupport {
      * @throws SecurityException if the user lacks {@code _admin.billing} write privilege
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @RequestMapping(path = "/billing/DbManageBillingformDelete", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/billing/DbManageBillingformDelete")
+    @RequiresPrivilege(value = "_admin.billing", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/billing/dbManageBillingform_delete.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
-            return NONE;
-        }
-
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_admin.billing)");
-        }
-
         String typeid = Objects.toString(request.getParameter("servicetype"), "");
 
         if (typeid.isEmpty()) {

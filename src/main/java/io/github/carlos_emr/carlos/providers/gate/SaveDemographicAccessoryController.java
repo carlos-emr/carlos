@@ -14,9 +14,9 @@ package io.github.carlos_emr.carlos.providers.gate;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -37,16 +37,6 @@ public final class SaveDemographicAccessoryController extends BaseProviderViewGa
     }
 
     @Override
-    protected String getSecurityObject() {
-        return "_demographic";
-    }
-
-    @Override
-    protected String getAccessRight() {
-        return "w";
-    }
-
-    @Override
     protected String checkRequest(jakarta.servlet.http.HttpServletRequest request, jakarta.servlet.http.HttpServletResponse response,
                                   io.github.carlos_emr.carlos.utility.LoggedInInfo actor) {
         io.github.carlos_emr.carlos.utility.PatientRecordAccess.require(
@@ -54,12 +44,8 @@ public final class SaveDemographicAccessoryController extends BaseProviderViewGa
         return null;
     }
 
-    @Override
-    protected boolean requirePost() {
-        return true;
-    }
-
-    @RequestMapping(path = "/provider/SaveDemographicAccessory", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/provider/SaveDemographicAccessory")
+    @RequiresPrivilege(value = "_demographic", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/provider/providersavedemographicaccessory.jsp")
     public String saveDemographicAccessory(HttpServletRequest request, HttpServletResponse response) throws Exception {
         return execute(request, response);

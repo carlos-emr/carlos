@@ -12,16 +12,11 @@
  */
 package io.github.carlos_emr.carlos.demographic.gate;
 
-import jakarta.servlet.http.HttpServletRequest;
-
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 
 /**
  * View gate for {@code demographic/zdemographicfulltitlesearch.jsp}. Enforces {@code _search}
@@ -35,22 +30,10 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public final class ViewZdemographicFullTitleSearchController extends PageSupport {
 
-    private final SecurityInfoManager securityInfoManager;
-
-    public ViewZdemographicFullTitleSearchController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-    @RequestMapping(path = "/demographic/ViewZdemographicFullTitleSearch",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/demographic/ViewZdemographicFullTitleSearch")
+    @RequiresPrivilege("_search")
     @Outcome(view = "/WEB-INF/jsp/demographic/zdemographicfulltitlesearch.jsp")
-    public String execute(HttpServletRequest request) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_search", "r", null)) {
-            throw new SecurityException("missing required sec object (_search)");
-        }
-
+    public String execute() throws Exception {
         return SUCCESS;
     }
 }

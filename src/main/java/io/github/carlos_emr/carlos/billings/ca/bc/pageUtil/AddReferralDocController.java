@@ -38,41 +38,29 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.BillingreferralDao;
 import io.github.carlos_emr.carlos.phone.PhoneColumnForm;
 import io.github.carlos_emr.carlos.commn.model.Billingreferral;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.billings.ca.on.web.BillingRequestGuards;
 
 /**
  * @author Jay Gallagher
  */
 
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 @PageController
 public class AddReferralDocController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
     private final BillingreferralDao billingReferralDao;
 
-    @RequestMapping(path = "/billing/CA/BC/AddReferralDoc", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/billing/CA/BC/AddReferralDoc")
+    @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     @Outcome(name = "phoneError", view = "/WEB-INF/jsp/common/phoneFormError.jsp")
     @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/billingManageReferralDoc.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/billing/CA/BC/billingAddReferralDoc.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute AddReferralDocForm form) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
-        // The referral doctor form posts; a GET or HEAD is refused before a doctor is added or changed.
-        if (!BillingRequestGuards.requirePost(request, response)) {
-            return NONE;
-        }
-
         String id = request.getParameter("id");
         Billingreferral row = id == null ? new Billingreferral() : billingReferralDao.getById(Integer.parseInt(id));
         if (row == null) return SUCCESS;
@@ -106,8 +94,7 @@ public class AddReferralDocController extends PageSupport {
         return SUCCESS;
     }
 
-    public AddReferralDocController(SecurityInfoManager securityInfoManager, BillingreferralDao billingReferralDao) {
-        this.securityInfoManager = securityInfoManager;
+    public AddReferralDocController(BillingreferralDao billingReferralDao) {
         this.billingReferralDao = billingReferralDao;
     }
 }

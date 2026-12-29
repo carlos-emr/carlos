@@ -27,14 +27,11 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingCodeData;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Mutation gate for deleting a private billing service code. Replaces the
@@ -52,12 +49,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public final class DeletePrivateCodeController extends PageSupport {
 
-    private final SecurityInfoManager securityInfoManager;
-
-    public DeletePrivateCodeController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
     /**
      * Enforces the gate contract (privilege and POST-only where applicable) and
      * forwards to the JSP configured as the Struts {@code success} result. See the
@@ -67,24 +58,10 @@ public final class DeletePrivateCodeController extends PageSupport {
      * @throws Exception if the underlying Struts framework signals an error
      * @since 2026-04-13
      */
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @RequestMapping(path = "/billing/CA/BC/DeletePrivateCode", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/billing/CA/BC/DeletePrivateCode")
+    @RequiresPrivilege(value = {"_admin.billing", "_admin"}, level = SecurityInfoManager.WRITE)
     @Outcome(redirect = "/billing/CA/BC/ViewBillingPrivateCodeAdjust")
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        if (!"POST".equalsIgnoreCase(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        boolean hasBillingAdmin = securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "w", null);
-        boolean hasAdmin = securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null);
-        if (!hasBillingAdmin && !hasAdmin) {
-            throw new SecurityException("missing required sec object (_admin.billing or _admin)");
-        }
-
         String serviceCode = request.getParameter("code");
         if (serviceCode == null || serviceCode.isBlank()) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "code is required");

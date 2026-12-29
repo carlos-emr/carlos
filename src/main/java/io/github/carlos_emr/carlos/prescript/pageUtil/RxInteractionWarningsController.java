@@ -25,11 +25,11 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
@@ -115,13 +115,10 @@ public final class RxInteractionWarningsController extends PageSupport {
      * @throws SecurityException when the caller may not read the module or the named patient
      * @throws IOException       if the response cannot be written
      */
-    @RequestMapping(path = {"/carlosrx/interactionWarnings", "/rx/interactionWarnings"},
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping({"/carlosrx/interactionWarnings", "/rx/interactionWarnings"})
+    @RequiresPrivilege("_rx")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "r", null)) {
-            throw new SecurityException("missing required sec object (_rx)");
-        }
 
         // NOT_REQUESTED (0) and INVALID (-1) alike: the answer is about one named patient.
         int demographicNo = RxSessionBeanResolver.requestedDemographicNo(request);

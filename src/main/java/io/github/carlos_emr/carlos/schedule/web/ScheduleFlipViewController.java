@@ -23,14 +23,13 @@ package io.github.carlos_emr.carlos.schedule.web;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Gate action for the schedule flip-view (monthly appointment overview) page.
@@ -51,17 +50,13 @@ public final class ScheduleFlipViewController extends PageSupport {
      * Validates appointment read privilege for the flip-view (monthly overview) page.
      *
      * @return String {@link #SUCCESS} when access is allowed
-     * @throws SecurityException when the required privilege is missing
      * @since 2026-04-05
      */
-    @RequestMapping(path = "/schedule/FlipView", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/schedule/FlipView")
+    @RequiresPrivilege("_appointment")
     @Outcome(view = "/WEB-INF/jsp/schedule/scheduleflipview.jsp")
     public String execute(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", "r", null)) {
-            throw new SecurityException("missing required sec object (_appointment)");
-        }
 
         ScheduleSiteAccessValidator.requireProviderAccess(
                 securityInfoManager, loggedInInfo, request.getParameter("provider_no"), false);

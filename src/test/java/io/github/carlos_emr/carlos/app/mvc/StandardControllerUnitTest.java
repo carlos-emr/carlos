@@ -27,6 +27,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.stereotype.Controller;
@@ -35,6 +36,9 @@ import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
 
@@ -75,6 +79,11 @@ class StandardControllerUnitTest {
         public String goOn(Model model) {
             model.addAttribute("clinicName", "FAKE Clinic");
             return "forward:/page?a=1";
+        }
+
+        @GetOrPostMapping("/shown-after")
+        public String shownAfter() {
+            return "admin/clinicAdmin";
         }
 
         @PostMapping("/send-away")
@@ -126,6 +135,11 @@ class StandardControllerUnitTest {
         public void someNoLonger(HttpServletResponse response) {
             seen = "ran";
         }
+
+        @GetOrPostMapping(value = "/only-shows", params = "!method")
+        public void onlyShows(HttpServletResponse response) {
+            seen = "ran";
+        }
     }
 
     /** On the way from the older form to the standard one: outcomes, but already with arguments and a right. */
@@ -160,6 +174,14 @@ class StandardControllerUnitTest {
 
         assertThat(pages.send(request).getForwardedUrl()).isEqualTo("/WEB-INF/jsp/admin/clinicAdmin.jsp");
         assertThat(request.getAttribute("clinicName")).isEqualTo("FAKE Clinic");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"GET", "HEAD", "POST"})
+    @DisplayName("should show a page after a write as after a click on a link")
+    void shouldShowPage_forGetAndPost(String method) throws Exception {
+        assertThat(pages.send(pages.request(method, "/shown-after")).getForwardedUrl())
+                .isEqualTo("/WEB-INF/jsp/admin/clinicAdmin.jsp");
     }
 
     @Test
@@ -271,10 +293,16 @@ class StandardControllerUnitTest {
     }
 
     @ParameterizedTest
-    @CsvSource(nullValues = "-", value = {"POST, -, 200", "POST, method, 400", "POST, action, 400", "GET, -, 405", "GET, method, 405"})
+    @CsvSource(nullValues = "-", value = {
+            "POST, /no-longer, -, 200, -", "POST, /no-longer, method, 400, -", "POST, /no-longer, action, 400, -",
+            "GET, /no-longer, -, 405, POST", "GET, /no-longer, method, 405, POST",
+            "GET, /only-shows, -, 200, -", "HEAD, /only-shows, -, 200, -", "POST, /only-shows, -, 200, -",
+            "GET, /only-shows, method, 400, -", "POST, /only-shows, method, 400, -",
+            "PUT, /only-shows, -, 405, 'GET, HEAD, POST'"})
     @DisplayName("should refuse a parameter that the address no longer takes")
-    void shouldRefuse_retiredParameter(String method, String retired, int status) throws Exception {
-        MockHttpServletRequest request = pages.request(method, "/no-longer");
+    void shouldRefuse_retiredParameter(String method, String address, String retired, int status, String allow)
+            throws Exception {
+        MockHttpServletRequest request = pages.request(method, address);
         if (retired != null) {
             request.addParameter(retired, "FAKE-Patient");
         }
@@ -282,10 +310,10 @@ class StandardControllerUnitTest {
             MockHttpServletResponse response = pages.send(request);
 
             assertThat(response.getStatus()).isEqualTo(status);
-            assertThat(response.getHeader("Allow")).isEqualTo(status == 405 ? "POST" : null);
+            assertThat(response.getHeader("Allow")).isEqualTo(allow);
             assertThat(log.events()).filteredOn(event -> event.getLevel().isMoreSpecificThan(Level.INFO))
                     .hasSize(status == 400 ? 1 : 0).allSatisfy(event ->
-                            assertThat(event.getMessage().getFormattedMessage()).contains("/no-longer"));
+                            assertThat(event.getMessage().getFormattedMessage()).contains(address));
             assertThat(log.events()).noneMatch(event -> event.getMessage().getFormattedMessage().contains("FAKE-Patient"));
         }
         assertThat(last == null ? null : last.seen).isEqualTo(status == 200 ? "ran" : null);
@@ -309,6 +337,9 @@ class StandardControllerUnitTest {
                 Arguments.of(OpenToWhom.class, "nothing says who may use it"),
                 Arguments.of(Chooses.class, "params can only refuse a parameter"),
                 Arguments.of(ChoosesByName.class, "params can only refuse a parameter"),
+                Arguments.of(ChoosesForBoth.class, "params can only refuse a parameter"),
+                Arguments.of(LeavesOpen.class, "use @GetMapping, @PostMapping or @GetOrPostMapping"),
+                Arguments.of(OtherMethod.class, "use @GetMapping, @PostMapping or @GetOrPostMapping"),
                 Arguments.of(Session.class, "nothing says where the argument HttpSession"),
                 Arguments.of(Unnamed.class, "nothing says where the argument String"),
                 Arguments.of(EntityAsForm.class, "Clinic is not a class made for a form"),
@@ -354,6 +385,33 @@ class StandardControllerUnitTest {
     @PublicPage
     public static class ChoosesByName {
         @GetMapping(path = "/mistake", params = "save")
+        public String page() {
+            return "page";
+        }
+    }
+
+    @Controller
+    @PublicPage
+    public static class ChoosesForBoth {
+        @GetOrPostMapping(value = "/mistake", params = {"!method", "method=save"})
+        public String page() {
+            return "admin/clinicAdmin";
+        }
+    }
+
+    @Controller
+    @PublicPage
+    public static class LeavesOpen {
+        @RequestMapping(path = "/mistake", method = {RequestMethod.GET, RequestMethod.POST})
+        public String page() {
+            return "page";
+        }
+    }
+
+    @Controller
+    @PublicPage
+    public static class OtherMethod {
+        @PutMapping("/mistake")
         public String page() {
             return "page";
         }

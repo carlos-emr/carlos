@@ -76,26 +76,26 @@ class ViewAppointmentControllerTest extends CarlosUnitTestBase {
 
     @Test
     void shouldReturnSuccess_onGetWithReadPriv() throws Exception {
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
     void shouldReturnSuccess_onPostWithReadPriv() throws Exception {
         mockRequest.setMethod("POST");
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
     void shouldReturnSuccess_onHeadWithReadPriv() throws Exception {
         mockRequest.setMethod("HEAD");
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
     void shouldThrow_whenSessionMissing() {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(null);
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_appointment r");
     }
 
@@ -103,14 +103,14 @@ class ViewAppointmentControllerTest extends CarlosUnitTestBase {
     void shouldThrow_whenReadPrivilegeDenied() {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_appointment"), eq("r"), isNull()))
                 .thenReturn(false);
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_appointment r");
     }
 
     @Test
     void shouldSend405_onDelete() throws Exception {
         mockRequest.setMethod("DELETE");
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("GET, HEAD, POST");
     }
@@ -118,7 +118,7 @@ class ViewAppointmentControllerTest extends CarlosUnitTestBase {
     @Test
     void shouldSend405_onPut() throws Exception {
         mockRequest.setMethod("PUT");
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
     }
 }

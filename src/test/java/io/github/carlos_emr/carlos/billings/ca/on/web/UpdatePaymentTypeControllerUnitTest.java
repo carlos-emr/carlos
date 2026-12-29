@@ -108,7 +108,7 @@ class UpdatePaymentTypeControllerUnitTest extends CarlosUnitTestBase {
         when(mockDao.getPaymentTypeByName("CHEQUE")).thenReturn(existing);
         when(mockDao.getPaymentTypeByName("BANK_TRANSFER")).thenReturn(null);
 
-        UpdatePaymentTypeController action = new UpdatePaymentTypeController(mockSecurityInfoManager, mockDao);
+        UpdatePaymentTypeController action = new UpdatePaymentTypeController(mockDao);
         assertThat(action.execute(mockRequest, mockResponse)).isNull();
 
         verify(mockDao, times(1)).merge(any(BillingPaymentType.class));
@@ -122,7 +122,7 @@ class UpdatePaymentTypeControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("paymentType", "NEW");
         when(mockDao.getPaymentTypeByName("GHOST")).thenReturn(null);
 
-        UpdatePaymentTypeController action = new UpdatePaymentTypeController(mockSecurityInfoManager, mockDao);
+        UpdatePaymentTypeController action = new UpdatePaymentTypeController(mockDao);
         action.execute(mockRequest, mockResponse);
 
         verify(mockDao, never()).merge(any(BillingPaymentType.class));
@@ -142,7 +142,7 @@ class UpdatePaymentTypeControllerUnitTest extends CarlosUnitTestBase {
         when(mockDao.getPaymentTypeByName("CHEQUE")).thenReturn(cheque);
         when(mockDao.getPaymentTypeByName("CASH")).thenReturn(cash);
 
-        UpdatePaymentTypeController action = new UpdatePaymentTypeController(mockSecurityInfoManager, mockDao);
+        UpdatePaymentTypeController action = new UpdatePaymentTypeController(mockDao);
         action.execute(mockRequest, mockResponse);
 
         verify(mockDao, never()).merge(any(BillingPaymentType.class));
@@ -155,7 +155,7 @@ class UpdatePaymentTypeControllerUnitTest extends CarlosUnitTestBase {
         // Only one of the two required params -> no-op (returns null without writing JSON).
         mockRequest.setParameter("oldPaymentType", "CHEQUE");
         // paymentType missing
-        UpdatePaymentTypeController action = new UpdatePaymentTypeController(mockSecurityInfoManager, mockDao);
+        UpdatePaymentTypeController action = new UpdatePaymentTypeController(mockDao);
         action.execute(mockRequest, mockResponse);
         verify(mockDao, never()).merge(any(BillingPaymentType.class));
     }
@@ -165,7 +165,7 @@ class UpdatePaymentTypeControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
                 .thenReturn(false);
 
-        UpdatePaymentTypeController action = new UpdatePaymentTypeController(mockSecurityInfoManager, mockDao);
+        UpdatePaymentTypeController action = new UpdatePaymentTypeController(mockDao);
         assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
@@ -178,7 +178,7 @@ class UpdatePaymentTypeControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("oldPaymentType", "CHEQUE");
         mockRequest.setParameter("paymentType", "BANK_TRANSFER");
 
-        UpdatePaymentTypeController action = new UpdatePaymentTypeController(mockSecurityInfoManager, mockDao);
+        UpdatePaymentTypeController action = new UpdatePaymentTypeController(mockDao);
         String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);

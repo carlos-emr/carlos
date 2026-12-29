@@ -32,11 +32,11 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.FavoritesDao;
 import io.github.carlos_emr.carlos.commn.dao.FavoritesPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.model.Favorites;
@@ -51,30 +51,27 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
  * @author toby
  */
 @PageController
+@RequiresPrivilege(value = "_rx", level = SecurityInfoManager.WRITE)
 public class CopyFavoritesController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
     private static final Logger logger = MiscUtils.getLogger();
     private final FavoritesPrivilegeDao favoritesPrivilegeDao;
     private final FavoritesDao favoritesDao;
     private final RxFavoriteCopyService rxFavoriteCopyService;
 
-    public CopyFavoritesController(SecurityInfoManager securityInfoManager, FavoritesPrivilegeDao favoritesPrivilegeDao,
+    public CopyFavoritesController(FavoritesPrivilegeDao favoritesPrivilegeDao,
             FavoritesDao favoritesDao, RxFavoriteCopyService rxFavoriteCopyService) {
-        this.securityInfoManager = securityInfoManager;
         this.favoritesPrivilegeDao = favoritesPrivilegeDao;
         this.favoritesDao = favoritesDao;
         this.rxFavoriteCopyService = rxFavoriteCopyService;
     }
     
-    @RequestMapping(path = {"/carlosrx/copyFavorite", "/carlosrx/copyFavorite2"},
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping({"/carlosrx/copyFavorite", "/carlosrx/copyFavorite2"})
     @Outcome(view = "/WEB-INF/jsp/carlosrx/CopyFavorites2.jsp")
     public String copyFavorite(HttpServletRequest request, HttpServletResponse response) throws IOException {
         return execute(request, response);
     }
 
-    @RequestMapping(path = {"/rx/copyFavorite", "/rx/copyFavorite2"}, method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping({"/rx/copyFavorite", "/rx/copyFavorite2"})
     @Outcome(view = "/WEB-INF/jsp/rx/CopyFavorites2.jsp")
     public String rxCopyFavorite(HttpServletRequest request, HttpServletResponse response) throws IOException {
         return execute(request, response);
@@ -82,13 +79,7 @@ public class CopyFavoritesController extends PageSupport {
 
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "w", null)) {
-            throw new SecurityException("missing required sec object (_rx)");
-        }
         String providerNo = loggedInInfo.getLoggedInProviderNo();
-        if (providerNo == null || providerNo.isBlank()) {
-            throw new SecurityException("missing required sec object (_rx)");
-        }
         request.setAttribute("providerNo", providerNo);
         String method = request.getParameter("dispatch");
         // Targeted conditional guard from Copilot's PR #2478: the sharing editor remains

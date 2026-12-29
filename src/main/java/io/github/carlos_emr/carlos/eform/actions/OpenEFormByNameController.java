@@ -35,21 +35,20 @@ import java.io.IOException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.model.EForm;
 import io.github.carlos_emr.carlos.eform.EFormNotice;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 
 
 import org.apache.commons.lang3.StringUtils;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -80,27 +79,21 @@ public class OpenEFormByNameController extends PageSupport {
     /** Says the form the clinician just saved is safe: this route is reached seconds after a save. */
     static final String ALREADY_SAVED_KEY = "eform.openByName.alreadySaved";
 
-    private final SecurityInfoManager securityInfoManager;
     private final EFormDao eformDao;
 
-    public OpenEFormByNameController(SecurityInfoManager securityInfoManager, EFormDao eformDao) {
-        this.securityInfoManager = securityInfoManager;
+    public OpenEFormByNameController(EFormDao eformDao) {
         this.eformDao = eformDao;
     }
 
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
     // The OSCAR 19 Rourke Baby Record opens the next well-baby form at the .do address.
-    @RequestMapping(path = {"/eform/efmOpenEformByName", "/eform/efmOpenEformByName.do"},
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping({"/eform/efmOpenEformByName", "/eform/efmOpenEformByName.do"})
+    @RequiresPrivilege(value = "_eform", level = SecurityInfoManager.WRITE)
     @Outcome(name = "notice", view = "/WEB-INF/jsp/eform/efmNotice.jsp")
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         String eform_name = request.getParameter("eform_name");
         String demographic_no = request.getParameter("demographic_no");
-
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_eform", "w", null)) {
-            throw new SecurityException("missing required sec object (_eform)");
-        }
 
         if (StringUtils.isBlank(eform_name)) {
             return unavailable(request, response, HttpServletResponse.SC_BAD_REQUEST, NO_FORM_NAME_KEY, null);

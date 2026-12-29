@@ -24,9 +24,11 @@ package io.github.carlos_emr.carlos.documentManager.actions;
 
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderApproval;
@@ -37,8 +39,6 @@ import io.github.carlos_emr.carlos.eform.util.EFormRenderCompletenessReport;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
@@ -201,7 +201,8 @@ public class DocumentPreviewController extends PageSupport {
      * @return String result name for Struts2 result mapping, or null for direct response rendering
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @RequestMapping(path = "/previewDocs", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/previewDocs")
+    @RequiresSignIn("checks _eform, _edoc, _hrm, _demographic, _lab, _form, _con and _tickler, for the patient when the request names one")
     @Outcome(name = "fetchDocuments", view = "/WEB-INF/jsp/documentManager/attachDocument.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String execute(HttpServletRequest request, HttpServletResponse response) {

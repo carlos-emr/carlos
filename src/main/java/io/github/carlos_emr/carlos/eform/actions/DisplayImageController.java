@@ -40,8 +40,10 @@ import java.util.ArrayList;
 import java.util.Locale;
 import java.util.Optional;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.eform.EFormContentSecurityPolicy;
 import io.github.carlos_emr.carlos.eform.util.EFormAssetContentType;
 import io.github.carlos_emr.carlos.eform.util.EFormAssetResolver;
@@ -50,8 +52,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.commons.io.FilenameUtils;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -129,15 +129,10 @@ public class DisplayImageController extends PageSupport {
 
     // Installed eForms and saved eForm data contain the .do address. Add another such address only for
     // a form that needs it.
-    @RequestMapping(path = {"/eform/displayImage", "/eform/displayImage.do"},
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping({"/eform/displayImage", "/eform/displayImage.do"})
+    @RequiresPrivilege({"_eform", "_prevention"})
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null) {
-            logger.warn("DisplayImageController rejected: no authenticated session");
-            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-            return NONE;
-        }
 
         String fileName = request.getParameter("imagefile");
         if (fileName == null || fileName.isBlank()) {
@@ -148,12 +143,7 @@ public class DisplayImageController extends PageSupport {
             return NONE;
         }
         boolean hasEformRead = securityInfoManager.hasPrivilege(loggedInInfo, "_eform", "r", null);
-        if (VACCINE_BRANDS_FILE.equals(fileName)) {
-            if (!hasEformRead
-                    && !securityInfoManager.hasPrivilege(loggedInInfo, "_prevention", "r", null)) {
-                throw new SecurityException("missing required sec object (_eform or _prevention)");
-            }
-        } else if (!hasEformRead) {
+        if (!VACCINE_BRANDS_FILE.equals(fileName) && !hasEformRead) {
             throw new SecurityException("missing required sec object (_eform)");
         }
 
@@ -420,23 +410,6 @@ public class DisplayImageController extends PageSupport {
             throw new Exception("Directory: " + home_dir + " does not exist");
         }
         return PathValidationUtils.validatePath(imageFileName, directory);
-    }
-
-    /**
-     * Process only files under dir
-     * This method used to list images for eform generator
-     */
-    // FindSecBugs PATH_TRAVERSAL_IN: path derived from trusted configuration/constant/DB value, not user-controllable input
-    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path derived from trusted configuration/constant/DB value, not user-controllable input")
-    public String[] visitAllFiles(File dir) {
-        String[] children = null;
-        if (dir.isDirectory()) {
-            children = dir.list();
-            for (int i = 0; i < children.length; i++) {
-                visitAllFiles(new File(dir, children[i]));
-            }
-        }
-        return children;
     }
 
     public static String[] getRichTextLetterTemplates(File dir) {

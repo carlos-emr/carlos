@@ -1,9 +1,11 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
@@ -12,8 +14,6 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.NoSuchElementException;
 import org.springframework.dao.DuplicateKeyException;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.managers.RxFavoriteGroupService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
@@ -24,6 +24,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 /** Patient-scoped entry point for the authenticated provider's favourite presentation groups. */
 @PageController
+@RequiresPrivilege("_rx")
 public class RxFavoriteGroupsController extends PageSupport {
     private final SecurityInfoManager security;
     private final RxFavoriteGroupService manager;
@@ -36,14 +37,14 @@ public class RxFavoriteGroupsController extends PageSupport {
         this.transactions = transactions;
     }
 
-    @RequestMapping(path = "/carlosrx/favoriteGroups", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/carlosrx/favoriteGroups")
     @Outcome(view = "/WEB-INF/jsp/carlosrx/FavoriteGroups.jsp")
     @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
     public String favoriteGroups(HttpServletRequest request, HttpServletResponse response) throws IOException {
         return execute(request, response);
     }
 
-    @RequestMapping(path = "/rx/favoriteGroups", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/rx/favoriteGroups")
     @Outcome(view = "/WEB-INF/jsp/rx/FavoriteGroups.jsp")
     @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
     public String rxFavoriteGroups(HttpServletRequest request, HttpServletResponse response) throws IOException {
@@ -64,7 +65,7 @@ public class RxFavoriteGroupsController extends PageSupport {
             return NONE;
         }
         var info = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (info == null || !security.hasPrivilege(info, "_rx", mutation ? "u" : "r", null)) {
+        if (!security.hasPrivilege(info, "_rx", mutation ? "u" : "r", null)) {
             throw new SecurityException("missing required sec object (_rx)");
         }
         var bean = RxRequestedPatientAccess.resolveAuthorised(request, "_rx", "r");

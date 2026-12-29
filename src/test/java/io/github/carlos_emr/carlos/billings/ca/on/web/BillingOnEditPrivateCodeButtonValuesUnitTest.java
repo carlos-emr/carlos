@@ -120,7 +120,7 @@ class BillingOnEditPrivateCodeButtonValuesUnitTest {
     private String post(String submit) throws Exception {
         mockRequest = new MockHttpServletRequest("POST", "/billing/CA/ON/ViewBillingONEditPrivateCode");
         mockRequest.addParameter("submit", submit);
-        return new ViewBillingOnEditPrivateCodeController(mockSecurityInfoManager, mockAssembler, mockPersister).execute(mockRequest, mockResponse);
+        return new ViewBillingOnEditPrivateCodeController(mockAssembler, mockPersister).execute(mockRequest, mockResponse);
     }
 
     @Test

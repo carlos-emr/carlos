@@ -23,9 +23,11 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.OnMohFilesViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.service.OnMohFileTransferService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.OnMohFileTransferService.ArchiveOutcome;
@@ -43,8 +45,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts 7 Pattern-2 prototype action serving {@code billing/CA/ON/moveMOHFiles}.
@@ -66,22 +66,18 @@ public class OnMohFilesController extends PageSupport {
     /** Request attribute storing the resolved ISO language code for {@code <html lang>}. */
     public static final String PAGE_LANG_ATTR = "pageLang";
 
-    private final transient SecurityInfoManager securityInfoManager;
     private final transient OnMohFileTransferService fileTransferService;
     private final transient OnMohFilesViewModelAssembler viewModelAssembler;
 
     /**
      * Creates the controller with its collaborators.
      *
-     * @param securityInfoManager SecurityInfoManager privilege verification collaborator
      * @param fileTransferService OnMohFileTransferService download and archive transfer collaborator
      * @param viewModelAssembler OnMohFilesViewModelAssembler directory snapshot and view-model builder
      */
     public OnMohFilesController(
-            SecurityInfoManager securityInfoManager,
             OnMohFileTransferService fileTransferService,
             OnMohFilesViewModelAssembler viewModelAssembler) {
-        this.securityInfoManager = securityInfoManager;
         this.fileTransferService = fileTransferService;
         this.viewModelAssembler = viewModelAssembler;
     }
@@ -92,16 +88,12 @@ public class OnMohFilesController extends PageSupport {
      *
      * @return String {@link #SUCCESS} to render {@code viewMOHFiles.jsp}, or {@link #NONE} for direct responses
      * @throws IOException if writing an HTTP error or file stream fails
-     * @throws SecurityException if the viewer lacks {@code _admin.billing} write privilege
      */
-    @RequestMapping(path = "/billing/CA/ON/moveMOHFiles", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/billing/CA/ON/moveMOHFiles")
+    @RequiresPrivilege(value = "_admin.billing", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/viewMOHFiles.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_admin.billing)");
-        }
 
         List<String> selectedFiles = collectNonBlankValues(request.getParameterValues("mohFile"));
         String unzipFile = request.getParameter("unzipfile");

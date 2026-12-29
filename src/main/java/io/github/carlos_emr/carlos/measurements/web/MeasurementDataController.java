@@ -54,9 +54,11 @@ import jakarta.servlet.http.HttpServletResponse;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
@@ -73,8 +75,6 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.util.StringUtils;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -172,7 +172,8 @@ public class MeasurementDataController extends PageSupport {
      * @return String Struts2 result string for response handling
      * @throws Exception if there's an error during request processing
      */
-    @RequestMapping(path = "/encounter/MeasurementData", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/encounter/MeasurementData")
+    @RequiresSignIn("checks _demographic and _measurement for the patient")
     public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) throws Exception {
         String method = request.getParameter("action");
         // The saves come only as the measurement form's POST; the reads stay open to GET.

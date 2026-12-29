@@ -23,17 +23,14 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 
 import io.github.carlos_emr.carlos.billings.ca.on.service.OhipReportGenerationService;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Mutation gate for {@code billing/CA/ON/genSimulation.jsp}. The legacy JSP
@@ -52,23 +49,15 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public class ViewGenSimulationController extends PageSupport {
 
-    private final SecurityInfoManager securityInfoManager;
     private final OhipReportGenerationService ohipReportGenerationService;
 
-    public ViewGenSimulationController(SecurityInfoManager securityInfoManager,
-                                    OhipReportGenerationService ohipReportGenerationService) {
-        this.securityInfoManager = securityInfoManager;
+    public ViewGenSimulationController(OhipReportGenerationService ohipReportGenerationService) {
         this.ohipReportGenerationService = ohipReportGenerationService;
     }
-    @RequestMapping(path = "/billing/CA/ON/ViewGenSimulation", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/billing/CA/ON/ViewGenSimulation")
+    @RequiresPrivilege("_billing")
     @Outcome(forward = "/billing/CA/ON/ViewBillingOHIPsimulation")
     public String execute(HttpServletRequest request) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
-
         OhipReportGenerationService.SimulationResult sim =
                 ohipReportGenerationService.generateSimulation(request);
         request.setAttribute("html", formatSimulationHtml(sim));

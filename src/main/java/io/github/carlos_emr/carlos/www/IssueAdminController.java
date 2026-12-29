@@ -36,14 +36,14 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.services.IssueAdminManager;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
@@ -78,7 +78,8 @@ public class IssueAdminController extends PageSupport {
         }
     }
 
-    @RequestMapping(path = "/issueAdmin", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/issueAdmin")
+    @RequiresPrivilege({"_admin", "_admin.issueEditor"})
     @Outcome(name = "list", view = "/WEB-INF/jsp/admin/issues/issueAdminList.jsp")
     @Outcome(name = "edit", view = "/WEB-INF/jsp/admin/issues/issueAdminForm.jsp")
     @Outcome(name = "input", status = 400)

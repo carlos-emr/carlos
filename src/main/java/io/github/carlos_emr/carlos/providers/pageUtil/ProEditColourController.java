@@ -33,9 +33,11 @@ package io.github.carlos_emr.carlos.providers.pageUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.providers.data.ProviderColourUpdater;
@@ -46,8 +48,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 import java.util.regex.Pattern;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 
 /**
@@ -69,12 +69,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 public class ProEditColourController extends PageSupport {
     /** A CSS hex colour as the picker writes it ({@code #RRGGBB}), its short form, or empty to clear. */
     static final Pattern COLOUR = Pattern.compile("(?:#[0-9A-Fa-f]{3}|#[0-9A-Fa-f]{6})?");
-    private final SecurityInfoManager securityInfoManager;
-
-    public ProEditColourController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
 
     /**
      * Updates the logged-in provider's display colour preference.
@@ -94,10 +88,10 @@ public class ProEditColourController extends PageSupport {
      * @throws Exception if colour update encounters an error
      */
     // IMPROPER_UNICODE: case-insensitive comparison of the literal HTTP method name, not user-identity folding.
-    @RequestMapping(path = "/setProviderColour", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/setProviderColour")
+    @RequiresPrivilege(value = "_pref", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/provider/providerColourPicker.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/provider/providerColourErr.jsp")
-    @Outcome(name = "eject", view = "/WEB-INF/jsp/login/index.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE",
             justification = "case-insensitive comparison of the literal HTTP method name, not user-identity folding")
     public String execute(HttpServletRequest request, HttpServletResponse response,
@@ -116,17 +110,9 @@ public class ProEditColourController extends PageSupport {
         }
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null) {
-            return "eject";
-        }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_pref", "w", null)) {
-            throw new SecurityException("missing required sec object (_pref)");
-        }
 
         String forward;
         String providerNo = loggedInInfo.getLoggedInProviderNo();
-        if (providerNo == null)
-            return "eject";
         if (!isPost) {
             return SUCCESS;
         }

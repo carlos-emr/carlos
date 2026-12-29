@@ -4,12 +4,11 @@ package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.NoSuchElementException;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -18,26 +17,15 @@ import jakarta.servlet.http.HttpServletResponse;
 @PageController
 public class ConsultationHrmDetachController extends PageSupport {
 
-    private final SecurityInfoManager securityInfoManager;
     private final ConsultationHrmAttachmentPersister persister;
-    public ConsultationHrmDetachController(SecurityInfoManager securityInfoManager,
-            ConsultationHrmAttachmentPersister persister) {
-        this.securityInfoManager = securityInfoManager;
+    public ConsultationHrmDetachController(ConsultationHrmAttachmentPersister persister) {
         this.persister = persister;
     }
 
-    @RequestMapping(path = "/encounter/DetachConsultationHrm", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/encounter/DetachConsultationHrm")
+    @RequiresPrivilege("_con")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.setStatus(405);
-            return NONE;
-        }
         var info = LoggedInInfo.getLoggedInInfoFromSession(request);
-        // The common exception interceptor records the entry refusal and returns 403.
-        if (!securityInfoManager.hasPrivilege(info, "_con", SecurityInfoManager.READ, (String) null)) {
-            throw new SecurityException("missing required sec object (_con)");
-        }
         try {
             int requestId = positiveId(request.getParameter("requestId"));
             int associationId = positiveId(request.getParameter("associationId"));

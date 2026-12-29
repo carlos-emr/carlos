@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.integration.dhdr.web;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.integration.dhdr.command.DhdrSearchDefaultCommand;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrSearchDefault;
 import io.github.carlos_emr.carlos.integration.dhdr.service.DhdrAvailabilityResolver;
@@ -44,8 +45,7 @@ import java.util.List;
 import java.util.ResourceBundle;
 
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * {@code POST dhdr/searchDefault}: saves the period on the DHDR page as the user's own default
@@ -87,19 +87,12 @@ public class SaveDhdrSearchDefaultController extends PageSupport {
         this.persister = persister;
     }
 
-    @RequestMapping(path = "/dhdr/searchDefault", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/dhdr/searchDefault")
+    @RequiresPrivilege("_rx")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "r", null)) {
-            throw new SecurityException("missing required sec object (_rx)");
-        }
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_pref", "w", null)) {
             throw new SecurityException("missing required sec object (_pref)");
-        }
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            DhdrWebReplies.sendError(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
         }
         if (!availabilityResolver.getObject().resolve().isEnabled()) {
             DhdrWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);

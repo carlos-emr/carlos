@@ -23,8 +23,10 @@
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.integration.oneid.audit.OneIdSecurityAuditService;
@@ -49,8 +51,6 @@ import java.util.Optional;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts 2 action for managing local Under Authority Of (UAO) assignments
@@ -118,7 +118,8 @@ public class OneIdAdminUaoController extends OneIdControllerSupport {
         this.transactionManager = transactionManager;
     }
 
-    @RequestMapping(path = "/admin/oneId/uao", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/admin/oneId/uao")
+    @RequiresPrivilege("_admin.oneid.config")
     @Outcome(view = "/WEB-INF/jsp/admin/oneid/uao.jsp")
     public String execute(HttpServletRequest req, HttpServletResponse resp) throws Exception {
         String method = req.getMethod();
@@ -129,11 +130,6 @@ public class OneIdAdminUaoController extends OneIdControllerSupport {
 
         applySensitiveHeaders(resp);
 
-        if (!isGet && !isPost) {
-            resp.setHeader("Allow", "GET, HEAD, POST");
-            resp.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
         if (isGet && (req.getParameter("operation") != null || req.getParameter("uaoUpi") != null)) {
             resp.setHeader("Allow", "POST");
             resp.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);

@@ -102,7 +102,7 @@ class EFormGroupAndUploadMethodGuardUnitTest extends CarlosUnitTestBase {
                 newController(RemEFormController.class),
                 newController(HtmlUploadController.class),
                 newController(ImageUploadController.class),
-                new RestoreEFormController(securityInfoManager));
+                new RestoreEFormController());
 
         for (PageSupport action : actions) {
             response.reset();
@@ -119,20 +119,20 @@ class EFormGroupAndUploadMethodGuardUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_eform", "w", null)).thenReturn(true);
 
         AddGroupController addGroup = newController(AddGroupController.class);
-        assertThat(addGroup.execute(request, response, "FAKE-GROUP")).isEqualTo("redirect:/eform/efmmanageformgroups?group_view=FAKE-GROUP");
+        assertThat(addGroup.execute(/*response:response*/ request, "FAKE-GROUP")).isEqualTo("redirect:/eform/efmmanageformgroups?group_view=FAKE-GROUP");
         verify(eFormGroupDao).addActiveFormIfMissing("FAKE-GROUP", 0);
 
         AddToGroupController addToGroup = newController(AddToGroupController.class);
-        assertThat(addToGroup.execute(request, response, "42", "FAKE-GROUP")).isEqualTo("redirect:/eform/efmmanageformgroups?group_view=FAKE-GROUP");
+        assertThat(addToGroup.execute(/*response:response*/ request, "42", "FAKE-GROUP")).isEqualTo("redirect:/eform/efmmanageformgroups?group_view=FAKE-GROUP");
         verify(eFormGroupDao).addActiveFormIfMissing("FAKE-GROUP", 42);
 
         request.setParameter("group_name", "FAKE-GROUP");
-        assertThat(newController(DeleteGroupController.class).execute(request, response)).isEqualTo("redirect:/eform/efmmanageformgroups");
+        assertThat(newController(DeleteGroupController.class).execute(/*response:response*/ request)).isEqualTo("redirect:/eform/efmmanageformgroups");
         verify(eFormGroupDao).deleteByName("FAKE-GROUP");
 
         request.setParameter("groupName", "FAKE-GROUP");
         request.setParameter("fid", "42");
-        assertThat(newController(RemoveFromGroupController.class).execute(request, response)).isEqualTo("redirect:/eform/efmmanageformgroups?group_view=FAKE-GROUP");
+        assertThat(newController(RemoveFromGroupController.class).execute(/*response:response*/ request)).isEqualTo("redirect:/eform/efmmanageformgroups?group_view=FAKE-GROUP");
         verify(eFormGroupDao).deleteByNameAndFormId("FAKE-GROUP", 42);
 
         request.setParameter("fdid", "99");
@@ -203,7 +203,7 @@ class EFormGroupAndUploadMethodGuardUnitTest extends CarlosUnitTestBase {
     void shouldSkipValidationOnGet_andValidateFormNameOnAuthorizedPostForHtmlUpload() {
         request.setMethod("GET");
         HtmlUploadController getAction = newController(HtmlUploadController.class);
-        getAction.validate(request);
+        getAction.validate();
         assertThat(getAction.getFieldErrors()).isEmpty();
         verifyNoInteractions(securityInfoManager);
 
@@ -211,7 +211,7 @@ class EFormGroupAndUploadMethodGuardUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.eform", "w", null)).thenReturn(true);
         HtmlUploadController postAction = newController(HtmlUploadController.class);
         postAction.setFormName("");
-        postAction.validate(request);
+        postAction.validate();
         assertThat(postAction.getFieldErrors()).containsKey("formName");
     }
 }

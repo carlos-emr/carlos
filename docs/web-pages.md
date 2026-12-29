@@ -106,7 +106,7 @@ public class ClinicNoticesController {
         this.notices = notices;
     }
 
-    @RequestMapping(path = "/admin/ClinicNotices", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/admin/ClinicNotices")
     @RequiresPrivilege("_admin")                                            // to read is enough here
     public String show(Model model) {
         return page(model);
@@ -357,9 +357,19 @@ are ordinary parameters, and the filters in front of the servlet see the same on
 
 ## HTTP methods and operations
 
-- `@PostMapping` is for everything that changes something. `@GetMapping` is for what only reads, and also answers HEAD.
-- A page that is opened by links and by posted forms, or is the target of a forward, accepts both:
-  `@RequestMapping(path = "…", method = {RequestMethod.GET, RequestMethod.POST})`.
+Every handler has exactly one of three annotations. A plain `@RequestMapping` stops the start.
+
+| Annotation | For |
+|---|---|
+| `@PostMapping` | Everything that changes something |
+| `@GetMapping` | A page, a file or data that only reads and is only opened by links and scripts. Also answers HEAD |
+| `@GetOrPostMapping` | A page that only reads and is reached by a POST as well: a form sends its search fields to it, or a handler that has saved something forwards to it |
+
+- Take `@GetOrPostMapping` only when a POST really arrives. A forward and an include keep the method of the request, so the
+  target of a forward from a `@PostMapping` handler has to accept POST.
+- A handler that changes something never has `@GetOrPostMapping`. Only a POST has to bring the CSRF token, so a link on any
+  other site could start a change that also answers GET. If an address shows a form for GET and saves it for POST, write two
+  handlers for the address, one with `@GetMapping` and one with `@PostMapping`: each then has its own right as well.
 - The servlet answers any other method with 405 and the header `Allow`. The handler is not called, and does not check the
   method itself.
 - Every operation has its own address. No parameter such as `method`, `action` or `submit` chooses between a list and a
@@ -371,7 +381,7 @@ has none, so an operation that sends JSON may move to the directory it belongs t
 had without the parameter, and refuses the parameter:
 
 ```java
-@RequestMapping(path = "/admin/ManageClinic", method = {RequestMethod.GET, RequestMethod.POST}, params = "!method")
+@GetOrPostMapping(value = "/admin/ManageClinic", params = "!method")
 ```
 
 A caller that was forgotten then gets 400, and a line in the log names the address. Where the address goes on taking other

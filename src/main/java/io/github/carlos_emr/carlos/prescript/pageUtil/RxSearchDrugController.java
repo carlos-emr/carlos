@@ -30,9 +30,11 @@
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxDrugData;
 import io.github.carlos_emr.carlos.prescript.util.RxDrugRef;
@@ -45,8 +47,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -58,6 +58,7 @@ import java.util.Map;
 import java.util.Vector;
 
 @PageController
+@RequiresSignIn("answers a missing _rx right with JSON")
 public final class RxSearchDrugController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
 
@@ -72,7 +73,7 @@ public final class RxSearchDrugController extends PageSupport {
         this.securityInfoManager = securityInfoManager;
     }
 
-    @RequestMapping(path = "/carlosrx/searchDrug", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/carlosrx/searchDrug")
     @Outcome(view = "/WEB-INF/jsp/carlosrx/ChooseDrug.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/error/500.jsp")
     public String searchDrug(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RxSearchDrugForm form)
@@ -80,7 +81,7 @@ public final class RxSearchDrugController extends PageSupport {
         return execute(request, response, form);
     }
 
-    @RequestMapping(path = "/rx/searchDrug", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/rx/searchDrug")
     @Outcome(view = "/WEB-INF/jsp/rx/ChooseDrug.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/error/500.jsp")
     public String rxSearchDrug(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RxSearchDrugForm form)

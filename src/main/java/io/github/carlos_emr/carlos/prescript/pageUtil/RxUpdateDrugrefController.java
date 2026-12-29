@@ -36,14 +36,14 @@
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.prescript.util.RxDrugRef;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -131,8 +131,8 @@ public class RxUpdateDrugrefController extends PageSupport {
         return new RxDrugRef();
     }
 
-    @RequestMapping(path = {"/carlosrx/updateDrugrefDB", "/rx/updateDrugrefDB"},
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping({"/carlosrx/updateDrugrefDB", "/rx/updateDrugrefDB"})
+    @RequiresPrivilege({"_rx", "_admin", "_admin.misc"})
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String method = request.getParameter("method");
@@ -194,9 +194,6 @@ public class RxUpdateDrugrefController extends PageSupport {
             if (!hasAdministrationRights(loggedInInfo)) {
                 throw new SecurityException("missing required sec object (_admin or _admin.misc)");
             }
-        } else if (!securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "r", null)
-                && !hasAdministrationRights(loggedInInfo)) {
-            throw new SecurityException("missing required sec object (_rx)");
         }
 
         if (mutating) {

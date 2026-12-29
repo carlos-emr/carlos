@@ -29,6 +29,7 @@ import jakarta.servlet.http.HttpSession;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.messenger.docxfer.send.MsgSendDocument;
 import io.github.carlos_emr.carlos.messenger.docxfer.util.MsgCommxml;
@@ -36,8 +37,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -67,12 +67,6 @@ public final class MsgAdjustAttachmentsController extends PageSupport {
 
     private static final Logger logger = MiscUtils.getLogger();
 
-    private final transient SecurityInfoManager securityInfoManager;
-
-    public MsgAdjustAttachmentsController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
     /**
      * Parses checkbox selections and the Base64-encoded {@code xmlDoc}, stages
      * the selection under the posted message-view key and redirects to the
@@ -87,29 +81,14 @@ public final class MsgAdjustAttachmentsController extends PageSupport {
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
-    @RequestMapping(path = "/messenger/AdjustAttachments", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/messenger/AdjustAttachments")
+    @RequiresPrivilege(value = "_msg", level = SecurityInfoManager.WRITE)
     @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_msg", "w", null)) {
-            logger.warn("MsgAdjustAttachmentsController denied: provider={} lacks _msg write",
-                    providerNoOf(loggedInInfo));
-            throw new SecurityException("missing required sec object (_msg)");
-        }
-
-        if (!"POST".equalsIgnoreCase(request.getMethod())) {
-            logger.warn("MsgAdjustAttachmentsController method not allowed: provider={} method={}",
-                    providerNoOf(loggedInInfo), request.getMethod());
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-
         HttpSession session = request.getSession(false);
-        MsgSessionBean bean = session == null
-                ? null
-                : (MsgSessionBean) session.getAttribute("msgSessionBean");
+        MsgSessionBean bean = (MsgSessionBean) session.getAttribute("msgSessionBean");
         if (bean == null || !bean.isValid()) {
             logger.warn("MsgAdjustAttachmentsController: missing/invalid msgSessionBean for provider={}; redirecting to DisplayMessages",
                     providerNoOf(loggedInInfo));
@@ -183,7 +162,7 @@ public final class MsgAdjustAttachmentsController extends PageSupport {
     }
 
     private static String providerNoOf(LoggedInInfo info) {
-        return info == null ? "anon" : info.getLoggedInProviderNo();
+        return info.getLoggedInProviderNo();
     }
 
     private static boolean isDigits(String s) {

@@ -77,7 +77,7 @@ class ViewGenSimulationControllerUnitTest {
         try (MockedStatic<LoggedInInfo> loggedIn = mockStatic(LoggedInInfo.class)) {
             loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(loggedInInfo);
 
-            assertThatThrownBy(() -> new ViewGenSimulationController(securityInfoManager, service).execute(request))
+            assertThatThrownBy(() -> new ViewGenSimulationController(service).execute(request))
                     .isInstanceOf(SecurityException.class)
                     .hasMessageContaining("_billing");
         }
@@ -97,7 +97,7 @@ class ViewGenSimulationControllerUnitTest {
         try (MockedStatic<LoggedInInfo> loggedIn = mockStatic(LoggedInInfo.class)) {
             loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(loggedInInfo);
 
-            String result = new ViewGenSimulationController(securityInfoManager, service).execute(request);
+            String result = new ViewGenSimulationController(service).execute(request);
 
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
             assertThat(request.getAttribute("html")).isEqualTo("<table></table>");

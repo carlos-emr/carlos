@@ -22,9 +22,9 @@ import org.springframework.security.access.prepost.PreAuthorize;
  * &#64;RequiresPrivilege(value = "_admin", level = SecurityInfoManager.WRITE)
  * </pre>
  *
- * <p>Spring Security checks it before anything of the request is read, so the handler does not ask
- * again. Written on a class it counts for every handler of the class that has no declaration of its
- * own.</p>
+ * <p>Spring Security checks it before the handler, its arguments and its form object, so the handler
+ * does not ask again. Written on a class it counts for every handler of the class that has no
+ * declaration of its own.</p>
  *
  * <p>A right can also be granted or taken away for a single patient. Where the patient decides, the
  * address declares {@link RequiresSignIn} and the handler asks {@link SecurityInfoManager} with the

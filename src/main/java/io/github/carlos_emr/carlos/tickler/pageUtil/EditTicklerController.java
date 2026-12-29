@@ -35,6 +35,7 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.TicklerTextSuggestDao;
 import io.github.carlos_emr.carlos.commn.model.Tickler;
 import io.github.carlos_emr.carlos.commn.model.TicklerComment;
@@ -50,8 +51,7 @@ import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.commons.lang3.time.DateUtils;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -106,7 +106,8 @@ public class EditTicklerController extends PageSupport {
      *         selection, {@code staleRefused} for a form another user's change has overtaken, or
      *         {@code failure}/{@code error} on other failures)
      */
-    @RequestMapping(path = "/tickler/EditTickler", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/tickler/EditTickler")
+    @RequiresPrivilege(value = "_tickler", level = SecurityInfoManager.UPDATE)
     @Outcome(name = "close", view = "/WEB-INF/jsp/tickler/ticklerEditSuccess.jsp")
     @Outcome(name = "attachmentsRefused", view = "/WEB-INF/jsp/tickler/ticklerEditAttachmentsRefused.jsp")
     @Outcome(name = "staleRefused", view = "/WEB-INF/jsp/tickler/ticklerEditStaleRefused.jsp")
@@ -115,13 +116,6 @@ public class EditTicklerController extends PageSupport {
     public String execute(HttpServletRequest request, HttpServletResponse response,
             @RequestParam(required = false) String[] activeText, @RequestParam(required = false) String[] inactiveText,
             PageMessages messages) {
-        // Both dispatch targets mutate; refuse GET/HEAD (and every other verb) before dispatch so
-        // a link or image tag can never update a tickler or its suggested texts.
-        if (!"POST".equals(request.getMethod())) {
-            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            response.setHeader("Allow", "POST");
-            return NONE;
-        }
         String method = request.getParameter("method");
         if (suggestedTextRoute() && (method == null || "updateTextSuggest".equals(method))) return updateTextSuggest(request, response, activeText, inactiveText,
                 messages);
@@ -136,11 +130,6 @@ public class EditTicklerController extends PageSupport {
     public String editTickler(HttpServletRequest request, HttpServletResponse response, PageMessages messages) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", "u", null)) {
-            throw new SecurityException("missing required sec object (_tickler)");
-        }
-
-        if (!requirePost(request, response)) return NONE;
         try {
             return new org.springframework.transaction.support.TransactionTemplate(
                     platformTransactionManager)
@@ -364,14 +353,6 @@ public class EditTicklerController extends PageSupport {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", "u", null)) {
-            throw new SecurityException("missing required sec object (_tickler)");
-        }
-
-        if (!requirePost(request, response)) {
-            return NONE;
-        }
-
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         if (activeText == null) {
@@ -461,17 +442,5 @@ public class EditTicklerController extends PageSupport {
         }
 
         return CLOSE_RESULT;
-    }
-
-    /** Reject safe-method requests before changing ticklers or suggested text. */
-    private boolean requirePost(HttpServletRequest request, HttpServletResponse response) {
-        // HTTP method tokens are case-sensitive (RFC 9110 §9.1): a plain equals is the correct
-        // guard, as in the other guarded actions, and keeps FindSecBugs IMPROPER_UNICODE out.
-        if ("POST".equals(request.getMethod())) {
-            return true;
-        }
-        response.setHeader("Allow", "POST");
-        response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-        return false;
     }
 }

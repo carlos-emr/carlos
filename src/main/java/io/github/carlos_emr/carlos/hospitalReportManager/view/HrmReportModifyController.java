@@ -28,6 +28,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmReportMutationOutcome;
 import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmReportMutationOutcome.AssignedProviderSummary;
 import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmReportMutationService;
@@ -38,8 +39,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Struts 7 POST-only JSON action handling {@code /hospitalReportManager/Modify}.
@@ -57,31 +57,17 @@ public class HrmReportModifyController extends PageSupport {
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
     private static final String JSON_CONTENT_TYPE = "application/json;charset=UTF-8";
 
-    private final transient SecurityInfoManager securityInfoManager;
     private final transient HrmReportMutationService mutationService;
 
     public HrmReportModifyController(
-            SecurityInfoManager securityInfoManager,
             HrmReportMutationService mutationService) {
-        this.securityInfoManager = securityInfoManager;
         this.mutationService = mutationService;
     }
 
-    @RequestMapping(path = "/hospitalReportManager/Modify", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/hospitalReportManager/Modify")
+    @RequiresPrivilege(value = "_hrm", level = SecurityInfoManager.WRITE)
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        String httpMethod = request.getMethod();
-        if (httpMethod == null || !"POST".equals(httpMethod.toUpperCase(Locale.ROOT))) {
-            response.setHeader("Allow", "POST");
-            writeOutcome(response, HrmReportMutationOutcome.fail(
-                    HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST method required"));
-            return NONE;
-        }
-
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null
-                || !securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", SecurityInfoManager.WRITE, null)) {
-            throw new SecurityException("missing required sec object (_hrm)");
-        }
 
         String rawMethod = request.getParameter("method");
         String normalizedMethod = rawMethod == null ? "" : rawMethod.trim().toLowerCase(Locale.ROOT);

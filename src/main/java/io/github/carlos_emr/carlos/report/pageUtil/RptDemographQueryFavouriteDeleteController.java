@@ -35,6 +35,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import io.github.carlos_emr.carlos.report.data.RptSearchData;
@@ -42,31 +43,16 @@ import io.github.carlos_emr.carlos.report.data.RptSearchData;
 /**
  * @author jay
  */
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 @PageController
 public class RptDemographQueryFavouriteDeleteController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
-    public RptDemographQueryFavouriteDeleteController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-
-
-    @RequestMapping(path = "/report/DeleteDemographicReport", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/report/DeleteDemographicReport")
+    @RequiresPrivilege(value = "_report", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/oscarReport/ReportDemographicReport.jsp")
     public String execute(HttpServletRequest request) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_report", "w", null)) {
-            throw new SecurityException("missing required sec object (_report)");
-        }
-
-
         String queriesToDelete[] = request.getParameterValues("queryFavourite");
 
         if (queriesToDelete != null) {

@@ -123,7 +123,7 @@ class BillingPreferencesProviderUnitTest extends CarlosUnitTestBase {
         form.setDefaultBillingProvider("clinicdefault");
         form.setDefaultServiceLocation("A");
 
-        save.execute(request, response, form);
+        save.execute(/*response:response*/ request, form);
 
         ArgumentCaptor<Property> properties = ArgumentCaptor.forClass(Property.class);
         verify(propertyDao, atLeastOnce()).persist(properties.capture());
@@ -144,7 +144,7 @@ class BillingPreferencesProviderUnitTest extends CarlosUnitTestBase {
         SaveBillingPreferencesForm form = new SaveBillingPreferencesForm();
         form.setDefaultBillingForm("ER");
 
-        assertThat(save.execute(request, response, form)).isEqualTo("none");
+        assertThat(save.execute(/*response:response*/ request, form)).isEqualTo("none");
 
         verify(response).setHeader("Allow", "POST");
         verify(response).sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -172,7 +172,7 @@ class BillingPreferencesProviderUnitTest extends CarlosUnitTestBase {
         form.setDefaultBillingProvider("clinicdefault");
         form.setDefaultServiceLocation("clinicdefault");
 
-        save.execute(request, response, form);
+        save.execute(/*response:response*/ request, form);
 
         assertThat(own.getValue()).isEqualTo("true");
         verify(propertyDao, never()).merge(own);

@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.demographic.cdsimport.web;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportService;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsUploadException;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -33,8 +34,7 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.util.Set;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 /** Authorized durable run-ID download; no temporary basename or caller-controlled path is accepted. */
@@ -51,22 +51,13 @@ public class CdsImportReportController extends PageSupport {
         this.imports = imports;
     }
 
-    @RequestMapping(path = "/form/cdsImportReport", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping("/form/cdsImportReport")
+    @RequiresPrivilege(value = "_demographic", level = SecurityInfoManager.WRITE)
     public String execute(HttpServletRequest request, HttpServletResponse response,
             @RequestParam(required = false) String runId,
             @RequestParam(required = false) String type) throws Exception {
-        if (!("GET".equals(request.getMethod()) || "HEAD".equals(request.getMethod()))) {
-            response.setHeader("Allow", "GET, HEAD");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
         LoggedInInfo loggedInInfo =
-                request.getSession(false) == null
-                        ? null
-                        : LoggedInInfo.getLoggedInInfoFromSession(request.getSession(false));
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w", (String) null)) {
-            throw new SecurityException("missing required sec object (_demographic)");
-        }
+                LoggedInInfo.getLoggedInInfoFromSession(request.getSession(false));
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", (String) null)
                 && !securityInfoManager.hasPrivilege(
                         loggedInInfo, "_cds_import", "w", (String) null)) {

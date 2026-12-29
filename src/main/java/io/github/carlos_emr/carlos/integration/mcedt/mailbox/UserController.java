@@ -28,14 +28,14 @@
  */
 package io.github.carlos_emr.carlos.integration.mcedt.mailbox;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.CarlosProperties;
@@ -54,11 +54,11 @@ public class UserController extends PageSupport {
         this.userPropertyDAO = userPropertyDAO;
     }
 
-    @RequestMapping(path = "/mcedt/kaichpass", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/mcedt/kaichpass")
+    @RequiresPrivilege("_admin.billing")
     @Outcome(view = "/WEB-INF/jsp/mcedt/mailbox/changepass.jsp")
     @Outcome(name = "cancel", forward = "/mcedt/kaimcedt")
     public String execute(HttpServletRequest request, @ModelAttribute UserForm form) throws Exception {
-        McedtSecurity.requireRead(request);
         if ("changePassword".equals(request.getParameter("method"))) {
             McedtSecurity.requireWrite(request);
             McedtSecurity.requirePost(request);

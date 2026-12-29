@@ -35,29 +35,21 @@ import java.util.*;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 
 @PageController
 public final class RptSelectCDMReportController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
-    public RptSelectCDMReportController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-    @RequestMapping(path = "/oscarReport/oscarMeasurements/SelectCDMReport",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/oscarReport/oscarMeasurements/SelectCDMReport")
+    @RequiresPrivilege("_report")
     @Outcome(name = "patientWhoMetGuideline",
             view = "/WEB-INF/jsp/oscarReport/oscarMeasurements/InitializePatientsMetGuidelineCDMReport.jsp")
     @Outcome(name = "patientInAbnormalRange",
@@ -66,10 +58,6 @@ public final class RptSelectCDMReportController extends PageSupport {
             view = "/WEB-INF/jsp/oscarReport/oscarMeasurements/InitializeFrequencyOfRelevantTestsCDMReport.jsp")
     public String execute(HttpServletRequest request, @RequestParam(required = false) String forward)
             throws Exception {
-
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_report", "r", null)) {
-            throw new SecurityException("missing required sec object (_report)");
-        }
 
         HttpSession session = request.getSession();
         String CDMgroup = MappedFormValues.get(request, "CDMgroup");

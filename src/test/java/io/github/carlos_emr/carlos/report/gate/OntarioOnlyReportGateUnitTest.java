@@ -97,7 +97,7 @@ class OntarioOnlyReportGateUnitTest extends CarlosUnitTestBase {
     void shouldReturn404_whenViewReportOntarioOnlyRequestedInBcRegion() throws Exception {
         CarlosProperties.getInstance().setProperty("billregion", "BC");
 
-        String result = newController(ViewReportController.class).ontarioOnly(request, response);
+        String result = newController(ViewReportController.class).ontarioOnly(response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
@@ -108,7 +108,7 @@ class OntarioOnlyReportGateUnitTest extends CarlosUnitTestBase {
     void shouldReturnSuccess_whenViewReportOntarioOnlyRequestedInOntarioRegion() throws Exception {
         CarlosProperties.getInstance().setProperty("billregion", "ON");
 
-        String result = newController(ViewReportController.class).ontarioOnly(request, response);
+        String result = newController(ViewReportController.class).ontarioOnly(response);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);

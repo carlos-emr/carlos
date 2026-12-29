@@ -108,7 +108,7 @@ class BillingOnStatusErUpdateStatusControllerUnitTest extends CarlosUnitTestBase
 
     private BillingOnStatusErUpdateStatusController newAction() {
         return new BillingOnStatusErUpdateStatusController(
-                mockSecurityInfoManager, mockErrorReportService);
+                mockErrorReportService);
     }
 
     @Test

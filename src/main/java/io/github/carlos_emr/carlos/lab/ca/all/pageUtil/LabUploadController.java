@@ -42,11 +42,11 @@ package io.github.carlos_emr.carlos.lab.ca.all.pageUtil;
 import org.apache.commons.codec.binary.Base64;
 import org.apache.commons.io.FileUtils;
 import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.commn.OtherIdManager;
@@ -91,21 +91,17 @@ public class LabUploadController extends PageSupport implements UploadReceiver {
     private static final String REQUEST_ATTRIBUTE_OUTCOME = "outcome";
     private static final String OUTCOME_EXCEPTION = "exception";
 
-    private final SecurityInfoManager securityInfoManager;
-
     protected static Logger logger = MiscUtils.getLogger();
     private final PublicKeyDao publicKeyDao;
     private final OscarKeyDao oscarKeyDao;
 
-    @RequestMapping(path = "/lab/newLabUpload", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/lab/newLabUpload")
+    @RequiresPrivilege(value = "_lab", level = SecurityInfoManager.WRITE)
     // Not the page for a finished upload: a refused file was not processed.
     @Outcome(name = "input", view = "/WEB-INF/jsp/common/uploadRejected.jsp")
     @Outcome(view = "/WEB-INF/jsp/lab/CA/ALL/uploadComplete.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "w", null)) {
-            throw new SecurityException("missing required sec object (_lab)");
-        }
         if (uploadValidationError != null) {
             addActionError(uploadValidationError);
             request.setAttribute(REQUEST_ATTRIBUTE_OUTCOME, OUTCOME_EXCEPTION);
@@ -287,9 +283,8 @@ public class LabUploadController extends PageSupport implements UploadReceiver {
         } else return SUCCESS;
     }
 
-    public LabUploadController(SecurityInfoManager securityInfoManager, PublicKeyDao publicKeyDao,
+    public LabUploadController(PublicKeyDao publicKeyDao,
             OscarKeyDao oscarKeyDao) {
-        this.securityInfoManager = securityInfoManager;
         this.publicKeyDao = publicKeyDao;
         this.oscarKeyDao = oscarKeyDao;
     }

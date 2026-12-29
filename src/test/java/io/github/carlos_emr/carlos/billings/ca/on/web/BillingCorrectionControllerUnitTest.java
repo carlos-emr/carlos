@@ -97,9 +97,9 @@ class BillingCorrectionControllerUnitTest {
         BillingOnCorrectionViewModel vm = BillingOnCorrectionViewModel.builder().build();
         when(mockAssembler.assemble(mockRequest, mockLoggedInInfo)).thenReturn(vm);
 
-        BillingCorrectionController action = new BillingCorrectionController(mockSecurityInfoManager, mockAssembler);
+        BillingCorrectionController action = new BillingCorrectionController(mockAssembler);
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.SUCCESS);
         assertThat(mockRequest.getAttribute("correctionModel")).isSameAs(vm);
     }
 
@@ -108,9 +108,9 @@ class BillingCorrectionControllerUnitTest {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(null);
 
-        BillingCorrectionController action = new BillingCorrectionController(mockSecurityInfoManager, mockAssembler);
+        BillingCorrectionController action = new BillingCorrectionController(mockAssembler);
 
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
+        assertThatThrownBy(() -> action.execute(/*response:mockResponse*/ mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("missing session");
         verify(mockAssembler, never()).assemble(any(HttpServletRequest.class), any(LoggedInInfo.class));
@@ -121,9 +121,9 @@ class BillingCorrectionControllerUnitTest {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
                 .thenReturn(false);
 
-        BillingCorrectionController action = new BillingCorrectionController(mockSecurityInfoManager, mockAssembler);
+        BillingCorrectionController action = new BillingCorrectionController(mockAssembler);
 
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
+        assertThatThrownBy(() -> action.execute(/*response:mockResponse*/ mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
         verify(mockAssembler, never()).assemble(any(HttpServletRequest.class), any(LoggedInInfo.class));
@@ -135,9 +135,9 @@ class BillingCorrectionControllerUnitTest {
                 .thenReturn(true);
         mockRequest.setMethod("POST");
 
-        BillingCorrectionController action = new BillingCorrectionController(mockSecurityInfoManager, mockAssembler);
+        BillingCorrectionController action = new BillingCorrectionController(mockAssembler);
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(mockResponse.getHeader("Allow")).contains("GET");
         verify(mockAssembler, never()).assemble(any(HttpServletRequest.class), any(LoggedInInfo.class));

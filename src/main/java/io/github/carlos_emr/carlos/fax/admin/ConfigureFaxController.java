@@ -25,14 +25,14 @@
  */
 package io.github.carlos_emr.carlos.fax.admin;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.fax.provider.FaxDestination;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.apache.commons.lang3.StringUtils;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.commn.dao.FaxConfigDao;
 import io.github.carlos_emr.carlos.commn.model.FaxConfig;
 import io.github.carlos_emr.carlos.fax.provider.FaxProviderClient;
@@ -100,7 +100,8 @@ public class ConfigureFaxController extends PageSupport {
     /**
      * Dispatches request methods for configure/scheduler endpoints.
      */
-    @RequestMapping(path = "/admin/ManageFax", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/admin/ManageFax")
+    @RequiresSignIn("which right it needs depends on the request: _admin.fax.restart or _admin.fax")
     public String execute(HttpServletRequest request, HttpServletResponse response) {
         String method = request.getParameter("method");
 
@@ -158,9 +159,6 @@ public class ConfigureFaxController extends PageSupport {
 
         // Fax configuration is admin-fax write protected.
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null) {
-            throw new SecurityException("No valid session found");
-        }
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin.fax", "w", null)) {
             throw new SecurityException("missing required sec object (_admin.fax)");
         }
@@ -695,9 +693,6 @@ public class ConfigureFaxController extends PageSupport {
     private LoggedInInfo requireLoggedInWithPrivilege(HttpServletRequest request,
             String secObject, String accessLevel) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null) {
-            throw new SecurityException("No valid session found");
-        }
         if (!securityInfoManager.hasPrivilege(loggedInInfo, secObject, accessLevel, null)) {
             throw new SecurityException("missing required sec object (" + secObject + ")");
         }

@@ -54,10 +54,12 @@ import io.github.carlos_emr.carlos.appt.ApptStatusData;
 import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProviderManager;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementNoteProgramResolver;
@@ -73,8 +75,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.form.JSONUtil;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -250,7 +250,8 @@ public class CaseManagementEntryController extends PageSupport {
     private static final Set<String> NOTE_LOCK_METHODS = Set.of("isNoteEdited", "updateNoteLock", "renewNoteLock");
     private static final String AUTHORIZED_NOTE_PROGRAM = CaseManagementEntryController.class.getName() + ".authorizedNoteProgram";
 
-    @RequestMapping(path = "/CaseManagementEntry", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/CaseManagementEntry")
+    @RequiresSignIn("checks _eChart, _casemgmt.notes, _demographic, _casemgmt.issues and _tickler, for the patient when the request names one")
     @Outcome(name = "setUpMainEncounterPage", view = "/WEB-INF/jsp/casemgmt/newEncounterLayout.jsp")
     @Outcome(name = "view", view = "/WEB-INF/jsp/casemgmt/CaseManagementEntry.jsp")
     @Outcome(name = "list", forward = "/CaseManagementView?method=view")

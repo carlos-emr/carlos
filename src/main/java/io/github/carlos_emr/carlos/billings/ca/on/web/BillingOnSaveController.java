@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.appt.ApptStatusData;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
@@ -39,8 +40,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.LogManager;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
@@ -80,27 +80,25 @@ public class BillingOnSaveController extends PageSupport {
             "SETTLE_PRINT"
     );
 
-    private final SecurityInfoManager securityInfoManager;
     private final UserPropertyDAO userPropertyDAO;
     private final BillingDao billingDao;
     private final BillingClaimSubmissionService claimSubmissionService;
     private final io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecordService correctionPrep;
     private final PlatformTransactionManager transactionManager;
 
-    public BillingOnSaveController(SecurityInfoManager securityInfoManager,
-                                UserPropertyDAO userPropertyDAO,
+    public BillingOnSaveController(UserPropertyDAO userPropertyDAO,
                                 BillingDao billingDao,
                                 BillingClaimSubmissionService claimSubmissionService,
                                 io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecordService correctionPrep,
                                 PlatformTransactionManager transactionManager) {
-        this.securityInfoManager = securityInfoManager;
         this.userPropertyDAO = userPropertyDAO;
         this.billingDao = billingDao;
         this.claimSubmissionService = claimSubmissionService;
         this.correctionPrep = correctionPrep;
         this.transactionManager = transactionManager;
     }
-    @RequestMapping(path = "/billing/CA/ON/BillingONSave", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/billing/CA/ON/BillingONSave")
+    @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/billingONSave.jsp")
     @Outcome(name = "printInvoice", view = "/WEB-INF/jsp/billing/CA/ON/billingONSavePrintInvoice.jsp")
     @Outcome(name = "workloadRedirect", view = "/WEB-INF/jsp/billing/CA/ON/billingONSaveWorkloadRedirect.jsp")
@@ -110,12 +108,6 @@ public class BillingOnSaveController extends PageSupport {
     @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
-        if (!BillingRequestGuards.requirePost(request, response)) {
-            return NONE;
-        }
 
         String apptNo = request.getParameter("appointment_no");
 
@@ -227,7 +219,7 @@ public class BillingOnSaveController extends PageSupport {
 
                         // Replace the old <jsp:include page="billingDeleteWithBillNo.jsp"/> with a direct call
                         String cleanup = BillingDeleteWithBillNoController.deleteBillingByBillNo(
-                                request, loggedInInfo, securityInfoManager, billingDao, correctionPrep);
+                                request, loggedInInfo, billingDao, correctionPrep);
                         if (!SUCCESS.equals(cleanup)) {
                             throw new io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException("The original bill could not be replaced. The new bill was not saved.");
                         }

@@ -23,15 +23,14 @@ package io.github.carlos_emr.carlos.admin.web;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.provider.web.DocumentDescriptionTemplateAccess;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Security gate for the document description template page.
@@ -54,8 +53,8 @@ public class DisplayDocumentDescriptionTemplateController extends PageSupport {
         this.securityInfoManager = securityInfoManager;
     }
 
-    @RequestMapping(path = "/admin/DisplayDocumentDescriptionTemplate",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/admin/DisplayDocumentDescriptionTemplate")
+    @RequiresSignIn("which right it needs depends on the request: _admin, _admin.document or _pref")
     @Outcome(view = "/WEB-INF/jsp/admin/displayDocumentDescriptionTemplate.jsp")
     public String execute(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);

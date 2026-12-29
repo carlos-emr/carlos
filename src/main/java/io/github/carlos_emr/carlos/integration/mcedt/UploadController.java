@@ -35,12 +35,12 @@ import java.util.List;
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import io.github.carlos_emr.carlos.util.ConversionUtils;
@@ -53,13 +53,13 @@ import ca.ontario.health.edt.UploadData;
 public class UploadController extends PageSupport {
     private static Logger logger = MiscUtils.getLogger();
 
-    @RequestMapping(path = "/mcedt/uploads", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/mcedt/uploads")
+    @RequiresPrivilege("_admin.billing")
     @Outcome(view = "/WEB-INF/jsp/mcedt/uploads.jsp")
     @Outcome(name = "addNew", view = "/WEB-INF/jsp/mcedt/addUpload.jsp")
     @Outcome(name = "cancel", forward = "/mcedt/mcedt")
     @Outcome(name = "done", forward = "/mcedt/mcedt")
     public String execute(HttpServletRequest request, PageMessages messages) throws Exception {
-        McedtSecurity.requireRead(request);
         String method = request.getParameter("method");
         if ("cancelUpload".equals(method) || "removeSelected".equals(method) || "uploadToMcedt".equals(method)) {
             McedtSecurity.requireWrite(request);

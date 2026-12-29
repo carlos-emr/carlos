@@ -35,43 +35,28 @@ import java.util.Collection;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctGroupNameBeanHandler;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
-
 @PageController
 public final class EctSetupGroupListController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
-    public EctSetupGroupListController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-    @RequestMapping(path = "/encounter/oscarMeasurements/SetupGroupList",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/encounter/oscarMeasurements/SetupGroupList")
+    @RequiresPrivilege(value = {"_admin", "_admin.measurements"}, level = SecurityInfoManager.WRITE)
     @Outcome(name = "continue", view = "/WEB-INF/jsp/encounter/oscarMeasurements/SelectMeasurementGroup.jsp")
     public String execute(HttpServletRequest request)
             throws Exception {
 
-        if (securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin", "w", null) || securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin.measurements", "w", null)) {
+        EctGroupNameBeanHandler hd = new EctGroupNameBeanHandler();
+        Collection groups = hd.getGroupNameVector();
+        HttpSession session = request.getSession();
+        session.setAttribute("groups", groups); // nosemgrep: tainted-session-from-http-request -- DAO result list from EctGroupNameBeanHandler
 
-            EctGroupNameBeanHandler hd = new EctGroupNameBeanHandler();
-            Collection groups = hd.getGroupNameVector();
-            HttpSession session = request.getSession();
-            session.setAttribute("groups", groups); // nosemgrep: tainted-session-from-http-request -- DAO result list from EctGroupNameBeanHandler
-
-            return "continue";
-
-        } else {
-            throw new SecurityException("Access Denied!"); //missing required sec object (_admin)
-
-        }
+        return "continue";
     }
 }

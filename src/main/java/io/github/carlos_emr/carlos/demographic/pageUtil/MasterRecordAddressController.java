@@ -18,41 +18,28 @@ import java.util.List;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /** Authenticated lookup of public address data. Never query demographics or log search terms. */
 @PageController
 public class MasterRecordAddressController extends PageSupport {
     private static final ObjectMapper JSON = new ObjectMapper();
-    private final SecurityInfoManager securityInfoManager;
     private final MasterRecordAddressDirectory masterRecordAddressDirectory;
 
-    public MasterRecordAddressController(SecurityInfoManager securityInfoManager,
-            MasterRecordAddressDirectory masterRecordAddressDirectory) {
-        this.securityInfoManager = securityInfoManager;
+    public MasterRecordAddressController(MasterRecordAddressDirectory masterRecordAddressDirectory) {
         this.masterRecordAddressDirectory = masterRecordAddressDirectory;
     }
 
-    @RequestMapping(path = "/demographic/MasterRecordAddress", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/demographic/MasterRecordAddress")
+    @RequiresPrivilege(value = "_demographic", level = SecurityInfoManager.WRITE)
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         response.setHeader("Cache-Control", "private, no-store");
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-        var user = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (user == null || !securityInfoManager.hasPrivilege(user, "_demographic", "w", null)) {
-            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-            return NONE;
-        }
         List<MasterRecordAddressDirectory.Address> results;
         try {
             results = masterRecordAddressDirectory.search(request.getParameter("term"), request.getParameter("region"));

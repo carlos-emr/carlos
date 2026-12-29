@@ -26,6 +26,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralPartnerCredentialService;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
@@ -55,8 +56,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * {@code POST /admin/ereferral/saveSettings}: POST-only admin mutator persisting validated
@@ -105,19 +105,12 @@ public class SaveEReferralSettingsController extends PageSupport {
         this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
-    @RequestMapping(path = "/admin/ereferral/saveSettings", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/admin/ereferral/saveSettings")
+    @RequiresPrivilege(value = SmartPrivileges.EREFERRAL_ADMIN, level = SecurityInfoManager.WRITE)
     @Outcome(name = "invalid", view = "/WEB-INF/jsp/integration/ereferral/adminSettings.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute SaveEReferralSettingsForm form) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.EREFERRAL_ADMIN, "w", null)) {
-            throw new SecurityException("missing required sec object (" + SmartPrivileges.EREFERRAL_ADMIN + ")");
-        }
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
         if (!availability.isOntarioBillingRegion()) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;

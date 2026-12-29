@@ -30,12 +30,12 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
 import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.model.EmailAttachment;
 import io.github.carlos_emr.carlos.documentManager.PdfPreviewCapabilityService;
 import io.github.carlos_emr.carlos.commn.model.EmailConfig;
@@ -107,8 +107,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
  */
 @PageController
 public class EmailComposeController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
     private static final Logger logger = MiscUtils.getLogger();
     private final DemographicManager demographicManager;
     private final EmailComposeManager emailComposeManager;
@@ -135,9 +133,8 @@ public class EmailComposeController extends PageSupport {
      */
     static final String DRAFT_EXPIRED_RESULT = "draftExpired";
 
-    public EmailComposeController(SecurityInfoManager securityInfoManager, DemographicManager demographicManager,
+    public EmailComposeController(DemographicManager demographicManager,
             EmailComposeManager emailComposeManager, PdfPreviewCapabilityService pdfPreviewCapabilityService) {
-        this.securityInfoManager = securityInfoManager;
         this.demographicManager = demographicManager;
         this.emailComposeManager = emailComposeManager;
         this.pdfPreviewCapabilityService = pdfPreviewCapabilityService;
@@ -155,16 +152,12 @@ public class EmailComposeController extends PageSupport {
      *         "eFormError" if PDF generation fails
      * @see #prepareComposeEFormMailer
      */
-    @RequestMapping(path = "/email/emailComposeAction", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/email/emailComposeAction")
+    @RequiresPrivilege(value = "_email", level = SecurityInfoManager.WRITE)
     @Outcome(name = "compose", view = "/WEB-INF/jsp/email/emailCompose.jsp")
     @Outcome(name = "eFormError", view = "/WEB-INF/jsp/email/emailComposeError.jsp")
     @Outcome(name = "draftExpired", view = "/WEB-INF/jsp/email/emailComposeDraftExpired.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_email", "w", null)) {
-            throw new SecurityException("missing required sec object (_email)");
-        }
-
         return prepareComposeEFormMailer(request, response);
     }
 

@@ -36,29 +36,17 @@ import jakarta.servlet.http.HttpServletRequest;
  *
  * @author rjonasz
  */
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class DisplayPersonalInfoAppointmentController extends PageSupport {
-    private final transient SecurityInfoManager securityInfoManager;
-
-    public DisplayPersonalInfoAppointmentController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-    @RequestMapping(path = "/Provider/showPersonal", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/Provider/showPersonal")
+    @RequiresPrivilege("_demographic")
     public String execute(HttpServletRequest request) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
-            throw new SecurityException("missing required sec object (_demographic)");
-        }
-
         return toggle(request);
     }
 

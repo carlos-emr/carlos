@@ -35,8 +35,10 @@ import java.util.regex.Pattern;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.model.EncounterForm;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -50,8 +52,6 @@ import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
  * @Company: iConcept Technologes Inc.
  * @Created on: October 31, 2004
  */
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public final class FrmSetupFormController extends PageSupport {
@@ -69,7 +69,8 @@ public final class FrmSetupFormController extends PageSupport {
     // Pattern to validate form names - only alphanumeric characters and underscores allowed
     private static final Pattern VALID_FORM_NAME_PATTERN = Pattern.compile("^[a-zA-Z0-9_]+$");
 
-    @RequestMapping(path = "/form/SetupForm", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/form/SetupForm")
+    @RequiresSignIn("checks _demographic and _form for the patient")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 

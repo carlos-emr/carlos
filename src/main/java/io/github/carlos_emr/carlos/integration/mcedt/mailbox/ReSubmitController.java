@@ -44,27 +44,26 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 import io.github.carlos_emr.carlos.integration.mcedt.DelegateFactory;
 import io.github.carlos_emr.carlos.integration.mcedt.McedtMessageCreator;
-import io.github.carlos_emr.carlos.integration.mcedt.McedtSecurity;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 
 @PageController
 public class ReSubmitController extends PageSupport {
     private static Logger logger = MiscUtils.getLogger();
 
-    @RequestMapping(path = "/mcedt/reSubmit", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/mcedt/reSubmit")
+    @RequiresPrivilege(value = "_admin.billing", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=sent")
     public String execute(HttpServletRequest request, @ModelAttribute ReSubmitForm form,
             Model model, PageMessages messages) throws Exception {
-        McedtSecurity.requireWrite(request);
-        McedtSecurity.requirePost(request);
         List<BigInteger> resourceIds = getResourceIds(request);
         String serviceId = getServiceId(request);
         if (serviceId == null || serviceId.trim().equals("")) serviceId = getDefaultServiceId();

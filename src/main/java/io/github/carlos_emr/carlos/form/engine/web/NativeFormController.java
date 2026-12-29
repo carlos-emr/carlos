@@ -24,6 +24,7 @@ import io.github.carlos_emr.carlos.app.ContainerRequestPath;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.form.engine.availability.FormAccess;
 import io.github.carlos_emr.carlos.form.engine.status.HandlerProblem;
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
@@ -53,8 +54,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.GetMapping;
 
 /**
  * {@code form/native}: the page of one form of one patient. When the form or record cannot be opened, the answer is a
@@ -94,16 +94,12 @@ public class NativeFormController extends PageSupport {
         this.audit = audit;
     }
 
-    @RequestMapping(path = "/form/native", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetMapping("/form/native")
+    @RequiresSignIn("checks _demographic for the patient")
     @Outcome(view = "/WEB-INF/jsp/form/engine/form.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response)
             throws IOException, ServletException {
-        if (!FormRouteController.reads(request)) {
-            JsonReply.allowOnly(response, "GET, HEAD");
-            return NONE;
-        }
         LoggedInInfo user = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (user == null) throw new SecurityException("missing required sec object (_form)");
         response.setHeader(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER, POLICY);
         JsonReply.noStore(response);
 

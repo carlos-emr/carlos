@@ -35,38 +35,27 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.eform.EFormInstanceService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 @PageController
 public class RemEFormController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
     /** Sort-order parameter every eForm list page reads; carried through the redirect. */
     private static final String PARAM_ORDER_BY = "orderby";
     private final EFormInstanceService eFormInstanceService;
 
-    public RemEFormController(SecurityInfoManager securityInfoManager, EFormInstanceService eFormInstanceService) {
-        this.securityInfoManager = securityInfoManager;
+    public RemEFormController(EFormInstanceService eFormInstanceService) {
         this.eFormInstanceService = eFormInstanceService;
     }
 
-    @RequestMapping(path = "/eform/removeEForm", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/eform/removeEForm")
+    @RequiresPrivilege(value = "_eform", level = SecurityInfoManager.WRITE)
     public String execute(HttpServletRequest request, HttpServletResponse response) {
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_eform", "w", null)) {
-            throw new SecurityException("missing required sec object (_eform)");
-        }
 
         int fdid = org.apache.commons.lang3.math.NumberUtils.toInt(request.getParameter("fdid"));
         if (fdid <= 0) {

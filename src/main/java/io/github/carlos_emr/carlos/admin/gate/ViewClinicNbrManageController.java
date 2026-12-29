@@ -25,21 +25,19 @@ package io.github.carlos_emr.carlos.admin.gate;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.admin.gate.ClinicNbrManageViewModel.ClinicNbrOptionDto;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.ClinicNbrDao;
 import io.github.carlos_emr.carlos.commn.model.ClinicNbr;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts 7 Pattern-2 view gate for {@code /WEB-INF/jsp/admin/clinicNbrManage.jsp}.
@@ -61,19 +59,15 @@ public class ViewClinicNbrManageController extends PageSupport {
     /** Request attribute name holding the resolved ISO language code for {@code <html lang>}. */
     public static final String PAGE_LANG_ATTR = "pageLang";
 
-    private final transient SecurityInfoManager securityInfoManager;
     private final transient ClinicNbrDao clinicNbrDao;
 
     /**
      * Creates the controller with its collaborators.
      *
-     * @param securityInfoManager SecurityInfoManager privilege verification collaborator
      * @param clinicNbrDao ClinicNbrDao clinic NBR repository
      */
     public ViewClinicNbrManageController(
-            SecurityInfoManager securityInfoManager,
             ClinicNbrDao clinicNbrDao) {
-        this.securityInfoManager = securityInfoManager;
         this.clinicNbrDao = clinicNbrDao;
     }
 
@@ -82,17 +76,11 @@ public class ViewClinicNbrManageController extends PageSupport {
      * to the clinic NBR administration view.
      *
      * @return String {@link #SUCCESS} when authorized
-     * @throws SecurityException if the viewer lacks {@code _admin} read privilege
      */
-    @RequestMapping(path = "/admin/ViewClinicNbrManage", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/admin/ViewClinicNbrManage")
+    @RequiresPrivilege("_admin")
     @Outcome(view = "/WEB-INF/jsp/admin/clinicNbrManage.jsp")
     public String execute(HttpServletRequest request) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)) {
-            throw new SecurityException("missing required sec object (_admin)");
-        }
-
         List<ClinicNbr> records = clinicNbrDao.findAll();
         List<ClinicNbrOptionDto> options = new ArrayList<>();
         if (records != null) {

@@ -33,12 +33,11 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 /**
@@ -58,12 +57,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
  */
 @PageController
 public class ImportDemographicController extends PageSupport {
-    private final transient SecurityInfoManager securityInfoManager;
-
-    public ImportDemographicController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
     private static final Logger logger = LogManager.getLogger(ImportDemographicController.class);
 
     /**
@@ -75,14 +68,10 @@ public class ImportDemographicController extends PageSupport {
      *
      * @return SUCCESS constant indicating successful execution and forward to DisplayMessages.jsp
      */
-    @RequestMapping(path = "/messenger/ImportDemographic", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/messenger/ImportDemographic")
+    @RequiresPrivilege(value = "_msg", level = SecurityInfoManager.WRITE)
     @Outcome(forward = "/messenger/ViewMessage")
     public String execute(HttpServletRequest request) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_msg", "w", null)) {
-            throw new SecurityException("missing required sec object (_msg)");
-        }
-
         logger.warn("ImportDemographicController invoked but cross-facility demographic import has been removed");
         String messageID = request.getParameter("messageID");
 

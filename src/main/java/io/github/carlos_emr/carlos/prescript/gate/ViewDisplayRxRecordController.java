@@ -15,17 +15,16 @@ package io.github.carlos_emr.carlos.prescript.gate;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Authorises the patient who owns the requested medication in either prescribing workspace.
@@ -34,6 +33,7 @@ import org.springframework.web.bind.annotation.RequestMethod;
  * @since 2026-04-13
  */
 @PageController
+@RequiresPrivilege("_rx")
 public final class ViewDisplayRxRecordController extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
@@ -44,13 +44,13 @@ public final class ViewDisplayRxRecordController extends PageSupport {
         this.drugDao = drugDao;
     }
 
-    @RequestMapping(path = "/carlosrx/ViewDisplayRxRecord", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/carlosrx/ViewDisplayRxRecord")
     @Outcome(view = "/WEB-INF/jsp/carlosrx/DisplayRxRecord.jsp")
     public String viewDisplayRxRecord(HttpServletRequest request, HttpServletResponse response) throws Exception {
         return execute(request, response);
     }
 
-    @RequestMapping(path = "/rx/ViewDisplayRxRecord", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/rx/ViewDisplayRxRecord")
     @Outcome(view = "/WEB-INF/jsp/rx/DisplayRxRecord.jsp")
     public String rxViewDisplayRxRecord(HttpServletRequest request, HttpServletResponse response) throws Exception {
         return execute(request, response);
@@ -58,10 +58,6 @@ public final class ViewDisplayRxRecordController extends PageSupport {
 
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "r", null)) {
-            throw new SecurityException("missing required sec object (_rx)");
-        }
 
         String[] ids = request.getParameterValues("id");
         String value = ids != null && ids.length == 1 ? java.util.Objects.toString(ids[0], "") : "";

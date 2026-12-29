@@ -23,12 +23,12 @@ import java.util.ArrayList;
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.documentManager.inbox.InboxViewModelAssembler;
 import io.github.carlos_emr.carlos.inboxhub.inboxdata.LabDataController;
@@ -106,11 +106,11 @@ public class ManageInboxhubController extends PageSupport {
      * @return String Struts2 result name ("success", "displayList", "displayView", or "unauthorized")
      * @throws Exception if an error occurs during method execution
      */
-    @RequestMapping(path = "/web/inboxhub/Inboxhub", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/web/inboxhub/Inboxhub")
+    @RequiresPrivilege("_appointment.doctorLink")
     @Outcome(view = "/WEB-INF/jsp/web/inboxhub/Inboxhub.jsp")
     @Outcome(name = "displayList", view = "/WEB-INF/jsp/web/inboxhub/InboxhubListMode.jsp")
     @Outcome(name = "displayView", view = "/WEB-INF/jsp/web/inboxhub/InboxhubViewMode.jsp")
-    @Outcome(name = "unauthorized", view = "/WEB-INF/jsp/error/securityError.jsp")
     public String execute(HttpServletRequest request) throws Exception {
         String method = request.getParameter("method");
         if ("displayInboxForm".equals(method)) {
@@ -149,9 +149,6 @@ public class ManageInboxhubController extends PageSupport {
      */
     public String displayInboxForm(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_appointment.doctorLink", SecurityInfoManager.READ, null)) {
-            return "unauthorized";
-        }
 
         LabDataController labDataController = new LabDataController();
         String unclaimed = (String) request.getParameter("unclaimed");
@@ -188,11 +185,6 @@ public class ManageInboxhubController extends PageSupport {
      * @return String "displayList" if authorized and data retrieved successfully, "unauthorized" if access denied
      */
     public String displayInboxList(HttpServletRequest request) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_appointment.doctorLink", SecurityInfoManager.READ, null)) {
-            return "unauthorized";
-        }
-
         var items = fetchLabData(request);
         InboxViewModelAssembler.preloadListFlags(items);
         String providerNo = java.util.Objects.toString(request.getSession().getAttribute("user"), null);
@@ -215,11 +207,6 @@ public class ManageInboxhubController extends PageSupport {
      * @return String "displayView" if authorized and data retrieved successfully, "unauthorized" if access denied
      */
     public String displayInboxView(HttpServletRequest request) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_appointment.doctorLink", SecurityInfoManager.READ, null)) {
-            return "unauthorized";
-        }
-
         fetchLabData(request);
         return "displayView";
     }

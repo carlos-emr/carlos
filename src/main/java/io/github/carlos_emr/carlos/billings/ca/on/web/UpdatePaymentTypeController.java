@@ -33,15 +33,14 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.BillingPaymentTypeDao;
 import io.github.carlos_emr.carlos.commn.model.BillingPaymentType;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Updates an existing {@link BillingPaymentType}: looks up by
@@ -61,25 +60,15 @@ public class UpdatePaymentTypeController extends PageSupport {
 
     private static final ObjectMapper objectMapper = new ObjectMapper();
 
-    private final SecurityInfoManager securityInfoManager;
     private final BillingPaymentTypeDao billingPaymentTypeDao;
 
-    public UpdatePaymentTypeController(SecurityInfoManager securityInfoManager,
-                                    BillingPaymentTypeDao billingPaymentTypeDao) {
-        this.securityInfoManager = securityInfoManager;
+    public UpdatePaymentTypeController(BillingPaymentTypeDao billingPaymentTypeDao) {
         this.billingPaymentTypeDao = billingPaymentTypeDao;
     }
 
-    @RequestMapping(path = "/billing/CA/ON/updatePaymentType", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/billing/CA/ON/updatePaymentType")
+    @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     public String execute(HttpServletRequest request, HttpServletResponse response) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
-        if (!BillingRequestGuards.requirePost(request, response)) {
-            return NONE;
-        }
-
         String oldPaymentType = request.getParameter("oldPaymentType");
         String paymentType = request.getParameter("paymentType");
         if (oldPaymentType == null || oldPaymentType.isEmpty()

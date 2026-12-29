@@ -27,6 +27,7 @@ import java.util.HashMap;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartClientEntryException;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
@@ -44,8 +45,7 @@ import java.util.Objects;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * {@code POST /admin/smart/saveClient}: POST-only admin mutator registering, updating, or
@@ -68,19 +68,11 @@ public class SaveSmartClientController extends PageSupport {
         this.adminService = Objects.requireNonNull(adminService, "adminService");
     }
 
-    @RequestMapping(path = "/admin/smart/saveClient", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/admin/smart/saveClient")
+    @RequiresPrivilege(value = SmartPrivileges.SMART_ADMIN, level = SecurityInfoManager.WRITE)
     @Outcome(name = "invalid", view = "/WEB-INF/jsp/integration/smart/adminClients.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute SaveSmartClientForm form) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.SMART_ADMIN, "w", null)) {
-            throw new SecurityException("missing required sec object (" + SmartPrivileges.SMART_ADMIN + ")");
-        }
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
 
         try {
             if ("toggle".equals(form.actionMode())) {

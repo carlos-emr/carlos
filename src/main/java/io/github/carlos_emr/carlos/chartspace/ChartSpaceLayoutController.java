@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.chartspace;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -34,8 +35,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.Logger;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 import java.io.IOException;
 import java.sql.SQLException;
@@ -126,20 +126,10 @@ public class ChartSpaceLayoutController extends PageSupport {
         this.layoutService = layoutService;
     }
 
-    @RequestMapping(path = "/encounter/chartspace/layout", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/encounter/chartspace/layout")
+    @RequiresPrivilege(value = {"_admin", "_pref"}, level = SecurityInfoManager.WRITE)
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        // A write: refuse every other method before any other work, GET and HEAD included.
-        // HTTP method names are case-sensitive tokens (RFC 9110), so an exact match is the right test.
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null) {
-            throw new SecurityException("missing session");
-        }
 
         var requested = Operation.parse(request.getParameter("method"), request.getParameter("scope"));
         if (requested.isEmpty()) {

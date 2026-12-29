@@ -24,9 +24,11 @@
 package io.github.carlos_emr.carlos.documentManager.actions;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.QueueDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -43,8 +45,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Dedicated CARLOS MVC view action for {@code documentManager/ViewDocumentUploader},
@@ -87,13 +87,11 @@ public class ViewDocumentUploaderController extends PageSupport {
         this.userPropertyDao = userPropertyDao;
     }
 
-    @RequestMapping(path = "/documentManager/ViewDocumentUploader", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/documentManager/ViewDocumentUploader")
+    @RequiresPrivilege(value = "_edoc", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/documentManager/documentUploader.jsp")
     public String execute(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)) {
-            throw new SecurityException("missing required sec object (_edoc w)");
-        }
 
         List<DocumentUploaderViewModel.ProviderOption> providers = loadActiveProviders();
         List<DocumentUploaderViewModel.QueueOption> queues = loadQueues(loggedInInfo);
@@ -195,9 +193,6 @@ public class ViewDocumentUploaderController extends PageSupport {
     }
 
     private String resolveSavedDestination(String providerNo) {
-        if (providerNo == null || providerNo.isBlank()) {
-            return UserProperty.PENDINGDOCS;
-        }
         UserProperty prop = userPropertyDao.getProp(providerNo, UserProperty.UPLOAD_DOCUMENT_DESTINATION);
         if (prop != null && UserProperty.INCOMINGDOCS.equals(prop.getValue())) {
             return UserProperty.INCOMINGDOCS;
@@ -206,9 +201,6 @@ public class ViewDocumentUploaderController extends PageSupport {
     }
 
     private String resolveSavedIncomingFolder(String providerNo) {
-        if (providerNo == null || providerNo.isBlank()) {
-            return DEFAULT_INCOMING_FOLDER;
-        }
         UserProperty prop = userPropertyDao.getProp(providerNo, UserProperty.UPLOAD_INCOMING_DOCUMENT_FOLDER);
         if (prop != null && prop.getValue() != null && DocumentUploadService.ALLOWED_INCOMING_FOLDERS.contains(prop.getValue())) {
             return prop.getValue();

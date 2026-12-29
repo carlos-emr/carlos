@@ -30,9 +30,11 @@
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 
@@ -45,12 +47,9 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Moves the stash cursor and removes staged prescription cards from the Rx session.
@@ -63,6 +62,7 @@ import org.springframework.web.bind.annotation.RequestMethod;
  * @since 2004-02-05
  */
 @PageController
+@RequiresPrivilege(value = "_rx", level = SecurityInfoManager.WRITE)
 public final class RxStashController extends PageSupport {
 
     private static final String METHOD_DELETE_PRESCRIBE = "deletePrescribe";
@@ -74,14 +74,13 @@ public final class RxStashController extends PageSupport {
         this.securityInfoManager = securityInfoManager;
     }
 
-    @RequestMapping(path = {"/carlosrx/stash", "/carlosrx/rxStashDelete"},
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping({"/carlosrx/stash", "/carlosrx/rxStashDelete"})
     @Outcome(view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
     public String stash(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RxStashForm form) throws IOException, ServletException {
         return execute(request, response, form);
     }
 
-    @RequestMapping(path = {"/rx/stash", "/rx/rxStashDelete"}, method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping({"/rx/stash", "/rx/rxStashDelete"})
     @Outcome(view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
     public String rxStash(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RxStashForm form)
             throws IOException, ServletException {
@@ -98,12 +97,6 @@ public final class RxStashController extends PageSupport {
      */
     public String execute(HttpServletRequest request, HttpServletResponse response, RxStashForm form)
             throws IOException, ServletException {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "w", null)) {
-            throw new SecurityException("missing required sec object (_rx)");
-        }
-
-
         String method = request.getParameter("parameterValue");
         if (removesStashItem(request, form, method) && !"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");

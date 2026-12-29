@@ -513,7 +513,7 @@ class ImmunizationSchedulePatientIsolationUnitTest extends CarlosUnitTestBase {
             EctImmCreateImmunizationSetConfigController action = newController(EctImmCreateImmunizationSetConfigController.class);
             EctImmCreateImmunizationSetConfigForm form = new EctImmCreateImmunizationSetConfigForm();
             form.setName("Fixture template");
-            assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(/*response:response*/ request, form)).isEqualTo(PageSupport.SUCCESS);
 
             verify(writers.constructed().getFirst()).doWrite(anyInt(), any(), any(), any(), eq("Fixture template"), eq("999998"));
         }
@@ -530,7 +530,7 @@ class ImmunizationSchedulePatientIsolationUnitTest extends CarlosUnitTestBase {
             EctImmCreateImmunizationSetConfigController action = newController(EctImmCreateImmunizationSetConfigController.class);
             EctImmCreateImmunizationSetConfigForm form = new EctImmCreateImmunizationSetConfigForm();
             form.setName("Fixture template");
-            assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(/*response:response*/ request, form)).isEqualTo(PageSupport.SUCCESS);
 
             verify(writers.constructed().getFirst()).doWrite(anyInt(), any(), any(), any(), eq("Fixture template"), eq("999998"));
         }

@@ -31,9 +31,11 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.MyDateFormat;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.SiteChoice;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
@@ -44,8 +46,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import org.apache.commons.lang3.StringUtils;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Security gate and data loader for the Log Admin Report page.
@@ -103,15 +103,11 @@ public class LogReportController extends PageSupport {
         this.oscarLogDao = oscarLogDao;
     }
 
-    @RequestMapping(path = "/admin/LogReport", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/admin/LogReport")
+    @RequiresPrivilege({"_admin", "_admin.reporting"})
     @Outcome(view = "/WEB-INF/jsp/admin/logReport.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)
-                && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.reporting", "r", null)) {
-            throw new SecurityException("missing required sec object (_admin or _admin.reporting)");
-        }
 
         String curUser_no = (String) request.getSession().getAttribute("user");
 

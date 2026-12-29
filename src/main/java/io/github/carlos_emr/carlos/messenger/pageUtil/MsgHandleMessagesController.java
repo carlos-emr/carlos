@@ -37,14 +37,15 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.model.MessageTbl;
 import io.github.carlos_emr.carlos.commn.model.MsgDemoMap;
 import io.github.carlos_emr.carlos.managers.MessagingManager;
 import io.github.carlos_emr.carlos.managers.MessengerDemographicManager;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 
@@ -53,8 +54,6 @@ import io.github.carlos_emr.carlos.messenger.data.ContactIdentifier;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Struts2 action for handling message operations (reply, forward, delete).
@@ -100,11 +99,6 @@ public class MsgHandleMessagesController extends PageSupport {
     private static final String DELETE_FLAG = "Delete";
 
     /**
-     * Security manager for enforcing access control on message operations.
-     */
-    private final transient SecurityInfoManager securityInfoManager;
-    
-    /**
      * Manager for core messaging operations (read, delete, reply).
      */
     private final transient MessagingManager messagingManager;
@@ -114,10 +108,8 @@ public class MsgHandleMessagesController extends PageSupport {
      */
     private final transient MessengerDemographicManager messengerDemographicManager;
 
-    public MsgHandleMessagesController(SecurityInfoManager securityInfoManager,
-            MessagingManager messagingManager,
+    public MsgHandleMessagesController(MessagingManager messagingManager,
             MessengerDemographicManager messengerDemographicManager) {
-        this.securityInfoManager = securityInfoManager;
         this.messagingManager = messagingManager;
         this.messengerDemographicManager = messengerDemographicManager;
     }
@@ -149,18 +141,14 @@ public class MsgHandleMessagesController extends PageSupport {
      * @throws SecurityException if user lacks required permissions
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @RequestMapping(path = "/messenger/HandleMessages", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/messenger/HandleMessages")
+    @RequiresPrivilege("_msg")
     @Outcome(view = "/WEB-INF/jsp/messenger/DisplayMessages.jsp")
     @Outcome(name = "reply", view = "/WEB-INF/jsp/messenger/CreateMessage.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute MsgHandleMessagesForm form)
             throws IOException, ServletException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        // Verify user has permission to read messages
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_msg", "r", null)) {
-            throw new SecurityException("missing required sec object (_msg)");
-        }
 
         // Delete is this route's only write: Reply, Reply All and Forward just open the compose page.
         // ViewMessage.jsp posts it, but the route's name has no verb HttpMethodGuardFilter knows, so a

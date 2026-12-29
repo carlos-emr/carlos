@@ -26,6 +26,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.integration.dhdr.assembler.DhdrSettingsViewModelAssembler;
 import io.github.carlos_emr.carlos.integration.dhdr.config.DhdrPrivileges;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrAvailability;
@@ -46,8 +47,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.OptimisticLockingFailureException;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 import java.io.IOException;
 import java.util.LinkedHashMap;
@@ -73,7 +73,6 @@ public class SaveDhdrSettingsController extends PageSupport {
     private static final long serialVersionUID = 1L;
     private static final Logger LOGGER = LogManager.getLogger(SaveDhdrSettingsController.class);
 
-    private final transient SecurityInfoManager securityInfoManager;
     private final ObjectProvider<DhdrAvailabilityResolver> availabilityResolver;
     private final ObjectProvider<DhdrSettingsValidator> validator;
     private final ObjectProvider<DhdrSettingsPersister> persister;
@@ -82,7 +81,6 @@ public class SaveDhdrSettingsController extends PageSupport {
     private final ObjectProvider<DhdrSettingsViewModelAssembler> assembler;
 
     /**
-     * @param securityInfoManager  SecurityInfoManager checks the privileges
      * @param availabilityResolver DhdrAvailabilityResolver reads DHDR's state and settings
      * @param validator            DhdrSettingsValidator reads the posted form
      * @param persister            DhdrSettingsPersister saves and audits the settings
@@ -90,14 +88,12 @@ public class SaveDhdrSettingsController extends PageSupport {
      * @param searchService        DhdrSearchService gives today's date at the clinic
      * @param assembler            DhdrSettingsViewModelAssembler builds the page's model
      */
-    public SaveDhdrSettingsController(SecurityInfoManager securityInfoManager,
-            ObjectProvider<DhdrAvailabilityResolver> availabilityResolver,
+    public SaveDhdrSettingsController(ObjectProvider<DhdrAvailabilityResolver> availabilityResolver,
             ObjectProvider<DhdrSettingsValidator> validator,
             ObjectProvider<DhdrSettingsPersister> persister,
             ObjectProvider<DhdrGatewayTimeoutResolver> timeoutResolver,
             ObjectProvider<DhdrSearchService> searchService,
             ObjectProvider<DhdrSettingsViewModelAssembler> assembler) {
-        this.securityInfoManager = securityInfoManager;
         this.availabilityResolver = availabilityResolver;
         this.validator = validator;
         this.persister = persister;
@@ -106,18 +102,11 @@ public class SaveDhdrSettingsController extends PageSupport {
         this.assembler = assembler;
     }
 
-    @RequestMapping(path = "/admin/dhdr/settings/save", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/admin/dhdr/settings/save")
+    @RequiresPrivilege(value = DhdrPrivileges.ADMIN_CONFIG, level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/admin/dhdr/settings.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, DhdrPrivileges.ADMIN_CONFIG, "w", null)) {
-            throw new SecurityException("missing required sec object (" + DhdrPrivileges.ADMIN_CONFIG + ")");
-        }
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            DhdrWebReplies.sendError(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
         DhdrAvailability availability = availabilityResolver.getObject().resolve();
         if (!availability.isOntario()) {
             DhdrWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);

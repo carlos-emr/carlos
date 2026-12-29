@@ -114,16 +114,16 @@ class RbtGroupActionsMethodGuardUnitTest extends CarlosUnitTestBase {
         request.setParameter("groupName", "FAKE-RBT-GROUP");
         request.setParameter("tid", "15");
 
-        assertThat(newController(RBTAddGroupController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(RBTAddGroupController.class).execute(/*response:response*/ request)).isEqualTo(PageSupport.SUCCESS);
         verify(rbtGroupManager).addTemplateToGroup(loggedInInfo, "FAKE-RBT-GROUP", 0);
 
-        assertThat(newController(RBTAddToGroupController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(RBTAddToGroupController.class).execute(/*response:response*/ request)).isEqualTo(PageSupport.SUCCESS);
         verify(rbtGroupManager).addTemplateToGroup(loggedInInfo, "FAKE-RBT-GROUP", 15);
 
-        assertThat(newController(RBTRemoveFromGroupController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(RBTRemoveFromGroupController.class).execute(/*response:response*/ request)).isEqualTo(PageSupport.SUCCESS);
         verify(rbtGroupManager).remTemplateFromGroup(loggedInInfo, "FAKE-RBT-GROUP", 15);
 
-        assertThat(newController(RBTDeleteGroupController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(RBTDeleteGroupController.class).execute(/*response:response*/ request)).isEqualTo(PageSupport.SUCCESS);
         verify(rbtGroupManager).delTemplateGroup(loggedInInfo, "FAKE-RBT-GROUP");
     }
 }

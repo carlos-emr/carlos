@@ -48,13 +48,13 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportManager;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportTemplateAuthoring;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Saves, edits and deletes Report by Template definitions from the template editor's
@@ -90,8 +90,8 @@ public class ManageTemplatesController extends PageSupport {
      * @throws SecurityException if the user lacks {@code _report} read or the administrator privilege for a mutation
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @RequestMapping(path = "/oscarReport/reportByTemplate/addEditTemplatesAction",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/oscarReport/reportByTemplate/addEditTemplatesAction")
+    @RequiresSignIn("needs _admin write, _admin.reporting write or _report read")
     @Outcome(name = "done", view = "/WEB-INF/jsp/oscarReport/reportByTemplate/reportConfiguration.jsp")
     @Outcome(view = "/WEB-INF/jsp/oscarReport/reportByTemplate/addEditTemplate.jsp")
     @Outcome(name = "deleted", view = "/WEB-INF/jsp/oscarReport/reportByTemplate/homePage.jsp")
@@ -100,7 +100,7 @@ public class ManageTemplatesController extends PageSupport {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String action = request.getParameter("action");
         boolean mutation = action != null && MUTATING_ACTIONS.contains(action);
-        if (mutation && "POST".equals(request.getMethod())) {
+        if (mutation) {
             ReportTemplateAuthoring.require(securityInfoManager, loggedInInfo);
         } else {
             if (!securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null)

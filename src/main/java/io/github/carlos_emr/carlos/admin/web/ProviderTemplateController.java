@@ -25,9 +25,11 @@ import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.EncounterTemplateDao;
 import io.github.carlos_emr.carlos.commn.model.EncounterTemplate;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -37,9 +39,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Manages encounter/provider templates in the admin module.
@@ -53,24 +52,19 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public class ProviderTemplateController extends PageSupport {
 
-    private final transient SecurityInfoManager securityInfoManager;
     private final transient EncounterTemplateDao encounterTemplateDao;
 
-    public ProviderTemplateController(SecurityInfoManager securityInfoManager, EncounterTemplateDao encounterTemplateDao) {
-        this.securityInfoManager = securityInfoManager;
+    public ProviderTemplateController(EncounterTemplateDao encounterTemplateDao) {
         this.encounterTemplateDao = encounterTemplateDao;
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @RequestMapping(path = "/admin/ProviderTemplate", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/admin/ProviderTemplate")
+    @RequiresPrivilege(value = "_newCasemgmt.templates", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/admin/providertemplate.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String execute(HttpServletRequest request) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_newCasemgmt.templates", "w", null)) {
-            throw new SecurityException("missing required sec object (_newCasemgmt.templates)");
-        }
 
         String dboperation = request.getParameter("dboperation");
         String trimmedOp = dboperation != null ? dboperation.trim() : "";

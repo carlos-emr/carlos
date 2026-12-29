@@ -34,8 +34,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 
 import jakarta.servlet.ServletException;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -43,88 +41,70 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementCSSLocationDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao;
 import io.github.carlos_emr.carlos.commn.model.MeasurementCSSLocation;
 import io.github.carlos_emr.carlos.commn.model.MeasurementGroupStyle;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 
 @PageController
 public class EctDeleteMeasurementStyleSheetController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
     private final MeasurementGroupStyleDao measurementGroupStyleDao;
     private final MeasurementCSSLocationDao measurementCSSLocationDao;
 
-    public EctDeleteMeasurementStyleSheetController(SecurityInfoManager securityInfoManager,
-            MeasurementGroupStyleDao measurementGroupStyleDao, MeasurementCSSLocationDao measurementCSSLocationDao) {
-        this.securityInfoManager = securityInfoManager;
+    public EctDeleteMeasurementStyleSheetController(MeasurementGroupStyleDao measurementGroupStyleDao, MeasurementCSSLocationDao measurementCSSLocationDao) {
         this.measurementGroupStyleDao = measurementGroupStyleDao;
         this.measurementCSSLocationDao = measurementCSSLocationDao;
     }
 
-    @RequestMapping(path = "/encounter/oscarMeasurements/DeleteMeasurementStyleSheet",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/encounter/oscarMeasurements/DeleteMeasurementStyleSheet")
+    @RequiresPrivilege(value = {"_admin", "_admin.measurements"}, level = SecurityInfoManager.WRITE)
     @Outcome(forward = "/encounter/oscarMeasurements/SetupDisplayMeasurementStyleSheet")
     @Outcome(name = "error",
             forward = "/encounter/oscarMeasurements/SetupDisplayMeasurementStyleSheet", onFailure = true)
-    public String execute(HttpServletRequest request, HttpServletResponse response,
-            @RequestParam(required = false) String[] deleteCheckbox, PageMessages messages)
+    public String execute(@RequestParam(required = false) String[] deleteCheckbox, PageMessages messages)
             throws ServletException, IOException {
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-
-        if (securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin", "w", null) || securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin.measurements", "w", null)) {
-
-
-            if (deleteCheckbox != null) {
-                // Refuse the whole request before deleting anything if any selected
-                // style sheet is still mapped by a measurement group.
-                for (String id : deleteCheckbox) {
-                    Integer cssId = ConversionUtils.fromIntString(id);
-                    MeasurementCSSLocation location = measurementCSSLocationDao.find(cssId);
-                    if (location != null && !measurementGroupStyleDao.findByCssId(cssId).isEmpty()) {
-                        messages.addError("error.encounter.Measurements.cannotDeleteStyleSheet", location.getLocation());
-                        return "error";
-                    }
-                }
-
-                for (String id : deleteCheckbox) {
-                    Integer cssId = ConversionUtils.fromIntString(id);
-                    MeasurementCSSLocation location = measurementCSSLocationDao.find(cssId);
-                    if (location == null) {
-                        // Orphaned group mappings whose style sheet is already gone.
-                        for (MeasurementGroupStyle style : measurementGroupStyleDao.findByCssId(cssId)) {
-                            // The query's DAO transaction has ended. Reload by ID
-                            // inside remove's transaction instead of deleting its detached result.
-                            measurementGroupStyleDao.remove(style.getId());
-                        }
-                    } else {
-                        // No group maps it (checked above): remove the style sheet itself.
-                        measurementCSSLocationDao.remove(location.getId());
-                        deleteStoredFile(location.getLocation());
-                    }
+        if (deleteCheckbox != null) {
+            // Refuse the whole request before deleting anything if any selected
+            // style sheet is still mapped by a measurement group.
+            for (String id : deleteCheckbox) {
+                Integer cssId = ConversionUtils.fromIntString(id);
+                MeasurementCSSLocation location = measurementCSSLocationDao.find(cssId);
+                if (location != null && !measurementGroupStyleDao.findByCssId(cssId).isEmpty()) {
+                    messages.addError("error.encounter.Measurements.cannotDeleteStyleSheet", location.getLocation());
+                    return "error";
                 }
             }
 
-            return SUCCESS;
-
-        } else {
-            throw new SecurityException("Access Denied!"); //missing required sec object (_admin)
+            for (String id : deleteCheckbox) {
+                Integer cssId = ConversionUtils.fromIntString(id);
+                MeasurementCSSLocation location = measurementCSSLocationDao.find(cssId);
+                if (location == null) {
+                    // Orphaned group mappings whose style sheet is already gone.
+                    for (MeasurementGroupStyle style : measurementGroupStyleDao.findByCssId(cssId)) {
+                        // The query's DAO transaction has ended. Reload by ID
+                        // inside remove's transaction instead of deleting its detached result.
+                        measurementGroupStyleDao.remove(style.getId());
+                    }
+                } else {
+                    // No group maps it (checked above): remove the style sheet itself.
+                    measurementCSSLocationDao.remove(location.getId());
+                    deleteStoredFile(location.getLocation());
+                }
+            }
         }
+
+        return SUCCESS;
     }
 
     /**

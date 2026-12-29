@@ -30,9 +30,11 @@
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsMedicationCompatibilityException;
 import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter.ConflictingInstructionsException;
@@ -49,8 +51,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.Logger;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.model.DigitalSignature;
@@ -73,7 +74,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 @PageController
 public final class RxRePrescribeController extends PageSupport {
-    private static final String PRIVILEGE_READ = "r";
     private static final String PRIVILEGE_WRITE = "w";
 
     private static final Logger logger = MiscUtils.getLogger();
@@ -90,7 +90,8 @@ public final class RxRePrescribeController extends PageSupport {
         this.caseManagementManager = caseManagementManager;
     }
 
-    @RequestMapping(path = "/carlosrx/rePrescribe", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/carlosrx/rePrescribe")
+    @RequiresPrivilege(value = "_rx", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
     @Outcome(name = "reprint", view = "/WEB-INF/jsp/carlosrx/ViewScript2.jsp")
     public String rePrescribe(HttpServletRequest request, HttpServletResponse response,
@@ -98,7 +99,8 @@ public final class RxRePrescribeController extends PageSupport {
         return execute(request, response, drugList);
     }
 
-    @RequestMapping(path = "/carlosrx/rePrescribe2", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/carlosrx/rePrescribe2")
+    @RequiresPrivilege(value = "_rx", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
     @Outcome(name = "repcbLongTerm", view = "/WEB-INF/jsp/carlosrx/prescribe.jsp")
     @Outcome(name = "represcribe", view = "/WEB-INF/jsp/carlosrx/prescribe.jsp")
@@ -107,7 +109,8 @@ public final class RxRePrescribeController extends PageSupport {
         return execute(request, response, drugList);
     }
 
-    @RequestMapping(path = "/rx/rePrescribe", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/rx/rePrescribe")
+    @RequiresPrivilege(value = "_rx", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
     @Outcome(name = "reprint", view = "/WEB-INF/jsp/rx/ViewScript2.jsp")
     public String rxRePrescribe(HttpServletRequest request, HttpServletResponse response,
@@ -115,7 +118,8 @@ public final class RxRePrescribeController extends PageSupport {
         return execute(request, response, drugList);
     }
 
-    @RequestMapping(path = "/rx/rePrescribe2", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/rx/rePrescribe2")
+    @RequiresPrivilege(value = "_rx", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
     @Outcome(name = "repcbLongTerm", view = "/WEB-INF/jsp/rx/prescribe.jsp")
     @Outcome(name = "represcribe", view = "/WEB-INF/jsp/rx/prescribe.jsp")
@@ -158,19 +162,12 @@ public final class RxRePrescribeController extends PageSupport {
      */
     public String reprint(HttpServletRequest request, HttpServletResponse response,
             String drugList) throws IOException {
-        // Reprinting records a print on the script and puts the patient into reprint mode: POST-only
-        // (#3908), and the script number is validated before any lookup instead of failing in
-        // parseInt. The legacy rx/rePrescribe form posts it.
-        if (refuseUnlessPost(request, response)) {
-            return NONE;
-        }
         if (drugList == null || !drugList.matches("\\d{1,9}")) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        checkPrivilege(loggedInInfo, PRIVILEGE_WRITE);
 
         // Print() persists audit history: require write on the explicitly named patient (#3585).
         RxSessionBean sessionBeanRX =
@@ -241,14 +238,7 @@ public final class RxRePrescribeController extends PageSupport {
      * @return {@code null} when ViewScript2 can render the reprint, or {@code NONE} after an error response
      */
     public String reprint2(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        // Records a print on the script and puts the patient into reprint mode: POST-only, like
-        // reprint(), because CSRFGuard does not check GET (#3908). SearchDrug3's reprint2() posts.
-        if (refuseUnlessPost(request, response)) {
-            return NONE;
-        }
-
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        checkPrivilege(loggedInInfo, PRIVILEGE_WRITE);
 
         // Print() persists audit history: require write on the explicitly named patient (#3585).
         RxSessionBean sessionBeanRX =
@@ -320,16 +310,10 @@ public final class RxRePrescribeController extends PageSupport {
      * replacement is saved.
      *
      * @return {@code represcribe}, or {@code null} after a redirect
-     * @throws SecurityException when the caller may not write Rx for the patient
      */
     public String represcribe(HttpServletRequest request, HttpServletResponse response,
             String drugList) throws IOException {
-        // Staging changes the patient's stash: POST-only, refused before anything else (#3908).
-        if (refuseUnlessPost(request, response)) {
-            return NONE;
-        }
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        checkPrivilege(loggedInInfo, PRIVILEGE_WRITE);
 
         // Staging must name its window's patient; never stage on the no-patient fallback (#3875).
         RxSessionBean beanRX = RxRequestedPatientAccess.resolveForWrite(securityInfoManager, request, "_rx", "w");
@@ -431,17 +415,11 @@ public final class RxRePrescribeController extends PageSupport {
  * - digitalSignatureId: Integer ID of the digital signature (optional, can be null)
  * - scriptId: String ID of the prescription script (required)
  */
-@RequestMapping(path = {"/carlosrx/saveDigitalSignature", "/rx/saveDigitalSignature"},
-        method = {RequestMethod.GET, RequestMethod.POST})
+@PostMapping({"/carlosrx/saveDigitalSignature", "/rx/saveDigitalSignature"})
+@RequiresPrivilege(value = "_rx", level = SecurityInfoManager.WRITE)
 public String saveDigitalSignature(HttpServletRequest request, HttpServletResponse response) throws IOException {
-    if (!"POST".equals(request.getMethod())) {
-        response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-        return NONE;
-    }
-
     // Validate user session and privileges
     LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-    checkPrivilege(loggedInInfo, PRIVILEGE_WRITE);
 
     // The window's patient, named explicitly (ViewScript2 posts demographicNo) and authorised at
     // patient level; never the active-patient fallback, which with two charts open is the other
@@ -555,13 +533,15 @@ public String saveDigitalSignature(HttpServletRequest request, HttpServletRespon
     return NONE;
 }
 
-    @RequestMapping(path = "/carlosrx/prescribing", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/carlosrx/prescribing")
+    @RequiresPrivilege("_rx")
     @Outcome(view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
     public String prescribing(HttpServletRequest request, HttpServletResponse response) throws IOException {
         return viewPrescribing(request, response);
     }
 
-    @RequestMapping(path = "/rx/prescribing", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/rx/prescribing")
+    @RequiresPrivilege("_rx")
     @Outcome(view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
     public String rxPrescribing(HttpServletRequest request, HttpServletResponse response) throws IOException {
         return viewPrescribing(request, response);
@@ -569,8 +549,6 @@ public String saveDigitalSignature(HttpServletRequest request, HttpServletRespon
 
     /** Render the authorised patient's prescribing workspace without replacing its draft. */
     public String viewPrescribing(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        checkPrivilege(loggedInInfo, PRIVILEGE_READ);
         RxSessionBean bean = RxRequestedPatientAccess.resolveForRead(securityInfoManager, request, "_rx", "r");
         if (bean == null) {
             response.sendError(HttpServletResponse.SC_CONFLICT);
@@ -609,17 +587,10 @@ public String saveDigitalSignature(HttpServletRequest request, HttpServletRespon
      * replacement is saved.
      *
      * @return {@code null} (AJAX) or after a redirect
-     * @throws SecurityException when the caller may not write Rx for the patient
      */
     public String saveReRxDrugIdToStash(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        // Staging changes the patient's stash: POST-only, refused before anything else (#3908).
-        if (refuseUnlessPost(request, response)) {
-            return NONE;
-        }
         MiscUtils.getLogger().debug("================in saveReRxDrugIdToStash  of RxRePrescribeController.java=================");
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        // Staging a copy of a saved drug is an Rx write; this entry point had no privilege check.
-        checkPrivilege(loggedInInfo, PRIVILEGE_WRITE);
 
         // Staging must name its window's patient; never stage on the no-patient fallback (#3875).
         RxSessionBean bean = RxRequestedPatientAccess.resolveForWrite(securityInfoManager, request, "_rx", "w");
@@ -684,16 +655,10 @@ public String saveDigitalSignature(HttpServletRequest request, HttpServletRespon
      * replacement is saved.
      *
      * @return the staged-card result, or {@code null} after a redirect
-     * @throws SecurityException when the caller may not write Rx for the patient
      */
     public String represcribe2(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        // Staging changes the patient's stash: POST-only, refused before anything else (#3908).
-        if (refuseUnlessPost(request, response)) {
-            return NONE;
-        }
         MiscUtils.getLogger().debug("================in represcribe2 of RxRePrescribeController.java=================");
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        checkPrivilege(loggedInInfo, PRIVILEGE_WRITE);
 
         // Staging must name its window's patient; never stage on the no-patient fallback (#3875).
         RxSessionBean beanRX = RxRequestedPatientAccess.resolveForWrite(securityInfoManager, request, "_rx", "w");
@@ -764,16 +729,10 @@ public String saveDigitalSignature(HttpServletRequest request, HttpServletRespon
      * replacement is saved.
      *
      * @return the staged-card result, or {@code null} after a redirect
-     * @throws SecurityException when the caller may not write Rx for the patient
      */
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String repcbAllLongTerm(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        // Staging changes the patient's stash: POST-only, refused before anything else (#3908).
-        if (refuseUnlessPost(request, response)) {
-            return NONE;
-        }
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        checkPrivilege(loggedInInfo, PRIVILEGE_WRITE);
 
         // Staging must name its window's patient; never stage on the no-patient fallback (#3875).
         RxSessionBean beanRX = RxRequestedPatientAccess.resolveForWrite(securityInfoManager, request, "_rx", "w");
@@ -855,15 +814,9 @@ public String saveDigitalSignature(HttpServletRequest request, HttpServletRespon
      * replacement is saved.
      *
      * @return {@code represcribe}, or {@code null} after a redirect
-     * @throws SecurityException when the caller may not write Rx for the patient
      */
     public String represcribeMultiple(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        // Staging changes the patient's stash: POST-only, refused before anything else (#3908).
-        if (refuseUnlessPost(request, response)) {
-            return NONE;
-        }
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        checkPrivilege(loggedInInfo, PRIVILEGE_WRITE);
 
         // Staging must name its window's patient; never stage on the no-patient fallback (#3875).
         RxSessionBean bean = RxRequestedPatientAccess.resolveForWrite(securityInfoManager, request, "_rx", "w");
@@ -996,22 +949,6 @@ public String saveDigitalSignature(HttpServletRequest request, HttpServletRespon
         }
     }
 
-    /**
-     * Answers a non-POST request with 405 and {@code Allow: POST}. CSRFGuard does not check GET, so
-     * a link or image tag could otherwise stage drugs into a patient's stash.
-     *
-     * @return {@code true} when the request was refused and the caller must return {@code NONE}
-     * @throws IOException when the error cannot be sent
-     */
-    private boolean refuseUnlessPost(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        if ("POST".equals(request.getMethod())) {
-            return false;
-        }
-        response.setHeader("Allow", "POST");
-        response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
-        return true;
-    }
-
     /** Keep corrected orders in the history, without copying them into a new prescription. */
     private String refuseVoidedOrder(HttpServletResponse response) throws IOException {
         response.setHeader("X-Carlos-Rx-Review", "voided-order");
@@ -1051,12 +988,6 @@ public String saveDigitalSignature(HttpServletRequest request, HttpServletRespon
     static boolean isOwnedByBeanPatient(RxPrescriptionData.Prescription source, RxSessionBean bean) {
         return source != null && bean != null && bean.getDemographicNo() > 0
                 && source.getDemographicNo() == bean.getDemographicNo();
-    }
-
-    private void checkPrivilege(LoggedInInfo loggedInInfo, String privilege) {
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_rx", privilege, null)) {
-            throw new SecurityException("missing required sec object (_rx)");
-        }
     }
 
     /** Parses a positive signed database identifier, returning -1 for malformed or overflow input. */

@@ -23,16 +23,16 @@
  */
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.Objects;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Action handling consultation fax cover-page submission and cancel navigation
@@ -48,7 +48,6 @@ public class ConsultationFaxSubmitController extends PageSupport {
 
     private static final long serialVersionUID = 1L;
     private static final String RESULT_CANCEL = "cancel";
-    private static final String MISSING_CON_PRIVILEGE = "missing required sec object (_con)";
 
     private final SecurityInfoManager securityInfoManager;
     private final ConsultationFaxSubmissionService submissionService;
@@ -70,8 +69,8 @@ public class ConsultationFaxSubmitController extends PageSupport {
      *
      * @return String Struts result code
      */
-    @RequestMapping(path = "/encounter/oscarConsultationRequest/ConsultationFormFax",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/encounter/oscarConsultationRequest/ConsultationFormFax")
+    @RequiresPrivilege("_con")
     @Outcome(name = "preview", view = "/WEB-INF/jsp/fax/CoverPage.jsp")
     @Outcome(name = "faxUncertain", view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/FaxSubmissionUncertain.jsp")
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/ConfirmConsultationRequest.jsp")
@@ -79,10 +78,6 @@ public class ConsultationFaxSubmitController extends PageSupport {
     @Outcome(name = "cancel", forward = "/encounter/ViewRequest")
     public String execute(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.READ, null)) {
-            throw new SecurityException(MISSING_CON_PRIVILEGE);
-        }
 
         ConsultationFaxSubmissionInput input = ConsultationFaxSubmissionInput.fromRequest(request);
         if ("cancel".equals(input.method())) {

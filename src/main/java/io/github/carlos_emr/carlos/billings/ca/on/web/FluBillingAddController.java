@@ -33,6 +33,7 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillingDetailDao;
 import io.github.carlos_emr.carlos.billing.CA.model.BillingDetail;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
@@ -46,8 +47,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * Struts2 action for adding a flu billing record.
@@ -66,18 +66,15 @@ public class FluBillingAddController extends PageSupport {
 
     private static final long serialVersionUID = 1L;
 
-    private final SecurityInfoManager securityInfoManager;
     private final BillingDao billingDao;
     private final BillingDetailDao billingDetailDao;
     private final BillingServiceDao billingServiceDao;
     private final io.github.carlos_emr.carlos.billings.ca.on.service.FluBillingPersistenceService fluBillingPersistenceService;
 
-    public FluBillingAddController(SecurityInfoManager securityInfoManager,
-                                BillingDao billingDao,
+    public FluBillingAddController(BillingDao billingDao,
                                 BillingDetailDao billingDetailDao,
                                 BillingServiceDao billingServiceDao,
                                 io.github.carlos_emr.carlos.billings.ca.on.service.FluBillingPersistenceService fluBillingPersistenceService) {
-        this.securityInfoManager = securityInfoManager;
         this.billingDao = billingDao;
         this.billingDetailDao = billingDetailDao;
         this.billingServiceDao = billingServiceDao;
@@ -96,27 +93,13 @@ public class FluBillingAddController extends PageSupport {
      * @throws Exception if an unexpected error occurs during persistence
      */
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
-    @RequestMapping(path = "/billing/CA/ON/specialtyBilling/fluBilling/DbAddFluBilling",
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/billing/CA/ON/specialtyBilling/fluBilling/DbAddFluBilling")
+    @RequiresPrivilege(value = "_admin.billing", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/specialtyBilling/fluBilling/dbAddFluBilling.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/billing/CA/ON/specialtyBilling/fluBilling/dbAddFluBilling.jsp")
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        // Explicit null-session guard matches the sibling 2Actions in this module.
-        // hasPrivilege(null, ...) reaches SecurityInfoManagerImpl and emits a
-        // noisy internal ERROR before returning false; fail fast with a clean
-        // signal instead.
-        if (loggedInInfo == null) {
-            throw new SecurityException("missing session");
-        }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)) {
-            throw new SecurityException("missing required security object: _admin.billing");
-        }
-
-        if (!BillingRequestGuards.requirePost(request, response)) {
-            return NONE;
-        }
 
         // Legacy parameter name "functionid" carries the demographic (patient) number
         String demoNo = request.getParameter("functionid");

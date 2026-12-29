@@ -30,9 +30,11 @@
 
 package io.github.carlos_emr.carlos.providers.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.provider.web.ProviderPhoneProperties;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -44,25 +46,19 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
-
 @PageController
 public class ProEditPhoneNumController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
     private final UserPropertyDAO propertyDao;
 
-    public ProEditPhoneNumController(SecurityInfoManager securityInfoManager, UserPropertyDAO propertyDao) {
-        this.securityInfoManager = securityInfoManager;
+    public ProEditPhoneNumController(UserPropertyDAO propertyDao) {
         this.propertyDao = propertyDao;
     }
 
     // IMPROPER_UNICODE: case-insensitive comparison of the literal HTTP method name, not user-identity folding.
-    @RequestMapping(path = "/EditPhoneNum", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/EditPhoneNum")
+    @RequiresPrivilege(value = "_pref", level = SecurityInfoManager.WRITE)
     @Outcome(name = "phoneError", view = "/WEB-INF/jsp/common/phoneFormError.jsp")
     @Outcome(view = "/WEB-INF/jsp/provider/providerPhone.jsp")
-    @Outcome(name = "eject", view = "/WEB-INF/jsp/login/index.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE",
             justification = "case-insensitive comparison of the literal HTTP method name, not user-identity folding")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
@@ -83,18 +79,9 @@ public class ProEditPhoneNumController extends PageSupport {
         }
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null) {
-            // No authenticated session — eject rather than NPE on the privilege/provider access below.
-            return "eject";
-        }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_pref", "w", null)) {
-            throw new SecurityException("missing required sec object (_pref)");
-        }
 
         // Reuse the session lookup above (a second getLoggedInInfoFromSession call could NPE here).
         String providerNo = loggedInInfo.getLoggedInProviderNo();
-        if (providerNo == null)
-            return "eject";
 
         // A GET/HEAD view falls through to render the editor with the provider's current value; only a
         // POST mutates. Server-side validation runs before the persist: the browser-side validate() is

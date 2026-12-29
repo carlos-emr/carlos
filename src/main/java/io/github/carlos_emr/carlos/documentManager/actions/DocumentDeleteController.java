@@ -27,6 +27,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -35,8 +36,7 @@ import io.github.carlos_emr.carlos.utility.ScheduleNav;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
  * POST-only endpoint that soft-deletes a document after checking access to its stored source.
@@ -44,8 +44,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
  */
 @PageController
 public class DocumentDeleteController extends PageSupport {
-
-    private static final String METHOD_NOT_ALLOWED = "methodNotAllowed";
 
     private final SecurityInfoManager securityInfoManager;
 
@@ -55,20 +53,12 @@ public class DocumentDeleteController extends PageSupport {
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
-    @RequestMapping(path = "/documentManager/DocumentDelete", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/documentManager/DocumentDelete")
+    @RequiresPrivilege(value = "_edoc", level = SecurityInfoManager.WRITE)
     @Outcome(name = "closePopup", view = "/WEB-INF/jsp/common/closenreload.jsp")
-    @Outcome(name = "methodNotAllowed", status = 405)
     @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute DocumentDeleteForm form) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)) {
-            throw new SecurityException("missing required sec object (_edoc w)");
-        }
-
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            return METHOD_NOT_ALLOWED;
-        }
 
         if (form.delDocumentNo() != null && !form.delDocumentNo().isEmpty()) {
             if (!IncomingDocumentCapacityResponse.positiveId(form.delDocumentNo())) {

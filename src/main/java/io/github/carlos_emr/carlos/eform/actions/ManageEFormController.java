@@ -31,12 +31,12 @@
 package io.github.carlos_emr.carlos.eform.actions;
 
 import org.springframework.http.ContentDisposition;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.eform.EFormLibraryAccess;
@@ -69,7 +69,8 @@ public class ManageEFormController extends PageSupport implements UploadReceiver
         this.securityInfoManager = securityInfoManager;
     }
 
-    @RequestMapping(path = "/eform/manageEForm", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/eform/manageEForm")
+    @RequiresSignIn("which right it needs depends on the request: _admin.eform, _admin or _eform")
     @Outcome(name = "input", view = "/WEB-INF/jsp/eform/partials/import.jsp")
     @Outcome(name = "fail", view = "/WEB-INF/jsp/eform/partials/import.jsp")
     @Outcome(view = "/WEB-INF/jsp/eform/partials/import.jsp")

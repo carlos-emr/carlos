@@ -104,7 +104,7 @@ class PreventionPrintControllerTest extends CarlosUnitTestBase {
                 .thenReturn(loggedInInfo);
 
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_prevention", "r", null)).thenReturn(true);
-        action = new PreventionPrintController(securityInfoManager, printLoader) {
+        action = new PreventionPrintController(printLoader) {
             @Override
             PreventionPrintPdf newPdf() {
                 pdfsCreated.incrementAndGet();

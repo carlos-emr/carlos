@@ -33,9 +33,9 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 import io.github.carlos_emr.carlos.documentManager.data.LabAttachmentReference;
 
 import java.io.IOException;
@@ -81,20 +81,11 @@ public class EFormAttachDocsController extends PageSupport {
      *
      * @return {@link ActionSupport#NONE} after writing the HTTP response directly
      */
-    @RequestMapping(path = "/eform/attachDoc", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/eform/attachDoc")
+    @RequiresPrivilege(value = "_eform", level = SecurityInfoManager.UPDATE)
     public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute EFormAttachDocsForm form)
             throws ServletException, IOException {
-        // HTTP method tokens are case-sensitive (RFC 9110 §9.1), so a plain equals is the
-        // correct guard and keeps FindSecBugs IMPROPER_UNICODE out of the request path.
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
-            return NONE;
-        }
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_eform", "u", null)) {
-            throw new SecurityException("missing required sec object (_eform)");
-        }
 
         if (StringUtils.isBlank(form.getRequestId()) || !StringUtils.isNumeric(form.getRequestId())) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Missing requestId");

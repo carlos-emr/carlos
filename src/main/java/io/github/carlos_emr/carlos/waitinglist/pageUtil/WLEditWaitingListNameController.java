@@ -23,9 +23,11 @@
 
 package io.github.carlos_emr.carlos.waitinglist.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -41,8 +43,6 @@ import java.util.Date;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public final class WLEditWaitingListNameController extends PageSupport {
@@ -53,7 +53,8 @@ public final class WLEditWaitingListNameController extends PageSupport {
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @RequestMapping(path = "/waitinglist/WLEditWaitingListNameAction", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/waitinglist/WLEditWaitingListNameAction")
+    @RequiresPrivilege("_demographic")
     @Outcome(name = "continue", view = "/WEB-INF/jsp/waitinglist/EditWaitingListName.jsp")
     @Outcome(name = "failure", view = "/WEB-INF/jsp/waitinglist/EditWaitingListName.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
@@ -64,9 +65,6 @@ public final class WLEditWaitingListNameController extends PageSupport {
         //LazyValidatorForm wlnForm = (LazyValidatorForm) form;
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
-            throw new SecurityException("missing required sec object (_demographic r)");
-        }
 
         String actionChosen = request.getParameter("actionChosen");
         String providerNo = (String) session.getAttribute("user");
@@ -105,7 +103,7 @@ public final class WLEditWaitingListNameController extends PageSupport {
 
 
             try {
-                if (providerNo != null && providerNo.length() > 0) {
+                if (providerNo.length() > 0) {
 
                     if (actionChosen.equalsIgnoreCase("create")) {
                         if (form.getWlNewName() != null && form.getWlNewName().length() > 0) {

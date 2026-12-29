@@ -44,11 +44,11 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.Logger;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDao;
 import io.github.carlos_emr.carlos.commn.model.EReferAttachment;
 import io.github.carlos_emr.carlos.commn.model.EReferAttachmentData;
@@ -147,18 +147,10 @@ public class OceanEReferralAttachmentController extends PageSupport {
      * @return String always {@link ActionSupport#NONE}
      * @throws IOException if writing the plain-text response fails
      */
-    @RequestMapping(path = "/encounter/eRefer", method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping("/encounter/eRefer")
+    @RequiresPrivilege(value = "_con", level = SecurityInfoManager.WRITE)
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        if (!"POST".equalsIgnoreCase(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            writeBareStatus(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.WRITE, null)) {
-            throw new SecurityException("missing required sec object (_con)");
-        }
 
         String rawMethod = request.getParameter("method");
         if (rawMethod == null || rawMethod.isBlank()) {
@@ -303,7 +295,7 @@ public class OceanEReferralAttachmentController extends PageSupport {
                     .toArray(String[]::new));
         }
 
-        String providerNo = loggedInInfo != null ? loggedInInfo.getLoggedInProviderNo() : null;
+        String providerNo = loggedInInfo.getLoggedInProviderNo();
         try {
             documentAttachmentManager.verifyConsultAttachments(
                     loggedInInfo, requestId, demographicNo, attachmentIdsByType, Boolean.TRUE);

@@ -31,8 +31,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
+import org.springframework.web.bind.annotation.GetMapping;
 
 /**
  * Lightweight JSON endpoint for client-side session-validity polling.
@@ -54,17 +54,9 @@ public final class SessionHeartbeatController extends PageSupport {
     /** Context-relative address of the heartbeat. */
     public static final String PATH = "/status/SessionHeartbeat";
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @RequestMapping(path = "/status/SessionHeartbeat", method = {RequestMethod.GET, RequestMethod.POST})
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    @GetMapping("/status/SessionHeartbeat")
+    @PublicPage
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String method = request.getMethod();
-        if (!"GET".equalsIgnoreCase(method) && !"HEAD".equalsIgnoreCase(method)) {
-            response.setHeader("Allow", "GET, HEAD");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-
         HttpSession session = request.getSession(false);
         write(response, "{\"valid\":" + (session != null && session.getAttribute("user") != null) + "}");
 

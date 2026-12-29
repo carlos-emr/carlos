@@ -40,30 +40,22 @@ import jakarta.servlet.http.HttpServletRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.AllergyAtcClass;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.PostMapping;
 
 @PageController
+@RequiresPrivilege(value = "_rx", level = SecurityInfoManager.WRITE)
 public final class RxAddReactionController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
-    public RxAddReactionController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-
-    @RequestMapping(path = {"/carlosrx/addReaction", "/carlosrx/addReaction2"},
-            method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping({"/carlosrx/addReaction", "/carlosrx/addReaction2"})
     @Outcome(view = "/WEB-INF/jsp/carlosrx/AddReaction2.jsp")
     public String addReaction(HttpServletRequest request) throws IOException, ServletException {
         return execute(request);
     }
 
-    @RequestMapping(path = {"/rx/addReaction", "/rx/addReaction2"}, method = {RequestMethod.GET, RequestMethod.POST})
+    @PostMapping({"/rx/addReaction", "/rx/addReaction2"})
     @Outcome(view = "/WEB-INF/jsp/rx/AddReaction2.jsp")
     public String rxAddReaction(HttpServletRequest request) throws IOException, ServletException {
         return execute(request);
@@ -71,12 +63,6 @@ public final class RxAddReactionController extends PageSupport {
 
     public String execute(HttpServletRequest request)
             throws IOException, ServletException {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "w", null)) {
-            throw new SecurityException("missing required sec object (_rx)");
-        }
-
-
         // Setup variables
 
         String id = request.getParameter("ID");

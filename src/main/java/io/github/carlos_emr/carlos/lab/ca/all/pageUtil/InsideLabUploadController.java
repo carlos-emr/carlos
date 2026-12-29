@@ -59,9 +59,11 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.commn.model.enumerator.LabType;
@@ -79,8 +81,6 @@ import io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.MessageHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.util.Utilities;
 
 import org.apache.logging.log4j.CloseableThreadContext;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class InsideLabUploadController extends PageSupport implements UploadReceiver {
@@ -102,11 +102,6 @@ public class InsideLabUploadController extends PageSupport implements UploadRece
     private List<String> importFilesFileName;
     private List<String> importFilesContentType;
     private String uploadValidationError;
-    private final SecurityInfoManager securityInfoManager;
-
-    public InsideLabUploadController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
 
     @Override
     public void withUploadedFiles(List<UploadedFile> uploadedFiles) {
@@ -127,12 +122,12 @@ public class InsideLabUploadController extends PageSupport implements UploadRece
         }
     }
 
-    @RequestMapping(path = "/lab/CA/ALL/insideLabUpload", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/lab/CA/ALL/insideLabUpload")
+    @RequiresPrivilege(value = "_lab", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/lab/CA/ALL/testUploader.jsp")
     @Outcome(name = "input", view = "/WEB-INF/jsp/lab/CA/ALL/testUploader.jsp")
     public String execute(HttpServletRequest upload, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(upload);
-        checkUserPrivilege(loggedInInfo);
 
         if (importFiles == null || importFiles.isEmpty()) {
             addActionError("No files were uploaded");
@@ -172,12 +167,6 @@ public class InsideLabUploadController extends PageSupport implements UploadRece
         upload.setAttribute("filesStatusMap", filesStatusMap);
         upload.setAttribute("firstUploadNotes", firstUploadNotes);
         return SUCCESS;
-    }
-
-    private void checkUserPrivilege(LoggedInInfo loggedInInfo) {
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "w", null)) {
-            throw new SecurityException("missing required sec object (_lab)");
-        }
     }
 
     private FileStatus processUploadedFile(HttpServletRequest request,

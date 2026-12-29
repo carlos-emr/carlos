@@ -24,17 +24,15 @@ package io.github.carlos_emr.carlos.schedule.web;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao;
 import io.github.carlos_emr.carlos.commn.model.ScheduleTemplateCode;
-
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
  * Gate action for the appointment template code settings page.
@@ -46,12 +44,9 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public final class ScheduleTemplateCodeSettingController extends PageSupport {
 
-    private final transient SecurityInfoManager securityInfoManager;
     private final ScheduleTemplateCodeDao scheduleTemplateCodeDao;
 
-    public ScheduleTemplateCodeSettingController(SecurityInfoManager securityInfoManager,
-            ScheduleTemplateCodeDao scheduleTemplateCodeDao) {
-        this.securityInfoManager = securityInfoManager;
+    public ScheduleTemplateCodeSettingController(ScheduleTemplateCodeDao scheduleTemplateCodeDao) {
         this.scheduleTemplateCodeDao = scheduleTemplateCodeDao;
     }
 
@@ -59,19 +54,13 @@ public final class ScheduleTemplateCodeSettingController extends PageSupport {
      * Validates schedule admin write privilege and POST-only enforcement for mutations.
      *
      * @return String {@link #SUCCESS} when access is allowed, {@link #NONE} when a mutation arrived via non-POST
-     * @throws SecurityException when the required privilege is missing
      * @throws Exception if writing the 405 response fails
      * @since 2026-04-05
      */
-    @RequestMapping(path = "/schedule/TemplateCodeSetting", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/schedule/TemplateCodeSetting")
+    @RequiresPrivilege(value = "_admin.schedule", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/schedule/scheduletemplatecodesetting.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin.schedule", "w", null)) {
-            throw new SecurityException("missing required sec object (_admin.schedule)");
-        }
-
         String op = request.getParameter("dboperation");
         if (op == null || op.isBlank() || "Edit".equals(op)) return SUCCESS;
         if (!"POST".equals(request.getMethod())) {

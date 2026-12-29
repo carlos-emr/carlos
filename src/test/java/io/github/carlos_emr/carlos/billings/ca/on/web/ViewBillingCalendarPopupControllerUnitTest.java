@@ -96,7 +96,7 @@ class ViewBillingCalendarPopupControllerUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(null);
 
-        assertThatThrownBy(() -> new ViewBillingCalendarPopupController(securityInfoManager).execute(request, response))
+        assertThatThrownBy(() -> new ViewBillingCalendarPopupController().execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("session");
 
@@ -107,7 +107,7 @@ class ViewBillingCalendarPopupControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturnBadRequest_whenCalendarParameterIsMalformed() throws Exception {
         request.setParameter("year", "bad-year");
 
-        String result = new ViewBillingCalendarPopupController(securityInfoManager).execute(request, response);
+        String result = new ViewBillingCalendarPopupController().execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);

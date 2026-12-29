@@ -36,17 +36,16 @@ import java.util.regex.Pattern;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.service.GstSettingsService;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.GstControlViewModel;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 /**
@@ -63,25 +62,19 @@ public class GstControlController extends PageSupport {
     /** ASCII digits only: a whole-number rate. The 0 to 100 bound is checked after the match. */
     private static final Pattern WHOLE_PERCENT = Pattern.compile("\\d{1,3}");
 
-    private final SecurityInfoManager securityInfoManager;
     private final GstSettingsService gstSettingsService;
 
-    public GstControlController(SecurityInfoManager securityInfoManager,
-                             GstSettingsService gstSettingsService) {
-        this.securityInfoManager = securityInfoManager;
+    public GstControlController(GstSettingsService gstSettingsService) {
         this.gstSettingsService = gstSettingsService;
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @RequestMapping(path = "/admin/GstControl", method = {RequestMethod.GET, RequestMethod.POST})
+    @GetOrPostMapping("/admin/GstControl")
+    @RequiresPrivilege(value = "_admin.billing", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/admin/gstControl.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String execute(HttpServletRequest request, @RequestParam(required = false) String gstPercent,
             PageMessages messages) {
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin.billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_admin.billing)");
-        }
-
         String submittedPercent = gstPercent;
         if (submittedPercent != null) {
             submittedPercent = submittedPercent.trim();
