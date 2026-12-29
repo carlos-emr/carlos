@@ -223,7 +223,10 @@ LEGACY_NOTE_FLAG_REQUIRED_CASES = {
 } | {
     f"shouldKeepRecordedValues_whenEditingUnrelatedNoteText(Integer)[{index}]"
     for index in (1, 2, 3)
-} | {"shouldUseTheNullablePublishedColumnTypes_onThePhysicalSchema"}
+} | {
+    "shouldRecordBothFlags_whenRevisingALegacyNullNote",
+    "shouldUseTheNullablePublishedColumnTypes_onThePhysicalSchema",
+}
 
 
 HL7_CHAIN_LOCK_REQUIRED_CASES = {
@@ -652,10 +655,10 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
 
     def test_flyway_evidence_requires_every_legacy_note_flag_case(self):
         family = 'CaseManagementNoteLegacyFlagsMariaDbIntegrationTest'
-        self.assertEqual(len(LEGACY_NOTE_FLAG_REQUIRED_CASES), 33)
+        self.assertEqual(len(LEGACY_NOTE_FLAG_REQUIRED_CASES), 34)
         for mode in ('flyway', 'bc-flyway'):
             with self.subTest(mode=mode):
-                self.assertEqual(MODULE.REQUIRED[mode].get(family, 0), 33)
+                self.assertEqual(MODULE.REQUIRED[mode].get(family, 0), 34)
         self.assertEqual(MODULE.REQUIRED_CASES.get(family, set()), LEGACY_NOTE_FLAG_REQUIRED_CASES)
         self.assertNotIn(family, MODULE.REQUIRED['generated'])
 

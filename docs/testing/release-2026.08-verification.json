@@ -5734,6 +5734,10 @@
               ]
             },
             {
+              "name": "shouldRecordBothFlags_whenRevisingALegacyNullNote",
+              "container": ""
+            },
+            {
               "name": "shouldUseTheNullablePublishedColumnTypes_onThePhysicalSchema",
               "container": ""
             }
@@ -9951,7 +9955,7 @@
         "TicklerPatientAccessMariaDbIntegrationTest": 12,
         "ReportingPatientListAuditMariaDbIntegrationTest": 4,
         "DemographicWebUnmergeIntegrationTest": 19,
-        "CaseManagementNoteLegacyFlagsMariaDbIntegrationTest": 33,
+        "CaseManagementNoteLegacyFlagsMariaDbIntegrationTest": 34,
         "SiteRenameClockMariaDbIntegrationTest": 8,
         "DemographicUpdateDaoTransactionIntegrationTest": 37,
         "IncomingDocumentQueuePreferenceIntegrationTest": 9,
@@ -10047,7 +10051,7 @@
         "TicklerPatientAccessMariaDbIntegrationTest": 12,
         "ReportingPatientListAuditMariaDbIntegrationTest": 4,
         "DemographicWebUnmergeIntegrationTest": 19,
-        "CaseManagementNoteLegacyFlagsMariaDbIntegrationTest": 33,
+        "CaseManagementNoteLegacyFlagsMariaDbIntegrationTest": 34,
         "SiteRenameClockMariaDbIntegrationTest": 8,
         "DemographicUpdateDaoTransactionIntegrationTest": 37,
         "IncomingDocumentQueuePreferenceIntegrationTest": 9,

@@ -281,8 +281,10 @@ public class CaseManagementNote extends BaseObject {
         copy.programName = programName;
         copy.uuid = uuid;
         copy.revision = revision;
-        copy.locked = locked;
-        copy.archived = archived;
+        // An old row keeps its NULL flags, but this becomes a new row. With a NULL here, every query
+        // for unlocked or unarchived notes would leave the edited note out.
+        copy.locked = isLocked();
+        copy.archived = isArchived();
         copy.remote = remote;
         copy.facilityName = facilityName;
         copy.position = position;
