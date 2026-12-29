@@ -63,6 +63,7 @@ import java.util.List;
  * @since 2026-01-14
  */
 @Entity
+@org.hibernate.annotations.DynamicUpdate // Keep legacy fallback values out of unrelated writes.
 @Table(name = "emailLog")
 public class EmailLog extends AbstractModel<Integer> implements Comparable<EmailLog> {
 

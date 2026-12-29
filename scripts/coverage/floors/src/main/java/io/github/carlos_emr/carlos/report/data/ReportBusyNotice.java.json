@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/data/ReportBusyNotice.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 11,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "cf9882fa91432f1ad8094824f5b3cf7693946248"
+  },
+  "evidenceSha256": "0bf91114e91d0841bdae4bcf42ccb1e75a19c1bc28604ad65101c50a0819aace"
+}

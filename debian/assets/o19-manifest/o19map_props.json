@@ -2,7 +2,7 @@
  "format": 1,
  "kind": "o19map-props",
  "generator": "scripts/migration/o19/generate_manifests.py",
- "PROPS_MAP_VERSION": "o19map-14+418e9a46",
+ "PROPS_MAP_VERSION": "o19map-14+8a7b6447",
  "O19_DEFAULTS": {
   "ALLOW_UPDATE_DOCUMENT_CONTENT": "false",
   "ALT_DISCHARGE_REASON": "no",
@@ -913,6 +913,9 @@
    "d": "deploy-owned"
   },
   "db_remove_abandoned_timeout": {
+   "d": "deploy-owned"
+  },
+  "db_report_max_active": {
    "d": "deploy-owned"
   },
   "db_type": {

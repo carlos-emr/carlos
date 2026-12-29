@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/AppointmentArchiveDaoImpl.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 22,
+    "executableLines": 23,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "387d89c291c5f0cd1f1f26365441d3aab7a1042e"
+    "sourceBlob": "ea508b366f4562caf2753d789495d8f04e9f655f"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "257d5af8fdf2b830edf0d3fc00e45cc68ff851ec0f734594f3a0cf78e5d6383b"
 }

@@ -1,8 +1,10 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.report.ClinicalReports;
 
+import io.github.carlos_emr.carlos.test.support.ReportLoginCounter;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.ReportRun;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBean;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBeanHandler;
 import java.util.List;
@@ -18,6 +20,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
 
 @Tag("unit")
@@ -93,6 +96,47 @@ class ReportEvaluatorUnitTest extends CarlosUnitTestBase {
                     List.of(Map.entry("FAKE-field", "FAKE-LOINC")), true);
             assertThat(construction.constructed()).hasSize(1);
             assertThat(evaluator.getReportResultList().getFirst()).containsEntry("FAKE-field", measurement);
+        }
+    }
+
+    @Test
+    void shouldUseOneDatabaseSession_forEveryPatientAndNumerator() throws Exception {
+        try (var source = new ReportLoginCounter()) {
+            var denominator = mock(Denominator.class);
+            when(denominator.getDenominatorList()).thenAnswer(call -> {
+                source.query();
+                return List.of("101", "102", "103");
+            });
+            var queries = new java.util.concurrent.atomic.AtomicInteger();
+            var numerator = mock(Numerator.class);
+            when(numerator.evaluate(any(), any())).thenAnswer(call -> {
+                // The patient list's session was given up: these numerators might not have queried at all.
+                if (queries.getAndIncrement() == 0) assertThat(source.getReportMetrics().active()).isZero();
+                source.query();
+                return true;
+            });
+            var numerators = new Numerator[11];
+            numerators[0] = numerator;
+
+            var evaluator = new ReportEvaluator();
+            evaluator.evaluate(mock(LoggedInInfo.class), denominator, numerator, numerators, null, true);
+
+            assertThat(evaluator.getNumeratorCount()).isEqualTo(3);
+            assertThat(queries).hasValue(6);
+            assertThat(source.logins()).isEqualTo(2);
+            assertThat(source.getReportMetrics().active()).isZero();
+        }
+    }
+
+    @Test
+    void shouldFailTheReport_whenItsSessionCannotBeClosed() {
+        var failure = new java.sql.SQLException("synthetic close failure");
+        try (var run = mockStatic(ReportRun.class)) {
+            run.when(() -> ReportRun.call(any())).thenThrow(failure);
+            var evaluator = new ReportEvaluator();
+            assertThatThrownBy(() -> evaluator.evaluate(mock(LoggedInInfo.class), mock(Denominator.class),
+                    mock(Numerator.class), new Numerator[11], null, true))
+                    .isInstanceOf(IllegalStateException.class).hasCause(failure);
         }
     }
 }

@@ -71,17 +71,15 @@
     // strict SQL-identifier regex. The query is executed with psql.getParamsArray() as
     // bind parameters — no user input is concatenated into the SQL string.
     RptFormQuery formQuery = new RptFormQuery();
-    Vector vecFieldCaption;
-    Vector vecFieldName;
+    Vector vecFieldCaption = new Vector();
     Vector vecFieldValue;
     try {
-        ParameterizedSql psql = formQuery.getQueryStr(reportId, request);
-
-        RptReportConfigData formConfig = new RptReportConfigData();
-        Vector[] vecField = formConfig.getAllFieldNameValue(SAVE_AS, reportId);
-        vecFieldCaption = vecField[1];
-        vecFieldName = vecField[0];
-        vecFieldValue = (new RptReportCreator()).query(psql.getSql(), vecFieldCaption, psql.getParamsArray());
+        // One database session for the report's column, record number and row queries.
+        vecFieldValue = io.github.carlos_emr.carlos.utility.ReportRun.call(() -> {
+            ParameterizedSql psql = formQuery.getQueryStr(reportId, request);
+            vecFieldCaption.addAll(new RptReportConfigData().getAllFieldNameValue(SAVE_AS, reportId)[1]);
+            return new RptReportCreator().query(psql.getSql(), vecFieldCaption, psql.getParamsArray());
+        });
     } catch (Exception reportFailure) {
         // The report still fails through the error page. When a configured_report.* limit stopped it,
         // that page names the limit, so the user can narrow the report or ask for the limit to be raised.

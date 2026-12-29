@@ -48,6 +48,7 @@ import io.github.carlos_emr.carlos.commn.model.Appointment.BookingSource;
 import io.github.carlos_emr.carlos.utility.TimeOfDay;
 
 @Entity
+@org.hibernate.annotations.DynamicUpdate // Keep legacy fallback values out of unrelated writes.
 @Table(name = "appointmentArchive")
 public class AppointmentArchive extends AbstractModel<Integer> {
 
@@ -110,6 +111,10 @@ public class AppointmentArchive extends AbstractModel<Integer> {
     private String urgency;
     private Integer creatorSecurityId;
 
+    @Column(name = "bookingSource", length = 32)
+    private String recordedBookingSource;
+
+    @Column(name = "bookingSource", length = 32, insertable = false, updatable = false)
     @Convert(converter = AppointmentBookingSourceConverter.class)
     private BookingSource bookingSource;
 
@@ -321,6 +326,18 @@ public class AppointmentArchive extends AbstractModel<Integer> {
 
     public void setBookingSource(BookingSource bookingSource) {
         this.bookingSource = bookingSource;
+        this.recordedBookingSource = new AppointmentBookingSourceConverter().convertToDatabaseColumn(bookingSource);
+    }
+
+    /**
+     * Copies the booking source and its stored token. Unlike {@link #setBookingSource},
+     * a fallback enum value does not erase a legacy token in the history row.
+     *
+     * @param source Appointment non-null appointment to archive
+     */
+    public void copyBookingSource(Appointment source) {
+        bookingSource = source.getBookingSource();
+        recordedBookingSource = source.bookingSourceForArchive();
     }
 
 

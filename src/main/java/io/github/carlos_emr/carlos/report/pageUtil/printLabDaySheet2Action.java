@@ -28,6 +28,8 @@
 
 package io.github.carlos_emr.carlos.report.pageUtil;
 
+import java.io.IOException;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -42,6 +44,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import io.github.carlos_emr.carlos.report.FixedDaySheetReportService;
+import io.github.carlos_emr.carlos.report.data.ReportBusyNotice;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -61,7 +64,7 @@ public class printLabDaySheet2Action extends ActionSupport {
     }
 
     @Override
-    public String execute() {
+    public String execute() throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_report", "r", null)) {
             throw new SecurityException("missing required sec object (_report)");
@@ -80,6 +83,7 @@ public class printLabDaySheet2Action extends ActionSupport {
         } catch (io.github.carlos_emr.carlos.report.FixedDaySheetReportService.InvalidDateException _) {
             sendError(HttpServletResponse.SC_BAD_REQUEST);
         } catch (Exception ex) {
+            if (ReportBusyNotice.send(request, response, ex)) return NONE;
             // Template/JDBC exceptions can contain patient values or configured SQL.
             logger.error("Day sheet generation failed: {}", io.github.carlos_emr.carlos.utility.LogSafe.exceptionTrace(ex));
             sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);

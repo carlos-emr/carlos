@@ -35,7 +35,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.sql.Connection;
 import java.util.ArrayList;
 import org.springframework.web.util.WebUtils;
 import java.util.HashMap;
@@ -45,8 +44,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
-import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
+import io.github.carlos_emr.carlos.db.ReportSession;
+import io.github.carlos_emr.carlos.report.data.ReportBusyNotice;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.ReportRun;
 import io.github.carlos_emr.carlos.util.ConcatPDF;
 import net.sf.jasperreports.engine.JasperCompileManager;
 import net.sf.jasperreports.engine.JasperExportManager;
@@ -96,8 +97,9 @@ public class PrintReferralLabel2Action extends ActionSupport {
         HashMap<String, Object> parameters = new HashMap<>();
         parameters.put("billingreferral_no", id);
         JasperPrint print;
-        try (Connection connection = LegacyJdbcQuery.getConnection()) {
-            print = JasperFillManager.fillReport(template, parameters, connection);
+        try (var session = ReportSession.open(template.getProperty(JDBC_QUERY_TIMEOUT_PROPERTY),
+                    Integer.parseInt(DEFAULT_QUERY_TIMEOUT_SECONDS))) {
+            print = JasperFillManager.fillReport(template, parameters, session.connection());
         }
         if (print.getPages().isEmpty()) throw new MissingReferralException();
         return JasperExportManager.exportReportToPdf(print);
@@ -153,7 +155,11 @@ public class PrintReferralLabel2Action extends ActionSupport {
         try {
             JasperReport template = loadTemplate();
             List<Object> labels = new ArrayList<>();
-            for (String id : ids) labels.add(new ByteArrayInputStream(renderLabel(template, id)));
+            // One database session for the whole batch.
+            ReportRun.call(() -> {
+                for (String id : ids) labels.add(new ByteArrayInputStream(renderLabel(template, id)));
+                return null;
+            });
             // Validate and merge every label before committing HTTP 200 or PDF bytes.
             // Required merging refuses a partial batch if any label cannot be read.
             ByteArrayOutputStream pdf = new ByteArrayOutputStream();
@@ -176,6 +182,7 @@ public class PrintReferralLabel2Action extends ActionSupport {
         } catch (MissingReferralException e) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND, "A selected referral no longer exists.");
         } catch (Exception e) {
+            if (ReportBusyNotice.send(request, response, e)) return NONE;
             MiscUtils.getLogger().error("Referral label generation failed ({})", e.getClass().getSimpleName());
             if (response.isCommitted()) throw new IOException("Referral label response failed", e);
             response.reset();

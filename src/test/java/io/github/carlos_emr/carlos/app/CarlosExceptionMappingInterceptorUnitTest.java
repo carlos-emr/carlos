@@ -32,10 +32,13 @@ import static org.mockito.Mockito.when;
 
 import java.util.List;
 
+import io.github.carlos_emr.carlos.report.data.ReportBusyNotice;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.ReportCapacityException;
 
 import jakarta.servlet.http.HttpServletRequest;
+import org.apache.logging.log4j.Level;
 import org.apache.struts2.ActionInvocation;
 import org.apache.struts2.ActionProxy;
 import org.apache.struts2.ServletActionContext;
@@ -119,6 +122,7 @@ class CarlosExceptionMappingInterceptorUnitTest {
         assertThat(result).isEqualTo("error");
         assertThat(response.getStatus()).isEqualTo(500);
         assertThat(request.getAttribute("exception")).isNull();
+        assertThat(request.getAttribute(ReportBusyNotice.ATTRIBUTE)).isNull();
         Object incidentId = request.getAttribute(CarlosExceptionMappingInterceptor.INCIDENT_ID_ATTRIBUTE);
         assertThat(incidentId).isInstanceOf(String.class);
         assertThat((String) incidentId).matches("[0-9a-f-]{36}");
@@ -130,6 +134,30 @@ class CarlosExceptionMappingInterceptorUnitTest {
                 .contains("POST")
                 .doesNotContain("/carlos/encounter/RequestConsultation")
                 .contains("provider=999998");
+    }
+
+    @Test
+    @DisplayName("answers a report refused by a full queue with a 503, the busy notice and one WARN line")
+    void shouldSayTheServerIsBusy_whenEveryReportSessionIsInUse() throws Exception {
+        when(invocation.invoke()).thenThrow(new IllegalStateException("Clinical report could not be completed",
+                new ReportCapacityException()));
+
+        String result;
+        try (LogCapture logCapture = LogCapture.forLogger(CarlosExceptionMappingInterceptor.class)) {
+            result = interceptor.intercept(invocation);
+            assertThat(logCapture.events()).singleElement().satisfies(event -> {
+                assertThat(event.getLevel()).isEqualTo(Level.WARN);
+                assertThat(event.getThrown()).isNull();
+                assertThat(event.getMessage().getFormattedMessage())
+                        .contains((String) request.getAttribute(CarlosExceptionMappingInterceptor.INCIDENT_ID_ATTRIBUTE))
+                        .contains("db_report_max_active", "Some2Action", "POST", "provider=999998")
+                        .doesNotContain("Clinical report could not be completed");
+            });
+        }
+
+        assertThat(result).isEqualTo("error");
+        assertThat(response.getStatus()).isEqualTo(503);
+        assertThat(request.getAttribute(ReportBusyNotice.ATTRIBUTE)).isEqualTo(true);
     }
 
     @Test
