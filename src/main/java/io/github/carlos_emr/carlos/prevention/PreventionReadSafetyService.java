@@ -25,10 +25,9 @@ import java.util.LinkedHashSet;
 import java.util.Set;
 import io.github.carlos_emr.carlos.commn.dao.PreventionDao;
 import io.github.carlos_emr.carlos.prevention.dto.PreventionDatePrecisionException;
+import io.github.carlos_emr.carlos.utility.MariaDbSqlParser;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import net.sf.jsqlparser.JSQLParserException;
-import net.sf.jsqlparser.parser.CCJSqlParserUtil;
-import net.sf.jsqlparser.util.TablesNamesFinder;
 import org.springframework.stereotype.Service;
 
 /** Refuses Date-only SQL decisions before cutoff/filter/aggregate operations can discard uncertainty. */
@@ -88,7 +87,7 @@ public class PreventionReadSafetyService {
     private static Set<String> parsedTableNames(String sql) {
         try {
             Set<String> tables = new LinkedHashSet<>();
-            for (String table : new TablesNamesFinder<Void>().getTables(CCJSqlParserUtil.parse(sql))) {
+            for (String table : new MariaDbSqlParser.TableFinder().getTables(MariaDbSqlParser.parse(sql))) {
                 String name = table.replace("`", "").replace("\"", "");
                 tables.add(name.substring(name.lastIndexOf('.') + 1));
             }

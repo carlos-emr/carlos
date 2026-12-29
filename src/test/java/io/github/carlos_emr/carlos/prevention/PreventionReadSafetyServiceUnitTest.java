@@ -105,6 +105,17 @@ class PreventionReadSafetyServiceUnitTest {
     }
 
     @Test
+    void shouldRecognizePreventionsTable_whereOnlyTheParserFindsIt() {
+        // The scan takes the dot of 7. for a qualifier and FROM for a name. The library alone cannot
+        // read uuid <= 7. and does not look inside IS UNKNOWN.
+        for (String sql : new String[] {"SELECT uuid <= 7. FROM preventions",
+                "SELECT 1 FROM demographic WHERE (SELECT 7. FROM preventions) IS UNKNOWN"}) {
+            assertThat(SqlTableReferences.tableNames(sql)).doesNotContain("preventions");
+            assertThat(PreventionReadSafetyService.readsPreventions(sql)).isTrue();
+        }
+    }
+
+    @Test
     void shouldRecognizePreventionsTable_afterQualifiedReservedWord() {
         // JSqlParser rejects f.where; MariaDB reads it as a column and still reads preventions.
         assertThat(PreventionReadSafetyService.readsPreventions("SELECT d.demographic_no FROM demographic d"

@@ -1,3 +1,6 @@
+# Use the same pinned defusedxml wheel as the release checks.
+-r ../../../scripts/ci/requirements.txt
+
 # PyPI's bcrypt-5.0.0-cp39-abi3-manylinux_2_34_x86_64.whl for the Ubuntu x86-64
 # Debian Python workflow running CPython 3.14. Verify the wheel digest when updating.
 bcrypt==5.0.0 \

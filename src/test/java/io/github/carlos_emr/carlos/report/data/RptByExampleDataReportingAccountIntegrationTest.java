@@ -55,9 +55,10 @@ import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
  * few CARLOS-shaped tables seeded with marker secrets, creates a {@code carlos_report} user, and
  * grants it {@code SELECT} exactly as the shipped grant list does: on each table that exists here
  * and is {@code reportable} in {@code db/reporting/carlos_report_grants.sql}. Query by Example then
- * runs through {@link RptByExampleData} on that user's connection. A table with hidden columns is
- * left ungranted here, because H2 has no column privileges; the MariaDB column grants are covered by
- * the live checks in {@code docs/query-by-example-least-privilege.md}.</p>
+ * runs through {@link RptByExampleData} on that user's connection. H2 has no column privileges, so a
+ * table with a permanent hidden column is left ungranted here, and one that hides only what an OSCAR 19
+ * import adds is granted whole; the MariaDB column grants are covered by the live checks in
+ * {@code docs/query-by-example-least-privilege.md}.</p>
  */
 @Tag("integration")
 @Tag("report")
@@ -115,13 +116,14 @@ class RptByExampleDataReportingAccountIntegrationTest {
         }
     }
 
-    /** Grants SELECT on each table present here that the shipped grant list calls fully reportable. */
+    /** Grants SELECT on each table present here that has nothing to hide, as no import has added a column. */
     private List<String> grantLikeTheShippedGrantList(Statement sql) throws Exception {
         Map<String, ReportingGrantList.Entry> grantList = ReportingGrantList.fromClasspath().entries();
         List<String> grants = new ArrayList<>();
         for (String table : List.of("demographic", "security", "PageMonitor", "casemgmt_note", "qbe_future_credentials")) {
             ReportingGrantList.Entry entry = grantList.get(table);
-            if (entry != null && entry.reportable() && entry.excludedColumns().isEmpty()) {
+            if (entry != null && entry.reportable()
+                    && (entry.excludedColumns().isEmpty() || entry.hidesOnlyImportArchives())) {
                 sql.execute("GRANT SELECT ON " + table.toLowerCase(Locale.ROOT) + " TO " + REPORT_USER);
                 grants.add(table);
             }
@@ -145,7 +147,7 @@ class RptByExampleDataReportingAccountIntegrationTest {
     }
 
     @Test
-    @DisplayName("grants the reporting account only the fully reportable tables of the shipped list")
+    @DisplayName("grants the reporting account only the reportable tables without a secret column")
     void shouldGrantOnlyReportableTables_whenProvisionedFromShippedList() {
         assertThat(granted).containsExactly("demographic");
     }

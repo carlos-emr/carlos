@@ -24,6 +24,7 @@ import com.google.common.base.CharMatcher;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionState.Lease;
 import io.github.carlos_emr.carlos.report.data.QueryByExampleSqlValidator;
 import io.github.carlos_emr.carlos.utility.CarlosDataSource;
+import io.github.carlos_emr.carlos.utility.MariaDbSqlParser;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -45,13 +46,11 @@ import java.util.Set;
 import java.util.function.BooleanSupplier;
 import net.sf.jsqlparser.JSQLParserException;
 import net.sf.jsqlparser.expression.Function;
-import net.sf.jsqlparser.parser.CCJSqlParserUtil;
 import net.sf.jsqlparser.statement.delete.Delete;
 import net.sf.jsqlparser.statement.insert.Insert;
 import net.sf.jsqlparser.statement.select.Select;
 import net.sf.jsqlparser.statement.select.PlainSelect;
 import net.sf.jsqlparser.statement.update.Update;
-import net.sf.jsqlparser.util.TablesNamesFinder;
 
 /**
  * Physical JDBC execution barrier shared by JDBC, ORM and background jobs using the application
@@ -919,7 +918,7 @@ public final class CdsJdbcAdmissionGuard implements InvocationHandler {
                         });
         try {
             var statements =
-                    CCJSqlParserUtil.parseStatements(parserSql, parserExecutor, null)
+                    MariaDbSqlParser.parseStatements(parserSql, parserExecutor)
                             .getStatements();
             if (statements.size() != 1)
                 throw refused("Only one SQL statement may use a CDS admission lease");
@@ -974,7 +973,7 @@ public final class CdsJdbcAdmissionGuard implements InvocationHandler {
                     parsed instanceof Insert insert && importTable(insert.getTable())
                             || parsed instanceof Update update && importTable(update.getTable())
                             || parsed instanceof Delete delete && importTable(delete.getTable());
-            class Functions extends TablesNamesFinder<Void> {
+            class Functions extends MariaDbSqlParser.TableFinder {
                 private boolean unsupported;
 
                 @Override
@@ -998,6 +997,8 @@ public final class CdsJdbcAdmissionGuard implements InvocationHandler {
                                     || QueryByExampleSqlValidator.isSupportedGroupConcat(function)
                                     || Set.of(
                                                     "last_insert_id",
+                                                    // The new row in ON DUPLICATE KEY UPDATE
+                                                    "values",
                                                     "uuid",
                                                     "uuid_short",
                                                     "connection_id",
@@ -1016,16 +1017,6 @@ public final class CdsJdbcAdmissionGuard implements InvocationHandler {
                                                     "is_free_lock")
                                             .contains(name))) {
                         unsupported = true;
-                    }
-                    // TablesNamesFinder skips in-call ordering and keyword arguments. Check
-                    // these too, including tables and routines in GROUP_CONCAT ordering.
-                    if (function.getOrderByElements() != null) {
-                        function.getOrderByElements().forEach(
-                                order -> order.getExpression().accept(this, context));
-                    }
-                    if (function.getKeywordArguments() != null) {
-                        function.getKeywordArguments().forEach(
-                                argument -> argument.getExpression().accept(this, context));
                     }
                     return super.visit(function, context);
                 }

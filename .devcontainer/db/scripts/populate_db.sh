@@ -218,6 +218,9 @@ $SQL carlos < /scripts/admin_test_account.sql
 # the qbe-reporting-account helper from the app container after a schema change. '%' because
 # the app connects from another container. Dev-only password, matching db_reporting_password
 # in .devcontainer/development/config/shared/volumes/carlos.properties.
+# The grant list is copied into this image from src/, which the image's content hash
+# (.github/workflows/container-images.yml) does not cover. An image with an older, wider list leaves
+# reports unavailable, so edit this line when the list changes, and the image is rebuilt: #7487.
 echo 'Provisioning the read-only Query by Example reporting account...'
 REPORT_PASSWORD="${CARLOS_REPORT_DB_PASSWORD:-carlos-report-dev}"
 # The password goes into SQL string literals below; refuse what would end the literal, as the

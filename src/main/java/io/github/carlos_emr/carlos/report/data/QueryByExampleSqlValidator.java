@@ -26,6 +26,7 @@ package io.github.carlos_emr.carlos.report.data;
 import java.io.IOException;
 import java.sql.SQLException;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.HashSet;
@@ -35,10 +36,12 @@ import java.util.Locale;
 import java.util.Properties;
 import java.util.Set;
 import java.util.function.Supplier;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import com.google.common.base.Ascii;
 import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
+import io.github.carlos_emr.carlos.utility.MariaDbSqlParser;
 import net.sf.jsqlparser.JSQLParserException;
 import net.sf.jsqlparser.expression.AnalyticExpression;
 import net.sf.jsqlparser.expression.Expression;
@@ -49,13 +52,13 @@ import net.sf.jsqlparser.expression.StringValue;
 import net.sf.jsqlparser.expression.UserVariable;
 import net.sf.jsqlparser.expression.WindowDefinition;
 import net.sf.jsqlparser.expression.WindowElement;
-import net.sf.jsqlparser.parser.CCJSqlParserUtil;
 import net.sf.jsqlparser.schema.Column;
 import net.sf.jsqlparser.schema.Table;
 import net.sf.jsqlparser.statement.Statement;
 import net.sf.jsqlparser.statement.piped.FromQuery;
 import net.sf.jsqlparser.statement.select.AllColumns;
 import net.sf.jsqlparser.statement.select.AllTableColumns;
+import net.sf.jsqlparser.statement.select.FromItem;
 import net.sf.jsqlparser.statement.select.GroupByElement;
 import net.sf.jsqlparser.statement.select.LateralSubSelect;
 import net.sf.jsqlparser.statement.select.Limit;
@@ -68,7 +71,6 @@ import net.sf.jsqlparser.statement.select.SetOperationList;
 import net.sf.jsqlparser.statement.select.TableStatement;
 import net.sf.jsqlparser.statement.select.Values;
 import net.sf.jsqlparser.statement.select.WithItem;
-import net.sf.jsqlparser.util.TablesNamesFinder;
 
 /**
  * Fail-closed SQL validation for Query by Example and Report by Template.
@@ -100,6 +102,9 @@ public final class QueryByExampleSqlValidator {
             "\\b(?:sleep|benchmark|get_lock|release_lock|release_all_locks|is_free_lock|is_used_lock"
                     + "|master_pos_wait|master_gtid_wait|load_file)\\s*\\(",
             Pattern.CASE_INSENSITIVE);
+    /** Quoted text, a run of name characters, or any other single character. Only spaces are left out. */
+    private static final Pattern SQL_WORD = Pattern.compile(
+            "'[^']*'|\"[^\"]*\"|`[^`]*`|[\\w$\\x80-\\x{10FFFF}]+|\\S");
 
     /**
      * Tables containing reusable authentication material, private cryptographic keys, live
@@ -232,7 +237,7 @@ public final class QueryByExampleSqlValidator {
     private static final Set<String> ALLOWED_FUNCTIONS = Set.of(
             "abs", "acos", "adddate", "addtime", "ascii", "asin", "atan", "atan2", "avg",
             "bin", "bit_and", "bit_length", "bit_or", "bit_xor", "ceil", "ceiling", "char_length",
-            "character_length", "coalesce", "concat", "concat_ws", "conv", "convert_tz", "cos", "cot",
+            "character_length", "coalesce", "concat", "concat_ws", "conv", "convert", "convert_tz", "cos", "cot",
             "count", "crc32", "curdate", "current_date", "current_time", "current_timestamp", "curtime",
             "date", "date_add", "date_format", "date_sub", "datediff", "day", "dayname", "dayofmonth",
             "dayofweek", "dayofyear", "degrees", "elt", "exp", "field", "find_in_set", "floor", "format",
@@ -310,11 +315,12 @@ public final class QueryByExampleSqlValidator {
         rejectUnsafeTextOperations(syntax);
         var sources = rejectUnsafeExpressionsAndTables(select, applicationSchema(properties), syntax, template);
         try {
-            // Template uploads run offline. Only a statement with an expanded star needs
-            // to resolve the actual granted columns when its reporting connection opens.
+            // Template uploads run offline. Only a statement with a star needs to ask
+            // its reporting connection which columns the account may read.
             String preview = new OscarReportProjection(null, sources.cteReferences).expand(sql, sources.queryBlocks);
             var validated = trusted(preview, template);
-            if (preview.equals(sql)) return validated;
+            requireSameWords(sql, select);
+            if (!sources.wildcard) return validated;
             return validated.withReportProjection(connection -> {
                 var projection = new OscarReportProjection(connection, sources.cteReferences);
                 return trusted(projection.expand(sql, sources.queryBlocks), template);
@@ -347,7 +353,7 @@ public final class QueryByExampleSqlValidator {
     private static Select parseSingleSelect(String sql, boolean template) throws QueryByExampleValidationException {
         Statement statement;
         try {
-            statement = CCJSqlParserUtil.parse(sql);
+            statement = MariaDbSqlParser.parse(sql);
         } catch (JSQLParserException | RuntimeException e) {
             throw new QueryByExampleValidationException("The query could not be parsed as a single SELECT", e);
         }
@@ -419,17 +425,47 @@ public final class QueryByExampleSqlValidator {
         if (template) {
             checkReportingGrants(tables, visitor);
         }
+        rejectHiddenJoinColumns(tables, visitor);
         return visitor;
+    }
+
+    static ReportingGrantList reportingGrants() throws QueryByExampleValidationException {
+        try {
+            return ReportingGrantList.fromClasspath();
+        } catch (IOException | IllegalArgumentException e) {
+            throw new QueryByExampleValidationException("The reporting grant list cannot be read", e);
+        }
+    }
+
+    /**
+     * Refuses the one use of a hidden column that the database lets through. MariaDB checks the account's right to
+     * read every column a query names, except a column that a join matches by name. So
+     * {@code casemgmt_note NATURAL JOIN (SELECT '1234' AS password) x} would tell whether a note has that password,
+     * and {@code USING (password)} would too. NATURAL between tables is safe: a table cannot supply a guess.
+     */
+    private static void rejectHiddenJoinColumns(Set<String> tables, SqlSafetyVisitor visitor)
+            throws QueryByExampleValidationException {
+        for (PlainSelect block : visitor.queryBlocks) {
+            var sources = new OscarReportProjection.Sources(block);
+            for (FromItem source : sources.items) {
+                if (sources.natural && (!(source instanceof Table table) || visitor.cteReferences.contains(table))) {
+                    throw new QueryByExampleValidationException("NATURAL JOIN can only join tables. Use JOIN with ON");
+                }
+            }
+            for (Column column : sources.using) {
+                String name = unquoteIdentifier(column.getColumnName());
+                for (String table : tables) {
+                    if (reportingGrants().find(table, true).filter(grant -> grant.hides(name)).isPresent()) {
+                        throw new QueryByExampleValidationException("Queries may not read hidden columns");
+                    }
+                }
+            }
+        }
     }
 
     private static void checkReportingGrants(Set<String> tables, SqlSafetyVisitor visitor)
             throws QueryByExampleValidationException {
-        ReportingGrantList grants;
-        try {
-            grants = ReportingGrantList.fromClasspath();
-        } catch (IOException | IllegalArgumentException e) {
-            throw new QueryByExampleValidationException("The reporting grant list cannot be read", e);
-        }
+        ReportingGrantList grants = reportingGrants();
         for (String table : tables) {
             ReportingGrantList.Entry grant = grants.find(table, true).filter(ReportingGrantList.Entry::reportable)
                     .orElseThrow(() -> new QueryByExampleValidationException(
@@ -474,6 +510,49 @@ public final class QueryByExampleSqlValidator {
                 && containsSetOperation(parenthesedSelect.getSelect());
     }
 
+    /**
+     * The checks read the parsed statement, but the text is what runs. If the statement written out as SQL has
+     * other words than the text, the parser left out or misread a word that no check saw. The query itself still
+     * runs as written, because the parser's version can change column headings and results.
+     */
+    static void requireSameWords(String sql, Select select) throws QueryByExampleValidationException {
+        List<String> parsed;
+        try {
+            parsed = sqlWords(select.toString());
+        } catch (RuntimeException | StackOverflowError e) { // the library writes long chains out recursively
+            throw new QueryByExampleValidationException("The query could not be fully analyzed", e);
+        }
+        if (!sqlWords(sql).equals(parsed)) {
+            throw new QueryByExampleValidationException("The query could not be fully analyzed");
+        }
+    }
+
+    /** Splits SQL into words that do not depend on spacing, letter case or what the parser writes differently. */
+    private static List<String> sqlWords(String sql) {
+        List<String> words = new ArrayList<>();
+        Matcher matcher = SQL_WORD.matcher(sql);
+        while (matcher.find()) {
+            String word = matcher.group();
+            if (sqlQuoteDelimiter(word.charAt(0)) == '\0') {
+                word = Ascii.toLowerCase(word);
+            } else if (endsWith(words, "{", "ts")) {
+                word = word.replace(".0'", "'"); // the parser adds this to a time without a fraction
+            }
+            if (!MariaDbSqlParser.SKIPPED_SELECT_OPTIONS.contains(word) || !endsWith(words, "select")) {
+                words.add(word);
+            }
+        }
+        if (endsWith(words, ";")) {
+            words.removeLast();
+        }
+        return words;
+    }
+
+    private static boolean endsWith(List<String> words, String... ending) {
+        int start = words.size() - ending.length;
+        return start >= 0 && words.subList(start, words.size()).equals(List.of(ending));
+    }
+
     private static String stripQuotedSections(String sql) {
         StringBuilder stripped = new StringBuilder(sql.length());
         char quote = '\0';
@@ -511,7 +590,7 @@ public final class QueryByExampleSqlValidator {
         return identifier.toLowerCase(Locale.ROOT);
     }
 
-    private static final class SqlSafetyVisitor extends TablesNamesFinder<Void> {
+    private static final class SqlSafetyVisitor extends MariaDbSqlParser.TableFinder {
         private final Set<PlainSelect> queryBlocks = Collections.newSetFromMap(new IdentityHashMap<>());
         // Keep the actual parsed references. A physical table and a CTE can share a name.
         private final Set<Table> cteReferences = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -645,34 +724,14 @@ public final class QueryByExampleSqlValidator {
             List<String> nameParts = function.getMultipartName();
             if (!isSupportedGroupConcat(function)) {
                 checkFunction(function.getName(), nameParts != null && nameParts.size() == 1);
-                if (function.getKeywordArguments() != null) {
-                    function.getKeywordArguments().forEach(arg -> inspectExpression(arg.getExpression(), context));
-                }
             }
-            inspectOrderBy(function.getOrderByElements(), context);
-            inspectExpression(function.getNamedParameters(), context);
-            inspectLimit(function.getLimit(), context);
             return super.visit(function, context);
         }
 
         @Override
         public <S> Void visit(AnalyticExpression function, S context) {
             checkFunction(function.getName(), true);
-            inspectExpression(function.getExpression(), context);
-            inspectExpression(function.getDefaultValue(), context);
-            inspectExpression(function.getOffset(), context);
-            inspectExpression(function.getFilterExpression(), context);
-            inspectOrderBy(function.getFuncOrderBy(), context);
-            visitWindow(function.getWindowDefinition(), context);
-            inspectLimit(function.getLimit(), context);
-            return null;
-        }
-
-        @Override
-        public <S> Void visit(MySQLGroupConcat groupConcat, S context) {
-            inspectExpression(groupConcat.getExpressionList(), context);
-            inspectOrderBy(groupConcat.getOrderByElements(), context);
-            return null;
+            return super.visit(function, context);
         }
 
         private void checkFunction(String name, boolean unqualified) {
@@ -713,13 +772,6 @@ public final class QueryByExampleSqlValidator {
                 }
                 if (select.getWindowDefinitions() != null) {
                     select.getWindowDefinitions().forEach(window -> visitWindow(window, context));
-                }
-                if (select.getJoins() != null) {
-                    select.getJoins().forEach(join -> {
-                        if (join.getUsingColumns() != null) {
-                            join.getUsingColumns().forEach(column -> visit(column, context));
-                        }
-                    });
                 }
                 inspectExpression(select.getQualify(), context);
                 return super.visit(select, context);
