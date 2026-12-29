@@ -60,6 +60,13 @@ import org.springframework.web.bind.annotation.PostMapping;
 @PageController
 public class SecurityUpdateController extends PageSupport {
 
+    /** Request attribute: the {@link SecurityUpdateOutcome} that {@code securityupdate.jsp} reports. */
+    static final String OUTCOME_ATTRIBUTE = "securityUpdateOutcome";
+    /** Request attribute: the message key of a refused password, set with {@link SecurityUpdateOutcome#PASSWORD_INVALID}. */
+    static final String PASSWORD_ERROR_ATTRIBUTE = "securityUpdatePasswordError";
+    /** Request attribute: the {@code security_no} the conflict page offers to reopen. */
+    static final String CONFLICT_NO_ATTRIBUTE = "securityUpdateConflictNo";
+
     private static final String USER_NAME_PATTERN = "[a-zA-Z0-9]{1,30}";
     private static final Logger logger = MiscUtils.getLogger();
 
@@ -91,7 +98,7 @@ public class SecurityUpdateController extends PageSupport {
         String rawUserName = request.getParameter("user_name");
         String userName = rawUserName == null ? "" : rawUserName.trim();
         if (!userName.matches(USER_NAME_PATTERN)) {
-            return outcome(request, SecurityUpdateOutcome.OUTCOME_USER_NAME_INVALID);
+            return outcome(request, SecurityUpdateOutcome.USER_NAME_INVALID);
         }
         // Validate before changing any field: a rejected password must not partially apply a
         // rename, PIN, or account-flag edit.
@@ -99,16 +106,16 @@ public class SecurityUpdateController extends PageSupport {
         String passwordError = SecurityUpdatePasswordValidator.validate(password,
                 request.getParameter("conPassword"), CarlosProperties.getInstance());
         if (passwordError != null) {
-            request.setAttribute(SecurityUpdateOutcome.PASSWORD_ERROR_ATTRIBUTE, passwordError);
-            return outcome(request, SecurityUpdateOutcome.OUTCOME_PASSWORD_INVALID);
+            request.setAttribute(PASSWORD_ERROR_ATTRIBUTE, passwordError);
+            return outcome(request, SecurityUpdateOutcome.PASSWORD_INVALID);
         }
         String pin = request.getParameter("pin");
         if (!SecurityUpdatePinHandler.keepsStoredPin(pin) && !pin.isEmpty() && !PinCredentials.validForLogin(pin)) {
-            return outcome(request, SecurityUpdateOutcome.OUTCOME_PIN_INVALID);
+            return outcome(request, SecurityUpdateOutcome.PIN_INVALID);
         }
         Integer securityNo = securityNo(request.getParameter("security_no"));
         if (securityNo == null) {
-            return outcome(request, SecurityUpdateOutcome.OUTCOME_FAILED);
+            return outcome(request, SecurityUpdateOutcome.FAILED);
         }
 
         String submittedProviderNo = request.getParameter("provider_no");
@@ -149,19 +156,19 @@ public class SecurityUpdateController extends PageSupport {
         } catch (RuntimeException failure) {
             logger.error("Security record update failed for securityNo={}", LogSafe.sanitizeObject(securityNo), failure);
             response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            return outcome(request, SecurityUpdateOutcome.OUTCOME_FAILED);
+            return outcome(request, SecurityUpdateOutcome.FAILED);
         }
         switch (result.outcome()) {
             case SAVED -> {
                 LogAction.addLog(auditProvider, LogConst.UPDATE, LogConst.CON_SECURITY,
                         request.getParameter("security_no") + "->" + rawUserName, request.getRemoteAddr());
-                return outcome(request, SecurityUpdateOutcome.OUTCOME_SAVED);
+                return outcome(request, SecurityUpdateOutcome.SAVED);
             }
             case ALREADY_STORED -> {
                 // The login already holds what this stale form posts (most often the second click
                 // of a form whose first click saved; the browser shows this later response). Nothing
                 // was written, so no audit row; the page reports the save the first click made.
-                return outcome(request, SecurityUpdateOutcome.OUTCOME_SAVED);
+                return outcome(request, SecurityUpdateOutcome.SAVED);
             }
             case STALE -> {
                 // Another save changed the login after this form was opened: refused whole, before
@@ -170,17 +177,17 @@ public class SecurityUpdateController extends PageSupport {
                 logger.info("Refused a stale Security Records edit: securityNo={}", LogSafe.sanitizeObject(securityNo));
                 response.setStatus(HttpServletResponse.SC_CONFLICT);
                 response.setHeader("Cache-Control", "no-store");
-                request.setAttribute(SecurityUpdateOutcome.CONFLICT_NO_ATTRIBUTE, String.valueOf(securityNo));
-                return outcome(request, SecurityUpdateOutcome.OUTCOME_EDIT_CONFLICT);
+                request.setAttribute(CONFLICT_NO_ATTRIBUTE, String.valueOf(securityNo));
+                return outcome(request, SecurityUpdateOutcome.EDIT_CONFLICT);
             }
             default -> {
-                return outcome(request, SecurityUpdateOutcome.OUTCOME_FAILED);
+                return outcome(request, SecurityUpdateOutcome.FAILED);
             }
         }
     }
 
-    private static String outcome(HttpServletRequest request, String outcome) {
-        request.setAttribute(SecurityUpdateOutcome.OUTCOME_ATTRIBUTE, outcome);
+    private static String outcome(HttpServletRequest request, SecurityUpdateOutcome outcome) {
+        request.setAttribute(OUTCOME_ATTRIBUTE, outcome);
         return SUCCESS;
     }
 

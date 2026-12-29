@@ -49,7 +49,7 @@ import io.github.carlos_emr.carlos.app.ContainerRequestPath;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
-import io.github.carlos_emr.carlos.login.ForcedPasswordReset;
+import io.github.carlos_emr.carlos.login.NativeLocalAuthBridge;
 import io.github.carlos_emr.carlos.login.OscarOAuthDataProvider;
 import io.github.carlos_emr.carlos.login.OAuthData; // model used by 3rdpartyLogin.jsp
 import io.github.carlos_emr.carlos.managers.UserSessionManagerImpl;
@@ -131,8 +131,7 @@ public class AuthorizeResource {
         if (!providerNo.equals(persistedSecurity.getProviderNo())) {
             return false;
         }
-        return !(ForcedPasswordReset.isMandatoryPasswordResetEnabled()
-                && Boolean.TRUE.equals(persistedSecurity.isForcePasswordReset()));
+        return !NativeLocalAuthBridge.requiresForcedPasswordReset(persistedSecurity);
     }
 
     /** GET /ws/oauth/authorize?oauth_token=... — show consent UI */

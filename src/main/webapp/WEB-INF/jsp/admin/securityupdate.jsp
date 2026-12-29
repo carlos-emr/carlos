@@ -35,11 +35,11 @@
     page only reports what happened. It writes nothing.
 
     Request attributes (set by SecurityUpdateController):
-        securityUpdateOutcome       saved | userNameInvalid | passwordInvalid | pinInvalid | failed | editConflict
-        securityUpdatePasswordError message key of a refused password (passwordInvalid only)
-        securityUpdateConflictNo    security_no to reopen (editConflict only)
+        securityUpdateOutcome       a SecurityUpdateOutcome
+        securityUpdatePasswordError message key of a refused password (PASSWORD_INVALID only)
+        securityUpdateConflictNo    security_no to reopen (EDIT_CONFLICT only)
 
-    editConflict: the form was rendered before another save changed the login
+    EDIT_CONFLICT: the form was rendered before another save changed the login
     (SecurityEditVersion). The action has already set HTTP 409 and Cache-Control: no-store; the
     page says that nothing was saved and offers to reopen the record as it is now.
 
@@ -78,8 +78,8 @@
         response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
         return;
     }
-    String outcome = (String) request.getAttribute(SecurityUpdateOutcome.OUTCOME_ATTRIBUTE);
-    String passwordError = (String) request.getAttribute(SecurityUpdateOutcome.PASSWORD_ERROR_ATTRIBUTE);
+    SecurityUpdateOutcome outcome = (SecurityUpdateOutcome) request.getAttribute("securityUpdateOutcome");
+    String passwordError = (String) request.getAttribute("securityUpdatePasswordError");
 %>
 
 <html>
@@ -97,13 +97,13 @@
             </tr>
         </table>
         <%
-            if (SecurityUpdateOutcome.OUTCOME_SAVED.equals(outcome)) {
+            if (outcome == SecurityUpdateOutcome.SAVED) {
         %>
         <p>
         <h2><fmt:message key="admin.securityupdate.msgUpdateSuccess"/> <carlos:encode value='<%= request.getParameter("provider_no") != null ? request.getParameter("provider_no") : "" %>' context="html"/><%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%>
         </h2>
         <%
-        } else if (SecurityUpdateOutcome.OUTCOME_EDIT_CONFLICT.equals(outcome)) {
+        } else if (outcome == SecurityUpdateOutcome.EDIT_CONFLICT) {
         %>
         <div id="securityEditConflict" role="alert">
             <h1><fmt:message key="admin.securityupdate.editConflict.title"/></h1>
@@ -116,15 +116,15 @@
             </c:if>
         </div>
         <%
-        } else if (SecurityUpdateOutcome.OUTCOME_USER_NAME_INVALID.equals(outcome)) {
+        } else if (outcome == SecurityUpdateOutcome.USER_NAME_INVALID) {
         %>
         <h1><fmt:message key="admin.securityupdate.msgUserNameInvalid"/></h1>
         <%
-        } else if (SecurityUpdateOutcome.OUTCOME_PIN_INVALID.equals(outcome)) {
+        } else if (outcome == SecurityUpdateOutcome.PIN_INVALID) {
         %>
         <h1><fmt:message key="admin.securityrecord.msgPinInvalid"/></h1>
         <%
-        } else if (SecurityUpdateOutcome.OUTCOME_PASSWORD_INVALID.equals(outcome) && passwordError != null) {
+        } else if (outcome == SecurityUpdateOutcome.PASSWORD_INVALID && passwordError != null) {
         %>
         <h1><fmt:message key="<%=passwordError%>"><fmt:param value="<%=SecurityUpdatePasswordValidator.MAX_PASSWORD_LENGTH%>"/></fmt:message></h1>
         <%

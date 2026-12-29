@@ -266,9 +266,9 @@
     io.github.carlos_emr.carlos.managers.SecurityInfoManager scheduleRights =
             SpringUtils.getBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
     pageContext.setAttribute("scheduleWorkspaceOffered",
-            io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceAccess.mayOpenWorkspace(
+            io.github.carlos_emr.carlos.schedule.workspace.ScheduleViewRoute.mayOpenWorkspace(
                     scheduleRights, LoggedInInfo.getLoggedInInfoFromSession(request), "_day")
-                    || io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceAccess.mayOpenWorkspace(
+                    || io.github.carlos_emr.carlos.schedule.workspace.ScheduleViewRoute.mayOpenWorkspace(
                     scheduleRights, LoggedInInfo.getLoggedInInfoFromSession(request), "_month"));
     pageContext.setAttribute("canEditProviderColour",
             scheduleRights.hasPrivilege(loggedInInfo, "_pref", "w", null));

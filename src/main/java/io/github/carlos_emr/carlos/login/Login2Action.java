@@ -80,7 +80,6 @@ import java.util.Properties;
 import java.util.regex.Pattern;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-import static io.github.carlos_emr.carlos.login.ForcedPasswordReset.isMandatoryPasswordResetEnabled;
 import static io.github.carlos_emr.carlos.login.LoginCredentialCache.LOGIN_CREDENTIALS_TOKEN_ATTR;
 import static io.github.carlos_emr.carlos.login.LoginMessages.loginFailedRedirectUrl;
 import static io.github.carlos_emr.carlos.login.LoginMessages.message;
@@ -708,9 +707,7 @@ public final class Login2Action extends PageSupport {
             // not define the property still need server-side forced-reset handling when the
             // Security row is flagged, otherwise a missing config key silently bypasses a security
             // control.
-            if (isMandatoryPasswordResetEnabled() &&
-                    security.isForcePasswordReset() != null && security.isForcePasswordReset()
-                    && forcedpasswordchange) {
+            if (NativeLocalAuthBridge.requiresForcedPasswordReset(security) && forcedpasswordchange) {
 
                 try {
                     setUserInfoToSession(request, userName, password, pin, nextPage, security);

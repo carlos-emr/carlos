@@ -32,7 +32,7 @@ import java.util.TreeMap;
 
 /**
  * The legacy eChart's navbar command of each ChartSpace block (#4349). On the legacy page every
- * left- and right-column box goes through one gate ({@code NavBarModuleAccess.canReadModuleObject}):
+ * left- and right-column box goes through one gate ({@code ChartModuleAccess.canReadModuleObject}):
  * the read of the security object {@code "_" + command} in lower case, so a clinic can hide a box
  * from a role by denying that object, whatever the box's own privileges. The shared block endpoint
  * applies the same gate, through the same code, to the same boxes. The history boxes are not

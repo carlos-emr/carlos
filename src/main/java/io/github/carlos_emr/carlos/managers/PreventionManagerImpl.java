@@ -254,6 +254,42 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
         return itemsToRemove;
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Splits the setting as {@link #hideItem(String)} does, at each comma with the white space next to it dropped,
+     * but by hand: that pattern backtracks over runs of white space (SonarCloud S8786). No prevention type is named "",
+     * so empty entries are left out.</p>
+     */
+    @Override
+    public Set<String> getHiddenItems() {
+        Set<String> names = new HashSet<>();
+        String[] parts = getCustomPreventionItems().split(",", -1);
+        for (int i = 0; i < parts.length; i++) {
+            String part = parts[i];
+            int start = 0;
+            int end = part.length();
+            if (i > 0) {
+                while (start < end && isPatternSpace(part.charAt(start))) {
+                    start++;
+                }
+            }
+            if (i < parts.length - 1) {
+                while (end > start && isPatternSpace(part.charAt(end - 1))) {
+                    end--;
+                }
+            }
+            if (end > start) {
+                names.add(part.substring(start, end));
+            }
+        }
+        return names;
+    }
+
+    private static boolean isPatternSpace(char c) {
+        return c == ' ' || c == '\t' || c == '\n' || c == 0x0B || c == '\f' || c == '\r';
+    }
+
     @Override
     public void addCustomPreventionItems(String items) {
         // One read decides both branches: checkByName answers the row every other reader of

@@ -26,6 +26,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.ui.ExtendedModelMap;
 
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
@@ -772,10 +773,31 @@ class FaxControllerQueueUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should register a dedicated per-session lock (not a single shared one) for the claimed fax file paths set")
-    void shouldRegisterPerSessionLock_forClaimedFaxFilePaths() {
+    @DisplayName("should give each session a lock of its own for its claimed previews")
+    void shouldGiveEachSessionItsOwnLock_forItsClaimedPreviews() {
+        MockHttpSession session = new MockHttpSession();
+
+        assertThat(FaxPreviewClaimLocks.lockFor(session)).isSameAs(FaxPreviewClaimLocks.lockFor(session))
+                .isNotSameAs(FaxPreviewClaimLocks.lockFor(new MockHttpSession()));
+    }
+
+    @Test
+    @DisplayName("should read the claimed previews of a session while it holds the lock of this session")
+    void shouldHoldTheLockOfTheSession_whenReadingItsClaimedPreviews() {
         setUpCommonMocks();
-        request.getSession().setAttribute(FaxController.CLAIMED_FAX_FILE_PATHS_SESSION_KEY, boundClaims(APP_TEMP_ROOT + "/fax.pdf"));
+        java.util.List<Boolean> lockHeld = new java.util.ArrayList<>();
+        MockHttpSession session = new MockHttpSession() {
+            @Override
+            public Object getAttribute(String name) {
+                if (FaxController.CLAIMED_FAX_FILE_PATHS_SESSION_KEY.equals(name)) {
+                    lockHeld.add(Thread.holdsLock(FaxPreviewClaimLocks.lockFor(this)));
+                }
+                return super.getAttribute(name);
+            }
+        };
+        LoggedInInfo.setLoggedInInfoIntoSession(session, LoggedInInfo.getLoggedInInfoFromSession(request));
+        request.setSession(session);
+        session.setAttribute(FaxController.CLAIMED_FAX_FILE_PATHS_SESSION_KEY, boundClaims(APP_TEMP_ROOT + "/fax.pdf"));
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(42)))
                 .thenReturn(true);
         EFormDataDao eFormDataDao = mock(EFormDataDao.class);
@@ -785,26 +807,16 @@ class FaxControllerQueueUnitTest extends CarlosUnitTestBase {
         when(eFormDataDao.find(7)).thenReturn(unchangedEForm);
         when(faxManager.persistAndLogFaxJobs(any(LoggedInInfo.class), anyMap(), any(), any()))
                 .thenReturn(java.util.List.of());
-        String sessionId = request.getSession(true).getId();
+        FaxController action = newController(FaxController.class);
+        FaxForm form = new FaxForm();
+        form.setTransactionType("EFORM");
+        form.setTransactionId(7);
+        form.setDemographicNo(42);
+        form.setRecipientFaxNumber("6045550101");
+        form.setFaxFilePath(APP_TEMP_ROOT + "/fax.pdf");
 
-        try {
-            assertThat(FaxPreviewClaimLocks.hasClaimedFaxFilePathsLockForTest(sessionId)).isFalse();
+        action.queue(request, response, form, new ExtendedModelMap(), PageRequests.messages());
 
-            FaxController action = newController(FaxController.class);
-            FaxForm form = new FaxForm();
-            form.setTransactionType("EFORM");
-            form.setTransactionId(7);
-            form.setDemographicNo(42);
-            form.setRecipientFaxNumber("6045550101");
-            form.setFaxFilePath(APP_TEMP_ROOT + "/fax.pdf");
-
-            action.queue(request, response, form, new ExtendedModelMap(), PageRequests.messages());
-
-            // A dedicated lock was registered for THIS session -- not a single shared lock object
-            // that every unrelated session's fax requests would also contend on.
-            assertThat(FaxPreviewClaimLocks.hasClaimedFaxFilePathsLockForTest(sessionId)).isTrue();
-        } finally {
-            FaxPreviewClaimLocks.clearClaimedFaxFilePathsLockForSession(sessionId);
-        }
+        assertThat(lockHeld).isNotEmpty().containsOnly(true);
     }
 }

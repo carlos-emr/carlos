@@ -32,12 +32,10 @@ package io.github.carlos_emr.carlos.eform;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 
 import java.io.File;
 import java.io.IOException;
-import java.util.ArrayList;
 
 /**
  * The folder of the pictures and other files that the clinic keeps for its eForms ({@code EFORM_IMAGES_DIR}).
@@ -68,24 +66,5 @@ public final class EFormImageFolder {
             throw new Exception("Directory: " + home_dir + " does not exist");
         }
         return PathValidationUtils.validatePath(imageFileName, directory);
-    }
-
-    public static ArrayList<String> getFiles(File dir, String ext, ArrayList<String> files) {
-        if (files == null) {
-            files = new ArrayList<String>();
-        }
-        if (dir.isDirectory()) {
-            String[] names = dir.list();
-            if (names == null) {
-                MiscUtils.getLogger().warn("Unable to list the eForm image directory");
-                return files;
-            }
-            for (String fileName : names) {
-                if (fileName.toLowerCase().matches(ext)) {
-                    files.add(fileName);
-                }
-            }
-        }
-        return files;
     }
 }

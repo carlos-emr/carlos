@@ -23,7 +23,7 @@ package io.github.carlos_emr.carlos.chartspace;
 
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil;
-import io.github.carlos_emr.carlos.hospitalReportManager.HrmEarlierVersions;
+import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayRequest;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -109,7 +109,7 @@ public class HrmBlockLoader implements ChartSpaceBlockLoader {
             rows.add(new DatedRow(day.isEmpty() ? day(report.get("report_date_order")) : day,
                     new RowBlockDto.Row(name, "", date, name, "/hospitalReportManager/Display?id=" + id + "&segmentID=" + id
                     + "&demographicNo=" + demographicNo
-                    + HrmEarlierVersions.earlierVersionsParameter(report.get("duplicateLabIds")), flags)));
+                    + HrmReportDisplayRequest.earlierVersionsParameter(report.get("duplicateLabIds")), flags)));
         }
         // Newest report first, undated first (the legacy box's order).
         rows.sort(Comparator.comparing((DatedRow row) -> row.day().isEmpty() ? null : row.day(),

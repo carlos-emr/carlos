@@ -93,25 +93,6 @@ class EctDisplayConsultControllerUnitTest {
         }
     }
 
-    @ParameterizedTest(name = "[{index}] service=''{0}'' specialist=''{1}'' -> ''{2}''")
-    @CsvSource(value = {
-            "Cardiology|Smith, John|Cardiology - Smith, John",
-            "Cardiology|N/A|Cardiology",
-            "Cardiology|'  N/A  '|Cardiology",
-            "Cardiology|''|Cardiology",
-            "Cardiology|'   '|Cardiology",
-            "Cardiology|NULL|Cardiology",
-            "''|Smith, John|Smith, John",
-            "NULL|'  Smith, John  '|Smith, John",
-            "'  Cardiology  '|'  Smith, John '|Cardiology - Smith, John",
-            "''|N/A|''",
-            "NULL|NULL|''"
-    }, delimiter = '|', nullValues = "NULL")
-    @DisplayName("should combine service and specialist without stray separators")
-    void shouldBuildReferralLabel_forServiceAndSpecialistCombinations(String service, String specialist, String expected) {
-        assertThat(ReferralLabel.buildReferralLabel(service, specialist)).isEqualTo(expected);
-    }
-
     @ParameterizedTest(name = "[{index}] label=''{0}'' date=''{1}'' -> ''{2}''")
     @CsvSource(value = {
             "Cardiology - Smith, John|2026-01-05|Cardiology - Smith, John 2026-01-05",

@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -35,7 +36,6 @@ import io.github.carlos_emr.carlos.commn.model.CVCMapping;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.PreventionManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.prevention.HiddenPreventions;
 import io.github.carlos_emr.carlos.prevention.Prevention;
 import io.github.carlos_emr.carlos.prevention.PreventionDS;
 import io.github.carlos_emr.carlos.prevention.PreventionData;
@@ -156,15 +156,6 @@ class EctDisplayPreventionControllerUnitTest {
         assertThat(EctDisplayPreventionController.recordsForType("PAP", byType)).containsExactly(papRow);
         assertThat(EctDisplayPreventionController.recordsForType("Flu", byType)).containsExactlyInAnyOrder(fluRow, infRow);
         assertThat(EctDisplayPreventionController.recordsForType("Flu", Map.of("Flu", List.of(), "Inf", List.of()))).isEmpty();
-    }
-
-    @Test
-    @DisplayName("should parse comma-separated hidden prevention names matching PreventionManager split rules")
-    void shouldParseHiddenPreventionNames_handlingWhitespaceAndEmptyEntries() {
-        assertThat(HiddenPreventions.parseHiddenPreventionNames(null)).isEmpty();
-        assertThat(HiddenPreventions.parseHiddenPreventionNames("")).isEmpty();
-        assertThat(HiddenPreventions.parseHiddenPreventionNames(
-                "Flu , \tPAP\n, \u000B\fHepB\r , , Td")).containsExactlyInAnyOrder("Flu", "PAP", "HepB", "Td");
     }
 
     @Nested
@@ -432,7 +423,7 @@ class EctDisplayPreventionControllerUnitTest {
         void shouldUseBatchedDemographicAndHiddenPredicate_whenManagersReturnPatientAndConfig() throws Exception {
             preloadedDemographic = new io.github.carlos_emr.carlos.commn.model.Demographic();
             preloadedDemographic.setDemographicNo(42);
-            customHiddenItems = "PAP, HepAB";
+            hiddenItems = Set.of("PAP", "HepAB");
             var panel = render(true, mock(CVCMappingDao.class));
             assertThat(panel.numItems()).isEqualTo(1);
             assertThat(panel.getItem(0).getTitle()).endsWith("Flu");
@@ -451,7 +442,7 @@ class EctDisplayPreventionControllerUnitTest {
         }
 
         private io.github.carlos_emr.carlos.commn.model.Demographic preloadedDemographic;
-        private String customHiddenItems;
+        private Set<String> hiddenItems = Set.of();
         private boolean returnNullPreventions;
 
         /** Makes the PAP read fail with this exception instead. */
@@ -510,7 +501,7 @@ class EctDisplayPreventionControllerUnitTest {
                 DemographicManager patients = mock(DemographicManager.class);
                 when(patients.getDemographic(loggedInInfo, "42")).thenReturn(preloadedDemographic);
                 PreventionManager preventions = mock(PreventionManager.class);
-                when(preventions.getCustomPreventionItems()).thenReturn(customHiddenItems);
+                when(preventions.getHiddenItems()).thenReturn(hiddenItems);
                 display.when(PreventionDisplayConfig::getInstance).thenReturn(config);
                 data.when(() -> PreventionData.getPrevention(loggedInInfo, 42)).thenReturn(prevention);
                 ArrayList<Map<String, Object>> combined = new ArrayList<>();

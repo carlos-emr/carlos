@@ -22,27 +22,16 @@
 package io.github.carlos_emr.carlos.admin.web;
 
 /**
- * What {@link SecurityUpdateController} tells {@code securityupdate.jsp} about a save of a login record.
+ * What became of a save of a login record; {@code securityupdate.jsp} reports it.
  *
  * @since 2026-12-29
  */
-public final class SecurityUpdateOutcome {
-
-    /** Request attribute naming the outcome {@code securityupdate.jsp} reports (one of the {@code OUTCOME_*} values). */
-    public static final String OUTCOME_ATTRIBUTE = "securityUpdateOutcome";
-    /** Request attribute: the message key of a refused password, set with {@link #OUTCOME_PASSWORD_INVALID}. */
-    public static final String PASSWORD_ERROR_ATTRIBUTE = "securityUpdatePasswordError";
-
-    public static final String OUTCOME_SAVED = "saved";
-    public static final String OUTCOME_USER_NAME_INVALID = "userNameInvalid";
-    public static final String OUTCOME_PASSWORD_INVALID = "passwordInvalid";
-    public static final String OUTCOME_PIN_INVALID = "pinInvalid";
-    public static final String OUTCOME_FAILED = "failed";
+public enum SecurityUpdateOutcome {
+    SAVED,
+    USER_NAME_INVALID,
+    PASSWORD_INVALID,
+    PIN_INVALID,
+    FAILED,
     /** The form was rendered before another save changed the login; answered with HTTP 409. */
-    public static final String OUTCOME_EDIT_CONFLICT = "editConflict";
-    /** Request attribute: the {@code security_no} the conflict page offers to reopen. */
-    public static final String CONFLICT_NO_ATTRIBUTE = "securityUpdateConflictNo";
-
-    private SecurityUpdateOutcome() {
-    }
+    EDIT_CONFLICT
 }

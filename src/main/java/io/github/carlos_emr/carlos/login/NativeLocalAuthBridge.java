@@ -27,7 +27,10 @@ import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.managers.MfaManager;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
 import io.github.carlos_emr.carlos.security.PinCredentials;
+import io.github.carlos_emr.carlos.utility.LogSafe;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.commons.codec.binary.Base32;
+import org.apache.logging.log4j.Logger;
 
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
@@ -37,6 +40,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
 import java.util.Locale;
+import java.util.Set;
 
 /**
  * Narrow public bridge exposing CARLOS's native local authentication policy primitives
@@ -54,6 +58,8 @@ public final class NativeLocalAuthBridge {
     public static final int MAX_PENDING_MFA_ATTEMPTS = 5;
 
     private static final int[] TOTP_STEP_OFFSETS = {0, -1, 1};
+
+    private static final Logger logger = MiscUtils.getLogger();
 
     private NativeLocalAuthBridge() {
     }
@@ -74,8 +80,8 @@ public final class NativeLocalAuthBridge {
     }
 
     /**
-     * Evaluates CARLOS's fail-closed {@code mandatory_password_reset} property using the exact same
-     * semantics as {@link ForcedPasswordReset}.
+     * Evaluates CARLOS's fail-closed {@code mandatory_password_reset} property. A missing key counts as
+     * enabled ({@code getBooleanProperty} would answer {@code false} for it), and so does an unrecognized value.
      *
      * @return boolean {@code true} unless explicitly set to {@code false}, {@code no}, {@code off}, or {@code 0}
      */
@@ -85,10 +91,14 @@ public final class NativeLocalAuthBridge {
             return true;
         }
         String normalized = value.trim().toLowerCase(Locale.ROOT);
-        return !"false".equals(normalized)
-                && !"no".equals(normalized)
-                && !"off".equals(normalized)
-                && !"0".equals(normalized);
+        if (Set.of("false", "no", "off", "0").contains(normalized)) {
+            return false;
+        }
+        if (!Set.of("true", "yes", "on", "1").contains(normalized)) {
+            logger.warn("Unrecognized mandatory_password_reset value {}; defaulting to enabled", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+                    LogSafe.sanitize(value));
+        }
+        return true;
     }
 
     /**
@@ -124,7 +134,8 @@ public final class NativeLocalAuthBridge {
     }
 
     /**
-     * Returns whether forced password reset is required for {@code security}.
+     * Returns whether forced password reset is required for {@code security}. The web login, SOAP and OAuth
+     * authentication and the check of open sessions all ask here, so they refuse the same accounts.
      *
      * @param security Security row
      * @return boolean {@code true} when forced reset must complete before chart access

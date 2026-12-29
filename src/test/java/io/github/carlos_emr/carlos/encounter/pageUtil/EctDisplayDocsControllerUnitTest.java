@@ -9,7 +9,6 @@ import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
-import io.github.carlos_emr.carlos.documentManager.DocumentObservationDate;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -135,7 +134,7 @@ class EctDisplayDocsControllerUnitTest {
         ArrayList<EDoc> documents = new ArrayList<>(Arrays.asList(
                 missing, older, invalid, newest, sameDay, blank, trailingText));
 
-        DocumentObservationDate.sortByDate(documents);
+        documents.sort(EDoc.NEWEST_OBSERVATION_FIRST);
 
         assertThat(documents).containsExactly(newest, sameDay, older, missing, invalid, blank, trailingText);
     }

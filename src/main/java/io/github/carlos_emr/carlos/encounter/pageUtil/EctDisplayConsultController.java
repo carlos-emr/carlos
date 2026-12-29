@@ -156,7 +156,7 @@ public class EctDisplayConsultController extends EctDisplayController {
                 
                 // Specialist names come from the same row-builder pass that already loaded the
                 // service (vSpecialist), so showing them adds no per-row query.
-                String referralLabel = ReferralLabel.buildReferralLabel(service, specialist);
+                String referralLabel = EctViewConsultationRequestsUtil.referralLabel(service, specialist);
                 // LeftNavBarDisplay.jsp attribute-encodes the link title itself, so it is stored
                 // raw here to avoid double encoding.
                 item.setLinkTitle(buildLinkTitle(referralLabel, serviceDateStr));
@@ -177,7 +177,7 @@ public class EctDisplayConsultController extends EctDisplayController {
      * Builds the unencoded hover text: the full, untruncated referral label followed by the
      * referral date, without a leading or trailing space when either part is missing.
      *
-     * @param referralLabel the label from {@link ReferralLabel#buildReferralLabel(String, String)}; may be {@code null}
+     * @param referralLabel the label from {@link EctViewConsultationRequestsUtil#referralLabel(String, String)}; may be {@code null}
      * @param serviceDateStr the locale-formatted referral date; may be {@code null}
      * @return the hover text, or an empty string when both parts are missing
      */

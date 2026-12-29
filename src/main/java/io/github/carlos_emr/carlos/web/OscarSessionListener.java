@@ -85,7 +85,7 @@ public class OscarSessionListener implements HttpSessionListener {
         }
 
         try {
-            FaxPreviewClaimLocks.clearClaimedFaxFilePathsLockForSession(id);
+            FaxPreviewClaimLocks.forget(id);
         } catch (RuntimeException e) {
             MiscUtils.getLogger().error("Failed to clear claimed fax file path locks for destroyed session {}",
                     sessionRef, e);

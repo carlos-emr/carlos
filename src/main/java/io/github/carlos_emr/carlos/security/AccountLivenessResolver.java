@@ -10,6 +10,7 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
+import io.github.carlos_emr.carlos.login.NativeLocalAuthBridge;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -143,8 +144,7 @@ public class AccountLivenessResolver {
         if (!isSecurityUnexpired(security)) {
             return false;
         }
-        return !(io.github.carlos_emr.carlos.login.ForcedPasswordReset.isMandatoryPasswordResetEnabled()
-                && Boolean.TRUE.equals(security.isForcePasswordReset()));
+        return !NativeLocalAuthBridge.requiresForcedPasswordReset(security);
     }
 
     private boolean computeLoginLive(Integer securityNo) {

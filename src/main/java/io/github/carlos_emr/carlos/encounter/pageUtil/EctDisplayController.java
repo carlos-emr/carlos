@@ -569,7 +569,7 @@ public class EctDisplayController extends PageSupport {
         if (cmd.isBlank()) {
             return true;
         }
-        return NavBarModuleAccess.canReadModuleObject(securityInfoManager, login,
+        return ChartModuleAccess.canReadModuleObject(securityInfoManager, login,
                 "_" + OscarRoleObjectPrivilege.asciiLowerCase(cmd), demographicNo);
     }
 

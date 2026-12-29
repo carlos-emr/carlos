@@ -34,7 +34,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao.DocumentType;
-import io.github.carlos_emr.carlos.documentManager.DocumentObservationDate;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil.EDocSort;
@@ -93,14 +92,14 @@ public class DocumentBlockLoader implements ChartSpaceBlockLoader {
             return new RowBlockDto(BlockStatus.NO_ACCESS, List.of());
         }
         List<EDoc> documents = new ArrayList<>(activeDocuments.apply(info, demographicNo));
-        DocumentObservationDate.sortByDate(documents);
+        documents.sort(EDoc.NEWEST_OBSERVATION_FIRST);
         if (EconsultReports.listsReports(securityInfoManager, info, String.valueOf(demographicNo))) {
             documents.removeIf(document -> DocumentType.ECONSULT.getName().equals(document.getType()));
         }
         String providerNo = info.getLoggedInProviderNo();
         List<RowBlockDto.Row> rows = new ArrayList<>();
         for (EDoc document : documents) {
-            Date date = DocumentObservationDate.observationDate(document.getObservationDate());
+            Date date = document.observationDay();
             List<RowFlag> flags = new ArrayList<>();
             if (urgent.test(document.getDocId())) {
                 flags.add(RowFlag.URGENT);

@@ -110,7 +110,7 @@ public final class DocumentPageCache {
      * @param d Document the document whose cache entries should be deleted
      * @param pageNum int the 1-based page number of the cache entries to delete
      */
-    public static void deleteCacheVersionChecked(Document d, int pageNum) throws IOException {
+    public static void deletePage(Document d, int pageNum) throws IOException {
         File cacheDir = PathValidationUtils.resolveConfiguredDirectory(getDocumentCacheDir(), "DOCUMENT_CACHE_DIR");
         IOException failure = null;
         for (int dpi : ALLOWED_RENDER_DPI) {

@@ -29,6 +29,8 @@
 
 package io.github.carlos_emr.carlos.fax.action;
 
+import java.util.concurrent.ConcurrentHashMap;
+
 import jakarta.servlet.http.HttpSession;
 
 /**
@@ -39,46 +41,20 @@ import jakarta.servlet.http.HttpSession;
  */
 public final class FaxPreviewClaimLocks {
 
-    // Guards the get-or-create of the session's claim-map attribute in FaxController. Deliberately a private
-    // lock object per session, not the HttpSession itself: synchronizing on a method parameter (or
-    // any object this class does not exclusively own) risks unpredictable contention or deadlock
-    // with unrelated code that might also lock on the same shared session object. A single shared
-    // lock object was tried first, but that made every session's fax preview/queue requests
-    // contend on one process-wide monitor -- unrelated users blocking each other for no reason.
-    // ConcurrentHashMap.computeIfAbsent is itself thread-safe (no external synchronization needed
-    // to create an entry), and its per-key locking only ever contends for the SAME session id.
-    // Cleared on session destruction (see OscarSessionListener) so this map does not grow
-    // unboundedly over the life of the JVM.
-    private static final java.util.concurrent.ConcurrentHashMap<String, Object> CLAIMED_FAX_FILE_PATHS_LOCKS =
-            new java.util.concurrent.ConcurrentHashMap<>();
+    // An object of our own for each session: other code may lock the HttpSession itself, and one lock for all
+    // sessions would let users who have nothing to do with each other wait. OscarSessionListener removes the
+    // lock with the session, so that the map does not grow for the life of the JVM.
+    private static final ConcurrentHashMap<String, Object> LOCKS = new ConcurrentHashMap<>();
 
     private FaxPreviewClaimLocks() {
     }
 
-    static Object claimedFaxFilePathsLockForSession(HttpSession session) {
-        return CLAIMED_FAX_FILE_PATHS_LOCKS.computeIfAbsent(session.getId(), id -> new Object());
+    public static Object lockFor(HttpSession session) {
+        return LOCKS.computeIfAbsent(session.getId(), id -> new Object());
     }
 
-    /**
-     * Removes this session's dedicated claimed-fax-file-paths lock object. Invoked from
-     * {@link io.github.carlos_emr.carlos.web.OscarSessionListener#sessionDestroyed} alongside its
-     * other per-session cleanup (e.g. {@code EFormRenderApprovalService}'s own staged-preview
-     * invalidation), so the per-session lock registry above does not accumulate one stray entry
-     * per login for the life of the JVM.
-     *
-     * @param sessionId the destroyed session's id
-     */
-    public static void clearClaimedFaxFilePathsLockForSession(String sessionId) {
-        CLAIMED_FAX_FILE_PATHS_LOCKS.remove(sessionId);
-    }
-
-    /** Test seam: reports whether a lock object is currently registered for the given session id. */
-    public static boolean hasClaimedFaxFilePathsLockForTest(String sessionId) {
-        return CLAIMED_FAX_FILE_PATHS_LOCKS.containsKey(sessionId);
-    }
-
-    /** Test seam: registers a lock object for the given session id, as a real request would. */
-    public static void registerClaimedFaxFilePathsLockForTest(String sessionId) {
-        CLAIMED_FAX_FILE_PATHS_LOCKS.computeIfAbsent(sessionId, id -> new Object());
+    /** Removes the lock of a session that has ended. */
+    public static void forget(String sessionId) {
+        LOCKS.remove(sessionId);
     }
 }

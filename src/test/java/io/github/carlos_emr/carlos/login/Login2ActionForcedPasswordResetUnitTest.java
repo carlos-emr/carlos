@@ -2590,7 +2590,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         when(securityDao.findByUserName(USERNAME)).thenReturn(Collections.singletonList(security));
         when(providerDao.getProvider("999998")).thenReturn(provider);
 
-        try (LogCapture capture = LogCapture.forLogger(ForcedPasswordReset.class);
+        try (LogCapture capture = LogCapture.forLogger(NativeLocalAuthBridge.class);
              MockedConstruction<LoginCheckLogin> mockedLoginChecks = mockConstruction(LoginCheckLogin.class,
                 (mock, context) -> {
                     when(mock.auth(USERNAME, password, "2026", request.getRemoteAddr()))

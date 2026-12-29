@@ -25,7 +25,6 @@ import java.io.File;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.eform.EFormContentSecurityPolicy;
-import io.github.carlos_emr.carlos.eform.EFormImageFolder;
 import io.github.carlos_emr.carlos.eform.util.EFormRendererRequestAuthorization;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -139,16 +138,6 @@ class DisplayImageControllerUnitTest extends CarlosUnitTestBase {
                         });
             }
         }
-    }
-
-    @Test
-    @DisplayName("should list no images when the image directory cannot be read")
-    void shouldListNoImages_whenTheDirectoryCannotBeRead() {
-        File directory = mock(File.class);
-        when(directory.isDirectory()).thenReturn(true);
-        when(directory.list()).thenReturn(null);
-
-        assertThat(EFormImageFolder.getFiles(directory, ".*\\.png$", null)).isEmpty();
     }
 
     @Nested

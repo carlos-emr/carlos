@@ -1487,7 +1487,7 @@ public class FaxController extends PageSupport {
 
     @SuppressWarnings("unchecked")
     private static java.util.Map<String, FaxPreviewClaim> claimedFaxFilePathsInSession(HttpSession session) {
-        synchronized (FaxPreviewClaimLocks.claimedFaxFilePathsLockForSession(session)) {
+        synchronized (FaxPreviewClaimLocks.lockFor(session)) {
             java.util.Map<String, FaxPreviewClaim> claimedPaths =
                     (java.util.Map<String, FaxPreviewClaim>) session.getAttribute(CLAIMED_FAX_FILE_PATHS_SESSION_KEY);
             if (claimedPaths == null) {

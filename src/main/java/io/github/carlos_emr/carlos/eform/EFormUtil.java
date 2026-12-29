@@ -1470,7 +1470,7 @@ public class EFormUtil {
         if (!dir.isDirectory()) return files;
         String[] names = dir.list();
         if (names == null) {
-            logger.warn("Unable to list the eForm template directory");
+            logger.warn("Unable to list an eForm directory");
             return files;
         }
         for (String fileName : names) {

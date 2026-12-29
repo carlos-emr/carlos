@@ -43,7 +43,6 @@ import io.github.carlos_emr.carlos.managers.PreventionManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
-import io.github.carlos_emr.carlos.prevention.HiddenPreventions;
 import io.github.carlos_emr.carlos.prevention.Prevention;
 import io.github.carlos_emr.carlos.prevention.PreventionDS;
 import io.github.carlos_emr.carlos.prevention.PreventionData;
@@ -173,9 +172,7 @@ public class EctDisplayPreventionController extends EctDisplayController {
                 // Read patient demographic and hidden-prevention configuration once for the whole panel.
                 io.github.carlos_emr.carlos.commn.model.Demographic patientDemo =
                         demoManager.getDemographic(loggedInInfo, bean.demographicNo);
-                java.util.Set<String> hiddenNames = HiddenPreventions.parseHiddenPreventionNames(
-                        preventionManager.getCustomPreventionItems());
-                java.util.function.Predicate<String> hiddenPredicate = hiddenNames::contains;
+                java.util.function.Predicate<String> hiddenPredicate = preventionManager.getHiddenItems()::contains;
 
                 for (int i = 0; i < prevList.size(); i++) {
                     NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();

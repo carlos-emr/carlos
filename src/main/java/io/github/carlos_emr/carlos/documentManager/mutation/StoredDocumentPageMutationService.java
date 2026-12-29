@@ -122,7 +122,7 @@ public class StoredDocumentPageMutationService {
                 patientLabRoutingDao,
                 stagingService,
                 persistenceService,
-                DocumentPageCache::deleteCacheVersionChecked);
+                DocumentPageCache::deletePage);
     }
 
     /**

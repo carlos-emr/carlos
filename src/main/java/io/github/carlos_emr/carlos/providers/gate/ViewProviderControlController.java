@@ -30,7 +30,6 @@ import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleViewRoute;
-import io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceAccess;
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspacePreferenceResolver;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.CarlosProperties;
@@ -164,7 +163,7 @@ public final class ViewProviderControlController extends PageSupport {
         if (loggedInInfo.getLoggedInProviderNo() == null) {
             return false;
         }
-        return ScheduleWorkspaceAccess.mayOpenWorkspace(securityInfoManager, loggedInInfo, month ? "_month" : "_day")
+        return ScheduleViewRoute.mayOpenWorkspace(securityInfoManager, loggedInInfo, month ? "_month" : "_day")
                 && workspacePreferences.resolve(loggedInInfo.getLoggedInProviderNo()).openWorkspace();
     }
 

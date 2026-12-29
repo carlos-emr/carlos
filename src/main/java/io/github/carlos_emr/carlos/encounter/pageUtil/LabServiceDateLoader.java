@@ -90,7 +90,7 @@ public class LabServiceDateLoader {
         return serviceDate;
     }
 
-    public MessageHandler getLocalHandler(String segmentId) {
+    private MessageHandler getLocalHandler(String segmentId) {
         // Numeric report IDs overlap between source tables. Only HL7 IDs belong to this factory.
         if (!LabResultData.HL7TEXT.equals(labData.labType)) return null;
         return mapping == null ? Factory.getHandler(segmentId) : mapping.getHandler(segmentId);

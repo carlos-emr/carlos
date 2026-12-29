@@ -40,7 +40,7 @@ import java.util.Map;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil;
-import io.github.carlos_emr.carlos.hospitalReportManager.HrmEarlierVersions;
+import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayRequest;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.DisplayName;
@@ -179,19 +179,19 @@ class EctDisplayHRMControllerUnitTest {
     @Test
     @DisplayName("should pass on only a comma-separated list of numeric ids, however long")
     void shouldPassOnlyNumericIdLists_toTheViewerLink() {
-        assertThat(HrmEarlierVersions.earlierVersionsParameter("12,15")).isEqualTo("&duplicateLabIds=12,15");
-        assertThat(HrmEarlierVersions.earlierVersionsParameter("7")).isEqualTo("&duplicateLabIds=7");
-        assertThat(HrmEarlierVersions.earlierVersionsParameter(null)).isEmpty();
-        assertThat(HrmEarlierVersions.earlierVersionsParameter(12)).isEmpty();
-        assertThat(HrmEarlierVersions.earlierVersionsParameter("")).isEmpty();
-        assertThat(HrmEarlierVersions.earlierVersionsParameter("12,")).isEmpty();
-        assertThat(HrmEarlierVersions.earlierVersionsParameter(",12")).isEmpty();
-        assertThat(HrmEarlierVersions.earlierVersionsParameter("12,,15")).isEmpty();
-        assertThat(HrmEarlierVersions.earlierVersionsParameter("12,15&x=1")).isEmpty();
+        assertThat(HrmReportDisplayRequest.earlierVersionsParameter("12,15")).isEqualTo("&duplicateLabIds=12,15");
+        assertThat(HrmReportDisplayRequest.earlierVersionsParameter("7")).isEqualTo("&duplicateLabIds=7");
+        assertThat(HrmReportDisplayRequest.earlierVersionsParameter(null)).isEmpty();
+        assertThat(HrmReportDisplayRequest.earlierVersionsParameter(12)).isEmpty();
+        assertThat(HrmReportDisplayRequest.earlierVersionsParameter("")).isEmpty();
+        assertThat(HrmReportDisplayRequest.earlierVersionsParameter("12,")).isEmpty();
+        assertThat(HrmReportDisplayRequest.earlierVersionsParameter(",12")).isEmpty();
+        assertThat(HrmReportDisplayRequest.earlierVersionsParameter("12,,15")).isEmpty();
+        assertThat(HrmReportDisplayRequest.earlierVersionsParameter("12,15&x=1")).isEmpty();
         // A very long list is matched without backtracking (no stack overflow), and a bad tail still fails.
         String longList = String.join(",", java.util.Collections.nCopies(50_000, "123456"));
-        assertThat(HrmEarlierVersions.earlierVersionsParameter(longList)).isEqualTo("&duplicateLabIds=" + longList);
-        assertThat(HrmEarlierVersions.earlierVersionsParameter(longList + ",x")).isEmpty();
+        assertThat(HrmReportDisplayRequest.earlierVersionsParameter(longList)).isEqualTo("&duplicateLabIds=" + longList);
+        assertThat(HrmReportDisplayRequest.earlierVersionsParameter(longList + ",x")).isEmpty();
     }
 
     /** The section of FAKE patient 1 as provider 999998 sees it; {@code readIds} are the reports that provider has opened. */

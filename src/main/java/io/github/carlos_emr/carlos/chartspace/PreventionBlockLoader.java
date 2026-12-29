@@ -37,7 +37,6 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.PreventionManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.prevention.HiddenPreventions;
 import io.github.carlos_emr.carlos.prevention.Prevention;
 import io.github.carlos_emr.carlos.prevention.PreventionDS;
 import io.github.carlos_emr.carlos.prevention.PreventionData;
@@ -231,19 +230,6 @@ public class PreventionBlockLoader implements ChartSpaceBlockLoader {
     }
 
     /**
-     * The names in the hidden-prevention setting, split as {@code PreventionManagerImpl.hideItem}
-     * splits it ({@code "\\s*,\\s*"}): at each comma, dropping the whitespace on either side of
-     * it. Done by hand because that pattern backtracks over runs of whitespace (SonarCloud S8786).
-     * No prevention type is named "", so empty entries are left out.
-     *
-     * @param stored the setting's value, or null when the clinic has not set it
-     * @return the hidden names; empty for null
-     */
-    static java.util.Set<String> hiddenPreventionNames(String stored) {
-        return HiddenPreventions.parseHiddenPreventionNames(stored);
-    }
-
-    /**
      * The legacy box's reads. Stateless: the loader is a shared bean, so nothing about one patient
      * may be kept here between calls.
      */
@@ -299,10 +285,7 @@ public class PreventionBlockLoader implements ChartSpaceBlockLoader {
 
         @Override
         public java.util.function.Predicate<String> hiddenTypes() {
-            // The setting hideItem reads, split as hideItem splits it: read once for the load
-            // instead of once for each of the ~77 types.
-            java.util.Set<String> names = hiddenPreventionNames(preventionManager.getCustomPreventionItems());
-            return names::contains;
+            return preventionManager.getHiddenItems()::contains;
         }
 
         @Override

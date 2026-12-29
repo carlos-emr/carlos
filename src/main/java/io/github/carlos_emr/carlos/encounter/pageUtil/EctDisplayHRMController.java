@@ -31,7 +31,7 @@ import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil;
-import io.github.carlos_emr.carlos.hospitalReportManager.HrmEarlierVersions;
+import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayRequest;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.DateUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -139,7 +139,7 @@ public class EctDisplayHRMController extends EctDisplayController {
             if (!safeDemo.isEmpty()) {
                 targetUrl.append("&demographicNo=").append(safeDemo);
             }
-            targetUrl.append(HrmEarlierVersions.earlierVersionsParameter(doc.get("duplicateLabIds")));
+            targetUrl.append(HrmReportDisplayRequest.earlierVersionsParameter(doc.get("duplicateLabIds")));
 
             String windowKey = "hrmReport_" + ((targetUrl.toString().hashCode()) & 0x7fffffff);
             String popupInvocation = "popupPage(700, 1000, '" + windowKey + "', '" + targetUrl + "')";

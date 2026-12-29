@@ -37,7 +37,6 @@ import org.springframework.stereotype.Service;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctViewConsultationRequestsUtil;
-import io.github.carlos_emr.carlos.encounter.pageUtil.ReferralLabel;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.ConsultationWarningPeriod;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -109,7 +108,7 @@ public class ConsultationBlockLoader implements ChartSpaceBlockLoader {
             String path = "/encounter/ViewRequest?de=" + demographicNo + "&requestId="
                     + URLEncoder.encode(at(found.ids, idx), StandardCharsets.UTF_8);
             rows.add(new RowBlockDto.Row(
-                    ReferralLabel.buildReferralLabel(at(found.service, idx), at(found.vSpecialist, idx)),
+                    EctViewConsultationRequestsUtil.referralLabel(at(found.service, idx), at(found.vSpecialist, idx)),
                     "", RowBlockDto.isoDay(date), "", path, flags, List.of(
                             new RowBlockDto.Detail("service", at(found.service, idx)),
                             new RowBlockDto.Detail("consultant", at(found.vSpecialist, idx)),

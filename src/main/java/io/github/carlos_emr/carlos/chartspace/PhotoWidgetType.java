@@ -23,7 +23,6 @@ package io.github.carlos_emr.carlos.chartspace;
 
 import com.google.common.base.Ascii;
 import com.fasterxml.jackson.databind.JsonNode;
-import io.github.carlos_emr.carlos.documentManager.DocumentObservationDate;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil.EDocSort;
@@ -134,7 +133,7 @@ public class PhotoWidgetType implements ChartSpaceWidgetType {
         }
         EDoc photo = newest.get();
         return RowBlockDto.of(List.of(new RowBlockDto.Row(photo.getDescription(), "",
-                RowBlockDto.isoDay(DocumentObservationDate.observationDate(photo.getObservationDate())), "",
+                RowBlockDto.isoDay(photo.observationDay()), "",
                 DocumentBlockLoader.viewerPath(photo, info.getLoggedInProviderNo()), List.of())));
     }
 

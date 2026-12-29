@@ -36,14 +36,14 @@ import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
- * Who may read a box of the chart: the right that a panel of the eChart and the ChartSpace block of the same
+ * Who may read a module of the chart: the right that a panel of the eChart and the ChartSpace block of the same
  * name both ask for.
  *
  * @since 2026-12-29
  */
-public final class NavBarModuleAccess {
+public final class ChartModuleAccess {
 
-    private NavBarModuleAccess() {
+    private ChartModuleAccess() {
     }
 
     /**

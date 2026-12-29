@@ -128,6 +128,9 @@ public interface PreventionManager {
 
     public String getCustomPreventionItems();
 
+    /** The prevention types the clinic has hidden, for a caller that would ask {@link #hideItem(String)} for many. */
+    Set<String> getHiddenItems();
+
     /**
      * Returns lightweight prevention DTOs for a demographic, bypassing the EAGER
      * PreventionExt collection. Enforces read privilege check.

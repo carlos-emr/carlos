@@ -22,7 +22,7 @@
 package io.github.carlos_emr.carlos.chartspace;
 
 import io.github.carlos_emr.carlos.casemgmt.service.ChartIssueAccess;
-import io.github.carlos_emr.carlos.encounter.pageUtil.NavBarModuleAccess;
+import io.github.carlos_emr.carlos.encounter.pageUtil.ChartModuleAccess;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -42,7 +42,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 public interface ChartSpaceRoleChecks {
 
     /**
-     * The legacy navbar gate on a box's module object ({@link NavBarModuleAccess#canReadModuleObject}):
+     * The legacy navbar gate on a box's module object ({@link ChartModuleAccess#canReadModuleObject}):
      * an unconfigured module is shown unless a rule for this patient applies to the login; a
      * configured one needs read.
      *
@@ -83,7 +83,7 @@ public interface ChartSpaceRoleChecks {
         return new ChartSpaceRoleChecks() {
             @Override
             public boolean canReadNavbarModule(LoggedInInfo login, String moduleObject, int demographicNo) {
-                return NavBarModuleAccess.canReadModuleObject(securityInfoManager, login, moduleObject,
+                return ChartModuleAccess.canReadModuleObject(securityInfoManager, login, moduleObject,
                         String.valueOf(demographicNo));
             }
 

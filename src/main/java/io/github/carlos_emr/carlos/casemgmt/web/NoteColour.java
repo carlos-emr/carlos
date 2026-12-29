@@ -46,14 +46,8 @@ public final class NoteColour {
         // set all colors
         String blackColour = "FFFFFF";
         String documentColour = "color:#" + blackColour + ";background-color:#" + Colour.getInstance().documents + ";";
-        //String diseaseColour = "color:#" + blackColour + ";background-color:#" + Colour.getInstance().disease + ";";
         String eFormsColour = "color:#" + blackColour + ";background-color:#" + Colour.getInstance().eForms + ";";
         String formsColour = "color:#" + blackColour + ";background-color:#" + Colour.getInstance().forms + ";";
-        //String labsColour = "color:#" + blackColour + ";background-color:#" + Colour.getInstance().labs + ";";
-        //String measurementsColour = "color:#" + blackColour + ";background-color:#" + Colour.getInstance().measurements + ";";
-        //String messagesColour = "color:#" + blackColour + ";background-color:#" + Colour.getInstance().messages + ";";
-        //String preventionColour = "color:#" + blackColour + ";background-color:#" + Colour.getInstance().prevention + ";";
-        //String ticklerColour = "color:#" + blackColour + ";background-color:#" + Colour.getInstance().tickler + ";";
         String rxColour = "color:#" + blackColour + ";background-color:#" + Colour.getInstance().rx + ";";
         String invoiceColour = "color:#" + blackColour + ";background-color:#" + Colour.getInstance().invoices + ";";
         String ticklerNoteColour = "color:#" + blackColour + ";background-color:#" + Colour.getInstance().ticklerNotes + ";";

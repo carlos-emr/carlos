@@ -17,6 +17,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Date;
 
 import jakarta.servlet.http.HttpServletResponse;
@@ -122,12 +124,21 @@ class SecurityUpdateControllerUnitTest extends CarlosUnitTestBase {
                 targetValidator).execute(request, response);
     }
 
+    @Test
+    @DisplayName("should leave its answer under the names that the result page reads")
+    void shouldLeaveItsAnswer_underTheNamesOfTheResultPage() throws Exception {
+        assertThat(Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/admin/securityupdate.jsp"))).contains(
+                "request.getAttribute(\"" + SecurityUpdateController.OUTCOME_ATTRIBUTE + "\")",
+                "request.getAttribute(\"" + SecurityUpdateController.PASSWORD_ERROR_ATTRIBUTE + "\")",
+                "${not empty " + SecurityUpdateController.CONFLICT_NO_ATTRIBUTE + "}");
+    }
+
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {"123", "1234567", "12ab"})
     void shouldRefuseInvalidPinBeforeUpdatingTheLogin(String pin) throws Exception {
         request.setParameter("pin", pin);
         assertThat(execute()).isEqualTo(PageSupport.SUCCESS);
-        assertThat(request.getAttribute(SecurityUpdateOutcome.OUTCOME_ATTRIBUTE)).isEqualTo(SecurityUpdateOutcome.OUTCOME_PIN_INVALID);
+        assertThat(request.getAttribute(SecurityUpdateController.OUTCOME_ATTRIBUTE)).isEqualTo(SecurityUpdateOutcome.PIN_INVALID);
         verifyNoInteractions(securityDao, securityManager);
     }
 
@@ -148,8 +159,8 @@ class SecurityUpdateControllerUnitTest extends CarlosUnitTestBase {
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
-        assertThat(request.getAttribute(SecurityUpdateOutcome.OUTCOME_ATTRIBUTE)).isEqualTo(SecurityUpdateOutcome.OUTCOME_EDIT_CONFLICT);
-        assertThat(request.getAttribute(SecurityUpdateOutcome.CONFLICT_NO_ATTRIBUTE)).isEqualTo("41");
+        assertThat(request.getAttribute(SecurityUpdateController.OUTCOME_ATTRIBUTE)).isEqualTo(SecurityUpdateOutcome.EDIT_CONFLICT);
+        assertThat(request.getAttribute(SecurityUpdateController.CONFLICT_NO_ATTRIBUTE)).isEqualTo("41");
         assertThat(login.isForcePasswordReset()).as("B's Force password reset survives").isTrue();
         assertThat(login.getBExpireset()).as("A's expiry flag is not stored").isZero();
         assertThat(login.getPin()).as("A's PIN is not stored").isEqualTo("stored-pin");
@@ -163,7 +174,7 @@ class SecurityUpdateControllerUnitTest extends CarlosUnitTestBase {
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
-        assertThat(request.getAttribute(SecurityUpdateOutcome.OUTCOME_ATTRIBUTE)).isEqualTo(SecurityUpdateOutcome.OUTCOME_SAVED);
+        assertThat(request.getAttribute(SecurityUpdateController.OUTCOME_ATTRIBUTE)).isEqualTo(SecurityUpdateOutcome.SAVED);
         assertThat(login.getBExpireset()).isEqualTo(1);
         verify(securityDao).saveEntity(login);
         logActionMock.verify(() -> LogAction.addLog("999998", LogConst.UPDATE, LogConst.CON_SECURITY, "41->pwlogin", "192.0.2.10"));
@@ -178,7 +189,7 @@ class SecurityUpdateControllerUnitTest extends CarlosUnitTestBase {
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
-        assertThat(request.getAttribute(SecurityUpdateOutcome.OUTCOME_ATTRIBUTE)).isEqualTo(SecurityUpdateOutcome.OUTCOME_SAVED);
+        assertThat(request.getAttribute(SecurityUpdateController.OUTCOME_ATTRIBUTE)).isEqualTo(SecurityUpdateOutcome.SAVED);
         assertThat(login.getBExpireset()).isEqualTo(1);
         assertThat(login.isForcePasswordReset()).isFalse();
         verify(securityDao).saveEntity(login);
@@ -195,7 +206,7 @@ class SecurityUpdateControllerUnitTest extends CarlosUnitTestBase {
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
-        assertThat(request.getAttribute(SecurityUpdateOutcome.OUTCOME_ATTRIBUTE)).isEqualTo(SecurityUpdateOutcome.OUTCOME_SAVED);
+        assertThat(request.getAttribute(SecurityUpdateController.OUTCOME_ATTRIBUTE)).isEqualTo(SecurityUpdateOutcome.SAVED);
         verify(securityDao, times(1)).saveEntity(login);
         logActionMock.verify(() -> LogAction.addLog(anyString(), anyString(), anyString(), anyString(), anyString()), times(1));
     }
@@ -208,8 +219,8 @@ class SecurityUpdateControllerUnitTest extends CarlosUnitTestBase {
         String result = execute();
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
-        assertThat(request.getAttribute(SecurityUpdateOutcome.OUTCOME_ATTRIBUTE)).isEqualTo(SecurityUpdateOutcome.OUTCOME_PASSWORD_INVALID);
-        assertThat(request.getAttribute(SecurityUpdateOutcome.PASSWORD_ERROR_ATTRIBUTE)).isEqualTo("admin.securityrecord.msgPasswordNotConfirmed");
+        assertThat(request.getAttribute(SecurityUpdateController.OUTCOME_ATTRIBUTE)).isEqualTo(SecurityUpdateOutcome.PASSWORD_INVALID);
+        assertThat(request.getAttribute(SecurityUpdateController.PASSWORD_ERROR_ATTRIBUTE)).isEqualTo("admin.securityrecord.msgPasswordNotConfirmed");
         verifyNoInteractions(securityDao, securityManager);
     }
 
@@ -219,7 +230,7 @@ class SecurityUpdateControllerUnitTest extends CarlosUnitTestBase {
 
         execute();
 
-        assertThat(request.getAttribute(SecurityUpdateOutcome.OUTCOME_ATTRIBUTE)).isEqualTo(SecurityUpdateOutcome.OUTCOME_USER_NAME_INVALID);
+        assertThat(request.getAttribute(SecurityUpdateController.OUTCOME_ATTRIBUTE)).isEqualTo(SecurityUpdateOutcome.USER_NAME_INVALID);
         verifyNoInteractions(securityDao, securityManager);
     }
 
@@ -227,12 +238,12 @@ class SecurityUpdateControllerUnitTest extends CarlosUnitTestBase {
     void shouldReportFailure_whenTheLoginNumberIsMissingOrUnknown() throws Exception {
         request.removeParameter("security_no");
         execute();
-        assertThat(request.getAttribute(SecurityUpdateOutcome.OUTCOME_ATTRIBUTE)).isEqualTo(SecurityUpdateOutcome.OUTCOME_FAILED);
+        assertThat(request.getAttribute(SecurityUpdateController.OUTCOME_ATTRIBUTE)).isEqualTo(SecurityUpdateOutcome.FAILED);
 
         renderAndPost(null);
         request.setParameter("security_no", "77");
         execute();
-        assertThat(request.getAttribute(SecurityUpdateOutcome.OUTCOME_ATTRIBUTE)).isEqualTo(SecurityUpdateOutcome.OUTCOME_FAILED);
+        assertThat(request.getAttribute(SecurityUpdateController.OUTCOME_ATTRIBUTE)).isEqualTo(SecurityUpdateOutcome.FAILED);
         verify(securityDao, never()).saveEntity(any());
         verifyNoInteractions(revocationService);
     }
@@ -244,7 +255,7 @@ class SecurityUpdateControllerUnitTest extends CarlosUnitTestBase {
         String result = execute();
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
-        assertThat(request.getAttribute(SecurityUpdateOutcome.OUTCOME_ATTRIBUTE)).isEqualTo(SecurityUpdateOutcome.OUTCOME_SAVED);
+        assertThat(request.getAttribute(SecurityUpdateController.OUTCOME_ATTRIBUTE)).isEqualTo(SecurityUpdateOutcome.SAVED);
         verify(revocationService).revokeAfterAdminEdit(
                 any(),
                 org.mockito.ArgumentMatchers.eq(41),
@@ -274,7 +285,7 @@ class SecurityUpdateControllerUnitTest extends CarlosUnitTestBase {
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getStatus()).isEqualTo(500);
-        assertThat(request.getAttribute(SecurityUpdateOutcome.OUTCOME_ATTRIBUTE)).isEqualTo(SecurityUpdateOutcome.OUTCOME_FAILED);
+        assertThat(request.getAttribute(SecurityUpdateController.OUTCOME_ATTRIBUTE)).isEqualTo(SecurityUpdateOutcome.FAILED);
         logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLog(any(), any(), any(), any(), any()), never());
     }
 
@@ -284,8 +295,8 @@ class SecurityUpdateControllerUnitTest extends CarlosUnitTestBase {
         // target-scope tests below), so only the expiry flag is left absent here.
         request.setParameter("security_no", "not-a-number");
         execute();
-        assertThat(request.getAttribute(SecurityUpdateOutcome.OUTCOME_ATTRIBUTE))
-                .isEqualTo(SecurityUpdateOutcome.OUTCOME_FAILED);
+        assertThat(request.getAttribute(SecurityUpdateController.OUTCOME_ATTRIBUTE))
+                .isEqualTo(SecurityUpdateOutcome.FAILED);
 
         request.setParameter("security_no", "41");
         request.removeParameter("b_ExpireSet");
@@ -348,7 +359,7 @@ class SecurityUpdateControllerUnitTest extends CarlosUnitTestBase {
                 .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
 
         assertThat(response.getStatus()).isEqualTo(200);
-        assertThat(request.getAttribute(SecurityUpdateOutcome.OUTCOME_ATTRIBUTE)).isNull();
+        assertThat(request.getAttribute(SecurityUpdateController.OUTCOME_ATTRIBUTE)).isNull();
         assertThat(login.getProviderNo()).isEqualTo("700123");
         verify(securityDao, never()).saveEntity(any());
         verifyNoInteractions(revocationService);
@@ -390,7 +401,7 @@ class SecurityUpdateControllerUnitTest extends CarlosUnitTestBase {
 
         assertThat(execute()).isEqualTo(PageSupport.SUCCESS);
 
-        assertThat(request.getAttribute(SecurityUpdateOutcome.OUTCOME_ATTRIBUTE)).isEqualTo(SecurityUpdateOutcome.OUTCOME_SAVED);
+        assertThat(request.getAttribute(SecurityUpdateController.OUTCOME_ATTRIBUTE)).isEqualTo(SecurityUpdateOutcome.SAVED);
         assertThat(login.getBExpireset()).isZero();
         verify(securityDao).saveEntity(login);
     }
@@ -401,7 +412,7 @@ class SecurityUpdateControllerUnitTest extends CarlosUnitTestBase {
 
         assertThat(execute()).isEqualTo(PageSupport.SUCCESS);
 
-        assertThat(request.getAttribute(SecurityUpdateOutcome.OUTCOME_ATTRIBUTE)).isEqualTo(SecurityUpdateOutcome.OUTCOME_FAILED);
+        assertThat(request.getAttribute(SecurityUpdateController.OUTCOME_ATTRIBUTE)).isEqualTo(SecurityUpdateOutcome.FAILED);
         verify(targetValidator, never()).mayAdministerLogin(any(), any());
         verifyNoInteractions(securityDao);
     }
@@ -441,8 +452,8 @@ class SecurityUpdateControllerUnitTest extends CarlosUnitTestBase {
         for (String badSecurityNo : java.util.List.of(" ", "abc", "0", "99999999999")) {
             request.setParameter("security_no", badSecurityNo);
             execute();
-            assertThat(request.getAttribute(SecurityUpdateOutcome.OUTCOME_ATTRIBUTE))
-                    .isEqualTo(SecurityUpdateOutcome.OUTCOME_FAILED);
+            assertThat(request.getAttribute(SecurityUpdateController.OUTCOME_ATTRIBUTE))
+                    .isEqualTo(SecurityUpdateOutcome.FAILED);
         }
     }
 }

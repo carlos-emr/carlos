@@ -44,9 +44,9 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
-import io.github.carlos_emr.carlos.login.ForcedPasswordReset;
 import io.github.carlos_emr.carlos.login.LoginCheckLogin;
 import io.github.carlos_emr.carlos.login.LoginCheckLoginBean;
+import io.github.carlos_emr.carlos.login.NativeLocalAuthBridge;
 import io.github.carlos_emr.carlos.managers.MfaManager;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
 import io.github.carlos_emr.carlos.security.AccountLivenessResolver;
@@ -312,7 +312,7 @@ public final class WsUtils {
             // account, so this stricter refusal does not count a correct password either.
             return "expired (date without b_ExpireSet)";
         }
-        if (ForcedPasswordReset.isMandatoryPasswordResetEnabled() && Boolean.TRUE.equals(security.isForcePasswordReset())) {
+        if (NativeLocalAuthBridge.requiresForcedPasswordReset(security)) {
             // The web login sends such an account through the reset, which a SOAP client cannot do,
             // so it is refused here. When an operator turned mandatory_password_reset off, the web
             // login admits the account and so does SOAP: the entity defaults the flag to true, and

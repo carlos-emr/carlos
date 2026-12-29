@@ -34,7 +34,6 @@ import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleViewRoute;
-import io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceAccess;
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspacePreferenceResolver;
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspacePreferenceResolver.ScheduleWorkspacePreferences;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
@@ -347,21 +346,21 @@ class ViewProviderControlWorkspaceRoutingUnitTest {
     @DisplayName("the Preferences page offers the workspace to no ER clerk, and to others for the schedule they may read")
     void shouldOfferWorkspace_onlyWhereRoutingFollowsIt() throws Exception {
         when(security.hasPrivilege(viewer, "_month", "r", null)).thenReturn(false);
-        assertThat(ScheduleWorkspaceAccess.mayOpenWorkspace(security, viewer, "_day")).isTrue();
-        assertThat(ScheduleWorkspaceAccess.mayOpenWorkspace(security, viewer, "_month")).isFalse();
+        assertThat(ScheduleViewRoute.mayOpenWorkspace(security, viewer, "_day")).isTrue();
+        assertThat(ScheduleViewRoute.mayOpenWorkspace(security, viewer, "_month")).isFalse();
 
         // Neither schedule opens without the right to read appointments.
         when(security.hasPrivilege(viewer, "_appointment", "r", null)).thenReturn(false);
-        assertThat(ScheduleWorkspaceAccess.mayOpenWorkspace(security, viewer, "_day")).isFalse();
+        assertThat(ScheduleViewRoute.mayOpenWorkspace(security, viewer, "_day")).isFalse();
         when(security.hasPrivilege(viewer, "_appointment", "r", null)).thenReturn(true);
 
         when(security.getRoles(viewer)).thenReturn(List.of(role("doctor"), role("er_clerk")));
-        assertThat(ScheduleWorkspaceAccess.mayOpenWorkspace(security, viewer, "_day")).isFalse();
+        assertThat(ScheduleViewRoute.mayOpenWorkspace(security, viewer, "_day")).isFalse();
 
         // Both places ask the same question.
         assertThat(java.nio.file.Files.readString(java.nio.file.Path.of(
                 "src/main/webapp/WEB-INF/jsp/provider/providerpreference.jsp"), java.nio.charset.StandardCharsets.UTF_8))
-                .contains("ScheduleWorkspaceAccess.mayOpenWorkspace(");
+                .contains("ScheduleViewRoute.mayOpenWorkspace(");
     }
 
     @Test

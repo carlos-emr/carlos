@@ -41,7 +41,6 @@ import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao.DocumentType;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
-import io.github.carlos_emr.carlos.documentManager.DocumentObservationDate;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil.EDocSort;
@@ -136,7 +135,7 @@ public class EctDisplayDocsController extends EctDisplayController {
             Date date;
 
             // sort complete list by date descending
-            DocumentObservationDate.sortByDate(docList);
+            docList.sort(EDoc.NEWEST_OBSERVATION_FIRST);
 
             boolean isURLjavaScript;
             for (int i = 0; i < docList.size(); i++) {
@@ -165,7 +164,7 @@ public class EctDisplayDocsController extends EctDisplayController {
                 title = SafeEncode.forHtml(StringUtils.maxLenString(rawTitle, MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES));
 
                 NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
-                date = DocumentObservationDate.observationDate(curDoc.getObservationDate());
+                date = curDoc.observationDay();
                 serviceDateStr = date == null ? "" : DateUtils.formatDate(date, request.getLocale());
 
                 String user = getProviderNo(request);

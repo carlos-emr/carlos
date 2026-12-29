@@ -72,6 +72,9 @@ public class EctViewConsultationRequestsUtil {
    public static final String OVERDUE_TICKLER_MESSAGE =
          "Patient has Consultation Letter with a status of 'Nothing Done' for over one week";
 
+   /** What a row shows in place of the specialist when the referral names none. */
+   private static final String NO_SPECIALIST = "N/A";
+
    /**
     * Builds the link from the Consultations list to the standard Add Tickler form for one patient
     * whose referral is overdue. The form is a single-patient page that reads {@code demographic_no}
@@ -299,11 +302,11 @@ public class EctViewConsultationRequestsUtil {
             description = patientChart ? extras.get(ConsultationRequestExtKey.EREFERRAL_SERVICE.getKey())
                     : extras.getOrDefault(ConsultationRequestExtKey.EREFERRAL_SERVICE.getKey(), "");
          }
-         String specialist = row.specialistId() == null ? "N/A"
+         String specialist = row.specialistId() == null ? NO_SPECIALIST
                  : formatSpecialistName(row.specialistLastName(), row.specialistFirstName());
          if (row.specialistId() == null && Integer.valueOf(0).equals(row.serviceId())) {
             specialist = patientChart ? extras.get(ConsultationRequestExtKey.EREFERRAL_DOCTOR.getKey())
-                    : extras.getOrDefault(ConsultationRequestExtKey.EREFERRAL_DOCTOR.getKey(), "N/A");
+                    : extras.getOrDefault(ConsultationRequestExtKey.EREFERRAL_DOCTOR.getKey(), NO_SPECIALIST);
          }
          ids.add(row.id().toString());
          status.add(row.status());
@@ -346,5 +349,29 @@ public class EctViewConsultationRequestsUtil {
      */
     static String formatSpecialistName(String lastName, String firstName) {
         return ConsultationNameFormat.lastCommaFirst(lastName, firstName);
+    }
+
+    /**
+     * Names a referral in the chart as {@code "Service - Specialist"}, not yet encoded. A blank part, or a
+     * specialist that reads {@value #NO_SPECIALIST}, is left out together with the separator.
+     *
+     * @param service the consultation service description; may be {@code null}
+     * @param specialist the specialist/referrer display name; may be {@code null}
+     * @return the combined label, or an empty string when neither part is present
+     * @since 2026-12-29
+     */
+    public static String referralLabel(String service, String specialist) {
+        String trimmedService = service == null ? "" : service.trim();
+        String trimmedSpecialist = specialist == null ? "" : specialist.trim();
+        boolean hasService = !trimmedService.isEmpty();
+        boolean hasSpecialist = !trimmedSpecialist.isEmpty() && !NO_SPECIALIST.equals(trimmedSpecialist);
+
+        if (hasService && hasSpecialist) {
+            return trimmedService + " - " + trimmedSpecialist;
+        }
+        if (hasSpecialist) {
+            return trimmedSpecialist;
+        }
+        return hasService ? trimmedService : "";
     }
 }

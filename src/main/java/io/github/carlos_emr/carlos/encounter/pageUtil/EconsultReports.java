@@ -52,7 +52,7 @@ public final class EconsultReports {
      */
     public static boolean listsReports(SecurityInfoManager security, LoggedInInfo reader, String demographicNo) {
         return canReadReports(security, reader, demographicNo)
-                && NavBarModuleAccess.canReadModuleObject(security, reader, "_econsult", demographicNo);
+                && ChartModuleAccess.canReadModuleObject(security, reader, "_econsult", demographicNo);
     }
 
     /**

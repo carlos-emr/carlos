@@ -429,6 +429,7 @@ public class PreventionManagerUnitTest extends PreventionUnitTestBase {
      * {@link PreventionManagerImpl#isHidePrevItemExist()},
      * {@link PreventionManagerImpl#hideItem(String)},
      * {@link PreventionManagerImpl#getCustomPreventionItems()},
+     * {@link PreventionManagerImpl#getHiddenItems()},
      * {@link PreventionManagerImpl#addCustomPreventionItems(String)}.
      */
     @Nested
@@ -540,6 +541,36 @@ public class PreventionManagerUnitTest extends PreventionUnitTestBase {
 
             // Then
             assertThat(result).isEmpty();
+        }
+
+        @Test
+        @DisplayName("should split the hidden items as hideItem does, at commas with the white space around them dropped")
+        void shouldSplitHiddenItems_asHideItemSplitsThem() {
+            // The values String.split("\\s*,\\s*") gives for each, without the empty entries.
+            assertThat(hiddenItems("Flu,HPV")).containsExactlyInAnyOrder("Flu", "HPV");
+            assertThat(hiddenItems("Flu , \tPAP\r\n, \u000B\fHepB\r , , Td"))
+                    .containsExactlyInAnyOrder("Flu", "PAP", "HepB", "Td");
+            // Spaces inside a name stay, and so do those before the first name and after the last.
+            assertThat(hiddenItems(" Flu shot , HPV-9 ")).containsExactlyInAnyOrder(" Flu shot", "HPV-9 ");
+            assertThat(hiddenItems("Flu, ,,HPV,")).containsExactlyInAnyOrder("Flu", "HPV");
+            // A non-breaking space is not \s, so it is part of the name.
+            assertThat(hiddenItems("Flu\u00A0, HPV")).containsExactlyInAnyOrder("Flu\u00A0", "HPV");
+        }
+
+        @Test
+        @DisplayName("should hide nothing when the clinic has not set the hidden items")
+        void shouldHideNothing_whenTheSettingIsMissingOrEmpty() {
+            assertThat(hiddenItems("")).isEmpty();
+            when(mockPropertyDao.checkByName("hide_prevention_item")).thenReturn(null);
+            assertThat(preventionManager.getHiddenItems()).isEmpty();
+        }
+
+        private Set<String> hiddenItems(String setting) {
+            Property prop = new Property();
+            prop.setName("hide_prevention_item");
+            prop.setValue(setting);
+            when(mockPropertyDao.checkByName("hide_prevention_item")).thenReturn(prop);
+            return preventionManager.getHiddenItems();
         }
 
         @Test
