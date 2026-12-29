@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/data/ReportBusyNotice.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 11,
+    "executableLines": 10,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "cf9882fa91432f1ad8094824f5b3cf7693946248"
+    "sourceBlob": "f27ea450b941c61b224cb32161940006b275da19"
   },
-  "evidenceSha256": "0bf91114e91d0841bdae4bcf42ccb1e75a19c1bc28604ad65101c50a0819aace"
+  "evidenceSha256": "152b4ca213f1aeb00f307c94a82a8de3a33be02bf330f6dfac7a3cdb2ce2c352"
 }
