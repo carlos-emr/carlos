@@ -104,6 +104,9 @@ class TestServiceReadWritePaths(unittest.TestCase):
         # page writes keystores into; "-" because an install that never made
         # the directory must still start.
         "-/etc/carlos-emr/oneid-keystores",
+        "-/var/lib/carlos-emr/cds-export/store",
+        "-/var/lib/carlos-emr/cds-export/import",
+        "-/var/lib/carlos-emr/cds-export/settings",
     ]
 
     def test_protect_system_strict_and_narrowed_read_write_paths(self):
@@ -114,6 +117,9 @@ class TestServiceReadWritePaths(unittest.TestCase):
         paths = rw_lines[0].split()
         self.assertEqual(paths, self.EXPECTED_PATHS)
         for forbidden in (
+            "/etc/carlos-emr/cds-export-keys",
+            "/var/lib/carlos-emr/cds-export",
+            "/var/lib/carlos-emr/cds-export/selection",
             "/var/lib/carlos-emr",
             "/var/lib/carlos-emr/catalina",
             "/var/lib/carlos-emr/catalina/webapps",
@@ -121,6 +127,7 @@ class TestServiceReadWritePaths(unittest.TestCase):
             "/var/log/carlos-emr",
         ):
             self.assertNotIn(forbidden, paths)
+            self.assertNotIn("-" + forbidden, paths)
 
 
 class TestPostinstCatalinaBoundaries(unittest.TestCase):
