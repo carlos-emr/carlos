@@ -120,6 +120,10 @@ old version.
 | 54 | After an MCEDT upload was cancelled or sent, the page that came next did not say so | It says so |
 | 55 | About 20 pages wrote the messages of an action as they were, so HTML in what a user had typed became part of the page. Others showed `<li>` or `<br/>` in the text | Every page encodes the messages, and their texts have no HTML |
 | 56 | The tab "Ticklers" of the older case management view wrote the text of a tickler as it was, HTML included | It shows the text as it was typed |
+| 60 | A user without the right for a page got the refusal in different forms: a JSON text, an empty page, a second address or, on the pages of the waiting list, the error page | It is the same page everywhere, with status 403 |
+| 61 | In the contacts panel of the chart, a click on a provider of the clinic opened the record of the contact above it, or did nothing. This happened only where the health care team is switched off (`DEMOGRAPHIC_PATIENT_HEALTH_CARE_TEAM=false`) | An administrator gets the record of the provider. Everybody else reads "Cannot Edit" |
+| 62 | A flowsheet whose creator is not known could not be opened in the editor, and one of them could make the whole list fail | Both work, and the name stays empty |
+| 63 | When the server could not delete a claim file of the MCEDT mailbox, the file stayed in the list without a word | The page names the files that could not be deleted |
 | 41 | After somebody had opened a health tracker or printed certain flowsheets, the page "Add Decision Support" could offer fewer choices for a while | It always offers all of them |
 
 ### Administrators and packagers
@@ -146,6 +150,8 @@ old version.
 | 44 | When another web site sent a request to one of eight prescription addresses, the log had a line about missing instructions before the refusal | The request is refused before its values are looked at |
 | 46 | When one page passed a request on to another, the lines of the second one named the address that was asked for | They name the address that answered |
 | 47 | An unknown address below `/mfa/` answered 404 without a session | The sign-in page comes, as for every other unknown address |
+| 64 | About 80 addresses answered a wrong HTTP method with a text of their own, with nothing, or without the header `Allow` | All answer alike: 405, the header `Allow` and the general error page |
+| 65 | The REST list of the images for eForms answered 500 when their directory could not be read | It is empty, and the log has a warning |
 
 Every failure of a page has one line in the log, followed by the stack trace if it is a fault. The text of the exception is
 left out everywhere. The number after `incident` is also on the page that the user sees:
@@ -177,6 +183,8 @@ WARN  … A form with files was refused in part or in whole: upload.refused.tooL
 | 39 | If an upload of a report template had two files under different names, a hash table decided which one was used | The file that was sent first is used |
 | 45 | The values of a sign-in form sent as `multipart/form-data` during a session were lost. No page sends that | They are read |
 | 58 | The CSRF token was also found in a multipart body that is no form, such as `multipart/mixed` | Only `multipart/form-data` has fields. Any other body needs the token in the header |
+| 66 | About 30 addresses looked at the values of a request before they asked for the right, so a user without the right could get 400 or 404 | 403. The right comes first |
+| 67 | `/BillingInvoice` with `method=sendListEmail` returned the PDF of one invoice and recorded it as printed. No page sends this value | It is refused, like `sendEmail` |
 | 40 | On a few refused requests and unknown addresses, `Vary`, `Content-Language` or `Cross-Origin-Embedder-Policy-Report-Only` was missing from the answer | On a few others. Nothing reads these headers there |
 
 ## Where things are now
