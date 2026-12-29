@@ -24,11 +24,13 @@ import java.security.KeyPairGenerator;
 import java.security.KeyStore;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Base64;
 import java.util.Date;
 import java.util.List;
 import java.util.Properties;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -37,11 +39,15 @@ import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLSocket;
 
+import jakarta.mail.Address;
 import jakarta.mail.AuthenticationFailedException;
 import jakarta.mail.Message;
 import jakarta.mail.Multipart;
 import jakarta.mail.Session;
 import jakarta.mail.Transport;
+import jakarta.mail.URLName;
+import jakarta.mail.event.TransportAdapter;
+import jakarta.mail.event.TransportEvent;
 import jakarta.mail.internet.InternetAddress;
 import jakarta.mail.internet.MimeMessage;
 import jakarta.mail.internet.MimeUtility;
@@ -139,7 +145,7 @@ class CarlosSmtpTransportUnitTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void deliversMimeWithSeparateEnvelopeAndNoBccHeader(boolean implicit) throws Exception {
+    void shouldSeparateEnvelopeAndHeaders_whenSendingMime(boolean implicit) throws Exception {
         try (Peer peer = new Peer(implicit, trusted)) {
             peer.method = implicit ? "PLAIN" : "LOGIN";
             JavaMailSenderImpl sender = peer.sender();
@@ -170,7 +176,7 @@ class CarlosSmtpTransportUnitTest {
     }
 
     @Test
-    void supportsAddressDiscoveryAndDirectSend() throws Exception {
+    void shouldDiscoverSmtp_forDirectAddressSend() throws Exception {
         try (Peer peer = new Peer(false, null)) {
             Properties properties = new Properties();
             properties.setProperty("mail.smtp.host", HOST);
@@ -211,7 +217,7 @@ class CarlosSmtpTransportUnitTest {
     }
 
     @Test
-    void oneIdUsesDefaultEnvelopeAndRequiresConfiguredHost() throws Exception {
+    void shouldUseDefaultEnvelope_forConfiguredOneIdHost() throws Exception {
         assertThat(OneIdCleanupScheduler.adaptJavaMailSender(new JavaMailSenderImpl())).isNull();
         try (Peer peer = new Peer(false, trusted)) {
             OneIdCleanupScheduler.adaptJavaMailSender(peer.sender()).send(RECIPIENT, "LOGIN", "notice");
@@ -221,7 +227,7 @@ class CarlosSmtpTransportUnitTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void failsClosedBeforeAuth(boolean implicit) throws Exception {
+    void shouldAbortBeforeAuth_whenTlsIsUnavailableOrUntrusted(boolean implicit) throws Exception {
         for (SSLContext identity : new SSLContext[]{wrongHost, untrusted, null}) {
             try (Peer peer = new Peer(implicit, identity)) {
                 var failure = assertThrows(jakarta.mail.MessagingException.class, () -> peer.sender().testConnection());
@@ -233,7 +239,7 @@ class CarlosSmtpTransportUnitTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void boundsSilentGreetingOrImplicitHandshake(boolean implicit) throws Exception {
+    void shouldTimeOut_whenGreetingOrImplicitHandshakeIsSilent(boolean implicit) throws Exception {
         // TCP connects but no peer sends the greeting or TLS ServerHello.
         try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getByName(HOST))) {
             var sender = new JavaMailSenderImpl();
@@ -248,14 +254,14 @@ class CarlosSmtpTransportUnitTest {
     }
 
     @Test
-    void handlesSpringFailureWithoutPerMessageExceptions() {
+    void shouldMapConnectionFailure_withoutPerMessageExceptions() {
         var cause = new CarlosSmtpTransport.Failure(Reason.UNREACHABLE, 0);
         var failure = new MailSendException("Connection failed", cause);
         assertThat(SMTPEmailSender.deliveryFailure(failure).getReason()).isEqualTo(Reason.UNREACHABLE);
     }
 
     @Test
-    void refusesUnsupportedAuthenticationWithoutSendingCredentials() throws Exception {
+    void shouldWithholdCredentials_whenAuthenticationIsUnsupported() throws Exception {
         try (Peer peer = new Peer(false, trusted)) {
             peer.method = "XOAUTH2";
             assertThrows(AuthenticationFailedException.class, () -> peer.sender().testConnection());
@@ -263,8 +269,79 @@ class CarlosSmtpTransportUnitTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldPreferExplicitPassword_whenUrlContainsSameLogin(boolean stale) throws Exception {
+        try (Peer peer = new Peer(false, trusted)) {
+            var url = new URLName("smtp", HOST, peer.server.getLocalPort(), null, "clinic", stale ? "old" : null);
+            try (Transport transport = Session.getInstance(new Properties()).getTransport(url)) {
+                transport.connect("clinic", SECRET);
+                assertThat(transport.isConnected()).isTrue();
+                assertThat(peer.commands).containsSubsequence("STARTTLS", "AUTH LOGIN");
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"250 accepted", "550 refused", "250 truncated"})
+    void shouldNotifyListenersOnce_forEachSubmissionOutcome(String reply) throws Exception {
+        try (Peer peer = new Peer(false, trusted)) {
+            peer.finalReply = reply;
+            var sender = peer.sender();
+            var events = new LinkedBlockingQueue<TransportEvent>();
+            try (Transport transport = sender.getSession().getTransport("smtp")) {
+                transport.addTransportListener(new TransportAdapter() {
+                    @Override
+                    public void messageDelivered(TransportEvent event) {
+                        events.add(event);
+                    }
+
+                    @Override
+                    public void messageNotDelivered(TransportEvent event) {
+                        events.add(event);
+                    }
+
+                    @Override
+                    public void messagePartiallyDelivered(TransportEvent event) {
+                        events.add(event);
+                    }
+                });
+                transport.connect(HOST, sender.getPort(), "clinic", SECRET);
+                MimeMessage message = sender.createMimeMessage();
+                message.setFrom("clinic@example.invalid");
+                message.setText("notice");
+                message.saveChanges();
+                Address[] recipients = {new InternetAddress(RECIPIENT)};
+                if (reply.equals("250 accepted")) {
+                    transport.sendMessage(message, recipients);
+                } else {
+                    var failure = assertThrows(CarlosSmtpTransport.Failure.class,
+                            () -> transport.sendMessage(message, recipients));
+                    assertThat(failure.reason).isEqualTo(reply.equals("550 refused") ? Reason.REFUSED : Reason.UNCONFIRMED);
+                }
+                TransportEvent event = events.poll(3, TimeUnit.SECONDS);
+                assertThat(event).isNotNull();
+                assertThat(event.getMessage()).isSameAs(message);
+                if (reply.equals("250 accepted")) {
+                    assertThat(event.getType()).isEqualTo(TransportEvent.MESSAGE_DELIVERED);
+                    assertThat(event.getValidSentAddresses()).containsExactly(recipients);
+                    assertThat(event.getValidUnsentAddresses()).isNull();
+                } else {
+                    assertThat(event.getType()).isEqualTo(TransportEvent.MESSAGE_NOT_DELIVERED);
+                    assertThat(event.getValidSentAddresses()).isNull();
+                    if (reply.equals("550 refused")) {
+                        assertThat(event.getValidUnsentAddresses()).containsExactly(recipients);
+                    } else {
+                        assertThat(event.getValidUnsentAddresses()).isNull();
+                    }
+                }
+                assertThat(events).isEmpty();
+            }
+        }
+    }
+
     @Test
-    void neverRepeatsRejectedLoginWithinOneConnect() throws Exception {
+    void shouldAttemptLoginOnce_whenCredentialsAreRejected() throws Exception {
         try (Peer peer = new Peer(false, trusted)) {
             peer.reject = true;
             JavaMailSenderImpl sender = peer.sender();
@@ -285,7 +362,7 @@ class CarlosSmtpTransportUnitTest {
     }
 
     @Test
-    void mixedRecipientsAbortBeforeData() throws Exception {
+    void shouldAbortBeforeData_withMixedRecipients() throws Exception {
         try (Peer peer = new Peer(false, trusted)) {
             peer.rejectSecond = true;
             var sender = peer.sender();
@@ -301,7 +378,7 @@ class CarlosSmtpTransportUnitTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void lateAcknowledgmentIsUnconfirmed(boolean implicit) throws Exception {
+    void shouldReportUnconfirmed_whenAcknowledgmentIsLate(boolean implicit) throws Exception {
         try (Peer peer = new Peer(implicit, trusted)) {
             peer.silent = true;
             var sender = peer.sender();
@@ -317,7 +394,7 @@ class CarlosSmtpTransportUnitTest {
     }
 
     @Test
-    void serializationFailureNeverTerminatesData() throws Exception {
+    void shouldLeaveDataUnterminated_whenSerializationFails() throws Exception {
         try (Peer peer = new Peer(false, trusted)) {
             var sender = peer.sender();
             MimeMessage message = new MimeMessage(sender.getSession()) {
@@ -341,7 +418,7 @@ class CarlosSmtpTransportUnitTest {
     }
 
     @Test
-    void cancelsCompletedWritesAndStopsTimerOnDisconnect() throws Exception {
+    void shouldCancelDeadlinesAndStopTimer_onDisconnect() throws Exception {
         ScheduledThreadPoolExecutor timer;
         try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getByName(HOST));
              Socket socket = new SmtpSocketFactory(1000).createSocket()) {
@@ -361,7 +438,7 @@ class CarlosSmtpTransportUnitTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void stalledTlsWriteIsBoundedAndAborted(boolean implicit) throws Exception {
+    void shouldAbortWrite_whenTlsPeerStopsReading(boolean implicit) throws Exception {
         try (Peer peer = new Peer(implicit, trusted)) {
             peer.stall = true;
             var sender = peer.sender();
@@ -397,6 +474,7 @@ class CarlosSmtpTransportUnitTest {
         private final SSLContext context;
         private final Thread worker;
         private volatile String method = "LOGIN";
+        private volatile String finalReply = "250 accepted";
         private volatile boolean reject;
         private volatile boolean rejectSecond;
         private volatile boolean silent;
@@ -474,11 +552,13 @@ class CarlosSmtpTransportUnitTest {
                 } else if (line.startsWith("AUTH ")) {
                     reply(out, "334 ");
                     in.readLine();
+                    boolean wrongPassword = false;
                     if (line.equals("AUTH LOGIN")) {
                         reply(out, "334 ");
-                        in.readLine();
+                        String expected = Base64.getEncoder().encodeToString(SECRET.getBytes(StandardCharsets.UTF_8));
+                        wrongPassword = !expected.equals(in.readLine());
                     }
-                    reply(out, reject ? "535 private reply" : "235 OK");
+                    reply(out, reject || wrongPassword ? "535 private reply" : "235 OK");
                 } else if (rejectSecond && line.startsWith("RCPT TO:<other")) {
                     reply(out, "550 private reply");
                 } else if (line.equals("DATA")) {
@@ -495,7 +575,12 @@ class CarlosSmtpTransportUnitTest {
                         if (silent) {
                             release.await();
                         }
-                        reply(out, "250 accepted");
+                        if (finalReply.equals("250 truncated")) {
+                            out.write(finalReply.getBytes(StandardCharsets.US_ASCII));
+                            out.flush();
+                        } else {
+                            reply(out, finalReply);
+                        }
                     }
                     return; // Deliberately do not wait for QUIT.
                 } else {

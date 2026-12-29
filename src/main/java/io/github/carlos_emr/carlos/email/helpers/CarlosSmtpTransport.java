@@ -21,6 +21,7 @@ import jakarta.mail.MessagingException;
 import jakarta.mail.Session;
 import jakarta.mail.Transport;
 import jakarta.mail.URLName;
+import jakarta.mail.event.TransportEvent;
 import jakarta.mail.internet.InternetAddress;
 import jakarta.mail.internet.MimeMessage;
 
@@ -34,13 +35,23 @@ import com.google.common.base.Ascii;
 
 import io.github.carlos_emr.carlos.utility.EmailSendingException.Reason;
 
-/** Jakarta Mail provider for CARLOS. Only the reply after the terminating dot confirms delivery. */
+/**
+ * Jakarta Mail SMTP and SMTPS provider for CARLOS. Only the relay's complete
+ * acceptance reply after the terminating dot confirms handover.
+ *
+ * @since 2026-12-29
+ */
 public final class CarlosSmtpTransport extends Transport {
     private final String prefix;
     private SmtpClient client;
     private boolean rejected;
 
-    /** Called by Jakarta Mail provider discovery for smtp and smtps. */
+    /**
+     * Called by Jakarta Mail provider discovery for smtp and smtps.
+     *
+     * @param session mail configuration and credential source
+     * @param url transport protocol and optional connection defaults
+     */
     public CarlosSmtpTransport(Session session, URLName url) {
         super(session, url);
         prefix = "mail." + url.getProtocol() + ".";
@@ -62,10 +73,23 @@ public final class CarlosSmtpTransport extends Transport {
         return Boolean.parseBoolean(session.getProperty(prefix + key));
     }
 
+    /**
+     * Opens one connection, using verified TLS before authentication. An explicit
+     * password takes precedence over credentials in the transport URL.
+     *
+     * @param host relay host, or null to use the configured host
+     * @param port relay port, or -1 to use the configured or protocol default port
+     * @param user login name, or null to use the configured identity
+     * @param password explicit password, or null to use Jakarta Mail lookup
+     * @throws MessagingException if connection, TLS or authentication fails
+     */
     @Override
     public synchronized void connect(String host, int port, String user, String password) throws MessagingException {
         rejected = false;
-        super.connect(host, port, user, password);
+        // Geronimo 1.2.0 overwrites an explicit password when the supplied user
+        // matches the URL. Let it infer that same user to preserve the password.
+        String login = user != null && user.equals(url.getUsername()) ? null : user;
+        super.connect(host, port, login, password);
     }
 
     @Override
@@ -142,12 +166,24 @@ public final class CarlosSmtpTransport extends Transport {
         return false;
     }
 
+    /**
+     * Submits a MIME message to the entire envelope or aborts the transaction.
+     * An UNCONFIRMED result means the relay may have received the message. Check
+     * the relay and delivery history before resending. Jakarta Mail has no event
+     * for uncertainty, so a failure event then leaves both recipient lists unset.
+     *
+     * @param message MIME message to stream to the relay
+     * @param addresses envelope recipients, including any blind copies
+     * @throws IllegalStateException if the transport is disconnected
+     * @throws MessagingException if handover fails or cannot be confirmed
+     */
     @Override
     public synchronized void sendMessage(Message message, Address[] addresses) throws MessagingException {
         if (!isConnected()) {
             throw new IllegalStateException("SMTP is not connected");
         }
         boolean accepted = false;
+        Address[] unsent = null;
         Reason interrupted = Reason.OTHER;
         try {
             if (!(message instanceof MimeMessage mime) || addresses == null || addresses.length == 0) {
@@ -161,6 +197,9 @@ public final class CarlosSmtpTransport extends Transport {
                     throw replyFailure(Reason.OTHER);
                 }
             }
+            // The relay has validated every recipient. A refusal at DATA now
+            // means these addresses are valid but unsent.
+            unsent = addresses;
             Writer data = client.sendMessageData();
             if (data == null || client.getReplyCode() != 354) {
                 throw replyFailure(Reason.OTHER);
@@ -171,9 +210,11 @@ public final class CarlosSmtpTransport extends Transport {
             mime.writeTo(CloseShieldOutputStream.wrap(output), new String[]{"Bcc", "Content-Length"});
             output.flush();
             interrupted = Reason.UNCONFIRMED;
+            unsent = null;
             data.close();
             int code = client.readDataReply();
             if (code >= 400) {
+                unsent = addresses;
                 throw new Failure(Reason.REFUSED, code);
             }
             if (code != 250) {
@@ -187,9 +228,13 @@ public final class CarlosSmtpTransport extends Transport {
         } catch (IOException | MessagingException | RuntimeException failure) {
             throw new Failure(interrupted, 0);
         } finally {
-            if (!accepted) {
+            if (accepted) {
+                notifyTransportListeners(TransportEvent.MESSAGE_DELIVERED, addresses.clone(), null, null, message);
+            } else {
                 disconnect();
                 setConnected(false);
+                notifyTransportListeners(TransportEvent.MESSAGE_NOT_DELIVERED, null,
+                        unsent == null ? null : unsent.clone(), null, message);
             }
         }
     }
@@ -287,6 +332,12 @@ public final class CarlosSmtpTransport extends Transport {
         }
     }
 
+    /**
+     * Releases the connection even when QUIT fails. A failed QUIT cannot
+     * revoke an already accepted message.
+     *
+     * @throws MessagingException if Jakarta Mail cannot finish closing the service
+     */
     @Override
     public synchronized void close() throws MessagingException {
         if (client != null) {
