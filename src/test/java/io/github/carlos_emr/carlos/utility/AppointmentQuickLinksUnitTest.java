@@ -52,7 +52,7 @@ class AppointmentQuickLinksUnitTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"example.org", "localhost.example.org", "192.168.1.20.example.org", "172.32.0.1",
-            "169.255.0.1", "[2001:db8::1]", "2130706433", "0x08080808", "010.0.0.1"})
+            "169.255.0.1", "[2001:db8::1]", "[2001:db8::1%25FAKE]", "2130706433", "0x08080808", "010.0.0.1"})
     void shouldRequireHttps_forExternalHealthNumberAndVersionLinks(String host) {
         String address = "hTtP://" + host + "/?hin=${demographicHin}";
         assertThat(AppointmentQuickLinks.validate(address)).isEqualTo(AppointmentQuickLinks.Validation.HTTPS_REQUIRED);
@@ -64,7 +64,8 @@ class AppointmentQuickLinksUnitTest {
     @ParameterizedTest
     @ValueSource(strings = {"/page", "page", "${contextPath}/page", "http://localhost:8080", "http://clinic-1",
             "http://127.0.0.2", "http://192.168.1.20", "http://10.0.0.1", "http://172.16.0.1", "http://172.31.255.255",
-            "http://169.254.1.2", "http://[::1]:8080", "http://[fe80::1]", "http://[fd00::1]", "http://[fc00::1]"})
+            "http://169.254.1.2", "http://[::1]:8080", "http://[fe80::1]",
+            "http://[fe80::1%25FAKE]", "http://[fd00::1]", "http://[fc00::1]"})
     void shouldAllowLocalDestinations_withHealthDetails(String address) {
         assertThat(AppointmentQuickLinks.allowed(address + "?hin=${demographicHin}&ver=${demographicVer}")).isTrue();
     }

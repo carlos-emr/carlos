@@ -272,10 +272,29 @@ async function checkQuickLinks(scope) {
   const blocked = scope.locator('[role="link"][aria-disabled="true"]').filter({hasText: /^ZB$/}).first();
   await blocked.waitFor({state: 'attached'});
   h.assert((await blocked.getAttribute('title')).includes('HTTPS'), 'The disabled link does not explain why');
-  h.assert(await blocked.evaluate(node => !node.closest('a, [onclick]') && !node.querySelector('a, [onclick]')),
-    'The disabled quick link still has a destination');
-  h.assert(await scope.locator('a[title*="WARNING"]').filter({hasText: /^ZS$/}).count() > 0,
-    'The HTTPS quick link lost its health-number warning');
+  h.assert(await blocked.evaluate(node => !node.closest('a, [href], [data-url], [onclick]')
+    && !node.querySelector('a, [href], [data-url], [onclick]')), 'The disabled quick link still has a destination');
+
+  // A health-number link deliberately hides its address on hover. Observe the popup call
+  // without sending the synthetic number to another site or leaving the schedule.
+  const secure = scope.locator('a[title*="WARNING"]').filter({hasText: /^ZS$/}).first();
+  h.assert(await secure.getAttribute('href') === '#', 'The HTTPS link should hide its destination on hover');
+  for (const [link, expected] of [[blocked, []], [secure, ['https://example.invalid/?hin=0000007478']]]) {
+    const opened = await link.evaluate(node => {
+      const urls = [];
+      const original = window.open;
+      const popup = window.popupPage2;
+      try {
+        window.open = window.popupPage2 = url => { urls.push(url); return null; };
+        node.click();
+      } finally {
+        window.open = original;
+        window.popupPage2 = popup;
+      }
+      return urls;
+    });
+    h.assert(JSON.stringify(opened) === JSON.stringify(expected), 'Unexpected quick-link navigation');
+  }
 }
 
 async function workflow(s) {
@@ -301,7 +320,8 @@ async function workflow(s) {
   sql.execute(`INSERT INTO property (name,value,provider_no) VALUES ('schedule_open_workspace','true',${owner})`);
   // The throwaway's cleanup owns both preference tables. Seed the old address before login.
   const suffix = h.sqlString('example.invalid/?hin=${demographicHin}');
-  sql.execute(`INSERT INTO ProviderPreference (providerNo,startHour,endHour,everyMin,colourTemplate,
+  sql.execute(`UPDATE demographic SET hin='0000007478' WHERE demographic_no=${patient} AND last_name=${h.sqlString(marker)};
+    INSERT INTO ProviderPreference (providerNo,startHour,endHour,everyMin,colourTemplate,
       printQrCodeOnPrescriptions,lastUpdated,appointmentScreenLinkNameDisplayLength,defaultDoNotDeleteBilling)
       VALUES (${owner},8,18,15,'deepblue',0,NOW(),3,0);
     INSERT INTO ProviderPreferenceAppointmentScreenQuickLink (providerNo,name,url) VALUES

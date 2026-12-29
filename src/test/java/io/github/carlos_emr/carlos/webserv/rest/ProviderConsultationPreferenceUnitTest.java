@@ -49,6 +49,8 @@ class ProviderConsultationPreferenceUnitTest extends CarlosUnitTestBase {
         var manager = mock(ProviderManager2.class, CALLS_REAL_METHODS);
         var settings = new ProviderSettings();
         settings.setConsultationTimePeriodWarning("0");
+        assertThatThrownBy(() -> manager.updateProviderSettings(mock(LoggedInInfo.class), "999998", null))
+                .isInstanceOf(IllegalArgumentException.class);
         // The uninitialized DAO fields would fail if mutable settings were loaded first.
         assertThatThrownBy(() -> manager.updateProviderSettings(mock(LoggedInInfo.class), "999998", settings))
                 .isInstanceOf(IllegalArgumentException.class);
