@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "18b2b5d59d741c613c6fd841844775d1e16b434e",
+  "comparisonSha256": "19589fde2bfb584e136f70b3fb2d67643463d396597790c11a9dba0568bb11a8",
+  "baselineCommit": "19eaa19448e72c2189dbc818871d78e205aaab17",
+  "baselineSourceTree": "18b2b5d59d741c613c6fd841844775d1e16b434e",
+  "baselineReportSha256": "230a85a78a2978de7e9405e964b182fa5d610c4fd6c748ce112684301dd2db54",
+  "baselineLane": "JDK 25, JaCoCo 0.8.16. Focused SMTP, email, ONE ID, SOAP and EBS tests (295 passed), expanded SMTP suite (30 passed) and ONE ID wiring (10 passed), no skips.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/email/helpers/CarlosSmtpTransport.java": {
+      "lines": 92.63157894736842,
+      "instructions": 92.07317073170732,
+      "branches": 75.36945812807882,
+      "executableLines": 190,
+      "sourceBlob": "23bda36e503624c93de23c54b17b3fbe6929bdcc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/email/helpers/SMTPEmailSender.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 20,
+      "sourceBlob": "84d00d8613605c1df65da8eb1896b79179c5a075"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/oneid/service/OneIdCleanupScheduler.java": {
+      "lines": 68.62745098039215,
+      "instructions": 67.37193763919822,
+      "branches": 46.42857142857143,
+      "executableLines": 204,
+      "sourceBlob": "844bcb8d6568cba85d32212c2649eb1febc8ca6e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/oneid/service/OneIdNotificationOutboxService.java": {
+      "lines": 96.875,
+      "instructions": 96.80365296803653,
+      "branches": 80.0,
+      "executableLines": 96,
+      "sourceBlob": "f873592bb8ea66d69dc53d77081d363631bfb8aa"
+    }
+  }
+}
