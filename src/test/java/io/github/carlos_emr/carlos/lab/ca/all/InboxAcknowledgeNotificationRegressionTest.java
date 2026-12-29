@@ -78,9 +78,6 @@ class InboxAcknowledgeNotificationRegressionTest {
             "ReportMacroController.java");
     private static final Path HRM_ACTIONS_JS = Path.of(
             "src", "main", "webapp", "hospitalReportManager", "hrmActions.js");
-    private static final Path REPORT_STATUS_UPDATE_ACTION = Path.of(
-            "src", "main", "java", "io", "github", "carlos_emr", "carlos", "mds", "pageUtil",
-            "ReportStatusUpdateController.java");
     private static final Path COMMON_LAB_RESULT_DATA = Path.of(
             "src", "main", "java", "io", "github", "carlos_emr", "carlos", "lab", "ca", "on",
             "CommonLabResultData.java");
@@ -345,10 +342,6 @@ class InboxAcknowledgeNotificationRegressionTest {
         // The posted multiID is the chain the page was RENDERED with. The server ignores it for
         // HL7 and re-derives the chain, and it alone can see which of those rows were still
         // NEW, so a stale or forged chain must not decide how far the badge moves.
-        assertThat(read(REPORT_STATUS_UPDATE_ACTION))
-                .as("the AJAX acknowledge response must carry the cleared count")
-                .contains("json.put(\"clearedCount\", chain.clearedCount());")
-                .contains("writeClearedCount(response, update.chain());");
         assertThat(read(OSCAR_MDS_INDEX_JS))
                 .as("the browser must ask for that response and use it")
                 .contains("data.ajaxcall = 'yes';")

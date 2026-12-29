@@ -25,3 +25,4 @@ old address	parameter=value	new address	old address	firewall
 /rx/managePharmacy	method=setPreferred	/rx/setPreferredPharmacy	-	-
 /rx/managePharmacy	method=unlink	/rx/unlinkPharmacy	-	-
 /oscarMDS/FileLabs	method=fileLabAjax	/oscarMDS/FileReport	-	-
+/oscarMDS/UpdateStatus	method=addComment	/oscarMDS/AddReportComment	-	same

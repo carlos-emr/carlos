@@ -4,20 +4,21 @@
  * The document viewer's own review actions: Comment, and Acknowledge through its comment prompt.
  *
  * WHY THIS CHECK EXISTS. A clinician reviewing an incoming document records that review in the document viewer itself.
- * Comment and Acknowledge write the reviewing provider's providerLabRouting row (oscarMDS/UpdateStatus), and Acknowledge
- * also closes the document's Inbox queue link (documentManager/inboxManage updateDocStatusInQueue). The neighbouring
- * checks stop short of them: inbox-preview-acknowledge acknowledges labs only, because a document's Acknowledge opens a
- * comment prompt first; lab-acknowledge and inbox-acknowledge-per-provider drive HL7 labs; inbox-file-forward files a
- * document; stored-document-mutations covers Save & Next and the provider unlink. Nothing pressed a document's Comment
- * or Acknowledge. document-viewer-macros covers the viewer's Macros menu with the same fixture.
+ * Comment (oscarMDS/AddReportComment) and Acknowledge (oscarMDS/UpdateStatus) write the reviewing provider's
+ * providerLabRouting row, and Acknowledge also closes the document's Inbox queue link (documentManager/inboxManage
+ * updateDocStatusInQueue). The neighbouring checks stop short of them: inbox-preview-acknowledge acknowledges labs
+ * only, because a document's Acknowledge opens a comment prompt first; lab-acknowledge and
+ * inbox-acknowledge-per-provider drive HL7 labs; inbox-file-forward files a document; stored-document-mutations covers
+ * Save & Next and the provider unlink. Nothing pressed a document's Comment or Acknowledge. document-viewer-macros
+ * covers the viewer's Macros menu with the same fixture.
  *
  * User path (as the shared test login): Schedule > Search > Master Record > E-Chart > the document's entry in Documents
  *   (the document viewer popup, documentManager/ViewShowDocument?inWindow=true) > Comment / Acknowledge.
  *
  * Asserted, in order, on owned rows only:
- *   1. Comment > the comment prompt > OK posts UpdateStatus method=addComment for exactly that document. The test
- *      provider's routing row keeps status N and holds the typed comment, the viewer shows it, and the other provider's
- *      row and the queue link are unchanged.
+ *   1. Comment > the comment prompt > OK posts AddReportComment for exactly that document. The test provider's routing
+ *      row keeps status N and holds the typed comment, the viewer shows it, and the other provider's row and the queue
+ *      link are unchanged.
  *   2. Acknowledge on the commented document (reopened) offers the saved comment in its prompt; OK keeps it. The row is A
  *      with the same comment, the queue link is closed (I), the viewer closes, and the other provider's row is still New.
  *   3. Acknowledge > Cancel on the comment prompt posts nothing and leaves the row New. Acknowledge > a typed comment > OK
@@ -150,6 +151,8 @@ async function workflow(s) {
 
   const isUpdateStatus = (response) => response.request().method() === 'POST'
     && new URL(response.url()).pathname.endsWith('/oscarMDS/UpdateStatus');
+  const isComment = (response) => response.request().method() === 'POST'
+    && new URL(response.url()).pathname.endsWith('/oscarMDS/AddReportComment');
   const isQueueCompletion = (response) => response.request().method() === 'POST'
     && new URL(response.url()).pathname.endsWith('/documentManager/inboxManage')
     && new URLSearchParams(response.request().postData() || '').get('method') === 'updateDocStatusInQueue';
@@ -190,15 +193,15 @@ async function workflow(s) {
     let response;
     const dialogs = await h.withExpectedDialogs(viewer, async () => {
       [response] = await Promise.all([
-        viewer.waitForResponse(isUpdateStatus, { timeout: TIMEOUT }),
+        viewer.waitForResponse(isComment, { timeout: TIMEOUT }),
         viewer.locator(`#acknowledgeForm_${doc.id} input[type="button"][onclick^="addDocComment("]`).click(),
       ]);
     }, { promptText: typed });
     h.assert(dialogs.length === 1 && dialogs[0].type === 'prompt', 'Comment did not open the comment prompt');
     const sent = new URLSearchParams(response.request().postData() || '');
-    h.assert(response.status() === 200 && sent.get('method') === 'addComment' && sent.get('segmentID') === doc.id
+    h.assert(response.status() === 200 && sent.get('segmentID') === doc.id
       && sent.get('labType') === 'DOC' && sent.get('comment') === typed,
-    `Comment did not post addComment with the typed comment for exactly this document (HTTP ${response.status()})`);
+    `Comment did not post the typed comment for exactly this document (HTTP ${response.status()})`);
     await expectValue(sql, routingQuery(doc), `N|${typed}`,
       'Comment did not store the typed comment on the test provider\'s row, or did not leave it New');
     h.assert(!viewer.isClosed(), 'The viewer closed after Comment');
@@ -216,7 +219,7 @@ async function workflow(s) {
     const viewer = await openViewer(doc);
     const commentButton = viewer.locator(`#acknowledgeForm_${doc.id} input[type="button"][onclick^="addDocComment("]`);
     const status = await viewer.locator(`[id="status_${doc.id}"]`).inputValue();
-    const match = url => url.pathname.endsWith('/oscarMDS/UpdateStatus');
+    const match = url => url.pathname.endsWith('/oscarMDS/AddReportComment');
     const refuse = route => route.fulfill({ status: 503, contentType: 'application/json', body: '{"date":"not saved"}' });
     await viewer.route(match, refuse);
     const mark = failureMark(s.recorder);
@@ -235,7 +238,7 @@ async function workflow(s) {
       'The refused Comment replaced saved form state with an unsaved value');
       h.assert(routing(doc) === before.mine && otherRow(doc) === before.other && queueOf(doc) === before.queue,
         'A refused Comment changed document routing or its queue link');
-      consumeExpectedFailure(s.recorder, mark, { status: 503, path: /\/oscarMDS\/UpdateStatus$/ });
+      consumeExpectedFailure(s.recorder, mark, { status: 503, path: /\/oscarMDS\/AddReportComment$/ });
     } finally {
       await viewer.unroute(match, refuse);
     }
@@ -244,7 +247,7 @@ async function workflow(s) {
     viewer.on('dialog', dialog => offered.push(dialog.defaultValue()));
     await h.withExpectedDialogs(viewer, async () => {
       const [response] = await Promise.all([
-        viewer.waitForResponse(isUpdateStatus, { timeout: TIMEOUT }),
+        viewer.waitForResponse(isComment, { timeout: TIMEOUT }),
         commentButton.click(),
       ]);
       h.assert(response.status() === 200 && new URLSearchParams(response.request().postData() || '').get('comment') === retried,

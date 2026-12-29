@@ -323,6 +323,40 @@ class CommonLabResultDataFilingUnitTest extends CarlosUnitTestBase {
         verify(patientRoutingDao).findByLabNoAndLabTypeForUpdate(42, type);
     }
 
+    private void reviewDocument(boolean comment) {
+        if (comment) CommonLabResultData.commentOnReviewedReport(42, info, 'A', "synthetic", "DOC");
+        else CommonLabResultData.updateReviewedReportStatus(42, info, 'A', "synthetic", "DOC", false, null);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void shouldRefuseReviewOfADocument_whenAccessIsLostWhileWaiting(boolean comment) {
+        access.when(() -> IncomingDocumentCapacityResponse.requireStoredDocumentWriteAccess(security, info, "42"))
+                .thenAnswer(call -> {
+                    verify(documents).findForPageMutation(42);
+                    throw new SecurityException("Access changed while waiting");
+                });
+        assertThatThrownBy(() -> reviewDocument(comment)).isInstanceOf(SecurityException.class);
+        verify(routingDao, never()).persist(any());
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void shouldRefuseReviewOfADocument_fromAnActiveQueueTheUserMayNotOpen(boolean comment) {
+        when(security.hasPrivilege(info, "_queue.2", "r", (String) null)).thenReturn(false);
+        assertThatThrownBy(() -> reviewDocument(comment)).isInstanceOf(SecurityException.class);
+        verify(routingDao, never()).persist(any());
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void shouldReviewADocument_whoseOtherQueueIsInactive(boolean comment) {
+        when(security.hasPrivilege(info, "_queue.9", "r", (String) null)).thenReturn(false);
+        reviewDocument(comment);
+        verify(routingDao).persist(argThat((io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel routing) ->
+                "991001".equals(routing.getProviderNo()) && "synthetic".equals(routing.getComment())));
+    }
+
     /**
      * An unmatched lab (never matched, or unlinked to the UNMATCHED sentinel) has no chart to
      * check. labDisplay offers acknowledge and comment on it, and the inbox offers File, under

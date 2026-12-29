@@ -2769,12 +2769,11 @@ function addDocComment(docId, providerNo) {
     }
 
     const submittedComment = commentVal.length > 0 ? commentVal : comment;
-    const url = ctx + "/oscarMDS/UpdateStatus";
+    const url = ctx + "/oscarMDS/AddReportComment";
     const formid = "acknowledgeForm_" + docId;
     const data = new URLSearchParams(serializeForm(formid));
     data.set("comment", submittedComment);
     data.set("status", "N");
-    data.set("method", "addComment");
 
     // Keep the form's saved comment and acknowledgement status until the server confirms
     // the write. Otherwise a refused request becomes the next prompt's "saved" default.

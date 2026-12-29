@@ -1004,6 +1004,7 @@
 /oscarBilling/DocumentErrorReportUpload	POST	io.github.carlos_emr.carlos.billings.ca.on.web.BillingDocumentErrorReportUploadController#execute	right:_billing:w uploads	error=view:/WEB-INF/jsp/billing/CA/ON/billingOBECEA.jsp input=view:/WEB-INF/jsp/billing/CA/ON/billingOBECEA.jsp outside=forward:/billing/CA/ON/billingLreport success=view:/WEB-INF/jsp/billing/CA/ON/billingEAreport.jsp
 /oscarConsultationRequest/consultationClinicalData	GET,POST	io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationClinicalDataController#execute	sign-in	-
 /oscarEncounter/InsertTemplate.do	GET,POST	io.github.carlos_emr.carlos.encounter.pageUtil.EctInsertTemplateController#execute	right:_newCasemgmt.templates:r	success2=view:/WEB-INF/jsp/encounter/InsertTemplate2.jsp success=view:/WEB-INF/jsp/encounter/InsertTemplate.jsp
+/oscarMDS/AddReportComment	POST	io.github.carlos_emr.carlos.mds.pageUtil.ReportStatusUpdateController#addComment	right:_lab:w	-
 /oscarMDS/FileLabs	POST	io.github.carlos_emr.carlos.lab.pageUtil.FileLabsController#fileSelection	sign-in	-
 /oscarMDS/FileLabsOnBehalf	GET,POST	io.github.carlos_emr.carlos.lab.pageUtil.FileLabsOnBehalfController#execute	sign-in	-
 /oscarMDS/FileReport	POST	io.github.carlos_emr.carlos.lab.pageUtil.FileLabsController#fileReport	sign-in	-
@@ -1015,7 +1016,7 @@
 /oscarMDS/SearchPatient	GET,POST	io.github.carlos_emr.carlos.mds.pageUtil.SearchPatientController#execute	right:_lab:r	-
 /oscarMDS/SendMRP	POST	io.github.carlos_emr.carlos.mds.pageUtil.SendMostResponProvController#execute	right:_lab:w	-
 /oscarMDS/SubmitLab	POST	io.github.carlos_emr.carlos.lab.ca.all.web.SubmitLabByFormController#execute	sign-in	manage=view:/WEB-INF/jsp/oscarMDS/CreateLab.jsp
-/oscarMDS/UpdateStatus	POST	io.github.carlos_emr.carlos.mds.pageUtil.ReportStatusUpdateController#execute	right:_lab:w	failure=view:/WEB-INF/jsp/error/errorpage.jsp success=view:/WEB-INF/jsp/oscarMDS/Close.jsp
+/oscarMDS/UpdateStatus	POST	io.github.carlos_emr.carlos.mds.pageUtil.ReportStatusUpdateController#updateStatus	right:_lab:w	view:/WEB-INF/jsp/oscarMDS/Close.jsp
 /oscarMDS/ViewCreateLab	GET,POST	io.github.carlos_emr.carlos.lab.gate.ViewCreateLabController#execute	right:_lab:w	success=view:/WEB-INF/jsp/oscarMDS/CreateLab.jsp
 /oscarMDS/ViewCreateLabTest	GET,POST	io.github.carlos_emr.carlos.mds.gate.ViewCreateLabTestController#execute	right:_lab:w	success=view:/WEB-INF/jsp/oscarMDS/CreateLabTest.jsp
 /oscarMDS/ViewOpenEChart	GET,POST	io.github.carlos_emr.carlos.mds.gate.ViewOpenEChartController#execute	right:_lab:r	success=view:/WEB-INF/jsp/oscarMDS/OpenEChart.jsp

@@ -286,7 +286,9 @@ test('shouldNameAnExistingRuleOnTheRowsRoute_forEveryRow', () => {
     for (const id of fact.rules) {
       const rule = before.get(id);
       assert.ok(rule, `${key}: rule ${id} is not in the BEFORE-CRS exclusion file`);
-      assert.equal(rule.route, fact.route, `${key}: rule ${id} covers /${rule.route}, not /${fact.route} (route names are case-sensitive)`);
+      // A rule can name several addresses.
+      // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- rule.route comes from this repository's own WAF exclusion rule files, never request data
+      assert.match(fact.route, new RegExp(`^${rule.route}$`), `${key}: rule ${id} covers /${rule.route}, not /${fact.route} (route names are case-sensitive)`);
       assert.ok(rule.methods.has(fact.method), `${key}: rule ${id} is keyed on ${[...rule.methods].join('/')}, the row sends ${fact.method}`);
     }
   }

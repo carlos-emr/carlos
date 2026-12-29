@@ -93,10 +93,6 @@ public class CommonLabResultData {
 
     }
 
-    public static String[] getLabTypes() {
-        return new String[]{"MDS", "CML", "BCP", "HL7", "DOC", "Epsilon"};
-    }
-
     //Populate Lab data for consultation request
     public ArrayList<LabResultData> populateLabResultsData(LoggedInInfo loggedInInfo, String demographicNo, String reqId, boolean attach) {
         return populateLabResultsData(loggedInInfo, demographicNo, reqId, attach, false);
@@ -1162,10 +1158,9 @@ public class CommonLabResultData {
         }
         // Validate and authorize the complete selection before any per-item commit.
         for (String[] selection : flaggedLabs) {
-            if (selection == null || selection.length != 2 || selection[1] == null
+            if (selection == null || selection.length != 2
                     || !io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse.positiveId(selection[0])
-                    || (!java.util.Arrays.asList(getLabTypes()).contains(selection[1])
-                        && !java.util.Set.of(LabResultData.HRM, LabResultData.Spire, LabResultData.ALPHAHL7, LabResultData.TRUENORTH).contains(selection[1]))) {
+                    || !LabResultData.isReportType(selection[1])) {
                 throw new IllegalArgumentException("Invalid filing selection");
             }
             if ("DOC".equals(selection[1])) requireDocumentFilingAccess(info, Integer.parseInt(selection[0]));

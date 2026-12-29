@@ -326,7 +326,7 @@
 
     function addComment(formid, labid, version) {
         var ver = (version !== undefined && version !== null) ? version : ${pageScope.displayLabVersion};
-        var url = '<%=request.getContextPath()%>' + "/oscarMDS/UpdateStatus?method=addComment";
+        var url = '<%=request.getContextPath()%>' + "/oscarMDS/AddReportComment";
         var status = "status_" + labid;
 
         var statusEl = document.getElementById(status);

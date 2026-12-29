@@ -1017,7 +1017,7 @@ input[id^='acklabel_']{
         }
 
         function addComment(formid, labid) {
-            var url = '<%=request.getContextPath()%>' + "/oscarMDS/UpdateStatus?method=addComment";
+            var url = '<%=request.getContextPath()%>' + "/oscarMDS/AddReportComment";
 
             var labStatusEl = document.getElementById("labStatus_" + labid);
             if (labStatusEl && labStatusEl.value === "") {

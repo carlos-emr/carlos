@@ -353,12 +353,11 @@
                                         // jQuery.noConflict() removed — no longer needed without Prototype.js
 
                                         function addDocComment(docId, status) {
-                                            var url = "<%=request.getContextPath()%>/oscarMDS/UpdateStatus";
+                                            var url = "<%=request.getContextPath()%>/oscarMDS/AddReportComment";
                                             var formid = "#acknowledgeForm_" + docId;
 
                                             document.getElementById("ackStatus").value = status;
                                             var data = jQuery(formid).serialize();
-                                            data += "&method=addComment";
 
                                             jQuery.ajax({
                                                 type: "POST",

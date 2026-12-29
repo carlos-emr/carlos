@@ -35,6 +35,7 @@ import io.github.carlos_emr.carlos.documentManager.data.LabAttachmentReference;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Date;
+import java.util.Set;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.LabReportInformationDao;
@@ -73,6 +74,9 @@ public class LabResultData implements Comparable<LabResultData> {
 
     //HL7TEXT handles all messages types recieved as a hl7 formatted string
     public static String HL7TEXT = "HL7";
+
+    private static final Set<String> REPORT_TYPES =
+            Set.of(CML, EPSILON, MDS, EXCELLERIS, DOCUMENT, HRM, Spire, ALPHAHL7, TRUENORTH, HL7TEXT);
 
     private boolean attachmentUnavailable;
 
@@ -128,6 +132,14 @@ public class LabResultData implements Comparable<LabResultData> {
             labType = Spire;
         }
 
+    }
+
+    /**
+     * Whether a request names a type of report exactly as it is stored. The database compares it without case, accents and trailing
+     * spaces, so another spelling would find the report without the access rules of its type.
+     */
+    public static boolean isReportType(String type) {
+        return type != null && REPORT_TYPES.contains(type);
     }
 
     /**
