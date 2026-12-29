@@ -92,7 +92,8 @@
             SpringUtils.getBean(PatientLabRoutingDao.class), loggedInInfo);
     labs = getLatestLabVersions(labs);
     Collections.sort(labs);
-    var serviceDates = LabServiceDateCache.forDisplay(labs, lab -> getServiceDate(loggedInInfo, lab));
+    java.util.function.Function<LabResultData, Date> serviceDates = LabServiceDateCache.forDisplay(
+            labs, lab -> getServiceDate(loggedInInfo, lab));
 
     pageContext.setAttribute("ctx", request.getContextPath());
     pageContext.setAttribute("labs", labs);
