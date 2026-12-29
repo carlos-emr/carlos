@@ -43,7 +43,10 @@ async function check() {
                 const xhr = {
                     number: Number(new URLSearchParams(options.data).get('page')),
                     abort() { this.aborted = true; options.error(this, 'abort'); },
-                    send(html) { options.success(html, 'success', this); },
+                    reply(html) { options.success(html, 'success', this); },
+                    send(html, more = true) {
+                        this.reply(html + `<template data-inbox-page="${this.number}" data-has-more="${more}"></template>`);
+                    },
                     fail() { options.error(this, 'error'); },
                 };
                 queue.push(xhr);
@@ -52,11 +55,11 @@ async function check() {
             window.row = (type, id) => {
                 const key = type + '_' + id;
                 return `<tr id="labdoc_${key}" data-lab-type="${type}" data-segment-id="${id}">
-                    <td></td><td><a onclick="opened.push('${key}')">${key}</a></td><td></td><td></td><td></td>
+                    <td><input type="checkbox" name="flaggedLabs"></td><td><a onclick="opened.push('${key}')">${key}</a></td><td></td><td></td><td></td>
                     <td data-order="2026-01-01">2026</td><td></td><td></td><td></td><td></td></tr>`;
             };
             window.first = rows => `<div>${toolbar}<table id="inbox_table">
-                <thead><tr>${'<th>Test</th>'.repeat(10)}</tr></thead>
+                <thead><tr><th><input type="checkbox" name="checkA"></th>${'<th>Test</th>'.repeat(9)}</tr></thead>
                 <tbody id="inboxhubListModeTableBody">${rows}</tbody></table><script>${listScript}</script>`;
             window.ids = () => Array.from(document.querySelectorAll('#inbox_table tbody tr[id]'), tr => tr.id.slice(7));
             window.ack = (id, type) => dropAcknowledgedInboxhubItem(String(id), type, 1, []);
@@ -80,7 +83,15 @@ async function check() {
         });
         assert.deepEqual(await state(), {requests: [1], rows: ['DOC_1', 'HL7_1', 'HRM_1'], opened: [],
             partial: true, more: true, busy: false, count: 3});
-        await tab.evaluate(() => more());
+        await tab.evaluate(() => {
+            document.querySelectorAll('input[name="flaggedLabs"]').forEach(box => box.click());
+            more();
+        });
+        const selection = () => tab.evaluate(() => {
+            const header = document.querySelector('input[name="checkA"]');
+            return [header.checked, header.indeterminate, document.querySelectorAll('input[name="flaggedLabs"]:checked').length];
+        });
+        assert.deepEqual(await selection(), [true, false, 3]);
         assert.equal((await state()).busy, true);
         await tab.evaluate(() => {
             stopPage();
@@ -93,6 +104,7 @@ async function check() {
             ack(1, 'HL7'); // opener plus broadcast
             queue[3].send(row('HL7', 999));
         });
+        assert.deepEqual(await selection(), [false, true, 2]);
         assert.deepEqual(await state(), {requests: [1, 2, 2, 3, 2], rows: ['DOC_1', 'DOC_2', 'HRM_1', 'HRM_2'],
             opened: ['HRM_1'], partial: true, more: false, busy: true, count: 4});
         await tab.evaluate(() => {
@@ -101,10 +113,14 @@ async function check() {
             ack(2, 'HRM'); // last loaded row
             last().fail();
             retryInboxhubPage();
+            last().reply('<p>Session expired</p>');
+            retryInboxhubPage();
+            last().reply(row('DOC', 999) + '<template data-inbox-page="4" data-has-more="false"></template>');
+            retryInboxhubPage();
             last().send(row('HRM', 41) + row('HL7', 202));
         });
         const merged = await state();
-        assert.deepEqual(merged.requests.slice(5), [3, 3, 3]);
+        assert.deepEqual(merged.requests.slice(5), [3, 3, 3, 3, 3]);
         assert.deepEqual(merged.rows, ['DOC_1', 'DOC_2', 'HL7_201', 'HL7_202', 'HRM_1', 'HRM_41']);
         assert.deepEqual(merged.opened, ['HRM_1', 'HRM_41']);
         assert.equal(await tab.evaluate(() => totalResultsCount.value), '293');
@@ -120,7 +136,7 @@ async function check() {
         });
         assert.deepEqual((await state()).requests.slice(-3), [3, 3, 4]);
         assert.equal((await state()).more, true);
-        await tab.evaluate(() => { more(); last().send('<template data-inbox-end></template>'); });
+        await tab.evaluate(() => { more(); last().send('', false); });
         assert.equal((await state()).partial, false);
         assert.equal((await state()).more, false);
 
@@ -146,7 +162,7 @@ async function check() {
                 fetchInboxhubDataByMode({checked: true});
                 old.send(first(row('HL7', 999)));
                 old.fail();
-                last().send('<div id="inboxViewItems"></div><script>hasMoreData = false;</script>');
+                last().reply('<div id="inboxViewItems"></div><script>hasMoreData = false;</script>');
                 return [old.aborted, tables(), jQuery.hasData(table), !!document.getElementById('inbox_table')];
             }, i);
             assert.deepEqual(released, [true, 0, false, false]);
@@ -156,6 +172,21 @@ async function check() {
             });
             assert.deepEqual(await tab.evaluate(() => [tables(), inits, ids()]), [1, i + 3, ['DOC_4', 'HRM_5']]);
         }
+        // The only visible row disappears. Even if both the boundary and the
+        // next window are permission-filtered, no unbounded fetch chain starts.
+        const waiting = await tab.evaluate(() => {
+            fetchInboxhubData();
+            last().send(first(row('DOC', 70)));
+            const before = queue.length;
+            ack(70, 'DOC');
+            last().send(first(''));
+            last().send('');
+            return [queue.length - before, inboxReviewWaiting.hidden, loadMoreInboxList.hidden];
+        });
+        assert.deepEqual(waiting, [2, false, false]);
+        await tab.evaluate(() => { more(); last().send(row('DOC', 110)); });
+        assert.equal((await state()).opened.at(-1), 'DOC_110');
+
         // Exercise the independent OFFSET windows with real page sizes. Deliver two
         // more acknowledgements before the first repair returns and verify every ID.
         const result = await tab.evaluate(() => {

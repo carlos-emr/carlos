@@ -93,9 +93,9 @@ class InboxhubFormRapidReviewUnitTest {
 
         int addDataFunctionStart = jsp.indexOf("function addDataInInboxhubListTable(data)");
         int pageOneStart = jsp.indexOf("if (page == 1) {", addDataFunctionStart);
-        int redrawCall = jsp.indexOf("jQuery(\"#inboxhubMode\").html(data);", pageOneStart);
+        int redrawCall = jsp.indexOf("jQuery(\"#inboxhubMode\").append(template.content);", pageOneStart);
         int pageOneAdvance = jsp.indexOf("advancePendingRapidReview();", pageOneStart);
-        int pageOneReturn = jsp.indexOf("return;", pageOneStart);
+        int pageOneReturn = jsp.indexOf("return true;", pageOneStart);
         int laterPageAdvance = jsp.indexOf("advancePendingRapidReview(newRows);", pageOneReturn);
 
         assertThat(addDataFunctionStart).isNotNegative();

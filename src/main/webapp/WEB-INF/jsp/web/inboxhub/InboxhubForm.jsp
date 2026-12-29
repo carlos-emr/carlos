@@ -1006,7 +1006,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
         const shifts = (listBoundary ? listBoundary.shifts : 0) + Math.max(1, clearedRowsFrom(clearedCount));
         const resume = listBoundary ? listBoundary.resume : isFetchingData;
         if (currentFetchRequest) { currentFetchRequest.abort(); }
-        listBoundary = { shifts, resume };
+        listBoundary = { shifts, resume, page: Math.max(1, page - Math.ceil(shifts / pageSize)) };
         fetchInboxhubListData();
         return true;
     }
@@ -1386,6 +1386,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
         if (!checked) {
             pendingRapidReviewOpen = false;
             forgetNextInboxhubItem();
+            jQuery('#inboxReviewWaiting').prop('hidden', true);
         }
     }
 
@@ -1406,7 +1407,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
         isFetchingData = true;
         const generation = inboxhubResultSetGeneration;
         const boundary = listBoundary;
-        const requestedPage = boundary ? Math.max(1, page - Math.ceil(boundary.shifts / pageSize)) : page;
+        const requestedPage = boundary?.page ?? page;
         updateInboxhubListProgress();
         currentFetchRequest = jQuery.ajax({
             url: inboxContextPath + "/web/inboxhub/Inboxhub?method=displayInboxList",
@@ -1414,8 +1415,13 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
             data: inboxSearchFormData + filter + "&page=" + requestedPage + "&pageSize=" + pageSize,
             success: function(data, status, xhr) {
                 if (!ownsInboxhubPageFetch(xhr, generation)) { return; }
-                addDataInInboxhubListTable(data);
+                const accepted = addDataInInboxhubListTable(data);
                 if (!settleInboxhubPageFetch(xhr, generation)) { return; }
+                if (accepted === false) {
+                    updateInboxhubListProgress();
+                    toastErrorMessage();
+                    return;
+                }
                 page = requestedPage + 1;
                 listBoundary = null;
                 updateInboxhubListProgress();
@@ -1485,28 +1491,38 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
 
     function consumeInboxCompletenessNotice(data) {
         return data.replace(/<div data-inbox-incomplete="true"[^>]*>[\s\S]*?<\/div>/g, function(notice) {
-            jQuery('#inboxhubIncompleteNotice').remove();
-            jQuery('#inboxhubMode').before(jQuery(notice).attr('id', 'inboxhubIncompleteNotice'));
+            showInboxCompletenessNotice(notice);
             return '';
         });
     }
 
+    function showInboxCompletenessNotice(notice) {
+        jQuery('#inboxhubIncompleteNotice').remove();
+        jQuery('#inboxhubMode').before(jQuery(notice).attr('id', 'inboxhubIncompleteNotice'));
+    }
+
     function addDataInInboxhubListTable(data) {
-        data = consumeInboxCompletenessNotice(data);
+        // A login redirect or a truncated response can be HTTP 200. Only advance
+        // on a complete reply to this page, including a fully filtered window.
+        const template = document.createElement('template');
+        template.innerHTML = data;
+        const marker = template.content.querySelector('template[data-inbox-page]');
+        if (!marker || Number(marker.dataset.inboxPage) !== (listBoundary?.page ?? page)
+                || !['true', 'false'].includes(marker.dataset.hasMore)) { return false; }
+        hasMoreData = marker.dataset.hasMore === 'true';
+        marker.remove();
+        const notice = template.content.querySelector('[data-inbox-incomplete]');
+        if (notice) { showInboxCompletenessNotice(notice); }
         if (page == 1) {
-            jQuery("#inboxhubMode").html(data);
+            jQuery("#inboxhubMode").append(template.content);
             showInboxhubStats();
             restoreToolbarState();
-            hasMoreData = !document.querySelector('#inboxhubMode template[data-inbox-end]');
             advancePendingRapidReview();
-            return;
+            return true;
         }
 
         // A boundary repair can return page one's entire toolbar and script.
-        // Parse inertly and import only result rows, never another DataTable.
-        const template = document.createElement('template');
-        template.innerHTML = data;
-        hasMoreData = !template.content.querySelector('template[data-inbox-end]');
+        // Import only result rows, never another DataTable.
         const table = jQuery('#inbox_table').DataTable();
         const newRows = new Map();
         for (const row of template.content.querySelectorAll('tr[data-segment-id]')) {
@@ -1516,6 +1532,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
         }
         if (newRows.size) { table.rows.add(Array.from(newRows.values())).draw(false); }
         advancePendingRapidReview(newRows);
+        return true;
     }
 
     function addDataInInboxhubViewTable(data) {
@@ -1623,6 +1640,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
         // active filters. A percentage would report completion prematurely.
         jQuery('#inboxListProgressCount').text(jQuery('#inboxhubListModeTableBody tr[data-segment-id]').length);
         jQuery('#inboxListPartial').prop('hidden', !hasMoreData);
+        jQuery('#inboxReviewWaiting').prop('hidden', !pendingRapidReviewOpen || isFetchingData || !hasMoreData);
         jQuery('#loadMoreInboxList').prop('hidden', !hasMoreData || isFetchingData);
         jQuery('#stopLoadingInboxList, #loadInboxListProgress').prop('hidden', !isFetchingData);
     }

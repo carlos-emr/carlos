@@ -896,8 +896,9 @@ function bulkInboxAction(url, filelabs) {
 
                 if (jQuery("input[name='isListView']").length) {
                     updateCategoryList();
-             } else if (jQuery("#btnViewMode").length) {
-				fetchInboxhubData();
+                } else if (jQuery("#btnViewMode").length) {
+                    globalThis.inboxhubPatients?.invalidate();
+                    fetchInboxhubData();
                 } else {
                     location.reload();
                 }

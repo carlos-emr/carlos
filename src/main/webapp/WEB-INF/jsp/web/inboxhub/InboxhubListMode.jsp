@@ -81,6 +81,7 @@
         <span class="ms-2 me-2" role="status">
             <span id="inboxListProgressCount">0</span> <fmt:message key="inboxhub.list.loaded"/>
             <span id="inboxListPartial"><fmt:message key="inboxhub.list.partial"/></span>
+            <span id="inboxReviewWaiting" hidden><fmt:message key="inboxhub.list.reviewWaiting"/></span>
         </span>
         <button type="button" id="loadMoreInboxList" onclick="fetchInboxhubListData()" class="btn btn-sm btn-primary" hidden>
             <fmt:message key="oscarMDS.patientSearch.btnLoadMore"/>
@@ -98,7 +99,8 @@
             <thead class="inbox-table-sticky-header">
             <tr>
                 <th>
-                    <input type="checkbox" onclick="checkAllLabs(0);" name="checkA"/>
+                    <input type="checkbox" onclick="checkAllLabs(0);" name="checkA"
+                           aria-label="<fmt:message key='inboxhub.list.selectLoaded'/>"/>
                 </th>
                 <th><fmt:message key="oscarMDS.index.msgPatientName"/></th>
                 <th><fmt:message key="oscarMDS.index.msgSex"/></th>
@@ -236,6 +238,21 @@
         }
     });
 
+    // Loading another window must never select its reports implicitly. Reflect the
+    // actual selection after additions and removals, including a boundary repair.
+    function updateInboxhubSelection() {
+        const all = document.querySelector('#inbox_table input[name="checkA"]');
+        if (!all) { return; }
+        const boxes = document.querySelectorAll('#inbox_table input[name="flaggedLabs"]:enabled');
+        let selected = 0;
+        for (const box of boxes) { if (box.checked) { selected++; } }
+        all.disabled = boxes.length === 0;
+        all.checked = selected > 0 && selected === boxes.length;
+        all.indeterminate = selected > 0 && selected < boxes.length;
+    }
+
+    jQuery('#inbox_table').on('change', 'input[name="flaggedLabs"]', updateInboxhubSelection);
+
     // Initialise synchronously. A language.url callback could re-bind a table after
     // switching to preview, or arrive after Rapid Review has resolved the next row.
     jQuery('#inbox_table').DataTable({
@@ -244,6 +261,7 @@
         scrollCollapse: true,
         paging: false,
         info: false,
+        drawCallback: updateInboxhubSelection,
         columnDefs: [
             {type: 'non-empty-string', orderDataType: 'inboxhub-text', targets: [1, 2, 3, 4, 6, 7, 8, 9]},
             // Don't rely on first-row attribute detection. The initial window may
@@ -307,6 +325,5 @@
     }
 </script>
 </c:if>
-<c:if test="${!hasMoreData}">
-<template data-inbox-end></template>
-</c:if>
+<%-- Positive completion marker even for a fully filtered window. --%>
+<template data-inbox-page="${carlos:forHtmlAttribute(page)}" data-has-more="${hasMoreData ? 'true' : 'false'}"></template>
