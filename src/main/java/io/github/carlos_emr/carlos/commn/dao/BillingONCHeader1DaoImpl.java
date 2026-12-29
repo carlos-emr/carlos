@@ -626,7 +626,13 @@ public class BillingONCHeader1DaoImpl extends AbstractDaoImpl<BillingONCHeader1>
             }
         }
 
-        app.and("bi.status != 'D'");
+        // The explicit Deleted Bill report shows the lines the correction page can restore.
+        // Ordinary item reports must still exclude all deleted lines.
+        if (BillingONCHeader1.DELETED.equals(statusType)) {
+            app.and("(bi.status IS NULL OR bi.status != 'D' OR bi.statusBeforeBillDelete IS NOT NULL)");
+        } else {
+            app.and("bi.status != 'D'");
+        }
 
         app.and("ch1.payProgram in (:payPrograms)", "payPrograms", payPrograms);
         app.and("ch1.status = :status", "status", statusType);
