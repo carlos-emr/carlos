@@ -298,7 +298,7 @@ final class OscarReportProjection {
         String probe = "SELECT * FROM `" + listed.table() + "` LIMIT 0";
         try (PreparedStatement statement = connection.prepareStatement(probe)) { // nosemgrep: java.lang.security.audit.formatted-sql-string-deepsemgrep.formatted-sql-string-deepsemgrep -- table name from the shipped grant list
             statement.setQueryTimeout(RptByExampleData.QUERY_TIMEOUT_SECONDS);
-            statement.executeQuery().close();
+            statement.executeQuery().close(); // nosemgrep: java.lang.security.audit.formatted-sql-string.formatted-sql-string -- table name from the shipped grant list
             return true;
         } catch (SQLException e) {
             if (QueryByExampleAccessDeniedException.isAccessDenied(e)) return false;
