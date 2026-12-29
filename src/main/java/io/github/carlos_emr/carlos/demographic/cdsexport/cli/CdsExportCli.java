@@ -82,6 +82,8 @@ public final class CdsExportCli {
                                 true,
                                 "detachedSubmission",
                                 true,
+                                "activePhysicianRoster",
+                                true,
                                 "qualifiedProfiles",
                                 io
                                         .github

@@ -319,6 +319,26 @@ async function openedPage() {
     return page;
 }
 
+test('both roster modes require physicians and keep the chosen scope on submit', async () => {
+    for (const selection of ['ACTIVE_PHYSICIAN_ROSTER', 'PHYSICIAN_ROSTER']) {
+        const page = await openedPage();
+        page.node('selection').value = selection;
+        page.node('selection').events.change();
+        assert.equal(page.node('rosterOptions').hidden, false);
+        assert.equal(page.node('physicianNos').required, true);
+        assert.equal(page.node('physicianNos').disabled, false);
+        assert.equal(page.node('patientNos').disabled, true);
+        assert.equal(page.node('patientSet').disabled, true);
+        const form = page.node('exportForm');
+        form.fields = {selection, physicianNos: '100,200', submissionKey: 'key-1'};
+        form.events.submit({preventDefault() {}, target: form});
+        await page.settle();
+        const sent = new URLSearchParams(page.pending.shift().options.body);
+        assert.equal(sent.get('selection'), selection);
+        assert.equal(sent.get('physicianNos'), '100,200');
+    }
+});
+
 test('a submission names every one of 20,000 listed patients in the request it posts', async () => {
     const page = await openedPage();
     const patients = Array.from({length: 20000}, (_, index) => String(1000000 + index)).join(',');

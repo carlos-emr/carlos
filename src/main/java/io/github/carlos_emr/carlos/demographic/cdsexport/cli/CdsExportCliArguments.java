@@ -45,6 +45,7 @@ public record CdsExportCliArguments(
         CdsLogicalProfile profile,
         Set<CdsCategory> categories,
         List<String> physicians,
+        boolean activeOnly,
         Path patientsFile,
         String recipient,
         String auditPlan,
@@ -63,6 +64,7 @@ public record CdsExportCliArguments(
                     "--profile",
                     "--categories",
                     "--physicians",
+                    "--active-physicians",
                     "--patients-file",
                     "--recipient",
                     "--audit-plan",
@@ -113,19 +115,22 @@ public record CdsExportCliArguments(
                             "--profile",
                             "--categories",
                             "--physicians",
+                            "--active-physicians",
                             "--patients-file",
                             "--recipient",
                             "--audit-plan",
                             "--submission-key"));
-            if (options.containsKey("--physicians") == options.containsKey("--patients-file"))
+            if (List.of("--physicians", "--active-physicians", "--patients-file").stream()
+                    .filter(options::containsKey).count() != 1)
                 invalid();
             profile = CdsLogicalProfile.fromIdentifier(options.get("--profile"));
             categories = categories(options.getOrDefault("--categories", "all"));
             recipient = registry(options.get("--recipient"));
             audit = registry(options.get("--audit-plan"));
             if (options.containsKey("--facility")) facility = positive(options.get("--facility"));
-            if (options.containsKey("--physicians")) {
-                physicians = Arrays.asList(options.get("--physicians").split(",", -1));
+            if (!options.containsKey("--patients-file")) {
+                String roster = options.getOrDefault("--physicians", options.get("--active-physicians"));
+                physicians = Arrays.asList(roster.split(",", -1));
                 if (physicians.isEmpty()
                         || new HashSet<>(physicians).size() != physicians.size()
                         || physicians.stream()
@@ -157,6 +162,7 @@ public record CdsExportCliArguments(
                 profile,
                 categories,
                 physicians,
+                options.containsKey("--active-physicians"),
                 selection,
                 recipient,
                 audit,
@@ -165,6 +171,13 @@ public record CdsExportCliArguments(
                 detach,
                 artifact,
                 output);
+    }
+
+    private CdsExportCommand.Selection selection() {
+        if (patientsFile != null) return CdsExportCommand.Selection.SELECTED_PATIENTS;
+        return activeOnly
+                ? CdsExportCommand.Selection.ACTIVE_PHYSICIAN_ROSTER
+                : CdsExportCommand.Selection.PHYSICIAN_ROSTER;
     }
 
     /**
@@ -179,9 +192,7 @@ public record CdsExportCliArguments(
                 provider,
                 facility,
                 profile,
-                patientsFile == null
-                        ? CdsExportCommand.Selection.PHYSICIAN_ROSTER
-                        : CdsExportCommand.Selection.SELECTED_PATIENTS,
+                selection(),
                 physicians,
                 capturedPatients,
                 categories,

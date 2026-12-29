@@ -79,6 +79,35 @@ class CdsExportCliArgumentsUnitTest {
     }
 
     @Test
+    void shouldBindTheSameActiveRosterToTheCliAndTheWebRequest() {
+        var values = new ArrayList<>(List.of(fresh()));
+        values.set(values.indexOf("--physicians"), "--active-physicians");
+        var args = CdsExportCliArguments.parse(values.toArray(String[]::new));
+        var command = args.command(List.of(), NONCE);
+        assertThat(command.selection()).isEqualTo(CdsExportCommand.Selection.ACTIVE_PHYSICIAN_ROSTER);
+        assertThat(command.physicianNos()).containsExactly("100", "200");
+        var parser = new io.github.carlos_emr.carlos.demographic.cdsexport.web.CdsExportWebCommandParser();
+        String categories = command.categories().stream().map(category -> category.wireName())
+                .collect(java.util.stream.Collectors.joining(","));
+        assertThat(parser.parse(NONCE, "100", "", "omd-5.2", "ACTIVE_PHYSICIAN_ROSTER",
+                "200,100", "", categories, "recipient", "audit")).isEqualTo(command);
+        assertThat(CdsExportCliArguments.parse(fresh()).command(List.of(), NONCE)).isNotEqualTo(command);
+        assertThatThrownBy(() -> args.command(List.of(27), NONCE))
+                .isInstanceOf(IllegalArgumentException.class);
+        for (String option : List.of("--physicians", "--active-physicians", "--patients-file")) {
+            var mixed = new ArrayList<>(values);
+            mixed.addAll(List.of(option, option.equals("--patients-file") ? "/protected/list.json" : "300"));
+            assertThatThrownBy(() -> CdsExportCliArguments.parse(mixed.toArray(String[]::new)))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+        for (String invalid : List.of("", "100,100", "1,,2", " 100")) {
+            values.set(values.indexOf("--active-physicians") + 1, invalid);
+            assertThatThrownBy(() -> CdsExportCliArguments.parse(values.toArray(String[]::new)))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    @Test
     void shouldUseOnlyProtectedCapturedIds_forAnExplicitSelection() {
         var values = new ArrayList<>(List.of(fresh()));
         int index = values.indexOf("--physicians");

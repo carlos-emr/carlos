@@ -415,7 +415,7 @@
             } catch (_) { if (generation === historyGeneration) notice(text('historyFailed'), true); }
         }
         function selection() {
-            const roster = byId('selection').value === 'PHYSICIAN_ROSTER';
+            const roster = ['PHYSICIAN_ROSTER', 'ACTIVE_PHYSICIAN_ROSTER'].includes(byId('selection').value);
             const group = byId('selection').value === 'PATIENT_SET';
             byId('setOptions').hidden = !group;
             byId('rosterOptions').hidden = !roster;

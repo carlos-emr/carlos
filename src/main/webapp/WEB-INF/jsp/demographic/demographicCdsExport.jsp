@@ -65,6 +65,7 @@
             <label for="selection" class="form-label"><fmt:message key="selection" bundle="${cdsx}"/></label>
             <select id="selection" name="selection" class="form-select mb-2">
                 <option value="PHYSICIAN_ROSTER"><fmt:message key="selectionRoster" bundle="${cdsx}"/></option>
+                <option value="ACTIVE_PHYSICIAN_ROSTER"><fmt:message key="selectionActiveRoster" bundle="${cdsx}"/></option>
                 <c:if test="${not empty patientSets}"><option value="PATIENT_SET"><fmt:message key="forms.set" bundle="${cdsx}"/></option></c:if>
                 <option value="SELECTED_PATIENTS"><fmt:message key="selectionPatients" bundle="${cdsx}"/></option>
             </select>

@@ -109,6 +109,18 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
     @Transactional(readOnly = true, propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
     public List<io.github.carlos_emr.carlos.commn.dto.CdsExportSelectionRowDto> findCdsExportRosterAfter(
             List<String> physicianNos, Integer afterDemographicNo, int limit) {
+        return cdsExportRosterAfter(physicianNos, afterDemographicNo, limit, false);
+    }
+
+    @Override
+    @Transactional(readOnly = true, propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public List<io.github.carlos_emr.carlos.commn.dto.CdsExportSelectionRowDto> findCdsExportActiveRosterAfter(
+            List<String> physicianNos, Integer afterDemographicNo, int limit) {
+        return cdsExportRosterAfter(physicianNos, afterDemographicNo, limit, true);
+    }
+
+    private List<io.github.carlos_emr.carlos.commn.dto.CdsExportSelectionRowDto> cdsExportRosterAfter(
+            List<String> physicianNos, Integer afterDemographicNo, int limit, boolean activeOnly) {
         if (physicianNos == null || physicianNos.isEmpty() || physicianNos.size() > 100
                 || physicianNos.stream().anyMatch(value -> value == null || !value.matches("[A-Za-z0-9_-]{1,16}"))
                 || limit < 1 || limit > 500) throw new IllegalArgumentException("CDS_EXPORT_SELECTION_QUERY_INVALID");
@@ -116,6 +128,7 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
         // ends it at its deadline, in the same snapshot; the socket timeout never cuts it off.
         var query = CdsExportStatementWaitReadSupport.waiting(entityManager(), entityManager().createQuery("select new io.github.carlos_emr.carlos.commn.dto.CdsExportSelectionRowDto"
                 + "(d.demographicNo,d.providerNo) from Demographic d where d.providerNo in :physicians"
+                + (activeOnly ? " and d.patientStatus = 'AC'" : "")
                 + (afterDemographicNo == null ? "" : " and d.demographicNo>:after")
                 + " order by d.demographicNo", io.github.carlos_emr.carlos.commn.dto.CdsExportSelectionRowDto.class))
                 .setParameter("physicians", List.copyOf(physicianNos)).setMaxResults(limit);

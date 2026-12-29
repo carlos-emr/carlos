@@ -2045,7 +2045,7 @@ mode, and the authorization of the request and of each patient exactly as before
 | --- | --- |
 | `CdsExportCommand` | Keeps both lists sorted and refuses a duplicate; no count. |
 | `CdsExportWebCommandParser`, `CdsExportWebService.parameters`, the form | No count and no character limit of ours (`CdsExportWebService` refused a field over 120,000 characters, about 15,000 listed patients; it now checks only that each field is known and sent once). The packaged web server still bounds a form post: ModSecurity reads at most 16 MiB of a body without files (`SecRequestBodyNoFilesLimit`, under the 50 MiB of Tomcat's `maxPostSize` and nginx's `client_max_body_size`), about two million patient numbers; a longer list goes through the patients file. |
-| `CdsExportCliArguments` | `--physicians` takes any number the command line holds. |
+| `CdsExportCliArguments` | Both `--physicians` and `--active-physicians` take any number the command line holds. |
 | `CdsExportSelectionFileService` | Reads the patients file as a stream, one number at a time, with the same strict rules (UTF-8, the two members once each, version 1, positive numbers, none twice) and the same proof that the file did not change while it was read. It keeps one `int` per patient. |
 | `CdsExportSelectionService` | A roster of more than 100 physicians is read as statements of 100 physicians each, every group through its own keyset cursor, merged by patient number; the staged selection is in ascending patient number as before. Explicit patients were already read 256 at a time. |
 | `CdsExportCohortService` | Checks a roster row's physician by binary search of the sorted list, not by scanning it for every patient. |
@@ -3501,7 +3501,13 @@ workbook title and dictionary/XSD `k` length ambiguity are recorded explicitly.
 ## Cohort, authorization and package components
 
 `CdsExportSelectionService` uses bounded scalar projections in the existing demographic
-DAO. The physician-roster selector uses the primary-provider/MRP association in `demographic.provider_no` and includes every patient status. It does not reinterpret this association as the separate enrolment field. Explicit patient requests must
+DAO. Both physician-roster selectors use the primary-provider/MRP association in
+`demographic.provider_no`, independently of enrolment. The existing `PHYSICIAN_ROSTER`
+includes every status. The optional `ACTIVE_PHYSICIAN_ROSTER` matches the legacy provider
+picker by filtering `patient_status = 'AC'` before each page limit. This filters the
+starting charts only. Merge Records grouping and disclosure checks still apply to
+every member. The selection mode is part of the durable command. A resume uses the
+sealed membership after capture. Explicit patient requests must
 return their exact selected IDs; a missing patient cannot silently shrink the cohort.
 Membership pages share one read-only repeatable-read transaction and stream to encrypted
 staging. The returned start/end database timestamps describe read bounds, rather than an

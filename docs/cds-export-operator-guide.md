@@ -90,10 +90,11 @@ with the clinic administrator. A legacy single-patient permission cannot establi
 permission to disclose a roster. Keep the existing routes until the agreed rights,
 chart comparisons and XML release requirements are met.
 
-**Check the patient list before switching provider exports.** The legacy provider
-picker selects active patients (`AC`). A CDS primary-provider roster includes
-every status, including inactive charts. For an active-only disclosure, select
-a verified set or an explicit list of permitted patients.
+**Check the patient list before switching provider exports.** To reproduce the
+legacy provider picker, choose **Primary provider (MRP) roster — active patients
+only (AC)**. The existing all-status option also selects inactive patients.
+In both modes, a selected chart brings its entire Merge Records group, which
+can include inactive records. Confirm authority to disclose the full group.
 
 ## Prepare a deployment with file policies
 
@@ -200,8 +201,10 @@ and patients with no primary physician are in the `Unassigned` folder; neither h
 Open the normal authenticated CDS Export page. Choose the authorizing provider,
 optional facility, a patient set, the primary-provider/MRP roster or explicit patient
 numbers, the clinical categories, registered recipient and approved audit
-arrangement. Demographics are always selected. Roster selection includes every
-patient status; it is independent of enrolment.
+arrangement. Demographics are always selected. Choose either all patient statuses
+or active (`AC`) patients only for an MRP roster. Both use the assigned provider
+independently of enrolment. Patient status is checked when the roster is captured.
+Resuming from that selection preserves the original list.
 
 Keep the generated submission key. Submit once. HTTP 202 confirms an immutable
 durable request; processing continues online after the response. Reload or reopen
@@ -688,8 +691,14 @@ sudo carlos-ctl cds-export --provider 123456 \
   --submission-key transfer-2026-11-08
 ```
 
-The file may list any number of patients and `--physicians` any number of
-physicians; no count or file size refuses a request. A patient named twice, a
+For an MRP roster, replace `--patients-file` and its path with `--physicians 123456`
+for all statuses or `--active-physicians 123456` for active patients only.
+Both options accept a comma-separated list. Use the matching application and
+CLI versions. An older engine cannot accept the new selector. Keep all workers
+on a compatible version while those jobs exist.
+
+The file may list any number of patients and either roster option accepts any
+number of physicians. A patient named twice, a
 number that is not a positive integer, or anything beside the two members still
 refuses the file. The web form takes the same lists; a list too long for the
 packaged web server's form limit (16 MiB for a form without files, ModSecurity's

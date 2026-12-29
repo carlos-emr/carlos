@@ -497,6 +497,28 @@ class CdsExportSelectionIntegrationTest {
     }
 
     @Test
+    void shouldCaptureOnlyActiveProviderCharts_beforePagingAndKeepTheCapturedList() throws Exception {
+        var mode = CdsExportCommand.Selection.ACTIVE_PHYSICIAN_ROSTER;
+        assertThatThrownBy(() -> command(mode, List.of(), List.of()))
+                .hasMessage("CDS_EXPORT_SELECTION_INVALID");
+        assertThatThrownBy(() -> command(mode, List.of(physician), List.of(first)))
+                .hasMessage("CDS_EXPORT_SELECTION_INVALID");
+        var active = new ArrayList<Integer>();
+        for (int i = 0; i < 260; i++) {
+            insert(first + i * 2, physician, "AC");
+            active.add(first + i * 2);
+            insert(first + i * 2 + 1, physician, i % 2 == 0 ? "IN" : "DE");
+        }
+        insert(first + 520, "OTHER", "AC");
+        var capture = selections.capture(command(mode, List.of(physician), List.of()), store, () -> {});
+        assertThat(capture.patients()).isEqualTo(active.size());
+        sql.update("update demographic set patient_status='IN' where demographic_no=?", first);
+        sql.update("update demographic set patient_status='AC' where demographic_no=?", first + 1);
+        assertThat(rows(capture)).extracting(CdsExportSelectionRowDto::demographicNo)
+                .containsExactlyElementsOf(active);
+    }
+
+    @Test
     void shouldListEveryRosterPatient_withoutACohortBound() throws Exception {
         // A bound of one patient once refused this two-patient roster; no count does now.
         insert(first, physician, "AC");

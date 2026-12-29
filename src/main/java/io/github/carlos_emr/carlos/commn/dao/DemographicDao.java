@@ -66,6 +66,10 @@ public interface DemographicDao {
     List<io.github.carlos_emr.carlos.commn.dto.CdsExportSelectionRowDto> findCdsExportRosterAfter(
             List<String> physicianNos, Integer afterDemographicNo, int limit);
 
+    /** Legacy provider picker scope. Filter by patient status AC before applying the page limit. */
+    List<io.github.carlos_emr.carlos.commn.dto.CdsExportSelectionRowDto> findCdsExportActiveRosterAfter(
+            List<String> physicianNos, Integer afterDemographicNo, int limit);
+
     /** Exact selected-patient projection; missing IDs remain visible as a short result, never a substitute patient. */
     List<io.github.carlos_emr.carlos.commn.dto.CdsExportSelectionRowDto> findCdsExportSelectedPatients(
             List<Integer> demographicNos);

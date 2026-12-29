@@ -44,7 +44,12 @@ public record CdsExportCommand(
         String auditPlanId) {
     public enum Selection {
         PHYSICIAN_ROSTER,
-        SELECTED_PATIENTS
+        SELECTED_PATIENTS,
+        ACTIVE_PHYSICIAN_ROSTER;
+
+        public boolean isRoster() {
+            return this == PHYSICIAN_ROSTER || this == ACTIVE_PHYSICIAN_ROSTER;
+        }
     }
 
     public CdsExportCommand {
@@ -69,7 +74,7 @@ public record CdsExportCommand(
                 || Set.copyOf(patientNos).size() != patientNos.size()
                 || physicianNos.stream().anyMatch(value -> !value.matches("[A-Za-z0-9_-]{1,16}"))
                 || patientNos.stream().anyMatch(value -> value < 1)
-                || selection == Selection.PHYSICIAN_ROSTER
+                || selection.isRoster()
                         && (physicianNos.isEmpty() || !patientNos.isEmpty())
                 || selection == Selection.SELECTED_PATIENTS
                         && (patientNos.isEmpty() || !physicianNos.isEmpty())) {
