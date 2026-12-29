@@ -69,14 +69,14 @@ function historyBox() {
   return markup(layout.slice(start, end)) + '</form></div>';
 }
 
-/** Render the production script tag with English labels and the default doctor panels. */
-function chartScriptTag() {
+/** Read only the localized data attributes for the fixture's fixed script tag. */
+function chartMessageAttributes() {
   const source = fs.readFileSync(path.join(WEB, 'WEB-INF/jsp/casemgmt/caseManagementScript.jspf'), 'utf8');
   const labels = Object.fromEntries([...source.matchAll(/<fmt:message key="([^"]+)" var="([^"]+)"\/>/g)]
     .map(([, key, name]) => [name, messages[key]]));
-  return source.slice(source.indexOf('<script')).replace(/src="[^"]+"/, 'src="/js/newCaseManagementView.js"')
-    .replace('${showFamilyDoctor}', 'true').replace('${showReferringDoctor}', 'false')
-    .replace(/\$\{carlos:forHtmlAttribute\((\w+)\)\}/g, (_, name) => attribute(labels[name]));
+  const fields = [...source.matchAll(/(data-[a-z-]+)="\$\{carlos:forHtmlAttribute\((\w+)\)\}"/g)];
+  if (!fields.length) throw new Error('The chart script has no localized data attributes');
+  return fields.map(([, field, name]) => `${field}="${attribute(labels[name])}"`).join(' ');
 }
 
 /** The first page of a chart's notes: one older note and the editor the server opened. */
@@ -126,7 +126,8 @@ const SCRIPTS = ['library/jquery/jquery-3.7.1.min.js', 'library/jquery/jquery-ui
 function chartPage(draftId) {
   return `<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="/css/encounterStyles.css">${SCRIPTS.map(file => `<script src="/${file}"></script>`).join('')}
     <script data-chart-context="">window.carlosChartContext = '';</script>
-    ${chartScriptTag()}</head>
+    <script src="/js/newCaseManagementView.js" data-show-family-doctor="true"
+      data-show-referring-doctor="false" ${chartMessageAttributes()}></script></head>
     <body><div id="notCPP">${chartNotesPanel(draftId)}</div>${historyBox()}
     <script>var appointmentNo = '0', unsavedNoteWarning = 'FAKE unsaved note warning', msgDraftSaved = 'Draft Saved',
       fullChartMsg = 'View Full Chart', quickChartMsg = 'View Quick Chart',

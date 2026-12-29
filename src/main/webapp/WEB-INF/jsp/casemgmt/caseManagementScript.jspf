@@ -1,8 +1,10 @@
 <%-- Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
      Both the full chart and standalone notes load the same static script. Keep the
      provider's display settings and the page's translations on this element only. --%>
+<%@ page import="io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferences" %>
+<fmt:setBundle basename="oscarResources"/>
 <%
-    var navEchartPrefs = SpringUtils.getBean(EchartDisplayPreferenceResolver.class)
+    EchartDisplayPreferences navEchartPrefs = SpringUtils.getBean(EchartDisplayPreferenceResolver.class)
             .resolve(loggedInInfo.getLoggedInProviderNo());
     pageContext.setAttribute("showFamilyDoctor", navEchartPrefs.showFamilyDoctor());
     pageContext.setAttribute("showReferringDoctor", navEchartPrefs.showReferringDoctor());
