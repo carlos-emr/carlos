@@ -27,7 +27,7 @@ final class SignedInUser extends AbstractAuthenticationToken {
     private static final Authentication NOBODY =
             new AnonymousAuthenticationToken("carlos", "nobody", AuthorityUtils.createAuthorityList("NOBODY"));
 
-    private final transient LoggedInInfo user;
+    private final LoggedInInfo user;
 
     private SignedInUser(LoggedInInfo user) {
         super(List.of());

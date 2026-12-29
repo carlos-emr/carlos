@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.app.mvc.upload;
 
+import java.io.Serializable;
 import java.util.List;
 
 /**
@@ -14,7 +15,7 @@ import java.util.List;
  *                  the page and never for a log
  * @since 2026-12-28
  */
-public record UploadRefusal(String key, List<Object> arguments) {
+public record UploadRefusal(String key, List<Serializable> arguments) implements Serializable {
 
     static final String TOO_LARGE = "upload.refused.tooLarge";
     static final String TOO_MANY_FILES = "upload.refused.tooManyFiles";
@@ -23,7 +24,11 @@ public record UploadRefusal(String key, List<Object> arguments) {
     static final String EMPTY_FILE = "upload.refused.emptyFile";
     static final String UNREADABLE = "upload.refused.unreadable";
 
-    static UploadRefusal of(String key, Object... arguments) {
+    public UploadRefusal {
+        arguments = List.copyOf(arguments);
+    }
+
+    static UploadRefusal of(String key, Serializable... arguments) {
         return new UploadRefusal(key, List.of(arguments));
     }
 }

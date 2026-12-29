@@ -92,7 +92,7 @@ final class PageHandlerMapping extends RequestMappingInfoHandlerMapping {
         String path = initLookupPath(request);
         Set<RequestMethod> allowed = EnumSet.noneOf(RequestMethod.class);
         for (RequestMappingInfo info : candidates(getHandlerMethods().keySet(), path)) {
-            if (info.getPathPatternsCondition().getMatchingCondition(request) != null) {
+            if (info.getActivePatternsCondition().getMatchingCondition(request) != null) {
                 allowed.addAll(methods(info));
             }
         }

@@ -6,6 +6,7 @@ package io.github.carlos_emr.carlos.app.mvc.upload;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.Serializable;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 
@@ -95,7 +96,7 @@ final class MultipartParts {
      * without any boundary, which can be all that arrived of a form.
      */
     private static boolean isEmptyForm(HttpServletRequest request) throws IOException {
-        byte[] end = MultipartBoundary.of(request.getContentType()).map(boundary -> "--" + boundary + "--")
+        byte[] end = MultipartBoundary.of(ContentType.of(request)).map(boundary -> "--" + boundary + "--")
                 .orElseThrow().getBytes(StandardCharsets.ISO_8859_1);
         return Arrays.equals(end, request.getInputStream().readNBytes(end.length));
     }
@@ -183,7 +184,7 @@ final class MultipartParts {
 
         @Override
         public String getContentType() {
-            return request.getContentType();
+            return ContentType.of(request);
         }
 
         @Override
@@ -202,9 +203,9 @@ final class MultipartParts {
 
         private static final long serialVersionUID = 1L;
 
-        private final transient UploadRefusal refusal;
+        private final UploadRefusal refusal;
 
-        RefusedBodyException(Exception cause, String key, Object... arguments) {
+        RefusedBodyException(Exception cause, String key, Serializable... arguments) {
             super(key, cause);
             this.refusal = UploadRefusal.of(key, arguments);
         }

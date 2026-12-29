@@ -23,7 +23,7 @@ public final class UploadRefusedException extends MultipartException implements 
 
     private static final long serialVersionUID = 1L;
 
-    private final transient List<UploadRefusal> refusals;
+    private final List<UploadRefusal> refusals;
 
     /** @param refusals at least one reason */
     public UploadRefusedException(List<UploadRefusal> refusals) {

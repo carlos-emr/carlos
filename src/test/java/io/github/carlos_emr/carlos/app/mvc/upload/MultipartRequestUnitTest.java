@@ -16,6 +16,7 @@ import java.util.List;
 import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.HttpServletRequestWrapper;
 
+import org.apache.commons.lang3.SerializationUtils;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -193,6 +194,15 @@ class MultipartRequestUnitTest {
         assertThat(filesIn(directory)).hasSize(1);
         assertThatExceptionOfType(UploadRefusedException.class).isThrownBy(() -> form.getFile("b"))
                 .satisfies(refused -> assertThat(refused.refusals()).isEqualTo(reason));
+    }
+
+    @Test
+    @DisplayName("should keep the reasons in a copy made by serialization")
+    void shouldKeepReasons_whenExceptionIsSerialized() {
+        List<UploadRefusal> reasons = List.of(UploadRefusal.of(UploadRefusal.EMPTY_FILE, "FAKE.txt"),
+                UploadRefusal.of(UploadRefusal.TOO_MANY_FILES, 256));
+
+        assertThat(SerializationUtils.clone(new UploadRefusedException(reasons)).refusals()).isEqualTo(reasons);
     }
 
     @Test

@@ -10,6 +10,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 
 import jakarta.servlet.ServletConfig;
 import jakarta.servlet.ServletException;
@@ -17,6 +18,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpServletResponseWrapper;
 
+import org.apache.commons.lang3.Strings;
 import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -79,7 +81,7 @@ public final class PageDispatcherServlet extends DispatcherServlet {
     @Override
     public void init(ServletConfig config) throws ServletException {
         super.init(config);
-        WebApplicationContext pages = getWebApplicationContext();
+        WebApplicationContext pages = Objects.requireNonNull(getWebApplicationContext(), "No context for the pages");
         mapping = pages.getBean(HANDLER_MAPPING_BEAN_NAME, PageHandlerMapping.class);
         failures = pages.getBean(HANDLER_EXCEPTION_RESOLVER_BEAN_NAME, PageExceptionResolver.class);
         languages = pages.getBean(LOCALE_RESOLVER_BEAN_NAME, LocaleResolver.class);
@@ -118,7 +120,7 @@ public final class PageDispatcherServlet extends DispatcherServlet {
     @Override
     protected void doService(HttpServletRequest request, HttpServletResponse response) throws Exception {
         String utf8 = StandardCharsets.UTF_8.name();
-        if (!utf8.equalsIgnoreCase(request.getCharacterEncoding())) {
+        if (!Strings.CI.equals(utf8, request.getCharacterEncoding())) {
             request.setCharacterEncoding(utf8);
         }
         // Before the language: the container picks a character set for a language if none is set.
@@ -172,7 +174,8 @@ public final class PageDispatcherServlet extends DispatcherServlet {
                       HttpServletResponse response) throws Exception {
         View view = answer.getView();
         if (view == null) {
-            view = resolveViewName(answer.getViewName(), answer.getModel(), languages.resolveLocale(request), request);
+            view = Objects.requireNonNull(resolveViewName(answer.getViewName(), answer.getModel(),
+                    languages.resolveLocale(request), request), "No view for the answer");
         } else if (handler != null && view instanceof OutcomeView outcome && outcome.handsOver()) {
             PageAttributes.publish(handler.getBean(), request);
         }
@@ -216,7 +219,8 @@ public final class PageDispatcherServlet extends DispatcherServlet {
             // The connection is closed or about to be. Nobody reads an answer; the outermost filter takes note.
             throw failure;
         }
-        ModelAndView answer = failures.resolveException(request, response, handler, failure);
+        ModelAndView answer = Objects.requireNonNull(failures.resolveException(request, response, handler, failure),
+                "No answer to a failure");
         if (answer.isEmpty()) {
             return;
         }

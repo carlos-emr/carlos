@@ -45,7 +45,7 @@ public final class MultipartRequest extends AbstractMultipartHttpServletRequest 
 
     /** Whether the request is a posted form with files that has no {@code MultipartRequest} yet. */
     public static boolean isNeededFor(HttpServletRequest request) {
-        return "POST".equals(request.getMethod()) && ContentType.isFormWithFiles(request.getContentType())
+        return "POST".equals(request.getMethod()) && ContentType.isFormWithFiles(ContentType.of(request))
                 && of(request) == null;
     }
 

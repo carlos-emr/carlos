@@ -7,12 +7,13 @@ package io.github.carlos_emr.carlos.app.mvc;
 import java.io.IOException;
 import java.security.SecureRandom;
 import java.util.Base64;
-import java.util.Locale;
-import java.util.Set;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.springframework.web.method.HandlerMethod;
@@ -38,8 +39,6 @@ final class BrowserPolicyInterceptor implements HandlerInterceptor {
 
     private static final Logger LOGGER = LogManager.getLogger(BrowserPolicyInterceptor.class);
     private static final String DEPENDS_ON = "Sec-Fetch-Dest,Sec-Fetch-Mode,Sec-Fetch-Site,Sec-Fetch-User";
-    private static final Set<String> TRUSTED_SITES = Set.of("same-origin", "same-site", "none");
-    private static final Set<String> EMBEDDED = Set.of("embed", "object");
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private final PageHandlerMapping mapping;
@@ -65,15 +64,18 @@ final class BrowserPolicyInterceptor implements HandlerInterceptor {
         return false;
     }
 
+    // FindSecBugs SERVLET_HEADER: a browser fills in these headers itself and lets no page set them. Another client can
+    // send what it likes and gains nothing: the token, the session and the right are checked all the same.
+    @SuppressFBWarnings(value = "SERVLET_HEADER", justification = "a browser fills in these headers itself; another client "
+            + "gains nothing by sending others, because the token, the session and the right are checked all the same")
     private static boolean isWelcome(HttpServletRequest request) {
         String site = request.getHeader("Sec-Fetch-Site");
-        if (site == null || site.isEmpty() || TRUSTED_SITES.contains(site.toLowerCase(Locale.ROOT))) {
+        if (StringUtils.isEmpty(site) || Strings.CI.equalsAny(site, "same-origin", "same-site", "none")) {
             return true;
         }
-        String destination = request.getHeader("Sec-Fetch-Dest");
         boolean reads = "GET".equals(request.getMethod()) || "HEAD".equals(request.getMethod());
-        return reads && "navigate".equalsIgnoreCase(request.getHeader("Sec-Fetch-Mode"))
-                && (destination == null || !EMBEDDED.contains(destination.toLowerCase(Locale.ROOT)));
+        return reads && Strings.CI.equals(request.getHeader("Sec-Fetch-Mode"), "navigate")
+                && !Strings.CI.equalsAny(request.getHeader("Sec-Fetch-Dest"), "embed", "object");
     }
 
     @Override

@@ -110,8 +110,8 @@ class MovedOperationsUnitTest {
     void shouldRefuseTheParameter_atTheOldAddress() throws IOException {
         Set<String> reading = table().stream().filter(Moved::kept).map(Moved::old).collect(Collectors.toSet());
 
-        assertThat(table().stream().filter(row -> !reading.contains(row.old()))).allSatisfy(row ->
-                assertThat(mappings(row.old())).as(row.toString()).allSatisfy(mapping ->
+        assertThat(table().stream().filter(row -> !reading.contains(row.old()) && PageRoutes.has(row.old()))).allSatisfy(row ->
+                assertThat(mappings(row.old())).as(row.toString()).isNotEmpty().allSatisfy(mapping ->
                         assertThat(mapping.params()).containsAnyOf("!" + row.parameter(), row.parameter() + "!=" + row.value())));
     }
 

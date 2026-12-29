@@ -8,6 +8,7 @@ import java.util.Locale;
 import java.util.Set;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import jakarta.servlet.http.HttpServletRequest;
 
 /**
  * The type a browser states for a form or an uploaded file. It is a statement and no proof: whoever
@@ -20,6 +21,14 @@ public final class ContentType {
     private static final Set<String> FORM_WITH_FILES = Set.of("multipart/form-data");
 
     private ContentType() {
+    }
+
+    /** What a request states about its body, or {@code null}. */
+    // FindSecBugs SERVLET_CONTENT_TYPE: it only decides how the body is read, and the filters read it as the controller does.
+    @SuppressFBWarnings(value = "SERVLET_CONTENT_TYPE", justification = "only decides how the body is read, and the filters "
+            + "read it as the controller does")
+    static String of(HttpServletRequest request) {
+        return request.getContentType();
     }
 
     /**
