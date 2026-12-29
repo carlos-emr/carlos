@@ -6,7 +6,9 @@ package io.github.carlos_emr.carlos.report;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.dao.ReportTemplatesDao;
@@ -72,6 +74,8 @@ class ReportByTemplateLayoutJspIntegrationTest {
     static Path directory;
     private static JspRenderServer server;
     private static final LoggedInInfo DELEGATED_AUTHOR = loggedInAs("999997");
+    private static final LoggedInInfo OUTSIDER = loggedInAs("999996");
+    private static final ReportTemplatesDao TEMPLATES = mock(ReportTemplatesDao.class);
 
     private static LoggedInInfo loggedInAs(String providerNo) {
         LoggedInInfo info = new LoggedInInfo();
@@ -93,9 +97,8 @@ class ReportByTemplateLayoutJspIntegrationTest {
         template.setSequence(Boolean.FALSE);
         template.setActive(1);
         template.setUuid("FAKE-template-uuid");
-        ReportTemplatesDao templates = mock(ReportTemplatesDao.class);
-        when(templates.findActive()).thenReturn(List.of(template));
-        when(templates.find((Object) TEMPLATE_NUMBER)).thenReturn(template);
+        when(TEMPLATES.findActive()).thenReturn(List.of(template));
+        when(TEMPLATES.find((Object) TEMPLATE_NUMBER)).thenReturn(template);
 
         RBTGroup member = new RBTGroup();
         member.setGroupName(GROUP);
@@ -107,10 +110,10 @@ class ReportByTemplateLayoutJspIntegrationTest {
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         io.github.carlos_emr.carlos.model.security.Secuserrole adminRole = new io.github.carlos_emr.carlos.model.security.Secuserrole();
         adminRole.setRoleName("admin");
-        when(security.getRoles(any())).thenReturn(List.of(adminRole));
+        when(security.getRoles(any())).thenAnswer(call -> call.getArgument(0) == OUTSIDER ? List.of() : List.of(adminRole));
         when(security.hasPrivilegeReadOnly(any(), org.mockito.ArgumentMatchers.eq("_admin"),
                 org.mockito.ArgumentMatchers.eq(SecurityInfoManager.WRITE), org.mockito.ArgumentMatchers.isNull()))
-                .thenAnswer(call -> call.getArgument(0) != DELEGATED_AUTHOR);
+                .thenAnswer(call -> call.getArgument(0) != DELEGATED_AUTHOR && call.getArgument(0) != OUTSIDER);
 
         when(security.hasPrivilegeReadOnly(any(), org.mockito.ArgumentMatchers.eq("_admin"),
                 org.mockito.ArgumentMatchers.eq(SecurityInfoManager.READ), org.mockito.ArgumentMatchers.isNull()))
@@ -126,7 +129,7 @@ class ReportByTemplateLayoutJspIntegrationTest {
                         STYLESHEET)
                 .controller(UploadTemplatesController.class, () -> newController(UploadTemplatesController.class))
                 .grantRole("admin", "x", security)
-                .bean(ReportTemplatesDao.class, templates)
+                .bean(ReportTemplatesDao.class, TEMPLATES)
                 .bean(RBTGroupManager.class, groups)
                 .start();
     }
@@ -245,6 +248,24 @@ class ReportByTemplateLayoutJspIntegrationTest {
                 .containsExactly("The file \"FAKE <b>empty.xml\" is empty.");
         assertThat(html.select("ul.errorMessage b")).isEmpty();
         assertThat(render("addEditTemplate.jsp").assertOk().document().select("ul.errorMessage")).isEmpty();
+    }
+
+    /** The page ends when it has sent the user away. */
+    @Test
+    void shouldLeaveTemplateAlone_whenUserHasNoRight() throws Exception {
+        clearInvocations(TEMPLATES);
+
+        JspRenderServer.RenderedPage page = server.request(DIRECTORY + "addEditTemplate.jsp")
+                .parameter("templateid", TEMPLATE_ID)
+                .render(request -> {
+                    signIn(request);
+                    request.getSession().setAttribute("userrole", "receptionist");
+                    LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), OUTSIDER);
+                });
+
+        assertThat(page.status()).isEqualTo(302);
+        assertThat(page.header("Location").orElseThrow()).endsWith("/logoutPage");
+        verifyNoInteractions(TEMPLATES);
     }
 
     /** Renders a page with the request its route's action leaves. */

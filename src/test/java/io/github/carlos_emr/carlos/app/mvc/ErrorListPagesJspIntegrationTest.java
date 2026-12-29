@@ -5,9 +5,11 @@
 package io.github.carlos_emr.carlos.app.mvc;
 
 import java.nio.file.Path;
+import java.util.AbstractList;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
@@ -19,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.EChartDao;
@@ -86,6 +89,7 @@ class ErrorListPagesJspIntegrationTest {
                 "form/formXmlUpload",
                 "oscarReport/oscarMeasurements/CDMReport",
                 CDM_REPORT,
+                "oscarReport/obec",
                 "oscarResearch/oscarDxResearch/dxResearchCustomization");
     }
 
@@ -129,6 +133,35 @@ class ErrorListPagesJspIntegrationTest {
         assertThat(draw(page, Map.of()).document().select(BOX)).isEmpty();
     }
 
+    /** The page ends when it has sent the user away. */
+    @ParameterizedTest
+    @ValueSource(strings = {"encounter/oscarMeasurements/AddMeasurementStyleSheet", "form/formXmlUpload", "oscarReport/obec"})
+    @DisplayName("should end the page when it has sent somebody to the login page")
+    void shouldEndPage_whenNobodyIsSignedIn(String page) throws Exception {
+        AtomicBoolean drawn = new AtomicBoolean();
+        List<String> errors = new AbstractList<>() {
+            @Override
+            public String get(int position) {
+                return ORDINARY;
+            }
+
+            @Override
+            public int size() {
+                drawn.set(true);
+                return 1;
+            }
+        };
+
+        RenderedPage answer = send(page, request -> {
+            request.getSession().removeAttribute("user");
+            request.setAttribute("actionErrors", errors);
+        });
+
+        assertThat(answer.status()).isEqualTo(302);
+        assertThat(answer.header("Location").orElseThrow()).endsWith("/logoutPage");
+        assertThat(drawn).as("the page looked at its errors").isFalse();
+    }
+
     @Test
     @DisplayName("should show the errors of the fields of a report in the same box")
     void shouldShowErrorsOfFields_inTheSameBox() throws Exception {
@@ -141,6 +174,10 @@ class ErrorListPagesJspIntegrationTest {
     }
 
     private static RenderedPage draw(String page, Map<String, Object> messages) throws Exception {
+        return send(page, request -> messages.forEach(request::setAttribute)).assertOk();
+    }
+
+    private static RenderedPage send(String page, JspRenderServer.RequestSetup change) throws Exception {
         return server.request(file(page)).parameter("demographicNo", "1").parameter("demographic_no", "1")
                 .render(request -> {
                     var session = request.getSession();
@@ -152,8 +189,8 @@ class ErrorListPagesJspIntegrationTest {
                     request.setAttribute("demographicNo", 1);
                     request.setAttribute("assocs", new ArrayList<>());
                     request.setAttribute(CdmReportContexts.PARAMETER, "FAKE");
-                    messages.forEach(request::setAttribute);
-                }).assertOk();
+                    change.prepare(request);
+                });
     }
 
     private static String file(String page) {

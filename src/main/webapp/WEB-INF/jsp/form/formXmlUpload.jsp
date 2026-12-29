@@ -79,8 +79,10 @@
 
 <% java.util.Properties oscarVariables = CarlosProperties.getInstance(); %>
 <%
-    if (session.getAttribute("user") == null)
+    if (session.getAttribute("user") == null) {
         response.sendRedirect(request.getContextPath() + "/logoutPage");
+        return;
+    }
     String user_no;
     user_no = (String) session.getAttribute("user");
     String docdownload = oscarVariables.getProperty("project_home");

@@ -61,8 +61,10 @@
 <%@ page
         import="java.util.*, java.sql.*, io.github.carlos_emr.carlos.util.DateUtils" %>
 <%
-    if (session.getAttribute("user") == null)
+    if (session.getAttribute("user") == null) {
         response.sendRedirect(request.getContextPath() + "/logoutPage");
+        return;
+    }
     String user_no;
     user_no = (String) session.getAttribute("user");
 %>

@@ -26,8 +26,12 @@
   for dynamic output rendered by the page.
 --%>
 <%
-    if (session.getAttribute("user") == null) response.sendRedirect(request.getContextPath() + "/logoutPage");
+    if (session.getAttribute("user") == null) {
+        response.sendRedirect(request.getContextPath() + "/logoutPage");
+        return;
+    }
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
+    boolean authed = true;
 %>
 
 <%@ page import="io.github.carlos_emr.carlos.report.reportByTemplate.*, org.apache.commons.lang3.StringUtils" %>
@@ -46,10 +50,16 @@
 <security:oscarSec roleName="<%=roleName$%>"
                    objectName="_admin,_report" rights="r" reverse="<%=true%>">
     <%
+        authed = false;
         response.sendRedirect(request.getContextPath() + "/logoutPage");
     %>
 </security:oscarSec>
-<% } %>
+<%
+    }
+    if (!authed) {
+        return;
+    }
+%>
 <!DOCTYPE html>
 
 <html>
@@ -65,7 +75,7 @@
 
     <body class="rbt-page">
 <%-- Multipart rejections (an empty part, a file over the 50MB cap, too many
-     files, a text field over 4,096 characters, a body that cannot be read) are
+     files or fields, a body that cannot be read) are
      found by FormInterceptor BEFORE this page's action runs, and reach
      this page through its "input" result. The action never executed, so any
      error channel keyed off an attribute the action sets is empty here -- and
