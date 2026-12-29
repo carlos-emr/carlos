@@ -387,6 +387,7 @@ override_dh_auto_install:
 	install -m 0755 debian/assets/bin/carlos-emr-mariadb-init $(STAGE)/$(LIBDIR)/
 	install -m 0755 debian/assets/bin/carlos-emr-backup $(STAGE)/$(LIBDIR)/carlos-emr-backup
 	install -m 0755 debian/assets/bin/carlos-emr-cert $(STAGE)/$(LIBDIR)/carlos-emr-cert
+	$(JAVA_HOME)/bin/javac -d $(STAGE)/$(LIBDIR) debian/assets/CheckJspClasses.java
 	install -m 0755 debian/assets/bin/carlos-emr-tomcat $(STAGE)/$(LIBDIR)/carlos-emr-tomcat
 	install -m 0755 debian/assets/bin/carlos-emr-config-preflight $(STAGE)/$(LIBDIR)/
 	install -m 0644 $(BUILDDIR)/carlos-configuration-preflight.jar $(STAGE)/$(SHAREDIR)/lib/
