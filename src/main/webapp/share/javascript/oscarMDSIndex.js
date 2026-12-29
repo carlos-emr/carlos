@@ -2479,7 +2479,19 @@ function addDocToList(provNo, provName, docId) {
 }
 
 function removeLink(docType, docId, providerNo, e) {
-    return window.CarlosDocumentMetadata.unlink(docType, docId, providerNo, e, function () {
+    return window.CarlosDocumentMetadata.unlink(docType, docId, providerNo, e, function (result) {
+        // The classic reader replays pages without replacing previews that may have unsaved edits.
+        // Remove only the document that no longer has an active route matching the current filter.
+        const inbox = window.carlosInboxState;
+        if (inbox && docType === 'DOC' && typeof window.removeReport === 'function') {
+            const stillShown = inbox.searchProviderNo === '-1'
+                ? result.linkedProviders.some(link => !inbox.status || inbox.status === '-1' || inbox.status === link.status)
+                : inbox.searchProviderNo !== String(providerNo);
+            if (!stillShown) {
+                window.removeReport(docId, docType);
+                return;
+            }
+        }
         updateDocLabData(docId);
     });
 }

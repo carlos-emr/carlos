@@ -464,6 +464,54 @@ test('shouldListEveryResult_afterADocumentIsFiledInItsPreview', async () => with
         assert.equal(await page.locator('#comment_DOC_103').inputValue(), 'FAKE comment not saved yet');
     }));
 
+test('shouldRemoveOnlyTheSelectedProvidersPreview_afterUnlinkingADocument', async () => withInbox(
+    {listView: false, docs: items('DOC', 100, 2), labs: items('HL7', 100, 1)}, async (page, state) => {
+        await endText(page).waitFor({state: 'visible'});
+        // The JSP include that supplies the mutation helper and the document viewer's provider links.
+        await page.addScriptTag({url: '/js/documentMetadataSave.js'});
+        await page.evaluate(() => {
+            window.CarlosDocumentMetadataContext = '';
+            // The signed-in provider is viewing another provider's New documents.
+            window.carlosInboxState.providerNo = '999997';
+            const form = document.createElement('form');
+            form.id = 'forms_100';
+            form.innerHTML = '<input type="hidden" name="documentId" value="100">'
+                + '<input type="hidden" name="CSRF-TOKEN" value="FAKE-TOKEN">'
+                + `<ul><li><a href="#" id="unlink-other" onclick="return removeLink('DOC', '100', '999997', this)">Remove other</a></li>`
+                + `<li><a href="#" id="unlink-selected" onclick="return removeLink('DOC', '100', '999998', this)">Remove selected</a></li></ul>`;
+            document.querySelector('#document_100 #labdoc_100').appendChild(form);
+        });
+        const requests = [];
+        await page.route('**/documentManager/ManageDocument', route => {
+            const data = new URLSearchParams(route.request().postData());
+            const provider = data.get('providerNo');
+            requests.push([route.request().method(), data.get('method'), data.get('docType'), data.get('docId'), provider]);
+            if (provider === '999998') leave(state, 'DOC:100');
+            return route.fulfill({json: {success: true, accepted: true, document: 100,
+                linkedProviders: provider === '999998' ? [] : [{providerNo: '999998', status: 'N'}]}});
+        });
+        const unlink = async selector => {
+            await page.locator(selector).click();
+            await page.locator(selector).waitFor({state: 'detached'});
+            await page.waitForFunction(() => !window.jQuery('#docViews :animated').length);
+            await settled(page);
+        };
+        assert.deepEqual(await shownItems(page), ['DOC:100', 'DOC:101', 'HL7:100']);
+        await page.locator('#comment_DOC_101').fill('FAKE unsaved comment');
+        await unlink('#unlink-other');
+        assert.deepEqual(await shownItems(page), ['DOC:100', 'DOC:101', 'HL7:100']);
+        const replay = [];
+        state.answer = ({page, query}) => { replay.push([page, query.get('searchProviderNo'), query.get('status')]); };
+        await unlink('#unlink-selected');
+        assert.deepEqual(requests, [
+            ['POST', 'removeLinkFromDocument', 'DOC', '100', '999997'],
+            ['POST', 'removeLinkFromDocument', 'DOC', '100', '999998']
+        ]);
+        assert.deepEqual(replay[0], [1, '999998', 'N']);
+        assert.deepEqual(await shownItems(page), ['DOC:101', 'HL7:100']);
+        assert.equal(await page.locator('#comment_DOC_101').inputValue(), 'FAKE unsaved comment');
+    }));
+
 test('shouldLoadOn_afterEveryPreviewOnTheScreenIsFiled', async () => withInbox(
     {listView: false, docs: items('DOC', 100, 25), height: 600}, async (page, state) => {
         await settled(page);

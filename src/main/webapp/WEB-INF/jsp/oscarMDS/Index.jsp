@@ -780,7 +780,9 @@
             if (!/^[A-Za-z0-9_-]+$/.test(safeId)) {
                 return;
             }
-            var candidates = document.querySelectorAll('[id="labdoc_' + safeId + '"]');
+            // In reader mode labdoc_ can be nested inside a document card. Remove the typed
+            // wrapper used by dropWhatIsShown, leaving reports with the same numeric id alone.
+            var candidates = document.querySelectorAll('#docViews [data-lab-type][data-segment-id="' + safeId + '"]');
             var safeType = labType == null ? null : String(labType).trim();
             Array.prototype.forEach.call(candidates, function (el) {
                 var rowType = el.getAttribute("data-lab-type");
