@@ -191,6 +191,21 @@ class ReportConnectionGateUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldGiveALoginAsLongAsTheClinicalPoolDoes_forAReportSession() throws Exception {
+        var driver = mock(org.mariadb.jdbc.Driver.class);
+        when(driver.connect(any(), any())).thenReturn(mock(org.mariadb.jdbc.Connection.class));
+        try (var pool = new CarlosDataSource() {
+            @Override protected CarlosConnectionFactory createConnectionFactory() {
+                return new CarlosDriverConnectionFactory(driver, "jdbc:mariadb://localhost/fixture", null);
+            }
+        }) {
+            pool.setMaxWaitMillis(12_000);
+            pool.openReportConnection(end()).close();
+        }
+        verify(driver).connect(endsWith("&connectTimeout=12000"), any());
+    }
+
+    @Test
     void shouldNameFullCapacityAsTheCause_whenNoSlotFreesBeforeTheDeadline() throws Exception {
         var gate = gate(() -> mock(Connection.class));
         try (var held = gate.open(end())) {

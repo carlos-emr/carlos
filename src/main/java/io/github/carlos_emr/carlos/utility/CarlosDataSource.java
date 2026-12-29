@@ -386,8 +386,10 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
 
     private Connection newReportSession() throws SQLException {
         var factory = createConnectionFactory();
+        // A server that is slow to accept logins would otherwise lose its reports but keep its charts.
+        int limitMillis = Math.clamp(getMaxWaitMillis(), 1, Integer.MAX_VALUE);
         return factory instanceof CarlosDriverConnectionFactory driverFactory
-                ? driverFactory.createConnection(5000) : factory.createConnection();
+                ? driverFactory.createConnection(limitMillis) : factory.createConnection();
     }
 
     private Connection initializeReportSession(Connection raw, java.util.function.BooleanSupplier cancelled)
