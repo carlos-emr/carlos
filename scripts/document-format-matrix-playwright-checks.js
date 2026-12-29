@@ -42,7 +42,7 @@ function unavailableWithFindings(defects,message) {
 /** Test acceptance as opaque storage separately from claims of valid PDF/image content. */
 async function workflow(s) {
   const {sql,patient,marker}=s;
-  const reader=fs.readFileSync(path.join(__dirname,'../src/main/java/io/github/carlos_emr/carlos/app/mvc/upload/MultipartReader.java'),'utf8');
+  const reader=fs.readFileSync(path.join(__dirname,'../src/main/java/io/github/carlos_emr/carlos/app/mvc/upload/MultipartParts.java'),'utf8');
   const limits=[...reader.matchAll(/\bMAX_BODY_BYTES = ([\d_]+);/g)];
   h.assert(limits.length===1,'The upload limit of this checkout is ambiguous');
   const limit=Number(limits[0][1].replaceAll('_',''));h.assert(limit>1024*1024&&limit<=64*1024*1024,'Configured upload boundary is outside this bounded fixture budget');

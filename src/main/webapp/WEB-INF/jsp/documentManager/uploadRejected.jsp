@@ -10,9 +10,10 @@
     fell through to errorpage.jsp as a raw HTML 500 and the user saw only
     "(HTTP 500)".
 
-    An empty part is NOT the only condition that lands here: the multipart
-    layer also rejects a text field over 4,096 characters, too many files or
-    fields, a request over 50 MB, and one it cannot read (MultipartReader). It puts the real wording in the action's errors, so report that
+    An empty part is NOT the only condition that lands here: the upload reader
+    (app.mvc.upload.MultipartParts and FormTexts) also refuses too many files or
+    fields, more than 16 MiB of text, a request over 50 MiB, and one it cannot
+    read. The refusal arrives in actionErrors with its real wording, so report that
     and fall back to the zero-length key only when there is nothing to report --
     hardcoding "Empty files not accepted." told a user whose 60MB scan was
     rejected for its size exactly the wrong thing.

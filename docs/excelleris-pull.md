@@ -614,7 +614,7 @@ without it.
 
 - The EMR stand-ins in the tests encode the CARLOS and OSCAR 19 contracts as read from their
   source. A `--dry-run` against a real dev instance is the gate before production.
-- CARLOS refuses multipart uploads above 50 MiB (`MultipartReader.MAX_BODY_BYTES`); OSCAR 19 above
+- CARLOS refuses multipart uploads above 50 MiB (`MultipartParts.MAX_BODY_BYTES`); OSCAR 19 above
   100 MiB (`maxFileSize` on its Struts controller). A pull that would exceed the limit of the
   configured flavour is still acknowledged (it is safe on disk, and a negative acknowledgment
   would re-deliver the same oversized batch every run), but it is never sent: it goes straight
