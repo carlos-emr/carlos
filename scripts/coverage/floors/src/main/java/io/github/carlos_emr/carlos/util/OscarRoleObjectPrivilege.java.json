@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/util/OscarRoleObjectPrivilege.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 566,
+    "executableLines": 570,
     "lines": 100.0,
     "instructions": 99.3705743509048,
     "branches": 92.81,
-    "sourceBlob": "ee0090c93e9dba38efe4e516f52db84c555a6bb3"
+    "sourceBlob": "ea4bf90072a308572ffd9da9c0c65f149b50e3e3"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "88359d986c5c02c9af97c86292b3245b9c9b30d023ef1f5f15e20524b02eefc2"
 }
