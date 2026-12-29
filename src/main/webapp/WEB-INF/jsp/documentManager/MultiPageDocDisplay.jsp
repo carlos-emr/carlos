@@ -349,6 +349,7 @@
                                            name="demographicKeyword"/>
                                     <div id="autocomplete_choicesprov<%=docId%>" class="autocomplete"></div>
 
+                                    <fmt:message key="oscarMDS.segmentDisplay.msgCommentNotSaved" var="msgCommentNotSaved"/>
                                     <script type="text/javascript">
                                         // jQuery.noConflict() removed — no longer needed without Prototype.js
 
@@ -365,7 +366,8 @@
                                                 data: data,
                                                 success: function (data) {
                                                     window.location.reload();
-                                                }
+                                                },
+                                                error: function () { alert('${carlos:forJavaScript(msgCommentNotSaved)}'); }
                                             });
 
                                         }

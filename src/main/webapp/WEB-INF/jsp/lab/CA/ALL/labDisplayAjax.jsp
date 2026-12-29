@@ -63,6 +63,8 @@
 <fmt:message key="oscarMDS.segmentDisplay.msgConfirmRemoveLabel" var="msgConfirmRemoveLabel"/>
 <fmt:message key="oscarMDS.segmentDisplay.msgLabelRequired" var="msgLabelRequired"/>
 <fmt:message key="oscarMDS.segmentDisplay.msgLabelNotSaved" var="msgLabelNotSaved"/>
+<fmt:message key="oscarMDS.segmentDisplay.msgCommentNotSaved" var="msgCommentNotSaved"/>
+<fmt:message key="oscarMDS.segmentDisplay.msgReviewNotSaved" var="msgReviewNotSaved"/>
 <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
 
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
@@ -351,7 +353,8 @@
                 } else {
                     alert("Comment '" + document.getElementById(commentID).value + "' added!\nThis lab has been forwarded to you.");
                 }
-            }
+            },
+            onFailure: function () { alert('${carlos:forJavaScript(msgCommentNotSaved)}'); }
         });
     }
 
@@ -380,7 +383,8 @@
                     refreshCategoryList();
 
                 }
-            }
+            },
+            onFailure: function () { alert('${carlos:forJavaScript(msgReviewNotSaved)}'); }
         });
 
     }
