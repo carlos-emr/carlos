@@ -480,7 +480,9 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         assertThat(saved.getTotal()).isEqualByComparingTo("30.00");
         assertThat(saved.getBillingItems()).hasSize(1);
         BillingONItem retained = itemWithId(saved, line.getId());
-        assertThat(retained.isActive()).isTrue();
+        assertThat(retained.getStatus()).isEqualTo(targetStatus);
+        assertThat(retained.correctionStatus()).isEqualTo(BillingONItem.OPEN);
+        assertThat(saved.correctionItems()).containsExactly(retained);
         assertThat(retained.getServiceCount()).isEqualTo("100");
         assertThat(retained.getFee()).isEqualTo("30.00");
     }
