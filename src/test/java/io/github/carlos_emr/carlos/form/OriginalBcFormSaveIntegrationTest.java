@@ -262,18 +262,17 @@ class OriginalBcFormSaveIntegrationTest {
         assertThat(ticked("BCAR", save("BCAR", "pg1", first, Map.of()), "ar2_riskNeonDeath")).isTrue();
     }
 
-    /** The print of all pages hands the last record on to the PDF, which prints what the request does not have. */
     @Test
-    void shouldNotHandOnATick_whenItWasTakenAwayBeforeThePrint() throws Exception {
+    void shouldLeaveSavedTicksAloneAndForwardNoAnswers_whenAskedToPrint() throws Exception {
         int first = save("BCAR2012", "pg1", 0, Map.of("ar2_riskNeonDeath", "on", "ar2_riskStillbirth", "on"));
         int last = save("BCAR2012", "pg2", first, Map.of("ar2_labHivTestN", "on"));
 
         String next = send("printAll", "BCAR2012", "pg1", last, Map.of("ar2_riskStillbirth", "on",
                 "carlosShownTicks", "ar2_riskNeonDeath,ar2_riskStillbirth"));
 
-        assertThat(next).isEqualTo("/form/createpdf?formId=" + last);
+        assertThat(next).isEqualTo("printAll");
         assertThat(request.getAttribute("ar2_riskNeonDeath")).isNull();
-        assertThat(request.getAttribute("ar2_labHivTestN")).as("a tick of another page").isEqualTo("checked='checked'");
+        assertThat(request.getAttribute("ar2_labHivTestN")).as("a tick of another page").isNull();
         assertThat(ticked("BCAR2012", last, "ar2_riskNeonDeath")).as("the record").isTrue();
     }
 

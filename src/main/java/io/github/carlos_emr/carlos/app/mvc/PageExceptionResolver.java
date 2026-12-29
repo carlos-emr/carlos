@@ -20,6 +20,7 @@ import org.springframework.web.servlet.ModelAndView;
 
 import io.github.carlos_emr.carlos.app.MalformedRequestParameters;
 import io.github.carlos_emr.carlos.app.PublicExceptionDetails;
+import io.github.carlos_emr.carlos.report.data.ReportBusyNotice;
 import io.github.carlos_emr.carlos.sec.SessionEndedDuringRequest;
 
 /**
@@ -84,6 +85,11 @@ final class PageExceptionResolver implements HandlerExceptionResolver {
                 request.setAttribute("exception", PublicExceptionDetails.forView((Exception) cause));
                 return new ModelAndView(known.answer());
             }
+        }
+        if (ReportBusyNotice.causedBy(cause)) {
+            show(request, IncidentLog.busy(controller, request));
+            request.setAttribute(ReportBusyNotice.ATTRIBUTE, Boolean.TRUE);
+            return page(failurePage(handler), HttpStatus.SERVICE_UNAVAILABLE, request, response);
         }
         show(request, IncidentLog.fault(cause, controller, request));
         return page(failurePage(handler), HttpStatus.INTERNAL_SERVER_ERROR, request, response);

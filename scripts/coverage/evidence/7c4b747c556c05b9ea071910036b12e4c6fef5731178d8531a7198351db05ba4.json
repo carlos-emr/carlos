@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "aec0e20eb3c0aa67ec2fd366128a9bf35f54835b",
+  "comparisonSha256": "f2efede49588bbfe4c8e2ee6d1ff444e7030b2ccd3870849f58c73fe7cb33a80",
+  "baselineCommit": "f6dd6462e8c66cfe237114c4dc45fea7ba41123c",
+  "baselineSourceTree": "aec0e20eb3c0aa67ec2fd366128a9bf35f54835b",
+  "baselineTestSourceTree": "2bd31250eaba73bce59cf3368f6a73fbc7f5faf4",
+  "baselineReportSha256": "568b17bd25fef19fcb413f59cc85bd476a0149af0a459219084f214b047a0b62",
+  "baselineTestCounts": {
+    "tests": 1282,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineLane": "OpenJDK 25.0.5.1 (Temurin), one focused Maven Surefire run with H2 and JaCoCo 0.8.16 for the follow-up to PR #7415 at f6dd6462e: the 65 test classes that name BillingShortcutPg2Service, BillingValidationException or BillingShortcutPg2ViewModel, BillingErrorPageNavigationUnitTest for the error page their refusals show, and the BC BillingCorrectionSubmit2ActionUnitTest, which shares its class name with an Ontario one; 67 classes, 1,282 tests, no failures, errors or skips. Not the release-lane union.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingShortcutPg2Service.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 202,
+      "sourceBlob": "f1c4cdf2a51689e5a9b3a1d674bdbbc564a1bbae"
+    }
+  }
+}

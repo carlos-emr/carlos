@@ -80,6 +80,15 @@ public final class IncidentLog {
         return incident;
     }
 
+    /** Not a fault: others were using every report session, and the page asks the user to try again. */
+    static String busy(String controller, HttpServletRequest request) {
+        String incident = newIncident();
+        LOGGER.warn("Report refused [incident {}]: all report sessions are in use (setting db_report_max_active)"
+                + " in action {} ({}) provider={}", incident, LogSafe.sanitize(controller),
+                LogSafe.sanitize(request.getMethod()), LogSafe.sanitize(providerNo(request)));
+        return incident;
+    }
+
     /** A fault. The trace is logged without the messages of the exceptions in it. */
     static String fault(Throwable failure, String controller, HttpServletRequest request) {
         String incident = newIncident();

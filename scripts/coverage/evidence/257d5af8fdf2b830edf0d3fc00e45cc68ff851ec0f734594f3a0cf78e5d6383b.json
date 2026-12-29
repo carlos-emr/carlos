@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "efc9d422307197c9c8efb71f4b4c08abe01aa064",
+  "comparisonSha256": "e1b2f6a71a8c2b008b84e2260424ba8f6296652795cfbad4e778792203f76bce",
+  "baselineCommit": "a88e3c602baa67ccf01495d041894682b76ab1e3",
+  "baselineSourceTree": "efc9d422307197c9c8efb71f4b4c08abe01aa064",
+  "baselineReportSha256": "f4f1e462045fc42bc3ee3c01db244f4673770d90d555691d8501269ebfc94bd9",
+  "baselineLane": "JDK 25 focused persistence and report suites, H2 and MariaDB 11.8.8",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/AppointmentArchiveDaoImpl.java": {
+      "executableLines": 23,
+      "lines": 60.869565217391305,
+      "instructions": 49.01960784313726,
+      "branches": 100.0,
+      "sourceBlob": "ea508b366f4562caf2753d789495d8f04e9f655f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/OscarAppointmentDaoImpl.java": {
+      "executableLines": 558,
+      "lines": 7.347670250896058,
+      "instructions": 6.413766132186155,
+      "branches": 7.594936708860759,
+      "sourceBlob": "52347b0b06e18fa3f1f56b362b8b15cac98e2b20"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Appointment.java": {
+      "executableLines": 143,
+      "lines": 72.02797202797203,
+      "instructions": 66.7342799188641,
+      "branches": 38.23529411764706,
+      "sourceBlob": "32cf9f4a9f8d9889a0928e09c03689a1803caf66"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/AppointmentArchive.java": {
+      "executableLines": 89,
+      "lines": 82.02247191011236,
+      "instructions": 78.48101265822785,
+      "branches": 75.0,
+      "sourceBlob": "48d0fe25107f28f1f67232be592f51e16be31229"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/DemographicExt.java": {
+      "executableLines": 86,
+      "lines": 52.325581395348834,
+      "instructions": 57.77262180974478,
+      "branches": 21.428571428571427,
+      "sourceBlob": "e934715bc4a79f05db76bdc664e870e87290246b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/DemographicExtArchive.java": {
+      "executableLines": 39,
+      "lines": 48.717948717948715,
+      "instructions": 52.8,
+      "branches": 50.0,
+      "sourceBlob": "9748f40ccb8350a7dea57f7681611c35653f38db"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Tickler.java": {
+      "executableLines": 239,
+      "lines": 52.71966527196653,
+      "instructions": 48.26498422712934,
+      "branches": 12.903225806451612,
+      "sourceBlob": "fdb48f7cdf306848861dc7e628f937e8ec77bc3a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/TicklerUpdate.java": {
+      "executableLines": 43,
+      "lines": 83.72093023255815,
+      "instructions": 77.16535433070867,
+      "branches": 25.0,
+      "sourceBlob": "9cb29b7e3fa1c77dee2fd2bcb17c663a98e93ecc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsRulesetFingerprint.java": {
+      "executableLines": 79,
+      "lines": 91.13924050632912,
+      "instructions": 97.6148409893993,
+      "branches": 68.0,
+      "sourceBlob": "4cb54a3b2d419646ae85dc6a4135b0c4603e8305"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/tickler/pageUtil/EditTickler2Action.java": {
+      "executableLines": 227,
+      "lines": 80.61674008810573,
+      "instructions": 84.375,
+      "branches": 78.87323943661971,
+      "sourceBlob": "d34ffe81a3f6662418d33c6970378648503f9729"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/CarlosDataSource.java": {
+      "executableLines": 842,
+      "lines": 91.80522565320665,
+      "instructions": 88.81970763400108,
+      "branches": 80.5019305019305,
+      "sourceBlob": "6b3b16baac45bbb30061d27540491278ef9088de"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/CarlosHikariPoolBridge.java": {
+      "executableLines": 291,
+      "lines": 98.28178694158076,
+      "instructions": 98.54838709677419,
+      "branches": 93.90243902439025,
+      "sourceBlob": "5b5d2f2beebd93cfda144b6066f6f2ab08c5be38"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/ReportConnectionGate.java": {
+      "executableLines": 116,
+      "lines": 88.79310344827586,
+      "instructions": 86.23853211009174,
+      "branches": 69.64285714285714,
+      "sourceBlob": "510ece5628655cf971df49cfcf749f2b162f1ac4"
+    }
+  }
+}

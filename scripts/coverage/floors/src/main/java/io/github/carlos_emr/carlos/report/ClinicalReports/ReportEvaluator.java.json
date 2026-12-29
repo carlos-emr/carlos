@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/ReportEvaluator.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 124,
+    "executableLines": 71,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "83292571b5309bab25974d38f2ef69809cc807a0"
+    "sourceBlob": "2ff4f6bd68d3e2b5d4a2e4589d3f3c3a42367f6b"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "0bf91114e91d0841bdae4bcf42ccb1e75a19c1bc28604ad65101c50a0819aace"
 }

@@ -7,11 +7,13 @@ const { readFileSync } = require('node:fs');
 const path = require('node:path');
 const { run, record, assert } = require('./local');
 const { bulk } = require('../local');
-const doc = readFileSync(
-  path.join(__dirname, '../../../../docs/billing/external/remittance_advice_explanatory_codes.md'),
+// Replay the original case IDs in order so each code keeps its synthetic claim number.
+// Only the ID and area are read. Both applications still supply their own descriptions.
+const results = readFileSync(
+  path.join(__dirname, '../../../../docs/ui-tests/issue-7277/paired/results.csv'),
   'utf8'
 );
-const codes = [...doc.matchAll(/^\| ([A-Z0-9]{2}) \| (.+?) \|$/gm)].map((m) => m[1]);
+const codes = [...results.matchAll(/^"explanation-([A-Z0-9]{2})","dictionary",/gm)].map((m) => m[1]);
 assert.equal(new Set(codes).size, 224);
 assert.equal(codes.length, 224);
 const cases = codes.map((code, k) => ({ key: 'explanation-' + code, code, id: String(744000 + k) }));

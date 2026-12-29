@@ -409,7 +409,7 @@ class OneIdAdminRecovery2ActionUnitTest {
             assertThat(action(scenario).execute()).isEqualTo(PageSupport.SUCCESS);
 
             assertThat(scenario.request.getAttribute("oneIdUnsentNotices")).isEqualTo(List.of(new UnsentNotice(
-                    7L, 4107, "ACCOUNT_LINKED", Date.from(NOW.minusSeconds(1800)), Date.from(NOW.minusSeconds(60)))));
+                    7L, 4107, "ACCOUNT_LINKED", Date.from(NOW.minusSeconds(1800)), Date.from(NOW.minusSeconds(60)), false)));
             assertThat(scenario.request.getAttribute("oneIdUnsentNoticesUnreadable")).isNull();
         }
     }

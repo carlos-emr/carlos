@@ -178,7 +178,8 @@ are covered by the tests above.
 | Fax cover page (`PdfCoverPageCreator`) | **Fixed** |
 | eChart Print (`CaseManagementPrintPdf`) and its measurement extension | **Fixed** |
 | TIFF attachment page titles (`ImagePDFCreator`) | **Fixed** (were non-embedded Helvetica) |
-| Form overlays (`FrmPDFServlet`) and eForm overlays (`EFormPDFServlet`) | **Fixed**, including fit sizing |
+| Native forms | [Installed form packages](README-form-resources.md#printing) supply the reports for `PdfReportRenderer`. The legacy form overlay printer is retired. |
+| eForm overlays (`EFormPDFServlet`) | **Fixed**, including fit sizing |
 | Footer promo text and wrapped confidentiality footer | **Fixed** |
 | Preventions (`PreventionPrintPdf`), labs-not-included page | Already used `addText` |
 | `PdfRecordPrinter` OpenPDF sections | **Not reachable:** only its Jasper invoice method has a caller |

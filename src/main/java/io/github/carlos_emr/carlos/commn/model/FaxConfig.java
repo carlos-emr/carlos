@@ -44,6 +44,7 @@ import jakarta.persistence.*;
  * @since 2014-08-29
  */
 @Entity
+@org.hibernate.annotations.DynamicUpdate // Keep legacy fallback values out of unrelated writes.
 @Table(name = "fax_config")
 public class FaxConfig extends AbstractModel<Integer> {
 

@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "33adf3cf8ae10bb75e207363b34a2a27fb9a2d69",
+  "comparisonSha256": "8ddcee01979160a5a1aa33ede162ff2e9e057c0a14e8bdaad66dd621c5317652",
+  "baselineCommit": "4c4bd0860db4177893d610b73dc1fea08cb3f6fc",
+  "baselineSourceTree": "33adf3cf8ae10bb75e207363b34a2a27fb9a2d69",
+  "baselineReportSha256": "16b578f185eb03c713491cf0de1b65957bffabcd98675bbeeaba3f84db7c1799",
+  "baselineLane": "Focused SMTP, delivery outcome, settings, deadline, subject, SOAP and WSS4J tests on Ubuntu 26.04, JDK 25, JaCoCo 0.8.16 (95 passed, 0 skipped)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/email/helpers/CarlosSmtpTransport.java": {
+      "lines": 91.875,
+      "branches": 71.42857142857143,
+      "instructions": 90.40793825799338,
+      "executableLines": 160,
+      "sourceBlob": "580a6d17847e0689607d9425404b3eb27d8146fb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/email/helpers/SMTPEmailSender.java": {
+      "lines": 100.0,
+      "branches": 100.0,
+      "instructions": 100.0,
+      "executableLines": 20,
+      "sourceBlob": "22899b8c2255c10cbaf6be6a29cb0e506d177d2e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/email/helpers/SmtpSocketFactory.java": {
+      "lines": 93.10344827586206,
+      "branches": 50.0,
+      "instructions": 95.04132231404958,
+      "executableLines": 29,
+      "sourceBlob": "6446f51f85ac9b920d3890604f9f3b057541ba2c"
+    }
+  }
+}

@@ -44,7 +44,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Properties;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
@@ -61,27 +60,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * The chain a form's Print Pdf button travels, pinned at the three places it broke (issue #3735).
- *
- * <p>A form JSP puts a token in {@code document.forms[0].submit.value} and posts to
- * {@code /form/formname}. {@link Frm2Action} asks {@link FrmRecordHelp#findActionValue(String)} what
- * that token means, and returns the answer as the <strong>name of an outcome</strong>, or forwards to
- * the servlet that writes the PDF. Three things have to line up, and none of them is checked by the
- * compiler:
- *
- * <ol>
- *   <li>every token a JSP actually emits has to be one {@code findActionValue} recognises — seven
- *       JSPs send {@code printall} where the rest send {@code printAll}, and the exact-case lookup
- *       answered {@code failure};</li>
- *   <li>what the action returns has to be the name of an outcome, not a Struts 1 style path with a
- *       query string appended;</li>
- *   <li>the endpoint the action forwards to has to be reachable — the PDF servlets are declared in
- *       web.xml, and an address there that is missing or misspelt is one of the form pages
- *       ({@code /form/*}) and 404s.</li>
- * </ol>
- *
- * <p>Each of the three produced a different failure for the clinician (500, the error page, 404),
- * which is why the issue reads as several bugs at once.
+ * Pins the outcomes used by legacy print and save-and-print buttons (issue #3735).
+ * Read-only requests go directly to the refusal. Lowercase printall and other save-and-print
+ * commands save first and resolve the outcome through FrmRecordHelp. The servlet that answers
+ * must keep its own address beside the form pages so the explanation reaches the user.
  *
  * @since 2026-09-25
  */
@@ -115,8 +97,6 @@ class FormPrintForwardUnitTest extends CarlosUnitTestBase {
      * sees and no result here is declared for.</p>
      */
     private static final Pattern SUBMIT_IN_ACTION = Pattern.compile("[?&]submit=([A-Za-z]+)");
-    /** What the PDF servlet answers, see {@link #shouldForwardSavedFormId_forThePrintActions}. */
-    private static final Set<String> PRINTED = Set.of("printAll", "printAllJasperReport", "graph");
 
     /**
      * Tokens the JSPs emit that this action deliberately handles before the forward, so they never
@@ -153,14 +133,13 @@ class FormPrintForwardUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should resolve every submit token the form JSPs emit to a declared outcome or the PDF servlet")
+    @DisplayName("should resolve every submit token the form JSPs emit to a declared outcome")
     void shouldResolveSubmitToken_forEveryFormJsp() throws IOException {
         FrmRecordHelp help = new FrmRecordHelp();
         Set<String> declaredOutcomes = PageRoutes.of("/form/formname").outcomes().keySet();
         assertThat(declaredOutcomes)
                 .as("the form/formname action declares outcomes at all (guards against a vacuous pass)")
-                .contains("exit", "print", "failure")
-                .doesNotContainAnyElementsOf(PRINTED);
+                .contains("printAll", "graph", "exit");
 
         Set<String> unresolved = new TreeSet<>();
         for (String token : submitTokensEmittedByFormJsps()) {
@@ -168,7 +147,7 @@ class FormPrintForwardUnitTest extends CarlosUnitTestBase {
                 continue;
             }
             String resolved = help.findActionValue(token);
-            if ("failure".equals(resolved) || !declaredOutcomes.contains(resolved) && !PRINTED.contains(resolved)) {
+            if ("failure".equals(resolved) || !declaredOutcomes.contains(resolved)) {
                 unresolved.add(token + " -> " + resolved);
             }
         }
@@ -183,11 +162,11 @@ class FormPrintForwardUnitTest extends CarlosUnitTestBase {
     @DisplayName("should reach the PDF servlets rather than a form page")
     void shouldReachThePdfServlets_atTheirAddresses(@TempDir Path directory) throws Exception {
         try (ShippedServlets servlets = ShippedServlets.start(directory)) {
-            assertThat(servlets.answering("/form/createpdf?formId=99"))
-                    .as("the endpoint every non-Jasper form print forwards to").isEqualTo("pdfCreator");
+            assertThat(servlets.answering("/form/createpdf"))
+                    .as("the refusal endpoint for the original print actions").isEqualTo("pdfCreator");
             assertThat(servlets.answering("/form/createcustomedpdf")).isEqualTo("pdfCustomedCreator");
             assertThat(servlets.answering("/eform/createpdf"))
-                    .as("its eForm counterpart, reached the same way").isEqualTo("pdfCreatorEform");
+                    .as("the independent eForm print endpoint").isEqualTo("pdfCreatorEform");
             assertThat(servlets.answering("/form/createpdfs")).isEqualTo(PageDispatcherServlet.NAME);
         }
     }
@@ -212,23 +191,16 @@ class FormPrintForwardUnitTest extends CarlosUnitTestBase {
                 .contains("actionUrl.startsWith(SAVE_ACTION_PREFIX)");
     }
 
-    /**
-     * FrmPDFServlet reads the record by {@code getParameter("formId")}, and the POST still carries the id the page was
-     * loaded with -- 0 on a first save. A forward's own query string takes precedence over the request's parameters of
-     * the same name, so the id has to travel there.
-     */
-    @ParameterizedTest(name = "{0} of a page opened with record {1} prints record {2}")
-    @CsvSource({"printall, 0, 99", "printall, 7, 99", "printAll, 7, 7", "printAllJasperReport, 7, 7", "graph, 7, 7"})
-    @DisplayName("should forward the record that was just saved, or the one on the screen, to the PDF servlet")
-    void shouldForwardSavedFormId_forThePrintActions(String submit, int opened, int printed) throws Exception {
+    @ParameterizedTest(name = "{0} is refused after {1} save(s)")
+    @CsvSource({"printall, 1", "printLabReq, 1", "print, 1", "printAll, 0", "printAllJasperReport, 0", "graph, 0"})
+    @DisplayName("should send every legacy print command to the same refusal, including the HTML lab requisition")
+    void shouldRefuseEveryLegacyPrintCommand_afterTheSaveItAsksFor(String submit, int saves) throws Exception {
         SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_form"), any(), any())).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(123))).thenReturn(true);
         FrmRecordHelp help = new FrmRecordHelp();
         FrmRecord formRecord = mock(FrmRecord.class);
         when(formRecord.saveFormRecord(any(), any())).thenReturn(99);
-        when(formRecord.getFormRecord(any(), eq(123), eq(7))).thenReturn(new Properties());
-        when(formRecord.getGraph(any(), eq(123), eq(7))).thenReturn(new Properties());
         when(formRecord.findActionValue(any())).thenAnswer(call -> help.findActionValue(call.getArgument(0)));
         when(formRecord.createActionURL(any(), any(), any(), any())).thenAnswer(call -> help.createActionURL(
                 call.getArgument(0), call.getArgument(1), call.getArgument(2), call.getArgument(3)));
@@ -240,15 +212,16 @@ class FormPrintForwardUnitTest extends CarlosUnitTestBase {
             request.addParameter("submit", submit);
             request.addParameter("form_class", "FAKE");
             request.addParameter("demographic_no", "123");
-            request.addParameter("formId", String.valueOf(opened));
+            request.addParameter("formId", "7");
 
             MockHttpServletResponse response = pages.send(request);
 
-            assertThat(response.getForwardedUrl()).isEqualTo("/form/createpdf?formId=" + printed);
+            assertThat(response.getForwardedUrl()).isEqualTo("/form/createpdf");
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(response.getContentAsByteArray()).isEmpty();
         }
-        verify(formRecord, times(printed == 99 ? 1 : 0)).saveFormRecord(any(), any());
+        verify(formRecord, times(saves)).saveFormRecord(any(), any());
+        assertThat(resolveProjectPath(FORM_JSP_DIR).resolve("formlabreqprint.jsp")).doesNotExist();
     }
 
     /** Every distinct token any form JSP writes into the submit field. */

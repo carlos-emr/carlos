@@ -34,7 +34,9 @@ import io.github.carlos_emr.carlos.billings.ca.on.service.BillingDataLoadExcepti
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFileWriteException;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
 import io.github.carlos_emr.carlos.integration.mcedt.McedtResourceIdException;
+import io.github.carlos_emr.carlos.report.data.ReportBusyNotice;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
+import io.github.carlos_emr.carlos.utility.ReportCapacityException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.RETURNS_DEFAULTS;
@@ -121,6 +123,35 @@ class PageExceptionResolverUnitTest {
                         "PageExceptionResolverUnitTest.shouldWithholdText_fromWholeTrace");
         assertThat(event().getThrown()).as("a layout would print its text").isNull();
         assertThat(top).hasMessage("FAKE-Patient top").hasCause(cause);
+    }
+
+    @Test
+    @DisplayName("should ask the user to try again when every report session is in use, with one warning")
+    void shouldSayServerIsBusy_whenReportQueueIsFull() throws Exception {
+        MockHttpServletRequest request = pages.signedIn("POST", "/failing");
+
+        MockHttpServletResponse response = send(request, new IllegalStateException("FAKE-Patient report failed",
+                new ReportCapacityException()));
+
+        assertThat(response.getStatus()).isEqualTo(503);
+        assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/error/errorpage.jsp");
+        assertThat(request.getAttribute(ReportBusyNotice.ATTRIBUTE)).isEqualTo(true);
+        assertThat(request.getAttribute(IncidentLog.STATUS_ATTRIBUTE)).isEqualTo(503);
+        assertThat(event().getLevel()).isEqualTo(Level.WARN);
+        assertThat(event().getThrown()).isNull();
+        assertThat(rendered()).matches("Report refused \\[incident " + UUID + "]: all report sessions are in use "
+                + "\\(setting db_report_max_active\\) in action \\Q" + CONTROLLER
+                + "\\E \\(POST\\) provider=999998").contains(incident(request));
+    }
+
+    @Test
+    @DisplayName("should not blame a busy server for another fault")
+    void shouldNotSayServerIsBusy_whenReportFailedOtherwise() throws Exception {
+        MockHttpServletRequest request = pages.signedIn("POST", "/failing");
+
+        assertThat(send(request, new IllegalStateException("report failed")).getStatus()).isEqualTo(500);
+
+        assertThat(request.getAttribute(ReportBusyNotice.ATTRIBUTE)).isNull();
     }
 
     @Test

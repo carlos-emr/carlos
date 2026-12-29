@@ -70,6 +70,7 @@ import org.apache.catalina.Wrapper;
 import org.apache.catalina.startup.Tomcat;
 import org.apache.commons.text.WordUtils;
 import org.apache.jasper.servlet.JasperInitializer;
+import org.apache.tomcat.util.descriptor.web.ErrorPage;
 import org.apache.tomcat.util.scan.StandardJarScanner;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
@@ -287,6 +288,11 @@ public final class JspRenderServer implements AutoCloseable {
                 String name = "jsp-render-stub-" + stub++;
                 Tomcat.addServlet(context, name, servlet.getValue());
                 context.addServletMapping(servlet.getKey(), name);
+            }
+            if (builder.errorPageMapped) {
+                ErrorPage everyStatus = new ErrorPage();
+                everyStatus.setLocation("/" + ERROR_PAGE);
+                context.addErrorPage(everyStatus);
             }
             startAttempted = true;
             tomcat.start();
@@ -715,6 +721,7 @@ public final class JspRenderServer implements AutoCloseable {
         private final DefaultListableBeanFactory beans = new DefaultListableBeanFactory();
         private final Map<String, HttpServlet> servlets = new LinkedHashMap<>();
         private final Map<Class<?>, Supplier<?>> controllers = new LinkedHashMap<>();
+        private boolean errorPageMapped;
 
         private Builder(Path directory) {
             this.directory = Objects.requireNonNull(directory, "directory");
@@ -847,6 +854,18 @@ public final class JspRenderServer implements AutoCloseable {
          */
         public Builder servlet(String urlPattern, HttpServlet servlet) {
             servlets.put(Objects.requireNonNull(urlPattern, "urlPattern"), Objects.requireNonNull(servlet, "servlet"));
+            return this;
+        }
+
+        /**
+         * Shows the error page for every {@code sendError}, as the catch-all {@code <error-page>} of
+         * the production {@code web.xml} does. Name the production page with {@link #jsp(String...)}
+         * to get it in place of the stand-in.
+         *
+         * @return Builder this builder
+         */
+        public Builder mapErrorPage() {
+            errorPageMapped = true;
             return this;
         }
 

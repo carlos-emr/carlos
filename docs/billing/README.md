@@ -1,196 +1,75 @@
-# Ontario MOH OHIP billing — manual + supplementary references
+# Ontario billing references
 
-This directory holds the upstream contract documents that the Ontario billing
-module under `src/main/java/io/github/carlos_emr/carlos/billings/ca/on/**`
-implements against. The implementation side is documented in
-[`../billing-ontario-module.md`](../billing-ontario-module.md).
+CARLOS uses the Ontario Ministry of Health’s [Interface to Health Care Systems manual, version 6.2](https://files.ontario.ca/moh-tech-spec-health-care-systems-manual-en-2023-06-12.pdf)
+(effective April 1, 2023) as the reference for OHIP claim and report layouts.
+Check field positions, lengths and permitted values against the Ministry PDF.
+For a new billing change, check the effective dates of the relevant publications.
 
-## Files in this directory
+## Find the implementation
 
-| File | What it is |
-|------|------------|
-| [`moh-tech-spec-health-care-systems-manual-en-2023-06-12.pdf`](moh-tech-spec-health-care-systems-manual-en-2023-06-12.pdf) | **Authoritative source.** Ontario MOH "Interface to Health Care Systems Technical Specifications", v6.2, April 1 2023. Defines the OHIP claim-file format, MCEDT envelope, Remittance Advice (RA) record layout, error-code workflow, and Health Card magnetic-stripe spec. |
-| [`moh-tech-spec-health-care-systems-manual.md`](moh-tech-spec-health-care-systems-manual.md) | Markdown rendering of the PDF above for grep/diff use during development. **Not authoritative** — if it disagrees with the PDF, the PDF wins. |
-| [`external/`](external/) | Snapshots of supplementary PDFs and HTML pages the manual hyperlinks to (specialty/province/diagnostic/RA/error code tables, MCEDT/EBS/HCV companion specs, MOH portal pages). |
+The [Ontario billing module guide](../billing-ontario-module.md) describes the
+[service layer](https://github.com/carlos-emr/carlos/tree/release/2026.08/src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/)
+and [record types](https://github.com/carlos-emr/carlos/tree/release/2026.08/src/main/java/io/github/carlos_emr/carlos/billings/ca/on/dto/).
+Section numbers below refer to version 6.2.
 
-## Authoritative-PDF disclaimer
+| Task | Manual | CARLOS starting points |
+| --- | --- | --- |
+| Build a claim batch | §4.7, p. 17 | `OhipClaimExtractService`, `OhipClaimFileService`, `BillingDiskCreationService`, [outgoing file checks](../testing/ohip-outgoing.md) |
+| Import and settle a remittance advice (RA) | §5.6, p. 89 | `BillingOnRaService`, `OnRaImportService`, `OnRaSettlementService` |
+| Review and correct a rejected claim | §§6.3–6.4 | `BillingClaimsErrorReportParser`, `BillingReviewLoader`, `BillingCorrectionRecordService` |
 
-The Markdown rendering is a working copy for developer convenience —
-`grep`-able, diff-able, and visible in PRs. It was produced by [`marker-pdf`
-1.10.2](https://github.com/VikParuchuri/marker) followed by manual cleanup,
-and like any auto-conversion of a 171-page table-heavy document it can have
-silent errors. **For any field-level decision in production code (offset,
-length, format, allowed values), open the PDF and confirm.** The Markdown is
-for orientation and search; the PDF is the truth.
+## Claim and report codes
 
-## Table of contents (mirrors the source PDF)
+The Ministry’s [claims submission guide](https://www.ontario.ca/document/resources-for-physicians/claims-submission)
+lists the following PDFs.
 
-Page numbers refer to the original PDF. The Markdown has matching
-`<!-- page NNN -->` comments at every page boundary.
+- **Claim headers and items** use [specialty codes](https://ontario.ca/files/2026-04/moh-specialty-codes-en-2026-04-22.pdf)
+  (§4.8), [diagnostic codes](https://www.ontario.ca/files/2026-03/moh-diagnostic-codes-en-2026-03-13.pdf)
+  (§4.9) and [province and territory codes](https://files.ontario.ca/moh_1/moh-province-and-territory-codes-2022-09-en-2023-05-15.pdf) (§4.15).
+- **Remittance advice** uses [RA explanatory codes](https://ontario.ca/files/2026-11/moh-remittance-advice-explanatory-codes-en-2026-11-04.pdf) (§5.8).
+- **Error reports** use [explanatory codes](https://www.ontario.ca/files/2026-04/moh-error-report-explanatory-codes-en-2026-04-07.pdf)
+  (§6.3) and [rejection conditions](https://files.ontario.ca/moh_1/moh-error-report-rejection-conditions-2022-12-en-2023-05-15.pdf) (§6.4).
 
-### Chapter 1 — Introduction (PDF p.5)
-- 1.1 Introduction (p.6)
-- 1.2 Contact Number and Email (p.6)
+## Web services and reports
 
-### Chapter 2 — General Information (PDF p.7)
-- 2.1 Processing Schedules (p.8)
-- 2.2 Medical Claims Electronic Data Transfer (MCEDT) (p.8)
+For service specifications and conformance testing, start with the
+[OHIP publications index](https://www.ontario.ca/page/ohip-publications-medical-claims-and-health-card-validation).
+The former technical FAQ is historical. The index covers the same services.
 
-### Chapter 3 — Claims Submission (PDF p.9)
-- 3.1 Claims Submission References (p.10)
-- 3.2 Other Technical Specifications (p.10)
+- For the shared SOAP interface, see [Electronic Business Services](https://www.ontario.ca/files/2025-10/moh-tech-spec-electronic-business-services-en-2025-10-07.pdf)
+  and the [CARLOS SOAP comparison](../soap-metro-comparison.md).
+- For claim files, see [Medical Claims Electronic Data Transfer (MCEDT)](https://www.ontario.ca/page/medical-claims-electronic-data-transfer-mcedt)
+  and the [MCEDT service specification](https://www.ontario.ca/files/2025-10/moh-tech-spec-medical-claims-electronic-data-transfer-en-2025-10-08.pdf).
+- For health cards, see the [validation reference manual](https://www.ontario.ca/files/2024-10/moh-health-card-validation-reference-manual-en-2024-10-10.pdf)
+  and the [validation service specification](https://www.ontario.ca/files/2025-10/moh-ohip-technical-specification-health-card-validation-service-via-electronic-business-services-en-2025-10-08.pdf).
+- For outside use, see the [Outside Use Report specification](https://ontario.ca/files/2026-08/moh-tech-spec-outside-use-report-en-2026-08-20.pdf).
 
-### Chapter 4 — Electronic Input Specifications (PDF p.11)
-- 4.1 Media Types (p.12)
-- 4.2 File Naming Convention (p.12)
-- 4.3 Claim Submission (p.13)
-- 4.4 Format Summary (p.13)
-- 4.5 Batch File Submission Sample (p.14)
-- 4.6 Summary of Data Requirements (p.15)
-- **4.7 Electronic Input (EI) Record Layout (p.17)** — Batch Header,
-  Claim Header-1, Claim Header-2, Item, Batch Trailer record formats.
-  Drives `OhipClaimFileService` (fixed-width claim-file generation) and the
-  `BillingBatchHeaderDto` / claim DTOs under `billings/ca/on/dto/`.
-- 4.8 Specialty Codes (p.37) — refers to [`external/specialty_codes.md`](external/specialty_codes.md)
-- 4.9 Services Requiring Diagnostic Codes (p.37) — refers to [`external/diagnostic_codes.md`](external/diagnostic_codes.md)
-- 4.10 Fee Schedule Code Relationships (p.39)
-- 4.11 Fee Schedule Code Suffix B/C Exceptions (p.65)
-- 4.12 Service Codes Requiring Specialized Submissions (p.67)
-- 4.13 Service Location Indicator Codes (p.68)
-- 4.14 MOD 10 Check Digit (p.78)
-- 4.15 Province Code and Numbering (p.79) — refers to [`external/province_and_territory_codes.md`](external/province_and_territory_codes.md)
-- 4.16 Valid Payment Program/Payee Combinations (p.79)
-- 4.17 Workplace Safety and Insurance Board (WSIB) (p.80)
+## Physician and facility resources
 
-### Chapter 5 — Electronic Output Specifications for Reports (PDF p.81)
-- 5.1 Claims Batch Edit Reports (p.82)
-- 5.2 Remittance Advice (RA) (p.82)
-- 5.3 Remittance Advice Data Sequences (p.83)
-- 5.4 File Naming Convention — Remittance Advice (p.85)
-- 5.5 Format Summary (p.86)
-- **5.6 Remittance Advice (RA) Record Layout (p.89)** — File Header,
-  Address, Claim Header, Claim Item, Balance Forward, Accounting
-  Transaction, Message Facility records (Record Types 1-8). Drives
-  `BillingOnRaService` (parsing/import) and `OnRaSettlementService`
-  (per-bill settlement against parsed RA rows).
-- 5.7 Accounting Transactions for Record Type 7 (p.105)
-- 5.8 Remittance Advice Explanatory Codes (p.106) — full table at
-  [`external/remittance_advice_explanatory_codes.md`](external/remittance_advice_explanatory_codes.md) (224 codes)
-- 5.9 Generic Governance Report (p.106)
+See [Resources for Physicians](https://www.ontario.ca/document/resources-for-physicians),
+the [OHIP Schedule of Benefits and fees](https://www.ontario.ca/page/ohip-schedule-benefits-and-fees)
+and the [Master Numbering System](https://www.ontario.ca/page/ministry-reports-master-numbering-system).
+CARLOS documents [uninsured fee defaults](oma-uninsured-fees-2026.md) separately.
 
-### Chapter 6 — Rejection Conditions (PDF p.113)
-- 6.1 Correction of Errors (p.114)
-- 6.2 Rejection Categories (p.114)
-- 6.3 Error Report Explanatory Message Codes (p.137) — full table at
-  [`external/error_report_explanatory_codes.md`](external/error_report_explanatory_codes.md) (31 codes)
-- 6.4 Error Report Rejection Conditions — Error Codes (p.137) — full table at
-  [`external/error_report_rejection_conditions.md`](external/error_report_rejection_conditions.md) (188 codes across 6 sections)
+## Historical test references
 
-### Chapter 7 — Health Card Magnetic Stripe Specifications (PDF p.138)
-- 7.1 Health Card Types (p.139)
-- 7.2 Magnetic Stripe Specifications for Photo Health Card (p.141)
+The [Ontario billing checks](../ui-tests/ontario-7277.md) used the version 6.2
+manual and the September 2021 diagnostic codes. The [paired comparison](../ui-tests/beta11-paired-7293.md)
+checked 224 distinct codes from the December 2022 RA list. The links above
+point to newer editions of both code lists. Replacing the historical inputs
+changes what those checks measure.
 
-### Chapter 8 — Information Management System (IMS) Connect (PDF p.145)
-- 8.1 Information Management System Connect (p.146)
-  - 8.1.1 TCP/IP Data Specifications for use with IMS Connect (p.149)
-  - 8.1.2 TCP/IP Socket Troubleshooting (p.151)
-  - 8.1.3 IMS Connect Information (p.152)
-- 8.2 GO Net TCP/IP Data Specifications for use with IMS Listener (p.160)
+For the two PDF-based checks, install Poppler’s `pdftotext` and set
+`OHIP_REFERENCE_DIR` to a directory outside the checkout containing authorized
+copies with these filenames. The scripts check the SHA-256 before extracting
+text and never download a file.
 
-### Chapter 9 — Glossary (PDF p.166)
+| Local filename | Edition | Used by |
+| --- | --- | --- |
+| `moh-tech-spec-health-care-systems-manual-en-2023-06-12.pdf` | v6.2, April 2023 | `ohip-catalog.js`, `ohip-required-fields.js` |
+| `diagnostic_codes.pdf` | September 2021 | `ohip-catalog.js` |
 
-## External / supplementary resources (`external/`)
-
-The manual hyperlinks out to several documents that it does not include
-inline. Snapshots of all of them were captured at conversion time
-(2026-04-29) and committed under `external/`. **As of that snapshot
-date, direct fetches against MOH were failing with HTTP 502 and an
-expired TLS certificate**, so the snapshots were taken via the Internet
-Archive Wayback Machine. If you re-fetch later and MOH is healthy again,
-the upstream URLs may resolve directly; otherwise use Wayback
-(`https://web.archive.org/web/<timestamp>id_/<url>`).
-
-### Critical OHIP code tables (referenced from §4.x and §5.8 / §6.3 / §6.4)
-
-| File | Codes / rows | Used by |
-|------|--------------|---------|
-| [`external/specialty_codes.md`](external/specialty_codes.md) | 65 specialty codes (4 GFM tables, by physician/dental/practitioner/other) | EI Claim Header-1 §4.7 "Specialty" field; §4.8 |
-| [`external/diagnostic_codes.md`](external/diagnostic_codes.md) | 728 diagnostic codes across 22 GFM tables (3- and 4-digit) | EI Item Record §4.7 "Diagnostic Code" field; §4.9 |
-| [`external/province_and_territory_codes.md`](external/province_and_territory_codes.md) | All Canadian province / territory codes (verbatim text — 3-column layout doesn't extract cleanly; refer to PDF for the canonical table) | EI Claim Header-2 §4.7 "Province Code" field; §4.15 |
-| [`external/remittance_advice_explanatory_codes.md`](external/remittance_advice_explanatory_codes.md) | 224 RA explanatory codes (single GFM table) | RA Claim Item Record §5.6 "Explanatory Code" field; §5.8 |
-| [`external/error_report_explanatory_codes.md`](external/error_report_explanatory_codes.md) | 31 error report explanatory codes | §6.3 |
-| [`external/error_report_rejection_conditions.md`](external/error_report_rejection_conditions.md) | 188 error rejection codes (6 GFM tables: General, Health Number VHA-VH9, IHF EF1-EF9, RMB R01-R09, Telemedicine ET/TM, WSIB VW1) | §6.4 |
-
-### Companion technical specifications (referenced from §3.2)
-
-| File | Subject |
-|------|---------|
-| [`external/techspec_mcedt_ebs.md`](external/techspec_mcedt_ebs.md) | MCEDT SOAP service over EBS (claim submission, file upload/download, batch lifecycle, March 2013 v3.0) |
-| [`external/techspec_ebs.md`](external/techspec_ebs.md) | Generic Electronic Business Services security spec (WS-Security envelope, MSA/IDP cert, signing, audit) |
-| [`external/techspec_hcv_ebs.md`](external/techspec_hcv_ebs.md) | Health Card Validation real-time service over EBS |
-| [`external/techspec_outside_use_en.md`](external/techspec_outside_use_en.md) | Outside Use Report spec (cross-provider utilization disclosure) |
-| [`external/ohipvalid_manual_mn.md`](external/ohipvalid_manual_mn.md) | Health Card Validation reference manual (operational + business rules) |
-
-### MOH portal pages
-
-| File | Subject |
-|------|---------|
-| [`external/mcedt_landing.md`](external/mcedt_landing.md) | MCEDT landing page (registration, web vs. web-service interface, 2024/25 cut-off dates) |
-| [`external/master_number_system.md`](external/master_number_system.md) | Master Numbering System landing — points to the 2022 MNB spreadsheet (4-digit health-facility / program identifiers used in CIHI abstracts) |
-| [`external/ohip_landing.md`](external/ohip_landing.md) | "Resources for Physicians" hub (billing briefs, registration, SOB, EBS, claim submission) |
-| [`external/schedule_of_benefits_physician_services.md`](external/schedule_of_benefits_physician_services.md) | 2016 Schedule of Benefits landing page (legacy `/english/...` URL; main deliverable is the master SOB PDF link) |
-| [`external/faq_tech_specs.md`](external/faq_tech_specs.md) | ~85-question FAQ covering MCEDT/HCV web-service security models, PKI/ARM certs, audit trails, conformance testing, file storage |
-
-### Note on extraction fidelity
-
-The 11 supplementary PDFs were converted to Markdown via `pypdfium2` text
-extraction (lighter than `marker-pdf` and runnable without GPU). Quality
-varies:
-- 5 of 6 OHIP code tables came out as clean GFM tables (`specialty_codes`,
-  `diagnostic_codes`, `remittance_advice_explanatory_codes`,
-  `error_report_explanatory_codes`, `error_report_rejection_conditions`).
-- `province_and_territory_codes` has a multi-column "Province / Code /
-  Format / Prior format" layout that pypdfium2 cannot reliably reconstruct —
-  the Markdown is a verbatim text block; refer to the PDF for the table.
-- The 5 companion tech specs are prose-heavy and rendered as preformatted
-  text per page; for cleaner GFM re-extraction, re-run `marker_single` on
-  the original PDFs.
-
-## How this directory was produced
-
-1. `marker_single` (marker-pdf 1.10.2, CPU mode, ~60 min wall time)
-   converted the source PDF with `--paginate_output --disable_image_extraction`.
-2. Mechanical post-processing stripped the running PDF page-header
-   ("Interface to Health Care Systems Technical Specifications") and
-   page-footer ("Page N of 171"), and split into per-page Markdown.
-3. A manual cleanup pass:
-   - rebuilt the auto-mangled Table of Contents on PDF p.3 (chapters 1-4),
-   - inserted missing record-type subheadings on pp.20 (Claim Header-1) and
-     p.27 (Claim Header-1 + Claim Header-2 continuations),
-   - normalized heading levels in the §5.6 RA record-layout section
-     (mixed H2/H4 → consistent H3) and on p.31 (Item Record H4 → H3),
-   - fixed 110 OCR confusables (Greek Α/Cyrillic А/Cyrillic Х silently
-     substituted for Latin A/X in Format-column cells across the EI/RA
-     record-layout tables).
-4. Three parallel agents pulled the 16 external resources via Wayback
-   Machine and converted them to Markdown alongside the original PDFs.
-
-## Cross-references back to the codebase
-
-- Module overview & layer policy: [`../billing-ontario-module.md`](../billing-ontario-module.md)
-- OHIP fixed-width claim-file generation: `OhipClaimFileService`,
-  `OhipClaimExtractService`, `OhipReportGenerationService` (all under
-  `src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/`)
-- Claim record DTOs (Batch Header, Claim Header, Item, Trailer):
-  `src/main/java/io/github/carlos_emr/carlos/billings/ca/on/dto/Billing*Dto.java`
-- Disk creation & batch assembly: `src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingDiskCreationService.java`
-- Remittance Advice import & reconciliation:
-  `src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingOnRaService.java`
-  (record parsing + RA detail/header writes),
-  `src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/OnRaImportService.java`
-  (import entry point with path validation),
-  `src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/OnRaSettlementService.java`
-  (per-bill settlement + RA-header status flip)
-- Correction workflow: `src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingCorrectionRecordService.java`
-- Bill review query layer: `src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingReviewLoader.java`
-- Page classes (`*2Action`): `src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/`
+The [reference loader](https://github.com/carlos-emr/carlos/blob/release/2026.08/scripts/exploratory/ontario-reference.js) records
+the expected hashes. The paired dictionary check uses only case IDs from the
+[original comparison results](../ui-tests/issue-7277/paired/results.csv).
+It requires no Ministry files.

@@ -39,6 +39,7 @@
     - LoginResourceBean.supportText: Support contact descriptive text or HTML (optional)
     - carlosReportLimitKey / carlosReportLimitValue / carlosReportLimitSetting: request attributes set by
       ReportLimitNotice when a configured report was stopped by a limit (optional)
+    - carlosReportBusy: request flag set by ReportBusyNotice when others were using every report session (optional)
     - carlosMessengerAttachmentUnavailable: request flag set by Messenger when a selection has gone stale (optional)
   @since 2026-03
 --%>
@@ -56,10 +57,16 @@
 %>
 <%-- A forward to this page as the answer of a failed controller can leave the
      response at 200 with no servlet error status. Preserve an
-     existing HTTP error status, but normalize a successful response to 500. --%>
+     existing HTTP error status, but normalize a successful response to 500.
+     A report JSP that failed only because others were using every report session
+     is a 503, and ReportBusyNotice logs it as one warning. --%>
 <%
+    boolean _reportBusy = io.github.carlos_emr.carlos.report.data.ReportBusyNotice.publish(request, exception);
     int _responseStatus = response.getStatus();
-    if (_responseStatus < 400) {
+    if (_reportBusy) {
+        _responseStatus = HttpServletResponse.SC_SERVICE_UNAVAILABLE;
+        response.setStatus(_responseStatus);
+    } else if (_responseStatus < 400) {
         _responseStatus = HttpServletResponse.SC_INTERNAL_SERVER_ERROR;
         response.setStatus(_responseStatus);
     }
@@ -69,7 +76,7 @@
      generic "CARLOS Error" page with nothing in catalina.out. The logic
      lives in ErrorPageLogger so it can be unit-tested without a JSP
      container; this scriptlet is a 1-line dispatcher. --%>
-<% io.github.carlos_emr.carlos.utility.ErrorPageLogger.logIfPresent(exception, request); %>
+<% if (!_reportBusy) io.github.carlos_emr.carlos.utility.ErrorPageLogger.logIfPresent(exception, request); %>
 <!-- only true can access exception object -->
 <%--
   DISPLAY_ERROR — developer mode block.
@@ -230,6 +237,10 @@
              can still raise it, its carlos.properties setting. No exception text is rendered. --%>
         <c:if test="${not empty carlosReportLimitKey}">
             <p id="report-limit" class="alert alert-warning" role="alert"><fmt:message key="${carlosReportLimitKey}"><fmt:param value="${carlosReportLimitValue}"/></fmt:message><c:if test="${not empty carlosReportLimitSetting}"> <fmt:message key="report.limit.administratorCanRaise"><fmt:param value="${carlosReportLimitSetting}"/></fmt:message></c:if></p>
+        </c:if>
+        <%-- Published by ReportBusyNotice: nothing is wrong with the report, the user can try again. --%>
+        <c:if test="${_responseStatus eq 503 and requestScope.carlosReportBusy eq true}">
+            <p id="report-busy" class="alert alert-warning" role="alert"><fmt:message key="report.busy"/></p>
         </c:if>
         <c:if test="${_responseStatus eq 503 and requestScope.nativeFormArchiveTimeMismatch eq true}">
             <p id="native-form-time" class="alert alert-warning" role="alert"><fmt:message key="error.nativeForm.archiveTimeMismatch"/></p>

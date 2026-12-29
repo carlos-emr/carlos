@@ -106,6 +106,7 @@ class EmailLogDaoIntegrationTest extends CarlosTestBase {
         newTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         var patient = new Demographic();
         patient.setFirstName("FAKE");
+        patient.setPrefName("");
         patient.setLastName("FAKE-FreshRead");
         patient.setSex("F");
         patient.setYearOfBirth("1980");
@@ -173,6 +174,7 @@ class EmailLogDaoIntegrationTest extends CarlosTestBase {
         newTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         var patient = new Demographic();
         patient.setFirstName("FAKE");
+        patient.setPrefName("");
         patient.setLastName("FAKE-OutboxLock");
         patient.setSex("F");
         patient.setYearOfBirth("1980");
@@ -225,6 +227,7 @@ class EmailLogDaoIntegrationTest extends CarlosTestBase {
         newTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         var patient = new Demographic();
         patient.setFirstName("FAKE");
+        patient.setPrefName("");
         patient.setLastName("FAKE-Locked");
         patient.setSex("F");
         patient.setYearOfBirth("1980");

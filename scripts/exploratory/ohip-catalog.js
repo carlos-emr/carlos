@@ -6,21 +6,11 @@
 const assert = require('node:assert/strict');
 const {test} = require('node:test');
 const {before, after} = require('node:test');
-const {execFileSync} = require('node:child_process');
-const {createHash} = require('node:crypto');
-const {readFileSync} = require('node:fs');
-const {resolve} = require('node:path');
 const h = require('../lib/playwright-harness');
+const reference = require('./ontario-reference');
 
-function pages(path, expected) {
-  const file = resolve(__dirname,'../../docs/billing',path);
-  assert.equal(createHash('sha256').update(readFileSync(file)).digest('hex'), expected);
-  return execFileSync('pdftotext',['-layout',file,'-'],{encoding:'utf8'}).split('\f');
-}
-const manual = pages('moh-tech-spec-health-care-systems-manual-en-2023-06-12.pdf',
-  '549033700d20e3a5c083d5652fc4fe87580371bac8646f8617d9a355bb73f8a7');
-const source = pages('external/diagnostic_codes.pdf',
-  'f59c6f03e10f4684d8a2c259c6d126488e426183843e01aac6017bbbca1e7e59');
+const manual = reference.manual();
+const source = reference.diagnosticCodes();
 const dx = new Set([...source.join('\n').matchAll(/^\s*([0-9A-Z]{3,4})\s+/gm)].map(m=>m[1]));
 const professional = new Set(manual.slice(69,74).join('\n').match(/\b[A-Z]\d{3}[ABC]\b/g));
 const technical = new Set(manual.slice(74,77).join('\n').match(/\b[A-Z]\d{3}[ABC]\b/g));

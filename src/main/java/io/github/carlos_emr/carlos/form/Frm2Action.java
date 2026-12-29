@@ -62,7 +62,6 @@ import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.text.SimpleDateFormat;
 import java.util.*;
-import java.util.Set;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.RedirectValidationUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -73,8 +72,6 @@ public final class Frm2Action extends PageSupport {
     private static final String FORM_CLASS_PARAMETER = "form_class";
     private static final String PATIENT_PARAMETER = "demographic_no";
     private static final String FORM_PRIVILEGE = "_form";
-    /** The actions answered by the form printer, which draws a graph as well. */
-    private static final Set<String> PDF_ACTIONS = Set.of("printAll", "printAllJasperReport", "graph");
 
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
@@ -85,11 +82,15 @@ public final class Frm2Action extends PageSupport {
 
     @RequestMapping(path = "/form/formname", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "exit", view = "/WEB-INF/jsp/encounter/close.jsp")
-    @Outcome(name = "printLabReq", view = "/WEB-INF/jsp/form/formlabreqprint.jsp")
-    @Outcome(name = "print", view = "/WEB-INF/jsp/error/errorpage.jsp")
+    // Legacy print requests, including save-and-print, share the package-required refusal.
+    @Outcome(name = "printAll", forward = "/form/createpdf")
+    @Outcome(name = "printAllJasperReport", forward = "/form/createpdf")
+    @Outcome(name = "printLabReq", forward = "/form/createpdf")
+    @Outcome(name = "print", forward = "/form/createpdf")
+    @Outcome(name = "graph", forward = "/form/createpdf")
     @Outcome(name = "failure", view = "/WEB-INF/jsp/error/errorpage.jsp")
     @SuppressWarnings("rawtypes")
-    public String execute() throws IOException, ServletException {
+    public String execute() {
 
         String submitType = request.getParameter("submit");
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request),
@@ -117,7 +118,6 @@ public final class Frm2Action extends PageSupport {
         String where = "failure";
         String actionForward = where;
         boolean saveSuccess = Boolean.FALSE;
-        Integer pdfForm = null;
         String formClassName = request.getParameter(FORM_CLASS_PARAMETER);
         try {
             rec = new FrmRecordFactory().factory(formClassName);
@@ -165,6 +165,11 @@ public final class Frm2Action extends PageSupport {
         if (coverageWarning.isPresent()) {
             return refuseAnswers(coverageWarning.get());
         }
+        // Old read-only print and graph requests only need the refusal. Do not copy any
+        // saved answers into the request or let a print-only POST fall through to a save.
+        if (isReadOnlySubmit(submitType)) {
+            return submitType;
+        }
         String id = request.getParameter("formId");
         Integer formId = null;
 
@@ -189,36 +194,7 @@ public final class Frm2Action extends PageSupport {
 
             log.info("SUBMIT {}", LogSafe.sanitize(submitType)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
 
-            //if we are graphing, we need to grab info from db and add it to request object
-            if ("graph".equals(submitType)) {
-                String graphType = request.getParameter("__graphType");
-                if (graphType != null) {
-                    rec.setGraphType(graphType);
-                }
-
-                props = rec.getGraph(loggedInInfo, demographicNo, formId);
-
-                for (Enumeration e = props.propertyNames(); e.hasMoreElements(); ) {
-                    String name = (String) e.nextElement();
-                    request.setAttribute(name, props.getProperty(name));
-                }
-                newID = formId;
-            }
-            //if we are printing all pages of form, grab info from db and merge with current page info
-            else if ("printAll".equals(request.getParameter("submit")) || "printAllJasperReport".equals(request.getParameter("submit"))) {
-
-                props = rec.getFormRecord(loggedInInfo, Integer.parseInt(request.getParameter(PATIENT_PARAMETER)), formId);
-                ShownTicks.clearAbsent(props, request);
-
-                String name;
-                for (Enumeration e = props.propertyNames(); e.hasMoreElements(); ) {
-                    name = (String) e.nextElement();
-                    if (request.getParameter(name) == null) {
-                        request.setAttribute(name, props.getProperty(name));
-                    }
-                }
-                newID = formId;
-            } else if ("true".equals(request.getParameter("update"))) {
+            if ("true".equals(request.getParameter("update"))) {
                 boolean bMulPage = request.getParameter("c_lastVisited") != null;
                 String name;
 
@@ -322,28 +298,8 @@ public final class Frm2Action extends PageSupport {
                     sendForwardNameRedirect(legacySaveUrl(actionUrl));
                     return null;
                 }
-                // AN OUTCOME IS A NAME, NOT AN ADDRESS. createActionURL() builds a name with a
-                // query -- "printAll?demographic_no=1&formId=6" -- which was once returned as it
-                // is. No outcome is called that, so every print ended in the error page instead
-                // of the PDF (issue #3735). The
-                // save branch above is the one case that still needs the built URL, because it
-                // redirects through /form/forwardname; every other action forwards internally,
-                // and the forward carries this request's own parameters -- demographic_no,
-                // formId, form_class, __title, __template and __cfgfile are all in the POST that
-                // FrmPDFServlet reads -- so the identifiers in the discarded query string were
-                // never what carried them.
+                // An outcome is a name. Only the save redirect needs the URL above.
                 actionForward = strAction;
-                // THE FORWARD CARRIES THE POST'S OWN formId, AND ON A FIRST SAVE THAT IS STILL 0.
-                // FrmPDFServlet reads the record by req.getParameter("formId") and only then
-                // overlays the posted fields, so printing a brand-new form loaded the blank
-                // defaults: anything the JSP does not post -- an unchecked box, and
-                // FrmLabReq07Record's clientRefNo, which it generates only for a positive id --
-                // came out of the printer wrong. A forward's own query string takes precedence over
-                // the request's parameters of the same name, so the servlet is given the row that was
-                // just written.
-                if (PDF_ACTIONS.contains(strAction)) {
-                    pdfForm = newID;
-                }
             }
 
         } catch (StaleFormRevisionException stale) {
@@ -360,12 +316,6 @@ public final class Frm2Action extends PageSupport {
 
         request.setAttribute(SAVE_SUCCESS, saveSuccess);
 
-        if (pdfForm != null) {
-            // Outside of the try block: a failure to print must not be reported as a failed save.
-            // The number of the new record wins over the formId the page posted, which is 0 for a first save.
-            request.getRequestDispatcher("/form/createpdf?formId=" + pdfForm).forward(request, response);
-            return NONE;
-        }
         return actionForward;
     }
 
@@ -452,7 +402,7 @@ public final class Frm2Action extends PageSupport {
     }
 
     /**
-     * Whether {@code submit} names a view that only reads the form record: the growth graph and the print-all views.
+     * Whether {@code submit} is a legacy print or growth graph request that must never save a form.
      * Every other submission saves.
      */
     private static boolean isReadOnlySubmit(String submit) {

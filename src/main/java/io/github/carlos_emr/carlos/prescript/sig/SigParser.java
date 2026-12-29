@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.prescript.sig;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -87,7 +88,7 @@ public final class SigParser {
      * Reads directions for a product.
      *
      * @param written String the directions as typed; may be {@code null}
-     * @param product ProductContext the product they are for
+     * @param product ProductContext the product, or {@code null} to read the directions without product hints
      * @return ParsedSig what they come to
      */
     public static ParsedSig parse(String written, ProductContext product) {
@@ -98,7 +99,7 @@ public final class SigParser {
      * Also checks a proposed single fill against a pharmacy count confirmed by the course.
      *
      * @param written String the directions as typed
-     * @param product ProductContext the product they are for
+     * @param product ProductContext the product, or {@code null} to read the directions without product hints
      * @param singleFillCount BigDecimal proposed tablet or capsule count, or null outside that issue check
      * @return ParsedSig the reading including any dispensing conflict
      */
@@ -110,20 +111,25 @@ public final class SigParser {
         if (text.tooLong()) {
             return ParsedSig.TOO_LONG;
         }
-        ProductForm form = ProductForm.of(product);
-        ProductStrength strength = ProductStrength.of(product);
-        SigTokens tokens = tokenize(text.text(), product, strength);
+        ProductContext context = Objects.requireNonNullElse(product, ProductContext.EMPTY);
+        ProductForm form = ProductForm.of(context);
+        ProductStrength strength = ProductStrength.of(context);
+        SigTokens tokens = tokenize(text.text(), context, strength);
         SigPhraseParser.Result parsed = SigPhraseParser.parseWithSkipped(tokens, form);
         SigReading reading = SigStepComposer.compose(parsed.phrases());
-        return SigAnswerComposer.compose(tokens, reading, product, form, strength, parsed.skipped(), singleFillCount);
+        return SigAnswerComposer.compose(tokens, reading, context, form, strength, parsed.skipped(), singleFillCount);
     }
 
-    /** Whether an explicit per-fill order and the card's repeats supply the entire fixed course. */
+    /**
+     * Whether an explicit per-fill order and the card's repeats supply the entire fixed course.
+     * A missing product context cannot confirm an order.
+     */
     public static boolean confirmsRefillOrder(String written, ProductContext product, BigDecimal quantity, int repeats,
             BigDecimal courseDays) {
         SigText text = SigText.of(written);
         ExactAmount fill = ExactAmount.ofBounded(quantity);
-        if (repeats <= 0 || fill == null || fill.wholeValue() <= 0 || text.tooLong() || text.text().isBlank()) {
+        if (product == null || repeats <= 0 || fill == null || fill.wholeValue() <= 0
+                || text.tooLong() || text.text().isBlank()) {
             return false;
         }
         ProductStrength strength = ProductStrength.of(product);
@@ -194,7 +200,7 @@ public final class SigParser {
         if (text.tooLong()) return new ChartRegimen(written);
         if (text.text().isBlank()) return null;
         ProductContext product = ProductContext.EMPTY;
-        SigTokens tokens = tokenize(text.text(), product, ProductStrength.of(product));
+        SigTokens tokens = tokenize(text.text(), product, ProductStrength.NONE);
         var parsed = SigPhraseParser.parseWithSkipped(tokens, ProductForm.of(product));
         SigReading reading = SigStepComposer.compose(parsed.phrases());
         if (reading.steps().size() != 1) return new ChartRegimen(written);

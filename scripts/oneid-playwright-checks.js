@@ -48,11 +48,8 @@ const { chromium } = require('playwright');
 const h = require('./lib/playwright-harness');
 const { shouldIgnoreHttpsErrors } = h;
 
-const baseUrl = h.validateBaseUrl(process.env.BASE_URL || 'https://127.0.0.1:8443/carlos');
-const chromePath = process.env.CHROME_PATH || '';
-const testUser = process.env.TEST_USER || 'carlosdoc';
-const testPassword = process.env.TEST_PASSWORD || '';
-const testPin = process.env.TEST_PIN || '';
+const config = h.readConfig({ baseUrl: process.env.BASE_URL || 'https://127.0.0.1:8443/carlos' });
+const { baseUrl, chromePath } = config;
 
 async function verifyPublicBoundaries(browser) {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: shouldIgnoreHttpsErrors(baseUrl) });
@@ -110,15 +107,16 @@ async function verifyPublicBoundaries(browser) {
 }
 
 async function verifyAuthenticatedAdminSurfaces(browser) {
-  if (!testPassword) {
+  if (!process.env.TEST_PASSWORD) {
     throw new Error(
       '[oneid-playwright] TEST_PASSWORD is required; refusing to silently skip authenticated Ontario ONE ID admin UI checks.',
     );
   }
   const ctx = await browser.newContext({ ignoreHTTPSErrors: shouldIgnoreHttpsErrors(baseUrl) });
   try {
-    const page = await ctx.newPage();
-    await h.login(page, baseUrl, testUser, testPassword, testPin);
+    const recorder = h.createRecorder();
+    const page = await h.login(ctx, config, recorder);
+    h.assertStrictPage(recorder);
 
     // Verify SessionHeartbeat2Action returns valid JSON with valid:true on local password session.
     const hbResp = await ctx.request.get(
@@ -153,6 +151,7 @@ async function verifyAuthenticatedAdminSurfaces(browser) {
         assert.ok(h1Count >= 1, `Expected accessible <h1> heading on ${pathSuffix}`);
       }
     }
+    h.assertNoPageErrors(recorder);
   } finally {
     await ctx.close();
   }

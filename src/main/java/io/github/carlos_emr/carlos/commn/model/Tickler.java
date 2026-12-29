@@ -42,6 +42,9 @@ import io.github.carlos_emr.carlos.commn.model.converter.TicklerPriorityConverte
 import io.github.carlos_emr.carlos.commn.model.converter.TicklerStatusConverter;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.webserv.rest.util.SmartDateDeserializer;
+import org.hibernate.annotations.Generated;
+import org.hibernate.generator.EventType;
+
 import jakarta.persistence.*;
 
 import org.hibernate.annotations.BatchSize;
@@ -50,6 +53,7 @@ import org.hibernate.annotations.FetchMode;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 @Entity
+@org.hibernate.annotations.DynamicUpdate // Keep legacy fallback values out of unrelated writes.
 @Table(name = "tickler")
 public class Tickler extends AbstractModel<Integer> {
 
@@ -92,6 +96,17 @@ public class Tickler extends AbstractModel<Integer> {
     @Convert(converter = TicklerStatusConverter.class)
     private STATUS status = STATUS.A;
 
+    // Read the actual token after each write, including repeated edits before the next archive.
+    @Generated(event = {EventType.INSERT, EventType.UPDATE})
+    @Column(name = "status", length = 1, insertable = false, updatable = false)
+    private String recordedStatus = STATUS.A.name();
+
+    String statusForArchive() {
+        var converter = new TicklerStatusConverter();
+        return converter.convertToEntityAttribute(recordedStatus) == status
+                ? recordedStatus : converter.convertToDatabaseColumn(status);
+    }
+
     @Column(name = "creation_date")
     @Temporal(TemporalType.TIMESTAMP)
     private Date createDate = new Date();
@@ -110,6 +125,17 @@ public class Tickler extends AbstractModel<Integer> {
     @Column(length = 6)
     @Convert(converter = TicklerPriorityConverter.class)
     private PRIORITY priority = PRIORITY.Normal;
+
+    // Read the actual token after each write, including repeated edits before the next archive.
+    @Generated(event = {EventType.INSERT, EventType.UPDATE})
+    @Column(name = "priority", length = 6, insertable = false, updatable = false)
+    private String recordedPriority = PRIORITY.Normal.name();
+
+    String priorityForArchive() {
+        var converter = new TicklerPriorityConverter();
+        return converter.convertToEntityAttribute(recordedPriority) == priority
+                ? recordedPriority : converter.convertToDatabaseColumn(priority);
+    }
 
     @Column(name = "task_assigned_to")
     private String taskAssignedTo;

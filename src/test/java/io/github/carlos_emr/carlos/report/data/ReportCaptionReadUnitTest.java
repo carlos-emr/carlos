@@ -25,7 +25,10 @@ package io.github.carlos_emr.carlos.report.data;
 import io.github.carlos_emr.carlos.commn.dao.ReportTableFieldCaptionDao;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.model.EncounterForm;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.ReportCapacityException;
+import org.apache.logging.log4j.Level;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -88,6 +91,76 @@ class ReportCaptionReadUnitTest extends CarlosUnitTestBase {
             assertThatThrownBy(() -> captions.getMetaNameList("formAlpha"))
                     .isInstanceOf(IllegalStateException.class).hasCauseInstanceOf(java.sql.SQLException.class);
         }
+    }
+
+    @Test
+    void shouldReadATableOnce_whenCheckingManyFields() {
+        allowlist("formAlpha");
+        try (var queries = mockStatic(ConfiguredReportQuery.class)) {
+            queries.when(() -> ConfiguredReportQuery.columnNames(COLUMNS_OF_FORM_ALPHA))
+                    .thenReturn(java.util.List.of("demographic_no", "large_value"));
+            var captions = new RptTableFieldNameCaption();
+            assertThat(captions.isAllowedColumn("formAlpha", "demographic_no")).isTrue();
+            assertThat(captions.isAllowedColumn("formAlpha", "large_value")).isTrue();
+            assertThat(captions.isAllowedColumn("formAlpha", "missing")).isFalse();
+            queries.verify(() -> ConfiguredReportQuery.columnNames(COLUMNS_OF_FORM_ALPHA));
+        }
+    }
+
+    @Test
+    void shouldAskAgain_afterAColumnReadFails() {
+        allowlist("formAlpha");
+        try (var queries = mockStatic(ConfiguredReportQuery.class);
+             var logs = LogCapture.forLogger(RptTableFieldNameCaption.class)) {
+            queries.when(() -> ConfiguredReportQuery.columnNames(COLUMNS_OF_FORM_ALPHA))
+                    .thenThrow(new java.sql.SQLException("synthetic metadata failure"))
+                    .thenReturn(java.util.List.of("demographic_no"));
+            var captions = new RptTableFieldNameCaption();
+            assertThatThrownBy(() -> captions.getMetaNameList("formAlpha")).isInstanceOf(IllegalStateException.class);
+            assertThat(logs.events()).singleElement().extracting(event -> event.getLevel()).isEqualTo(Level.ERROR);
+            assertThat(captions.getMetaNameList("formAlpha")).containsExactly("demographic_no");
+        }
+    }
+
+    @Test
+    void shouldKeepColumnsApart_whenReadingTwoTables() {
+        allowlist("formAlpha", "formBeta");
+        try (var queries = mockStatic(ConfiguredReportQuery.class)) {
+            queries.when(() -> ConfiguredReportQuery.columnNames(COLUMNS_OF_FORM_ALPHA))
+                    .thenReturn(java.util.List.of("alpha_value"));
+            queries.when(() -> ConfiguredReportQuery.columnNames("select * from formBeta where 1=0"))
+                    .thenReturn(java.util.List.of("beta_value"));
+            var captions = new RptTableFieldNameCaption();
+            assertThat(captions.getMetaNameList("formAlpha")).containsExactly("alpha_value");
+            assertThat(captions.getMetaNameList("formBeta")).containsExactly("beta_value");
+            assertThat(captions.isAllowedColumn("formBeta", "alpha_value")).isFalse();
+        }
+    }
+
+    @Test
+    void shouldNotLogAnError_whenEveryReportSessionIsInUse() {
+        allowlist("formAlpha");
+        try (var queries = mockStatic(ConfiguredReportQuery.class);
+             var logs = LogCapture.forLogger(RptTableFieldNameCaption.class)) {
+            queries.when(() -> ConfiguredReportQuery.columnNames(COLUMNS_OF_FORM_ALPHA))
+                    .thenThrow(new ReportCapacityException());
+            var captions = new RptTableFieldNameCaption();
+            assertThatThrownBy(() -> captions.getMetaNameList("formAlpha"))
+                    .satisfies(failure -> assertThat(ReportBusyNotice.causedBy(failure)).isTrue());
+            assertThat(logs.events()).isEmpty();
+        }
+    }
+
+    private static final String COLUMNS_OF_FORM_ALPHA = "select * from formAlpha where 1=0";
+
+    private void allowlist(String... tables) {
+        var dao = mock(EncounterFormDao.class);
+        registerMock(EncounterFormDao.class, dao);
+        when(dao.findAll()).thenReturn(java.util.Arrays.stream(tables).map(table -> {
+            var form = new EncounterForm();
+            form.setFormTable(table);
+            return form;
+        }).toList());
     }
 
     @Test

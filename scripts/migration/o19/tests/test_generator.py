@@ -1676,25 +1676,28 @@ class TestPrimitiveColumnManifest(unittest.TestCase):
                 self.assertEqual(o19etl.sanitize_expr("s.`clinic_no`", columns["clinic_no"]),
                                  "IFNULL(s.`clinic_no`, 0)")
 
-    def test_the_columns_that_broke_every_migrated_chart_are_named(self):
-        """`casemgmt_note.locked` and `.appointmentNo` are nullable with
-        a NULL default and OSCAR 19 leaves both NULL. CARLOS maps them
-        `boolean` and `int` through getter annotations, so every note
-        Hibernate tried to hydrate threw and the clinical notes pane of
-        every chart answered HTTP 500 -- measured on a migrated clinic,
-        and reproduced on an untouched CARLOS schema with one
-        hand-inserted note."""
-        columns = o19map_schema.PRIMITIVE_COLUMNS.get("casemgmt_note", ())
-        for column in ("locked", "appointmentNo", "position", "signed",
-                       "archived", "include_issue_innote"):
-            self.assertIn(column, columns)
-
-    def test_the_column_that_broke_a_migrated_schedule_is_named(self):
-        self.assertIn(
-            "destinationFacilityId",
-            o19map_schema.PRIMITIVE_COLUMNS.get("messagelisttbl", ()),
-            "the column whose NULL made a migrated clinic's schedule "
-            "answer HTTP 500 is no longer in the manifest")
+    def test_boxed_note_and_admission_values_retain_null_in_both_provinces(self):
+        # The public getters still return zero or false. The ORM now reads the
+        # nullable fields, so ETL must preserve a missing value on copy and verification.
+        self.addCleanup(o19map_schema.bind, o19map_schema.O19_PROFILE)
+        nullable = {
+            "casemgmt_note": {"locked": "char", "archived": "tinyint",
+                              "position": "int", "appointmentNo": "int"},
+            "admission": {"automatic_discharge": "tinyint", "temporary_admission_flag": "tinyint"},
+        }
+        required = {"casemgmt_note": {"signed", "include_issue_innote"},
+                    "admission": {"admission_from_transfer", "discharge_from_transfer"}}
+        rows = [(table, field, dtype, dtype, "YES", "1" if dtype == "char" else "0", "NULL", "")
+                for table, fields in nullable.items() for field, dtype in fields.items()]
+        for province in ("on", "bc"):
+            with self.subTest(province=province):
+                self.assertEqual(o19map_schema.bind(province), province)
+                columns = o19etl.introspect_columns(lambda query: rows, "target")
+                for table, fields in nullable.items():
+                    self.assertEqual(set(o19map_schema.PRIMITIVE_COLUMNS[table]), required[table])
+                    for field in fields:
+                        source = "s.`" + field + "`"
+                        self.assertEqual(o19etl.sanitize_expr(source, columns[table][field]), source)
 
     def test_stable_entities_with_default_table_names_are_readable_in_both_provinces(self):
         self.addCleanup(o19map_schema.bind, o19map_schema.O19_PROFILE)
@@ -1719,16 +1722,22 @@ class TestPrimitiveColumnManifest(unittest.TestCase):
                               "{0}.{1}".format(table, column))
 
     def test_kept_columns_exist_and_stay_as_the_released_import_has_them(self):
-        """`Prevention.refused` and `.never` can hold NULL by now. The
-        import still stores what the released carlos-ctl stores there."""
+        """Keep prevention flags and message routing aligned with the pinned CLI."""
         self.addCleanup(o19map_schema.bind, o19map_schema.O19_PROFILE)
         kept = load_generator().KEPT_PRIMITIVE_COLUMNS
-        self.assertEqual(kept, {"preventions": ("never", "refused")})
+        self.assertEqual(kept, {
+            "preventions": ("never", "refused"),
+            "messagelisttbl": ("destinationFacilityId", "sourceFacilityId"),
+        })
         for province in ("on", "bc"):
             with self.subTest(province=province):
                 self.assertEqual(o19map_schema.bind(province), province)
                 for table, columns in kept.items():
                     self.assertLessEqual(set(columns), set(o19map_schema.CARLOS_COLUMNS[table]))
+                self.assertEqual(o19map_schema.PRIMITIVE_COLUMNS["messagelisttbl"],
+                                 ["destinationFacilityId", "message", "remoteLocation", "sourceFacilityId"])
+                for column in kept["messagelisttbl"]:
+                    self.assertTrue(o19map_schema.TABLES["messagelisttbl"]["adaptive"][column]["primitive"])
                 self.assertEqual(o19map_schema.PRIMITIVE_COLUMNS["preventions"],
                                  ["deleted", "never", "refused"])
 

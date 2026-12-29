@@ -207,6 +207,9 @@
                                     <td><fmt:formatDate value="${notice.createdAt}" type="both" dateStyle="medium" timeStyle="short"/></td>
                                     <td><fmt:formatDate value="${notice.lastTriedAt}" type="both" dateStyle="medium" timeStyle="short"/></td>
                                     <td class="text-end">
+                                        <c:if test="${notice.unconfirmed}">
+                                            <strong class="d-block text-warning-emphasis"><fmt:message key="oneid.admin.recovery.notices.unconfirmed"/></strong>
+                                        </c:if>
                                         <form method="post" action="${pageContext.request.contextPath}/admin/oneId/recovery">
                                             <input type="hidden" name="operation" value="retryNotification"/>
                                             <input type="hidden" name="outboxId" value="<carlos:encode value='${notice.outboxId}' context='htmlAttribute'/>"/>

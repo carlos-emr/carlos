@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.report.data;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
 import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
+import io.github.carlos_emr.carlos.utility.ReportRun;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
@@ -462,6 +463,33 @@ class ConfiguredReportQueryUnitTest {
                         });
             }
         }
+    }
+
+    @Test
+    void shouldStartTheQueryClock_afterAReportHasWaitedForItsTurn() throws Exception {
+        var turn = new java.util.concurrent.atomic.AtomicLong();
+        var remaining = new java.util.ArrayList<Long>();
+        try (var run = mockStatic(ReportRun.class); var jdbc = mockStatic(LegacyJdbcQuery.class)) {
+            run.when(ReportRun::awaitTurn).thenAnswer(call -> {
+                Thread.sleep(5);
+                turn.set(System.nanoTime());
+                return null;
+            });
+            jdbc.when(() -> LegacyJdbcQuery.getBoundedReportResultSet(any(), anyInt(), anyLong(), any(Object[].class)))
+                    .thenAnswer(call -> {
+                        remaining.add(call.<Long>getArgument(2) - turn.getAndSet(Long.MAX_VALUE));
+                        throw new SQLException("synthetic stop");
+                    });
+            for (org.assertj.core.api.ThrowableAssert.ThrowingCallable query : List.<org.assertj.core.api.ThrowableAssert.ThrowingCallable>of(
+                    () -> ConfiguredReportQuery.read("select 1"),
+                    () -> ConfiguredReportQuery.readFirst("select 1"),
+                    () -> ConfiguredReportQuery.columnNames("select 1"))) {
+                assertThatThrownBy(query).hasMessage("synthetic stop");
+            }
+            run.verify(ReportRun::awaitTurn, times(3));
+        }
+        assertThat(remaining).hasSize(3).allSatisfy(left ->
+                assertThat(left).isGreaterThanOrEqualTo(java.util.concurrent.TimeUnit.SECONDS.toNanos(30)));
     }
 
     @Test

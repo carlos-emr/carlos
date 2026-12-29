@@ -220,7 +220,7 @@ public class PrintDemoLabel2Action extends PageSupport {
             }
         }
 
-        DemographicLabelPdf.write(response, parameters, ins, exportPdfJavascript);
+        DemographicLabelPdf.write(request, response, parameters, ins, exportPdfJavascript);
         // The response is complete; do not append a Struts result page.
         return NONE;
     }

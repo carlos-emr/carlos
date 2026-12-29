@@ -196,9 +196,9 @@ class NestedForwardIntegrationTest {
                 assertThat(pagesAfter(route, routes)).as(route.address()).isLessThanOrEqualTo(LONGEST_CHAIN));
     }
 
-    /** The most pages that a request passes after this one. */
+    /** The most pages that a request passes after this one; none after the servlet that prints forms, which has no route. */
     private static int pagesAfter(PageRoutes.Route route, Map<String, PageRoutes.Route> routes) {
-        return route.outcomes().values().stream().filter(target -> target.startsWith("forward:"))
+        return route == null ? 0 : route.outcomes().values().stream().filter(target -> target.startsWith("forward:"))
                 .map(target -> routes.get(target.substring("forward:".length()).split("\\?", 2)[0]))
                 .mapToInt(next -> 1 + pagesAfter(next, routes)).max().orElse(0);
     }

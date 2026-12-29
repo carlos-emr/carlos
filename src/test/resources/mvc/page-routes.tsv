@@ -858,7 +858,7 @@
 /form/cdsImportSubmit	GET,POST	io.github.carlos_emr.carlos.demographic.cdsimport.web.SubmitCdsImport2Action#execute	-	input=status:400
 /form/cdsUpload	GET,POST	io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsUpload2Action#execute	-	input=status:400
 /form/formXmlUpload	GET,POST	io.github.carlos_emr.carlos.form.gate.ViewFormXmlUpload2Action#execute	-	-
-/form/formname	GET,POST	io.github.carlos_emr.carlos.form.Frm2Action#execute	-	exit=view:/WEB-INF/jsp/encounter/close.jsp failure=view:/WEB-INF/jsp/error/errorpage.jsp print=view:/WEB-INF/jsp/error/errorpage.jsp printLabReq=view:/WEB-INF/jsp/form/formlabreqprint.jsp
+/form/formname	GET,POST	io.github.carlos_emr.carlos.form.Frm2Action#execute	-	exit=view:/WEB-INF/jsp/encounter/close.jsp failure=view:/WEB-INF/jsp/error/errorpage.jsp graph=forward:/form/createpdf print=forward:/form/createpdf printAll=forward:/form/createpdf printAllJasperReport=forward:/form/createpdf printLabReq=forward:/form/createpdf
 /form/forwardname	GET,POST	io.github.carlos_emr.carlos.form.pageUtil.FormForwardNamed2Action#execute	-	-
 /form/forwardshortcutname	GET,POST	io.github.carlos_emr.carlos.form.pageUtil.FormForward2Action#execute	-	-
 /form/importLogDownload	GET,POST	io.github.carlos_emr.carlos.demographic.cdsimport.web.LegacyCdsImportLog2Action#execute	-	-

@@ -8,8 +8,10 @@ import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.ClinicalReports.*;
 import io.github.carlos_emr.carlos.report.data.ConfiguredReportQuery;
+import io.github.carlos_emr.carlos.report.data.ReportBusyNotice;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.ReportCapacityException;
 import java.util.List;
 import java.util.UUID;
 import org.apache.logging.log4j.Level;
@@ -212,6 +214,29 @@ class RunClinicalReport2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(messages(actionLog, Level.ERROR)).isEmpty();
             assertThat(messages(incidentLog, Level.ERROR)).singleElement()
                     .satisfies(message -> assertThat(message).startsWith("Unhandled java.lang.IllegalStateException [incident "));
+        }
+    }
+
+    @Test
+    void shouldAskTheUserToTryAgain_whenEveryReportSessionIsInUse() throws Exception {
+        try (var pages = new PageServletFixture(RunClinicalReport2Action.class);
+             var manager = mockStatic(ClinicalReportManager.class);
+             var actionLog = LogCapture.forLogger(RunClinicalReport2Action.class);
+             var incidentLog = LogCapture.forLogger(IncidentLog.class)) {
+            failingReport(manager, new IllegalStateException("Clinical report could not be completed; narrow the filters or retry",
+                    new ReportCapacityException()));
+            var request = reportRequest(pages.signedIn("POST", "/RunClinicalReport"));
+
+            var response = pages.send(request);
+
+            assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/error/errorpage.jsp");
+            assertThat(response.getStatus()).isEqualTo(503);
+            assertThat(request.getAttribute(ReportBusyNotice.ATTRIBUTE)).isEqualTo(true);
+            assertThat(request.getAttribute("carlosReportLimitKey")).isNull();
+            assertThat(request.getSession().getAttribute("ClinicalReports")).isNull();
+            assertThat(actionLog.events()).isEmpty();
+            assertThat(incidentLog.events()).singleElement()
+                    .satisfies(event -> assertThat(event.getLevel()).isEqualTo(Level.WARN));
         }
     }
 

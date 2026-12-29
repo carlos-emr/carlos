@@ -129,7 +129,7 @@ public class PrintClientLabLabel2Action extends PageSupport {
         if (ins == null) {
             ins = getClass().getResourceAsStream("/oscar/oscarDemographic/ClientLabLabel.xml");
         }
-        DemographicLabelPdf.write(response, parameters, ins, exportPdfJavascript);
+        DemographicLabelPdf.write(request, response, parameters, ins, exportPdfJavascript);
         return NONE;
     }
 

@@ -102,8 +102,9 @@ class ReturnedOutcomesUnitTest {
     private static final String COMPUTED_NAMES = """
             # The request parameter "chain", but only list, view and issueList_ajax: ALLOWED_CHAIN_RESULT_NAMES.
             casemgmt.web.CaseManagementEntry2Action#execute StringUtils.trimToNull
-            # The button that was pressed on a form: FormPrintForwardUnitTest compares every one with the outcomes.
-            form.Frm2Action#execute FrmRecord.findActionValue
+            # The button that was pressed on a form, or the asked print (isReadOnlySubmit): FormPrintForwardUnitTest
+            # compares every one with the outcomes.
+            form.Frm2Action#execute FrmRecord.findActionValue, HttpServletRequest.getParameter
             # Always "provider"; no other page after the sign-in is set anywhere.
             integration.oneid.web.OneIdDirectChallenge2Action#execute PrimarySessionCompletionOutcome.landingTarget
             integration.oneid.web.OneIdUaoSelect2Action#execute PrimarySessionCompletionOutcome.landingTarget

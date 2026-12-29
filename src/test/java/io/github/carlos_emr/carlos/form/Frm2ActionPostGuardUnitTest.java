@@ -71,21 +71,15 @@ class Frm2ActionPostGuardUnitTest extends CarlosWebTestBase {
     }
 
     @ParameterizedTest
-    @CsvSource({"GET,graph", "HEAD,graph", "GET,printAll", "HEAD,printAll", "GET,printAllJasperReport", "HEAD,printAllJasperReport"})
-    void shouldPreserveReadOnlyGraphAndSavedRecordPrintBranches(String method, String submit) throws Exception {
+    @CsvSource({"GET,graph", "HEAD,graph", "POST,graph", "GET,printAll", "HEAD,printAll", "POST,printAll",
+            "GET,printAllJasperReport", "HEAD,printAllJasperReport", "POST,printAllJasperReport"})
+    void shouldForwardToPrintRefusalWithoutLoadingOrSavingRecords(String method, String submit) {
         prepare(method, submit);
         FrmRecord formRecord = mock(FrmRecord.class);
-        when(formRecord.getGraph(any(), eq(123), eq(7))).thenReturn(new Properties());
-        when(formRecord.getFormRecord(any(), eq(123), eq(7))).thenReturn(new Properties());
-        when(formRecord.findActionValue(submit)).thenReturn(submit);
-        when(formRecord.createActionURL(submit, submit, "123", "7")).thenReturn(submit + "?formId=7");
-        try (var _ = mockConstruction(FrmRecordFactory.class, (created, context) -> when(created.factory("AnnualV2")).thenReturn(formRecord))) {
-            assertThat(new Frm2Action().execute()).isEqualTo("none"); assertThat(mockResponse.getStatus()).isEqualTo(200);
-            assertThat(mockResponse.getForwardedUrl()).isEqualTo("/form/createpdf?formId=7");
-            verify(formRecord, never()).saveFormRecord(any(), any());
-            verify(formRecord, never()).saveFormRecord(any(Properties.class));
-            if (submit.equals("graph")) verify(formRecord).getGraph(any(), eq(123), eq(7));
-            else verify(formRecord).getFormRecord(any(), eq(123), eq(7));
+        try (var _ = mockConstruction(FrmRecordFactory.class,
+                (created, context) -> when(created.factory("AnnualV2")).thenReturn(formRecord))) {
+            assertThat(new Frm2Action().execute()).isEqualTo(submit);
+            verifyNoInteractions(formRecord);
         }
     }
 
@@ -151,6 +145,22 @@ class Frm2ActionPostGuardUnitTest extends CarlosWebTestBase {
             mockResponse = pages.send(mockRequest);
             return mockResponse.getForwardedUrl();
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"printall", "printLabReq"})
+    void shouldSaveOnceBeforeRefusingOldLabPrintCommands(String submit) throws Exception {
+        prepare("POST", submit);
+        mockRequest.setContextPath("/carlos");
+        mockRequest.setRequestURI("/carlos/form/formname");
+        mockRequest.setServletPath("/form/formname");
+        var formRecord = mock(FrmLabReqRecord.class);
+        when(formRecord.findActionValue(anyString())).thenCallRealMethod();
+        when(formRecord.createActionURL(anyString(), anyString(), anyString(), anyString())).thenCallRealMethod();
+
+        assertThat(executeLegacySave("LabReq", formRecord, this::dispatchForm)).isEqualTo("/form/createpdf");
+        assertThat(mockRequest.getAttribute("saveSuccess")).isEqualTo(Boolean.TRUE);
+        assertThat(mockResponse.getContentAsByteArray()).isEmpty();
     }
 
     @ParameterizedTest

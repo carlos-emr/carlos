@@ -21,6 +21,7 @@
 		<property name="username" value="${db_username}" />
 		<property name="password" value="${db_password}" />
 
+		<property name="reportMaxActive" value="${db_report_max_active:2}" />
 		<property name="maxTotal" value="${db_max_active}" />
 		<property name="minIdle" value="${db_min_idle:0}" />
 		<property name="maxWaitMillis" value="${db_max_wait}" />

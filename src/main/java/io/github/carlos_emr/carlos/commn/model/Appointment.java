@@ -38,6 +38,7 @@ import java.util.Comparator;
 import java.util.Date;
 
 @Entity
+@org.hibernate.annotations.DynamicUpdate // Keep legacy fallback values out of unrelated writes.
 @Table(name = "appointment")
 public class Appointment extends AbstractModel<Integer> implements Serializable, DemographicData {
 
@@ -122,6 +123,17 @@ public class Appointment extends AbstractModel<Integer> implements Serializable,
 
     @Convert(converter = AppointmentBookingSourceConverter.class)
     private BookingSource bookingSource;
+
+    // Read the actual token after each write, including repeated edits before the next archive.
+    @Generated(event = {EventType.INSERT, EventType.UPDATE})
+    @Column(name = "bookingSource", length = 32, insertable = false, updatable = false)
+    private String recordedBookingSource;
+
+    String bookingSourceForArchive() {
+        var converter = new AppointmentBookingSourceConverter();
+        return converter.convertToEntityAttribute(recordedBookingSource) == bookingSource
+                ? recordedBookingSource : converter.convertToDatabaseColumn(bookingSource);
+    }
 
     private Integer reasonCode;
 
