@@ -1681,11 +1681,10 @@ class TestPrimitiveColumnManifest(unittest.TestCase):
         # nullable fields, so ETL must preserve a missing value on copy and verification.
         self.addCleanup(o19map_schema.bind, o19map_schema.O19_PROFILE)
         nullable = {
-            "casemgmt_note": {"locked": "char", "archived": "tinyint",
-                              "position": "int", "appointmentNo": "int"},
+            "casemgmt_note": {"locked": "char", "position": "int", "appointmentNo": "int"},
             "admission": {"automatic_discharge": "tinyint", "temporary_admission_flag": "tinyint"},
         }
-        required = {"casemgmt_note": {"signed", "include_issue_innote"},
+        required = {"casemgmt_note": {"archived", "signed", "include_issue_innote"},
                     "admission": {"admission_from_transfer", "discharge_from_transfer"}}
         rows = [(table, field, dtype, dtype, "YES", "1" if dtype == "char" else "0", "NULL", "")
                 for table, fields in nullable.items() for field, dtype in fields.items()]
@@ -1722,10 +1721,12 @@ class TestPrimitiveColumnManifest(unittest.TestCase):
                               "{0}.{1}".format(table, column))
 
     def test_kept_columns_exist_and_stay_as_the_released_import_has_them(self):
-        """Keep prevention flags and message routing aligned with the pinned CLI."""
+        """Keep prevention flags and message routing aligned with the pinned CLI,
+        and an imported note without an archived flag in the chart's lists."""
         self.addCleanup(o19map_schema.bind, o19map_schema.O19_PROFILE)
         kept = load_generator().KEPT_PRIMITIVE_COLUMNS
         self.assertEqual(kept, {
+            "casemgmt_note": ("archived",),
             "preventions": ("never", "refused"),
             "messagelisttbl": ("destinationFacilityId", "sourceFacilityId"),
         })
@@ -1740,6 +1741,9 @@ class TestPrimitiveColumnManifest(unittest.TestCase):
                     self.assertTrue(o19map_schema.TABLES["messagelisttbl"]["adaptive"][column]["primitive"])
                 self.assertEqual(o19map_schema.PRIMITIVE_COLUMNS["preventions"],
                                  ["deleted", "never", "refused"])
+                rows = [("casemgmt_note", "archived", "tinyint", "tinyint(1)", "YES", "0", "0", "")]
+                archived = o19etl.introspect_columns(lambda query: rows, "target")["casemgmt_note"]["archived"]
+                self.assertEqual(o19etl.sanitize_expr("s.`archived`", archived), "IFNULL(s.`archived`, 0)")
 
     def test_only_copy_and_merge_tables_are_listed(self):
         for table in o19map_schema.PRIMITIVE_COLUMNS:
