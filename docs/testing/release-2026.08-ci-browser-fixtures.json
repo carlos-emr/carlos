@@ -274,9 +274,12 @@
         "scripts/inbox-classic-list-browser-checks.js"
       ],
       "source": "scripts/inbox-classic-list-browser-checks.js",
-      "sourceSha256": "1c85cf776df301c3e270beae898d96b73198b3f36d7fb940550507f3e96b1fa7",
+      "sourceSha256": "73ee97671845cecb4de7741c41249aba15f7ff7e4b26b82e05650531b2c6181f",
       "minimumAssertions": 4687,
       "requiredCases": [
+        "shouldOpenTheToolbarActions_forTheCurrentProvider",
+        "shouldLoadTheRemainingPagesOnce_whenLoadAllIsClicked",
+        "shouldRestoreTheSearch_whenReturningFromAPatientToAll",
         "shouldShowEachItemOnce_whenTheListPageArrives",
         "shouldShowEachItemOnce_whenThePreviewPageArrives",
         "shouldRefreshTheSidebarOnce_afterAnItemIsRemoved",
